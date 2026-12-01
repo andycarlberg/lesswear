@@ -15,7 +15,7 @@ Rather than prescribing one universal piece count, Lesswear gives you a practica
 
 ## Planned Features
 
-- [ ] **Faster Status Toggling:** Streamline `Need` / `Owned` / `Upgrade` updates directly from the wardrobe grid in fewer taps.
+- [x] **Faster Status Toggling:** Cycle `Need` / `Owned` / `Upgrade` directly from each wardrobe card's full-width bottom status control in a single tap.
 - [ ] **Schedule-Driven Starter Sizing:** Deterministic rules based on your weekly routine, climate, and laundry cadence to calculate a tailored starting count per garment type—giving you a concrete baseline to add, remove, or tweak to taste.
 - [ ] **Wider Palette Library:** Additional curated seasonal and tonal color palettes beyond the initial four.
 - [ ] **Offline Palette Recommender:** A short 3–4 question offline guide (contrast level, warm vs. cool preference, routine/climate) to recommend a starting palette without photos or a backend.

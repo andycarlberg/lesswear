@@ -1,8 +1,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cleanup, render, screen } from "@testing-library/react";
-import { createElement } from "react";
-import { afterEach, describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { createElement, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
 import { WardrobeView } from "../src/components/WardrobeView";
 import { PALETTES } from "../src/data/palettes";
@@ -13,6 +13,7 @@ import {
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
+  type ItemStatus,
   PALETTE_IDS,
   type WardrobeItem,
 } from "../src/types/wardrobe";
@@ -311,14 +312,16 @@ describe("WardrobeView status distinction", () => {
         items,
         onSelectItem: () => {},
         onAddItem: () => {},
+        onSetStatus: () => {},
       }),
     );
 
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(container.querySelectorAll("button button")).toHaveLength(0);
 
-    const needCard = screen.getByText("Navy Chinos").closest("button");
-    const upgradeCard = screen.getByText("Soft White Tee").closest("button");
-    const ownedCard = screen.getByText("Olive Overshirt").closest("button");
+    const needCard = screen.getByText("Navy Chinos").closest("article");
+    const upgradeCard = screen.getByText("Soft White Tee").closest("article");
+    const ownedCard = screen.getByText("Olive Overshirt").closest("article");
 
     expect(needCard).not.toBeNull();
     expect(upgradeCard).not.toBeNull();
@@ -330,6 +333,22 @@ describe("WardrobeView status distinction", () => {
     expect(needCard.className).toContain("border-dashed");
     expect(upgradeCard.className).not.toContain("border-dashed");
     expect(ownedCard.className).not.toContain("border-dashed");
+
+    const needToggle = screen.getByRole("button", {
+      name: "Change Navy Chinos status from Need to Owned",
+    });
+    const upgradeToggle = screen.getByRole("button", {
+      name: "Change Soft White Tee status from Upgrade to Need",
+    });
+    const ownedToggle = screen.getByRole("button", {
+      name: "Change Olive Overshirt status from Owned to Upgrade",
+    });
+
+    for (const toggle of [needToggle, upgradeToggle, ownedToggle]) {
+      expect(toggle.className).toContain("min-h-11");
+      expect(toggle.className).toContain("w-full");
+    }
+    expect(ownedToggle.textContent).toContain("Owned");
 
     const needBadges = Array.from(needCard.querySelectorAll("span")).filter(
       (el) => el.textContent === "Need",
@@ -356,5 +375,155 @@ describe("WardrobeView status distinction", () => {
       ownedCard.querySelectorAll("span"),
     ).filter((el) => el.textContent === "Need" || el.textContent === "Upgrade");
     expect(ownedStatusBadges).toHaveLength(0);
+  });
+});
+
+function StatefulWardrobeHarness({
+  initialItems,
+  onSetStatusSpy,
+}: {
+  initialItems: readonly WardrobeItem[];
+  onSetStatusSpy: (id: string, nextStatus: ItemStatus) => void;
+}) {
+  const [items, setItems] = useState<readonly WardrobeItem[]>(initialItems);
+
+  return createElement(WardrobeView, {
+    items,
+    onSelectItem: () => {},
+    onAddItem: () => {},
+    onSetStatus: (id, nextStatus) => {
+      onSetStatusSpy(id, nextStatus);
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === id ? { ...item, status: nextStatus } : item,
+        ),
+      );
+    },
+  });
+}
+
+describe("WardrobeView grid status cycling", () => {
+  const sampleItems: WardrobeItem[] = [
+    {
+      id: "item-need",
+      title: "Navy Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Navy",
+      colorHex: "#1E2A3A",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    },
+    {
+      id: "item-owned",
+      title: "Olive Overshirt",
+      category: "Layers & Outerwear",
+      garmentType: "overshirt",
+      colorName: "Olive",
+      colorHex: "#555D4D",
+      season: "Cold",
+      status: "Owned",
+      notes: "",
+    },
+    {
+      id: "item-upgrade",
+      title: "Soft White Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+      season: "Warm",
+      status: "Upgrade",
+      notes: "",
+    },
+  ];
+
+  it("cycles Need -> Owned -> Upgrade -> Need without opening details, and opens details on card click", () => {
+    const onSelectItem = vi.fn();
+    const onSetStatus = vi.fn();
+
+    render(
+      createElement(WardrobeView, {
+        items: sampleItems,
+        onSelectItem,
+        onAddItem: () => {},
+        onSetStatus,
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Change Navy Chinos status from Need to Owned",
+      }),
+    );
+    expect(onSetStatus).toHaveBeenNthCalledWith(1, "item-need", "Owned");
+    expect(onSelectItem).not.toHaveBeenCalled();
+
+    const liveRegion = screen.getByRole("status");
+    expect(liveRegion.textContent).toBe("Navy Chinos marked as Owned.");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Change Olive Overshirt status from Owned to Upgrade",
+      }),
+    );
+    expect(onSetStatus).toHaveBeenNthCalledWith(2, "item-owned", "Upgrade");
+    expect(liveRegion.textContent).toBe("Olive Overshirt marked as Upgrade.");
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Change Soft White Tee status from Upgrade to Need",
+      }),
+    );
+    expect(onSetStatus).toHaveBeenNthCalledWith(3, "item-upgrade", "Need");
+    expect(liveRegion.textContent).toBe("Soft White Tee marked as Need.");
+    expect(onSelectItem).not.toHaveBeenCalled();
+
+    // When statusFilter is "All", no Undo banner is shown
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+
+    // Clicking the main card button opens details without changing status
+    const detailButton = screen.getByText("Navy Chinos").closest("button");
+    expect(detailButton).not.toBeNull();
+    if (!detailButton) {
+      return;
+    }
+    fireEvent.click(detailButton);
+    expect(onSelectItem).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).toHaveBeenCalledWith(sampleItems[0]);
+    expect(onSetStatus).toHaveBeenCalledTimes(3);
+  });
+
+  it("shows an accessible Undo notice when toggling hides an item under an active status filter", () => {
+    const onSetStatusSpy = vi.fn();
+
+    render(
+      createElement(StatefulWardrobeHarness, {
+        initialItems: sampleItems,
+        onSetStatusSpy,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Need" }));
+    expect(screen.getByText("Navy Chinos")).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Change Navy Chinos status from Need to Owned",
+      }),
+    );
+
+    expect(onSetStatusSpy).toHaveBeenCalledWith("item-need", "Owned");
+    expect(screen.queryByText("Navy Chinos")).toBeNull();
+    expect(screen.getByText("Marked Navy Chinos as Owned")).toBeTruthy();
+
+    const undoButton = screen.getByRole("button", { name: "Undo" });
+    expect(undoButton.className).toContain("min-h-11");
+
+    fireEvent.click(undoButton);
+    expect(onSetStatusSpy).toHaveBeenLastCalledWith("item-need", "Need");
+    expect(screen.getByText("Navy Chinos")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
   });
 });
