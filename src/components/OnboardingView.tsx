@@ -172,7 +172,6 @@ export function OnboardingView({
                   <GarmentIllustration
                     garmentType={garmentType}
                     fillHex={swatch.hex}
-                    status="Owned"
                   />
                 </div>
                 <span className="mt-2 text-xs font-medium text-ink">

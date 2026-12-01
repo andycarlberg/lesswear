@@ -4,11 +4,11 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 
 ## Visual & Editorial Restraint
 - Inspired by Dieter Rams, Kinfolk, and 2015-era Cladwell Roadmaps: warm off-white paper canvas (`#F7F6F3`), crisp ink (`#1F2428`), subtle hairlines (`#E2DFD7`), generous whitespace, and 44px+ mobile tap targets.
-- Wardrobe cards show only the `GarmentIllustration` SVG, plain-English title, and an HTML/CSS `Upgrade` pill when `status === "Upgrade"` — no notes, tags, or clutter on grid cards.
+- Wardrobe cards show only the `GarmentIllustration` SVG, plain-English title, and an HTML/CSS corner pill (`Need` with solid hairline border on recessed dashed card framing for `Need`, `Upgrade` pill for `Upgrade`, no pill on solid white card for `Owned`) — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
-- All 27 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with uniform stroke weights (`~1.85px` solid for `Owned`/`Upgrade`, `~1.6px` dashed for `Need`).
-- Dark fabrics (`Black`, `Midnight Navy`) need light-on-dark interior detail strokes so collars, seams, and pockets stay legible. Very light `Need` colors (`Soft White`, `Cream/Ecru`) need a subtle contrast floor on `#F7F6F3` so they do not disappear.
+- All 27 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
+- All statuses (`Owned`, `Upgrade`, and `Need`) render full target color (`fillOpacity: 1`) with luminance-aware interior detail strokes (`rgba(255,255,255,0.45)` on dark fabrics, `rgba(31,36,40,0.42)` on light/mid fabrics). Status distinction lives outside `<svg>` via dashed recessed card framing and clean solid-hairline `Need` / `Upgrade` pills.
 
 ## Domain & UX Guardrails
 - **Flexible capsule size:** Never anchor copy or UI around "30 pieces" — the starter capsule is a starting template users customize to their schedule and needs, and every seeded item starts at `Need`.

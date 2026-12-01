@@ -1,18 +1,20 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { createElement } from "react";
 import { afterEach, describe, expect, it } from "vitest";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
+import { WardrobeView } from "../src/components/WardrobeView";
 import { PALETTES } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
+import { isDarkHex } from "../src/lib/color";
 import {
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
-  ITEM_STATUSES,
   PALETTE_IDS,
+  type WardrobeItem,
 } from "../src/types/wardrobe";
 
 afterEach(cleanup);
@@ -105,19 +107,14 @@ describe("static build portability", () => {
 
 const HEX_SWATCH_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
-describe("garment 27x3 SVG contract", () => {
-  const combinations = GARMENT_TYPES.flatMap((garmentType) =>
-    ITEM_STATUSES.map((status) => ({ garmentType, status })),
-  );
-
-  it.each(combinations)(
-    "renders $garmentType ($status) with valid 120x120 SVG, title, no text, uniform strokes, and Need dasharray",
-    ({ garmentType, status }) => {
+describe("garment 27 SVG contract", () => {
+  it.each(GARMENT_TYPES)(
+    "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
+    (garmentType) => {
       const { container, unmount } = render(
         createElement(GarmentIllustration, {
           garmentType,
           fillHex: "#5E738B",
-          status,
         }),
       );
 
@@ -136,13 +133,17 @@ describe("garment 27x3 SVG contract", () => {
 
         expect(svg.querySelectorAll("text")).toHaveLength(0);
 
+        const fillElements = Array.from(svg.querySelectorAll("[fill-opacity]"));
+        expect(fillElements.length).toBeGreaterThan(0);
+        for (const el of fillElements) {
+          expect(el.getAttribute("fill-opacity")).toBe("1");
+          expect(el.getAttribute("fill")).toBe("#5E738B");
+        }
+
         const strokedElements = Array.from(
           svg.querySelectorAll("[stroke-width]"),
         );
         expect(strokedElements.length).toBeGreaterThan(0);
-
-        const expectedOutlineWidth = status === "Need" ? 1.6 : 1.85;
-        const expectedOutlineStroke = status === "Need" ? "#6B7280" : "#1F2428";
 
         for (const el of strokedElements) {
           const width = Number(el.getAttribute("stroke-width"));
@@ -150,31 +151,19 @@ describe("garment 27x3 SVG contract", () => {
           expect(width).toBeGreaterThanOrEqual(1.2);
           expect(width).toBeLessThanOrEqual(2);
 
-          if (el.getAttribute("stroke") === expectedOutlineStroke) {
-            expect(width).toBe(expectedOutlineWidth);
+          if (el.getAttribute("stroke") === "#1F2428") {
+            expect(width).toBe(1.85);
           } else {
             expect(width).toBe(1.35);
           }
         }
 
         const outlineElements = Array.from(
-          svg.querySelectorAll(`[stroke="${expectedOutlineStroke}"]`),
+          svg.querySelectorAll('[stroke="#1F2428"]'),
         );
         expect(outlineElements.length).toBeGreaterThan(0);
 
-        const dashedElements = Array.from(
-          svg.querySelectorAll("[stroke-dasharray]"),
-        );
-        if (status === "Need") {
-          expect(dashedElements.length).toBe(outlineElements.length);
-          for (const el of outlineElements) {
-            expect(
-              el.getAttribute("stroke-dasharray")?.trim().length ?? 0,
-            ).toBeGreaterThan(0);
-          }
-        } else {
-          expect(dashedElements).toHaveLength(0);
-        }
+        expect(svg.querySelectorAll("[stroke-dasharray]")).toHaveLength(0);
       } finally {
         unmount();
       }
@@ -211,5 +200,161 @@ describe("palette & starter-capsule integrity", () => {
         expect(item.status).toBe("Need");
       }
     }
+  });
+});
+
+const SWATCH_READABILITY_CASES = [
+  { label: "Light ivory", hex: "#F4F3EE", expectDarkDetail: false },
+  { label: "Soft white", hex: "#EFEDE8", expectDarkDetail: false },
+  { label: "Stone mid", hex: "#B9B8B2", expectDarkDetail: false },
+  { label: "Slate mid-dark", hex: "#5E738B", expectDarkDetail: true },
+  { label: "Charcoal black", hex: "#1C2026", expectDarkDetail: true },
+  { label: "Navy", hex: "#1E2A3A", expectDarkDetail: true },
+  { label: "Charcoal", hex: "#363B40", expectDarkDetail: true },
+  { label: "Olive", hex: "#555D4D", expectDarkDetail: true },
+] as const;
+
+describe("garment luminance and swatch readability", () => {
+  it.each(SWATCH_READABILITY_CASES)(
+    "renders full fillOpacity=1, luminance-aware detail stroke, and solid outline for $label ($hex)",
+    ({ hex, expectDarkDetail }) => {
+      expect(isDarkHex(hex)).toBe(expectDarkDetail);
+      const expectedDetailStroke = expectDarkDetail
+        ? "rgba(255,255,255,0.45)"
+        : "rgba(31,36,40,0.42)";
+
+      const rendered = render(
+        createElement(GarmentIllustration, {
+          garmentType: "jacket",
+          fillHex: hex,
+        }),
+      );
+
+      try {
+        const svg = rendered.container.querySelector("svg");
+        expect(svg).not.toBeNull();
+        if (!svg) {
+          return;
+        }
+
+        const fillElements = Array.from(svg.querySelectorAll("[fill-opacity]"));
+        expect(fillElements.length).toBeGreaterThan(0);
+        for (const el of fillElements) {
+          expect(el.getAttribute("fill")).toBe(hex);
+          expect(el.getAttribute("fill-opacity")).toBe("1");
+        }
+
+        const detailElements = Array.from(
+          svg.querySelectorAll('[stroke-width="1.35"]'),
+        );
+        expect(detailElements.length).toBeGreaterThan(0);
+        for (const el of detailElements) {
+          expect(el.getAttribute("stroke")).toBe(expectedDetailStroke);
+        }
+
+        const outlineElements = Array.from(
+          svg.querySelectorAll('[stroke="#1F2428"]'),
+        );
+        expect(outlineElements.length).toBeGreaterThan(0);
+        for (const el of outlineElements) {
+          expect(el.getAttribute("stroke-width")).toBe("1.85");
+        }
+
+        expect(svg.querySelectorAll("[stroke-dasharray]")).toHaveLength(0);
+      } finally {
+        rendered.unmount();
+      }
+    },
+  );
+});
+
+describe("WardrobeView status distinction", () => {
+  it("renders distinct Need, Upgrade, and Owned cards with no exposed hex codes", () => {
+    const items: WardrobeItem[] = [
+      {
+        id: "item-need",
+        title: "Navy Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "item-upgrade",
+        title: "Soft White Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+        season: "Warm",
+        status: "Upgrade",
+        notes: "",
+      },
+      {
+        id: "item-owned",
+        title: "Olive Overshirt",
+        category: "Layers & Outerwear",
+        garmentType: "overshirt",
+        colorName: "Olive",
+        colorHex: "#555D4D",
+        season: "Cold",
+        status: "Owned",
+        notes: "",
+      },
+    ];
+
+    const { container } = render(
+      createElement(WardrobeView, {
+        items,
+        onSelectItem: () => {},
+        onAddItem: () => {},
+      }),
+    );
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const needCard = screen.getByText("Navy Chinos").closest("button");
+    const upgradeCard = screen.getByText("Soft White Tee").closest("button");
+    const ownedCard = screen.getByText("Olive Overshirt").closest("button");
+
+    expect(needCard).not.toBeNull();
+    expect(upgradeCard).not.toBeNull();
+    expect(ownedCard).not.toBeNull();
+    if (!needCard || !upgradeCard || !ownedCard) {
+      return;
+    }
+
+    expect(needCard.className).toContain("border-dashed");
+    expect(upgradeCard.className).not.toContain("border-dashed");
+    expect(ownedCard.className).not.toContain("border-dashed");
+
+    const needBadges = Array.from(needCard.querySelectorAll("span")).filter(
+      (el) => el.textContent === "Need",
+    );
+    expect(needBadges).toHaveLength(1);
+    expect(needCard.querySelectorAll("svg text")).toHaveLength(0);
+    expect(needCard.querySelectorAll("svg [stroke-dasharray]")).toHaveLength(0);
+
+    const needFillElements = Array.from(
+      needCard.querySelectorAll("svg [fill-opacity]"),
+    );
+    expect(needFillElements.length).toBeGreaterThan(0);
+    for (const el of needFillElements) {
+      expect(el.getAttribute("fill-opacity")).toBe("1");
+      expect(el.getAttribute("fill")).toBe("#1E2A3A");
+    }
+
+    const upgradeBadges = Array.from(
+      upgradeCard.querySelectorAll("span"),
+    ).filter((el) => el.textContent === "Upgrade");
+    expect(upgradeBadges).toHaveLength(1);
+
+    const ownedStatusBadges = Array.from(
+      ownedCard.querySelectorAll("span"),
+    ).filter((el) => el.textContent === "Need" || el.textContent === "Upgrade");
+    expect(ownedStatusBadges).toHaveLength(0);
   });
 });
