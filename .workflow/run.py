@@ -83,21 +83,43 @@ def run_coderabbit() -> tuple[str, str]:
     return "findings", out
 
 
-wave_num = int(args.get("wave", 2))
+if "order" in args:
+    target_id = str(args["order"])
+    run_label = f"Order {target_id}"
+
+    def matches(order: dict) -> bool:
+        return order.get("id") == target_id
+elif "issue" in args:
+    target_issue = int(args["issue"])
+    run_label = f"Issue #{target_issue}"
+
+    def matches(order: dict) -> bool:
+        return order.get("issue") == target_issue
+else:
+    wave_num = int(args.get("wave", 2))
+    run_label = f"Wave {wave_num}"
+
+    def matches(order: dict) -> bool:
+        return order.get("wave") == wave_num
+
+
 orders_doc = load_orders()
 orders = orders_doc["orders"]
+matched_orders = [o for o in orders if matches(o)]
+if not matched_orders:
+    raise ValueError(f"No orders matched {run_label}")
+
 brain_text = BRAIN_PATH.read_text(encoding="utf-8") if BRAIN_PATH.exists() else ""
 
-phase(f"Wave {wave_num}: Execute DAG")
+phase(f"{run_label}: Execute DAG")
 wave_history: list[str] = []
 
 while True:
     done_ids = {o["id"] for o in orders if o["status"] == "done"}
     ready = [
         o
-        for o in orders
-        if o["wave"] == wave_num
-        and o["status"] != "done"
+        for o in matched_orders
+        if o["status"] != "done"
         and all(dep in done_ids for dep in o["deps"])
     ]
     if not ready:
@@ -120,7 +142,7 @@ while True:
         log(f"Completed {order['id']}: {res}")
     save_orders(orders_doc)
 
-phase(f"Wave {wave_num}: Quality & Bounded Repair")
+phase(f"{run_label}: Quality & Bounded Repair")
 max_repairs = 2
 failure_signals: list[str] = []
 
@@ -138,41 +160,41 @@ for attempt in range(max_repairs + 1):
     failure_signals.append(signal)
 
     if attempt == max_repairs:
-        raise RuntimeError(f"Wave {wave_num} failed after {max_repairs} repair attempts:\n{signal}")
+        raise RuntimeError(f"{run_label} failed after {max_repairs} repair attempts:\n{signal}")
 
-    wave_paths = sorted(
-        {p for o in orders if o["wave"] == wave_num for p in o["owned_paths"]}
+    scoped_paths = sorted(
+        {p for o in matched_orders for p in o["owned_paths"]}
     )
     repair_summary = await agent(
-        f"Fix the Wave {wave_num} verification failures below.\n"
+        f"Fix the {run_label} verification failures below.\n"
         f"Project root: {ROOT}\n"
-        f"Scope edits to Wave {wave_num} files under Project root: {', '.join(wave_paths)}\n"
+        f"Scope edits to {run_label} files under Project root: {', '.join(scoped_paths)}\n"
         "Do NOT weaken Biome rules, TS flags, or existing invariant tests, and do NOT run git commit/push.\n\n"
         f"{signal}",
         schema={"type": "string"},
-        role=f"Wave {wave_num} Repair {attempt + 1}",
+        role=f"{run_label} Repair {attempt + 1}",
         workspace="inherit",
         model="flash",
     )
     wave_history.append(f"[repair-{attempt + 1}] {repair_summary}")
 
-phase(f"Wave {wave_num}: Additive Reflect")
+phase(f"{run_label}: Additive Reflect")
 pre_biome = BIOME_PATH.read_text(encoding="utf-8")
 pre_invariants = INVARIANTS_PATH.read_text(encoding="utf-8")
 
 reflect_out = await agent(
-    f"Perform an additive-only reflect pass for Wave {wave_num}.\n"
+    f"Perform an additive-only reflect pass for {run_label}.\n"
     f"Project root: {ROOT}\n"
-    "Review the wave history and failure signals below.\n"
+    "Review the execution history and failure signals below.\n"
     "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to tests/invariants.test.ts.\n"
     "- NEVER delete or weaken existing rules/tests.\n"
     "- Only update .workflow/brain.md for genuinely non-automatable aesthetic/domain judgment.\n"
     "- If nothing needs updating, make no edits.\n"
     "- IMPORTANT: When finished, you MUST call the finish tool with a short summary (or 'No rule changes needed.').\n\n"
-    f"Wave history:\n{chr(10).join(wave_history)}\n\n"
+    f"Execution history:\n{chr(10).join(wave_history)}\n\n"
     f"Failure signals:\n{chr(10).join(failure_signals) if failure_signals else 'None (clean pass).'}",
     schema={"type": "string"},
-    role=f"Wave {wave_num} Reflect",
+    role=f"{run_label} Reflect",
     workspace="inherit",
     model="pro",
 )
@@ -186,11 +208,11 @@ if post_code != 0:
     current_brain = BRAIN_PATH.read_text(encoding="utf-8") if BRAIN_PATH.exists() else ""
     BRAIN_PATH.write_text(
         current_brain.rstrip()
-        + f"\n\n## Wave {wave_num} Deferred Rule Proposal\n{reflect_out}\n",
+        + f"\n\n## {run_label} Deferred Rule Proposal\n{reflect_out}\n",
         encoding="utf-8",
     )
     verify_code, verify_out = run_cmd(["pnpm", "check"])
     if verify_code != 0:
         raise RuntimeError(f"Checks still failing after reflect revert:\n{verify_out}")
 
-log(f"Wave {wave_num} complete. Stopping at wave boundary for human diff review and git commit.")
+log(f"{run_label} complete. Stopping at boundary for human diff review and git commit.")
