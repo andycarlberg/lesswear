@@ -167,13 +167,14 @@ reflect_out = await agent(
     "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to tests/invariants.test.ts.\n"
     "- NEVER delete or weaken existing rules/tests.\n"
     "- Only update .workflow/brain.md for genuinely non-automatable aesthetic/domain judgment.\n"
-    "- If nothing needs updating, reply 'No rule changes needed.'\n\n"
+    "- If nothing needs updating, make no edits.\n"
+    "- IMPORTANT: When finished, you MUST call the finish tool with a short summary (or 'No rule changes needed.').\n\n"
     f"Wave history:\n{chr(10).join(wave_history)}\n\n"
     f"Failure signals:\n{chr(10).join(failure_signals) if failure_signals else 'None (clean pass).'}",
     schema={"type": "string"},
     role=f"Wave {wave_num} Reflect",
     workspace="inherit",
-    model="inherit",
+    model="pro",
 )
 log(f"Reflect summary: {reflect_out}")
 

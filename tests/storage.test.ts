@@ -1,0 +1,421 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { useWardrobeStore } from "@/hooks/useWardrobeStore";
+import {
+  createDefaultState,
+  exportStateJson,
+  importStateJson,
+  loadAppState,
+  STORAGE_KEY,
+  saveAppState,
+  validateAppState,
+} from "@/lib/storage";
+import type { AppState, WardrobeItem } from "@/types/wardrobe";
+
+function makeSampleItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+  return {
+    id: "item-1",
+    title: "Dark Indigo Jeans",
+    category: "Bottoms",
+    garmentType: "jeans",
+    colorName: "Dark Indigo",
+    colorHex: "#243447",
+    season: "Year-Round",
+    status: "Owned",
+    notes: "Slim-straight 32x30",
+    ...overrides,
+  };
+}
+
+function makeSampleState(overrides: Partial<AppState> = {}): AppState {
+  return {
+    schemaVersion: 1,
+    seeded: true,
+    items: [
+      makeSampleItem(),
+      makeSampleItem({
+        id: "item-2",
+        title: "Soft White Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#F4F3EE",
+        season: "Warm",
+        status: "Need",
+        notes: "",
+      }),
+    ],
+    profile: {
+      activePaletteId: "cool-neutral",
+      sizingNotes: "Tops: M, Bottoms: 32x30",
+      sockRules: "Charcoal merino crew socks",
+      customRules: "No loud logos",
+    },
+    ...overrides,
+  };
+}
+
+describe("storage", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("createDefaultState builds an unseeded v1 state with expected defaults", () => {
+    const defaultState = createDefaultState();
+    expect(defaultState).toEqual({
+      schemaVersion: 1,
+      seeded: false,
+      items: [],
+      profile: {
+        activePaletteId: "cool-neutral",
+        sizingNotes: "",
+        sockRules: "",
+        customRules: "",
+      },
+    });
+
+    const warmState = createDefaultState("warm-earth");
+    expect(warmState.profile.activePaletteId).toBe("warm-earth");
+  });
+
+  it("validateAppState accepts valid states and rejects invalid primitives or containers", () => {
+    const valid = makeSampleState();
+    expect(validateAppState(valid)).toEqual({ ok: true, state: valid });
+
+    for (const bad of [null, undefined, "hello", 42, [], true]) {
+      const res = validateAppState(bad);
+      expect(res.ok).toBe(false);
+    }
+  });
+
+  it("validateAppState rejects wrong or missing schemaVersion, seeded, or items array", () => {
+    const base = makeSampleState();
+
+    expect(validateAppState({ ...base, schemaVersion: 2 }).ok).toBe(false);
+    expect(validateAppState({ ...base, schemaVersion: 0 }).ok).toBe(false);
+    expect(validateAppState({ ...base, schemaVersion: "1" }).ok).toBe(false);
+    expect(validateAppState({ ...base, seeded: "true" }).ok).toBe(false);
+    expect(validateAppState({ ...base, items: "not-an-array" }).ok).toBe(false);
+  });
+
+  it("validateAppState rejects invalid WardrobeItem fields, enums, and hex colors", () => {
+    const invalidItems: unknown[] = [
+      null,
+      makeSampleItem({ id: "   " }),
+      makeSampleItem({ title: "" }),
+      makeSampleItem({ colorName: "" }),
+      makeSampleItem({ category: "Tops" as WardrobeItem["category"] }),
+      makeSampleItem({ garmentType: "hoodie" as WardrobeItem["garmentType"] }),
+      makeSampleItem({ season: "Winter" as WardrobeItem["season"] }),
+      makeSampleItem({ status: "Wanted" as WardrobeItem["status"] }),
+      makeSampleItem({ colorHex: "1F2428" }),
+      makeSampleItem({ colorHex: "#FFF" }),
+      makeSampleItem({ colorHex: "#12345G" }),
+      makeSampleItem({ colorHex: "#12345678" }),
+      { ...makeSampleItem(), notes: 123 },
+    ];
+
+    for (const badItem of invalidItems) {
+      const state = {
+        ...makeSampleState(),
+        items: [badItem],
+      };
+      const result = validateAppState(state);
+      expect(result.ok).toBe(false);
+    }
+  });
+
+  it("validateAppState rejects invalid ReferenceProfile fields", () => {
+    const base = makeSampleState();
+
+    expect(validateAppState({ ...base, profile: null }).ok).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, activePaletteId: "neon-pop" },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, sizingNotes: 123 },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, sockRules: null },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, customRules: [] },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("validateAppState rejects duplicate item IDs while accepting distinct IDs with the same garmentType", () => {
+    const base = makeSampleState();
+
+    const duplicateIds = validateAppState({
+      ...base,
+      items: [
+        makeSampleItem({ id: "dup-1", garmentType: "jeans" }),
+        makeSampleItem({
+          id: "dup-1",
+          title: "Second Pair",
+          garmentType: "chinos",
+        }),
+      ],
+    });
+    expect(duplicateIds.ok).toBe(false);
+    if (!duplicateIds.ok) {
+      expect(duplicateIds.error).toContain("Duplicate item id");
+    }
+
+    const sameGarmentType = validateAppState({
+      ...base,
+      items: [
+        makeSampleItem({ id: "jeans-1", garmentType: "jeans" }),
+        makeSampleItem({
+          id: "jeans-2",
+          title: "Light Wash Jeans",
+          garmentType: "jeans",
+        }),
+      ],
+    });
+    expect(sameGarmentType.ok).toBe(true);
+  });
+
+  it("importStateJson and loadAppState handle non-primitive invalid values with null toString without throwing", () => {
+    const badVersionPayload = JSON.stringify({
+      ...makeSampleState(),
+      schemaVersion: { toString: null },
+    });
+    const importedBadVersion = importStateJson(badVersionPayload);
+    expect(importedBadVersion.ok).toBe(false);
+    if (!importedBadVersion.ok) {
+      expect(importedBadVersion.error).toContain("schemaVersion");
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, badVersionPayload);
+    const loadedBadVersion = loadAppState();
+    expect(loadedBadVersion.storageError).not.toBeNull();
+    expect(loadedBadVersion.storageError).toContain("schemaVersion");
+
+    const base = makeSampleState();
+    const badEnumPayload = JSON.stringify({
+      ...base,
+      profile: {
+        ...base.profile,
+        activePaletteId: { toString: null },
+      },
+    });
+    const importedBadEnum = importStateJson(badEnumPayload);
+    expect(importedBadEnum.ok).toBe(false);
+    if (!importedBadEnum.ok) {
+      expect(importedBadEnum.error).toContain("activePaletteId");
+    }
+  });
+
+  it("round-trips exportStateJson and importStateJson cleanly", () => {
+    const original = makeSampleState();
+    const json = exportStateJson(original);
+    const imported = importStateJson(json);
+
+    expect(imported).toEqual({ ok: true, state: original });
+  });
+
+  it("importStateJson rejects corrupt JSON and schema-invalid JSON", () => {
+    const corrupt = importStateJson("{not valid json");
+    expect(corrupt.ok).toBe(false);
+
+    const wrongVersion = importStateJson(
+      JSON.stringify({ ...makeSampleState(), schemaVersion: 99 }),
+    );
+    expect(wrongVersion.ok).toBe(false);
+    if (!wrongVersion.ok) {
+      expect(wrongVersion.error).toContain("schemaVersion");
+    }
+  });
+
+  it("loadAppState returns default state with null error when storage is empty", () => {
+    const result = loadAppState();
+    expect(result.storageError).toBeNull();
+    expect(result.state).toEqual(createDefaultState());
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+  });
+
+  it("saveAppState and loadAppState round-trip valid state", () => {
+    const state = makeSampleState();
+    const saveResult = saveAppState(state);
+    expect(saveResult).toEqual({ ok: true });
+
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    expect(loaded.state).toEqual(state);
+  });
+
+  it("loadAppState preserves corrupt JSON in localStorage without wiping or overwriting it", () => {
+    const corruptPayload = "{corrupt: true, missing_quote";
+    window.localStorage.setItem(STORAGE_KEY, corruptPayload);
+
+    const loaded = loadAppState();
+    expect(loaded.storageError).not.toBeNull();
+    expect(loaded.storageError).toContain("corrupted");
+    expect(loaded.state).toEqual(createDefaultState());
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(corruptPayload);
+  });
+
+  it("loadAppState preserves schema-invalid JSON in localStorage without wiping or overwriting it", () => {
+    const invalidPayload = JSON.stringify({
+      ...makeSampleState(),
+      schemaVersion: 2,
+    });
+    window.localStorage.setItem(STORAGE_KEY, invalidPayload);
+
+    const loaded = loadAppState();
+    expect(loaded.storageError).not.toBeNull();
+    expect(loaded.storageError).toContain("schemaVersion");
+    expect(loaded.state).toEqual(createDefaultState());
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(invalidPayload);
+  });
+
+  it("saveAppState surfaces localStorage write failures", () => {
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("QuotaExceededError");
+    });
+
+    const result = saveAppState(makeSampleState());
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("QuotaExceededError");
+    }
+  });
+});
+
+describe("useWardrobeStore", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("preserves corrupt storage on mount and surfaces storageError until cleared", () => {
+    const corrupt = "{bad-json";
+    window.localStorage.setItem(STORAGE_KEY, corrupt);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.storageError).not.toBeNull();
+    expect(result.current.state).toEqual(createDefaultState());
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(corrupt);
+
+    act(() => {
+      result.current.clearStorageError();
+    });
+    expect(result.current.storageError).toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(corrupt);
+  });
+
+  it("loads starter capsule, manages items, updates profile without mutating items, and reseeds", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+
+    act(() => {
+      result.current.loadStarterCapsule("cool-neutral");
+    });
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.state.items.length).toBeGreaterThan(20);
+    expect(result.current.state.items.every((i) => i.status === "Need")).toBe(
+      true,
+    );
+
+    const firstItem = result.current.state.items[0];
+    expect(firstItem).toBeDefined();
+    if (!firstItem) return;
+
+    act(() => {
+      result.current.setItemStatus(firstItem.id, "Owned");
+    });
+    expect(
+      result.current.state.items.find((i) => i.id === firstItem.id)?.status,
+    ).toBe("Owned");
+
+    act(() => {
+      result.current.updateItem(firstItem.id, { notes: "Hemmed to 30 inseam" });
+    });
+    expect(
+      result.current.state.items.find((i) => i.id === firstItem.id)?.notes,
+    ).toBe("Hemmed to 30 inseam");
+
+    let addedId = "";
+    act(() => {
+      const created = result.current.addItem({
+        title: "Custom Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "38mm steel field watch",
+      });
+      addedId = created.id;
+    });
+    expect(result.current.state.items.some((i) => i.id === addedId)).toBe(true);
+
+    const itemsBeforeProfileChange = structuredClone(
+      result.current.state.items,
+    );
+    act(() => {
+      result.current.updateProfile({
+        activePaletteId: "warm-earth",
+        sizingNotes: "32x30",
+      });
+    });
+    expect(result.current.state.profile.activePaletteId).toBe("warm-earth");
+    expect(result.current.state.items).toEqual(itemsBeforeProfileChange);
+
+    act(() => {
+      result.current.deleteItem(addedId);
+    });
+    expect(result.current.state.items.some((i) => i.id === addedId)).toBe(
+      false,
+    );
+
+    act(() => {
+      result.current.resetAndReseed("monochrome");
+    });
+    expect(result.current.state.profile.activePaletteId).toBe("monochrome");
+    expect(result.current.state.items.every((i) => i.status === "Need")).toBe(
+      true,
+    );
+  });
+
+  it("supports startEmpty, exportJson, importJson, and surfaces write errors", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+
+    act(() => {
+      result.current.startEmpty("high-contrast");
+    });
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.state.items).toEqual([]);
+    expect(result.current.state.profile.activePaletteId).toBe("high-contrast");
+
+    const invalidImport = result.current.importJson("{nope");
+    expect(invalidImport.ok).toBe(false);
+
+    const exported = result.current.exportJson();
+    const validImport = result.current.importJson(exported);
+    expect(validImport.ok).toBe(true);
+
+    vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("Storage full");
+    });
+
+    act(() => {
+      result.current.updateProfile({ customRules: "100% cotton" });
+    });
+    expect(result.current.storageError).toContain("Storage full");
+  });
+});

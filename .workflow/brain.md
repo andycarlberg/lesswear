@@ -14,3 +14,8 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Flexible capsule size:** Never anchor copy or UI around "30 pieces" — the starter capsule is a starting template users customize to their schedule and needs, and every seeded item starts at `Need`.
 - **Option A+ palette model:** `WardrobeItem` stores literal `colorName` and `colorHex`. Switching `activePaletteId` in Reference updates guardrails and the swatch picker without silently mutating existing items; offer an explicit confirmed re-seed action instead.
 - **Anti-goals:** Never add photo uploads, camera capture, IndexedDB, outfit/weather pickers, wear-count/laundry tracking, or network backends.
+
+## Wave 2 Notes
+- Use explicit `"flash"` / `"pro"` tiers inside `.workflow/run.py` (never `"inherit"` under dual-model plan/execute sessions, where child agents inherit the `[plan review due]` hook).
+- Format untrusted JSON values safely in validators without `String()` on arbitrary objects (handles `{ toString: null }`) and reject duplicate item IDs.
+

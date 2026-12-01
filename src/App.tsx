@@ -1,4 +1,14 @@
+import { GarmentContactSheet } from "@/components/GarmentContactSheet";
+
 export function App() {
+  const isGarmentPreview =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("preview") === "garments";
+
+  if (isGarmentPreview) {
+    return <GarmentContactSheet />;
+  }
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-3xl flex-col justify-center px-6 py-12">
       <div className="border-t border-hairline pt-6">

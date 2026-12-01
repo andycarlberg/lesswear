@@ -1,0 +1,353 @@
+import {
+  type AppState,
+  type Category,
+  GARMENT_CATEGORIES,
+  GARMENT_TYPES,
+  type GarmentType,
+  ITEM_STATUSES,
+  type ItemStatus,
+  PALETTE_IDS,
+  type PaletteId,
+  type ReferenceProfile,
+  SCHEMA_VERSION,
+  SEASONS,
+  type Season,
+  type WardrobeItem,
+} from "@/types/wardrobe";
+
+export const STORAGE_KEY = "lesswear:state:v1";
+
+const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
+const VALID_CATEGORIES = new Set<string>(GARMENT_CATEGORIES);
+const VALID_GARMENT_TYPES = new Set<string>(GARMENT_TYPES);
+const VALID_SEASONS = new Set<string>(SEASONS);
+const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
+const VALID_PALETTES = new Set<string>(PALETTE_IDS);
+
+export type ValidationResult =
+  | { ok: true; state: AppState }
+  | { ok: false; error: string };
+
+export type SaveResult = { ok: true } | { ok: false; error: string };
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
+function formatInvalidValue(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  const valueType = typeof value;
+  if (valueType === "object" || valueType === "function") {
+    return valueType;
+  }
+  return String(value);
+}
+
+function validateEnum<T extends string>(
+  value: unknown,
+  allowed: Set<string>,
+  label: string,
+): { ok: true; value: T } | { ok: false; error: string } {
+  if (typeof value !== "string" || !allowed.has(value)) {
+    return {
+      ok: false,
+      error: `Invalid ${label}: ${formatInvalidValue(value)}`,
+    };
+  }
+  return { ok: true, value: value as T };
+}
+
+function validateItem(
+  input: unknown,
+  index: number,
+): { ok: true; item: WardrobeItem } | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: `items[${index}] must be an object` };
+  }
+
+  if (!isNonEmptyString(input.id)) {
+    return {
+      ok: false,
+      error: `items[${index}].id must be a non-empty string`,
+    };
+  }
+
+  if (!isNonEmptyString(input.title)) {
+    return {
+      ok: false,
+      error: `items[${index}].title must be a non-empty string`,
+    };
+  }
+
+  const category = validateEnum<Category>(
+    input.category,
+    VALID_CATEGORIES,
+    `items[${index}].category`,
+  );
+  if (!category.ok) return category;
+
+  const garmentType = validateEnum<GarmentType>(
+    input.garmentType,
+    VALID_GARMENT_TYPES,
+    `items[${index}].garmentType`,
+  );
+  if (!garmentType.ok) return garmentType;
+
+  if (!isNonEmptyString(input.colorName)) {
+    return {
+      ok: false,
+      error: `items[${index}].colorName must be a non-empty string`,
+    };
+  }
+
+  if (
+    typeof input.colorHex !== "string" ||
+    !HEX_COLOR_RE.test(input.colorHex)
+  ) {
+    return {
+      ok: false,
+      error: `items[${index}].colorHex must be a #RRGGBB hex color`,
+    };
+  }
+
+  const season = validateEnum<Season>(
+    input.season,
+    VALID_SEASONS,
+    `items[${index}].season`,
+  );
+  if (!season.ok) return season;
+
+  const status = validateEnum<ItemStatus>(
+    input.status,
+    VALID_STATUSES,
+    `items[${index}].status`,
+  );
+  if (!status.ok) return status;
+
+  if (typeof input.notes !== "string") {
+    return { ok: false, error: `items[${index}].notes must be a string` };
+  }
+
+  return {
+    ok: true,
+    item: {
+      id: input.id,
+      title: input.title,
+      category: category.value,
+      garmentType: garmentType.value,
+      colorName: input.colorName,
+      colorHex: input.colorHex,
+      season: season.value,
+      status: status.value,
+      notes: input.notes,
+    },
+  };
+}
+
+function validateProfile(
+  input: unknown,
+): { ok: true; profile: ReferenceProfile } | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: "profile must be an object" };
+  }
+
+  const activePaletteId = validateEnum<PaletteId>(
+    input.activePaletteId,
+    VALID_PALETTES,
+    "profile.activePaletteId",
+  );
+  if (!activePaletteId.ok) return activePaletteId;
+
+  if (typeof input.sizingNotes !== "string") {
+    return { ok: false, error: "profile.sizingNotes must be a string" };
+  }
+  if (typeof input.sockRules !== "string") {
+    return { ok: false, error: "profile.sockRules must be a string" };
+  }
+  if (typeof input.customRules !== "string") {
+    return { ok: false, error: "profile.customRules must be a string" };
+  }
+
+  return {
+    ok: true,
+    profile: {
+      activePaletteId: activePaletteId.value,
+      sizingNotes: input.sizingNotes,
+      sockRules: input.sockRules,
+      customRules: input.customRules,
+    },
+  };
+}
+
+function getStorage(): Storage | null {
+  try {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export function createDefaultState(
+  paletteId: PaletteId = "cool-neutral",
+): AppState {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    seeded: false,
+    items: [],
+    profile: {
+      activePaletteId: paletteId,
+      sizingNotes: "",
+      sockRules: "",
+      customRules: "",
+    },
+  };
+}
+
+export function validateAppState(input: unknown): ValidationResult {
+  if (!isRecord(input)) {
+    return { ok: false, error: "State must be a JSON object" };
+  }
+
+  if (input.schemaVersion !== SCHEMA_VERSION) {
+    return {
+      ok: false,
+      error: `Unsupported schemaVersion: ${formatInvalidValue(input.schemaVersion)} (expected ${SCHEMA_VERSION})`,
+    };
+  }
+
+  if (typeof input.seeded !== "boolean") {
+    return { ok: false, error: "seeded must be a boolean" };
+  }
+
+  if (!Array.isArray(input.items)) {
+    return { ok: false, error: "items must be an array" };
+  }
+
+  const items: WardrobeItem[] = [];
+  const seenIds = new Set<string>();
+  for (let i = 0; i < input.items.length; i += 1) {
+    const itemResult = validateItem(input.items[i], i);
+    if (!itemResult.ok) {
+      return itemResult;
+    }
+    if (seenIds.has(itemResult.item.id)) {
+      return {
+        ok: false,
+        error: `Duplicate item id at items[${i}]: ${itemResult.item.id}`,
+      };
+    }
+    seenIds.add(itemResult.item.id);
+    items.push(itemResult.item);
+  }
+
+  const profileResult = validateProfile(input.profile);
+  if (!profileResult.ok) {
+    return profileResult;
+  }
+
+  return {
+    ok: true,
+    state: {
+      schemaVersion: SCHEMA_VERSION,
+      seeded: input.seeded,
+      items,
+      profile: profileResult.profile,
+    },
+  };
+}
+
+export function loadAppState(): {
+  state: AppState;
+  storageError: string | null;
+} {
+  const storage = getStorage();
+  if (!storage) {
+    return {
+      state: createDefaultState(),
+      storageError: "Browser localStorage is unavailable.",
+    };
+  }
+
+  let raw: string | null;
+  try {
+    raw = storage.getItem(STORAGE_KEY);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      state: createDefaultState(),
+      storageError: `Failed to read saved wardrobe data: ${message}`,
+    };
+  }
+
+  if (raw === null) {
+    return { state: createDefaultState(), storageError: null };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      state: createDefaultState(),
+      storageError: `Saved wardrobe data is corrupted (invalid JSON: ${message}). Existing stored data was preserved.`,
+    };
+  }
+
+  const validated = validateAppState(parsed);
+  if (!validated.ok) {
+    return {
+      state: createDefaultState(),
+      storageError: `Saved wardrobe data failed validation (${validated.error}). Existing stored data was preserved.`,
+    };
+  }
+
+  return { state: validated.state, storageError: null };
+}
+
+export function saveAppState(state: AppState): SaveResult {
+  const validated = validateAppState(state);
+  if (!validated.ok) {
+    return { ok: false, error: validated.error };
+  }
+
+  const storage = getStorage();
+  if (!storage) {
+    return { ok: false, error: "Browser localStorage is unavailable." };
+  }
+
+  try {
+    storage.setItem(STORAGE_KEY, JSON.stringify(validated.state));
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: `Failed to save wardrobe data: ${message}`,
+    };
+  }
+}
+
+export function exportStateJson(state: AppState): string {
+  return JSON.stringify(state, null, 2);
+}
+
+export function importStateJson(raw: string): ValidationResult {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return { ok: false, error: `Invalid JSON: ${message}` };
+  }
+
+  return validateAppState(parsed);
+}
