@@ -123,6 +123,15 @@ while True:
         and all(dep in done_ids for dep in o["deps"])
     ]
     if not ready:
+        remaining = [o for o in matched_orders if o["status"] != "done"]
+        if remaining:
+            blocked = "; ".join(
+                f"{o['id']} (unmet deps: {[dep for dep in o['deps'] if dep not in done_ids]})"
+                for o in remaining
+            )
+            raise RuntimeError(
+                f"{run_label} has blocked unfinished orders: {blocked}"
+            )
         break
 
     log(f"Running sub-wave batch: {[o['id'] for o in ready]}")
