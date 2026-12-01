@@ -19,7 +19,7 @@ function formatRuleBullet(label: string, rawValue: string): string | null {
 }
 
 function formatShoppingItem(item: WardrobeItem): string {
-  const base = `- **${item.title}** (${item.category}) — ${item.colorName} (${item.colorHex}) · ${item.season}`;
+  const base = `- **${item.title}** (${item.category}) — ${item.colorName} · ${item.season}`;
   const trimmedNotes = item.notes.trim();
   return trimmedNotes ? `${base} — ${trimmedNotes}` : base;
 }
@@ -33,7 +33,7 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       `- **Anchors:** ${palette.anchors.join(", ")}`,
       `- **Tops & Layers:** ${palette.topsAndLayers.join(", ")}`,
       `- **Accents:** ${palette.accents.join(", ")}`,
-      `- **Avoid:** ${palette.avoid.join(", ")}`,
+      `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
     ].join("\n"),
   ];
 

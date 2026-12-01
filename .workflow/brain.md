@@ -19,3 +19,9 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - Use explicit `"flash"` / `"pro"` tiers inside `.workflow/run.py` (never `"inherit"` under dual-model plan/execute sessions, where child agents inherit the `[plan review due]` hook).
 - Format untrusted JSON values safely in validators without `String()` on arbitrary objects (handles `{ toString: null }`) and reject duplicate item IDs.
 
+## Wave 3 Notes (Color System & Copy)
+- **Store-recognizable color system:** Keep palette swatches distinct and store-recognizable (avoid near-duplicate grays or redundant dark blues), render them as large paint-chip tiles so colors are easy to match in-store at a glance, and never expose hex codes in the UI or shopping list export.
+- **Plain portability framing:** Keep export/backup wording grounded (`Export & Portability`, `Copy Shopping List`) rather than framing it around AI.
+- **Post-MVP Backlog:** Add a wider palette library and an offline 3–4 question palette recommender (contrast level, warm vs. cool preference, routine/climate) that helps pick a starting palette without photos or a backend.
+
+

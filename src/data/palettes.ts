@@ -1,4 +1,5 @@
 import type {
+  AvoidColorGuidance,
   ColorPalette,
   ColorSwatch,
   PaletteId,
@@ -6,6 +7,7 @@ import type {
 } from "../types/wardrobe";
 
 type SwatchTuple = readonly [name: string, hex: string];
+type AvoidTuple = readonly [label: string, sampleHexes: readonly string[]];
 
 interface PaletteDefinition {
   readonly id: PaletteId;
@@ -14,7 +16,7 @@ interface PaletteDefinition {
   readonly anchors: readonly SwatchTuple[];
   readonly topsAndLayers: readonly SwatchTuple[];
   readonly accents: readonly SwatchTuple[];
-  readonly avoid: readonly string[];
+  readonly avoid: readonly AvoidTuple[];
 }
 
 function toSwatches(
@@ -22,6 +24,12 @@ function toSwatches(
   role: SwatchRole,
 ): readonly ColorSwatch[] {
   return entries.map(([name, hex]) => ({ name, hex, role }));
+}
+
+function toAvoidGuidance(
+  entries: readonly AvoidTuple[],
+): readonly AvoidColorGuidance[] {
+  return entries.map(([label, sampleHexes]) => ({ label, sampleHexes }));
 }
 
 function createPalette(definition: PaletteDefinition): ColorPalette {
@@ -36,7 +44,7 @@ function createPalette(definition: PaletteDefinition): ColorPalette {
     anchors: anchorSwatches.map((swatch) => swatch.name),
     topsAndLayers: topSwatches.map((swatch) => swatch.name),
     accents: accentSwatches.map((swatch) => swatch.name),
-    avoid: definition.avoid,
+    avoid: toAvoidGuidance(definition.avoid),
     swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
   };
 }
@@ -46,27 +54,27 @@ const COOL_NEUTRAL = createPalette({
   name: "Cool-Neutral",
   subtitle: "Low–Med Contrast",
   anchors: [
-    ["Midnight Navy", "#1E2A3A"],
+    ["Navy", "#1E2A3A"],
     ["Charcoal", "#363B40"],
-    ["Dark Indigo", "#263347"],
-    ["Cool Olive", "#555D4D"],
-    ["Cool Stone", "#8E9294"],
-    ["Dark Brown Leather", "#4A372D"],
+    ["Olive", "#555D4D"],
+    ["Dark Brown", "#4A372D"],
   ],
   topsAndLayers: [
-    ["Light Blue", "#A8BED1"],
-    ["Slate Blue", "#5B738B"],
-    ["Sage", "#8A9B87"],
-    ["Pine Green", "#314E43"],
-    ["Dove Gray", "#C3C7C9"],
     ["Soft White", "#EFEDE8"],
+    ["Stone", "#B9B8B2"],
+    ["Light Blue", "#A8BED1"],
+    ["Pine Green", "#314E43"],
   ],
   accents: [
-    ["Muted Plum", "#664D5E"],
-    ["Cool Burgundy", "#6B3442"],
+    ["Burgundy", "#6B3442"],
     ["Dusty Teal", "#4A7577"],
   ],
-  avoid: ["Stark Optic White", "Jet Black", "Warm Rust/Mustard/Camel", "Neons"],
+  avoid: [
+    ["Stark Optic White", ["#FFFFFF"]],
+    ["Jet Black", ["#0A0A0A"]],
+    ["Warm Rust / Mustard / Camel", ["#B24A2A", "#C4912C", "#C19A6B"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
 });
 
 const WARM_EARTH = createPalette({
@@ -76,23 +84,25 @@ const WARM_EARTH = createPalette({
   anchors: [
     ["Chocolate Brown", "#483226"],
     ["Olive", "#5D6142"],
-    ["Warm Khaki", "#A99573"],
+    ["Khaki", "#A99573"],
     ["Dark Indigo", "#2B3648"],
-    ["Warm Charcoal", "#433F3C"],
   ],
   topsAndLayers: [
-    ["Cream/Ecru", "#EAE2D0"],
-    ["Oatmeal", "#D5CBB8"],
+    ["Cream", "#EAE2D0"],
     ["Forest Green", "#2F4938"],
-    ["Chambray", "#7A94A8"],
+    ["Chambray Blue", "#7A94A8"],
     ["Terracotta", "#B3644B"],
   ],
   accents: [
     ["Rust", "#9E4B32"],
     ["Mustard", "#B88B3A"],
-    ["Warm Burgundy", "#743536"],
   ],
-  avoid: ["Stark Optic White", "Icy Pastels", "Jet Black", "Neons"],
+  avoid: [
+    ["Stark Optic White", ["#FFFFFF"]],
+    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
+    ["Jet Black", ["#0A0A0A"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
 });
 
 const HIGH_CONTRAST = createPalette({
@@ -102,21 +112,22 @@ const HIGH_CONTRAST = createPalette({
   anchors: [
     ["Black", "#1C1E21"],
     ["Charcoal", "#383C42"],
-    ["Dark Navy", "#1D293B"],
-    ["Raw Indigo", "#222E46"],
+    ["Navy", "#1D293B"],
   ],
   topsAndLayers: [
     ["Crisp White", "#F4F4F0"],
-    ["Slate", "#66727E"],
+    ["Light Gray", "#AEB3B8"],
     ["Light Blue", "#B0C6DA"],
-    ["Mid-Gray", "#888D92"],
   ],
   accents: [
     ["Burgundy", "#6F2B38"],
     ["Emerald", "#295C46"],
     ["Cobalt", "#2D5182"],
   ],
-  avoid: ["Muddy Browns", "Washed-Out Pastels"],
+  avoid: [
+    ["Muddy Browns", ["#7A634E", "#8B7765", "#6B5B45"]],
+    ["Washed-Out Pastels", ["#E6D5D8", "#D9E4DC", "#ECE5C7"]],
+  ],
 });
 
 const MONOCHROME = createPalette({
@@ -126,20 +137,18 @@ const MONOCHROME = createPalette({
   anchors: [
     ["Black", "#1C1E21"],
     ["Charcoal", "#393C40"],
-    ["Mid-Gray", "#7E8287"],
     ["Navy", "#242F40"],
   ],
   topsAndLayers: [
     ["White", "#F2F1ED"],
-    ["Heather Gray", "#B4B7BA"],
-    ["Slate", "#5E6670"],
+    ["Light Gray", "#B4B7BA"],
     ["Stone", "#C8C5BD"],
   ],
-  accents: [
-    ["Muted Olive", "#5B6150"],
-    ["Deep Navy", "#1A2433"],
+  accents: [["Olive", "#5B6150"]],
+  avoid: [
+    ["High-Saturation Colors", ["#E63946", "#2563EB", "#F59E0B"]],
+    ["Warm Earth Tones", ["#A85134", "#B88B3A", "#8B5A2B"]],
   ],
-  avoid: ["High-Saturation Colors", "Warm Earth Tones"],
 });
 
 export const PALETTES: readonly ColorPalette[] = [

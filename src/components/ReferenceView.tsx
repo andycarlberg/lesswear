@@ -1,0 +1,490 @@
+import { Check, Copy, Download, RotateCcw, Upload } from "lucide-react";
+import { type ChangeEvent, useId, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
+import { getPalette, PALETTES } from "@/data/palettes";
+import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
+import type { ValidationResult } from "@/lib/storage";
+import type {
+  AppState,
+  ColorSwatch,
+  PaletteId,
+  ReferenceProfile,
+  SwatchRole,
+} from "@/types/wardrobe";
+
+export interface ReferenceViewProps {
+  state: AppState;
+  onUpdateProfile: (updates: Partial<ReferenceProfile>) => void;
+  onResetAndReseed: (paletteId: PaletteId) => void;
+  onExportJson: () => string;
+  onImportJson: (raw: string) => ValidationResult;
+}
+
+interface FeedbackMessage {
+  kind: "success" | "error";
+  text: string;
+}
+
+type RuleField = "sizingNotes" | "sockRules" | "customRules";
+
+interface RuleSectionConfig {
+  field: RuleField;
+  label: string;
+  description: string;
+  placeholder: string;
+}
+
+const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
+  { role: "anchor", label: "Anchors" },
+  { role: "top", label: "Tops & Layers" },
+  { role: "accent", label: "Accents" },
+];
+
+const RULE_SECTIONS: readonly RuleSectionConfig[] = [
+  {
+    field: "sizingNotes",
+    label: "Sizing Notes",
+    description:
+      "Record waist, inseam, shoe, jacket, and fit notes across brands.",
+    placeholder: "e.g., Waist 32x30, 10D boots, Medium relaxed oxford...",
+  },
+  {
+    field: "sockRules",
+    label: "Sock Rules",
+    description:
+      "Note sock colors, lengths, and materials to keep daily pairing effortless.",
+    placeholder: "e.g., Charcoal/navy merino crew; no-show for sneakers...",
+  },
+  {
+    field: "customRules",
+    label: "Personal Style Rules",
+    description:
+      "Capture fit preferences, fabric limits, or buying guardrails for shopping.",
+    placeholder:
+      "e.g., Natural fibers only; skip dry-clean-only casual shirts...",
+  },
+];
+
+function formatBackupDate(date: Date): string {
+  const year = String(date.getFullYear());
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function groupSwatchesByRole(
+  swatches: readonly ColorSwatch[],
+  role: SwatchRole,
+): readonly ColorSwatch[] {
+  return swatches.filter((swatch) => swatch.role === role);
+}
+
+export function ReferenceView({
+  state,
+  onUpdateProfile,
+  onResetAndReseed,
+  onExportJson,
+  onImportJson,
+}: ReferenceViewProps) {
+  const fieldIdPrefix = useId();
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
+    null,
+  );
+  const [importFeedback, setImportFeedback] = useState<FeedbackMessage | null>(
+    null,
+  );
+
+  const activePalette = getPalette(state.profile.activePaletteId);
+
+  async function handleCopyShoppingContext() {
+    const markdown = buildShoppingContextMarkdown(state);
+
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      setCopyFeedback({
+        kind: "error",
+        text: "Clipboard access is unavailable in this browser.",
+      });
+      return;
+    }
+
+    try {
+      await navigator.clipboard.writeText(markdown);
+      setCopyFeedback({
+        kind: "success",
+        text: "Copied shopping list to clipboard.",
+      });
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error";
+      setCopyFeedback({
+        kind: "error",
+        text: `Could not copy shopping list: ${detail}`,
+      });
+    }
+  }
+
+  function handleExportJson() {
+    const rawJson = onExportJson();
+    const blob = new Blob([rawJson], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+
+    try {
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `lesswear-backup-${formatBackupDate(new Date())}.json`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    } finally {
+      URL.revokeObjectURL(url);
+    }
+  }
+
+  function handleImportClick() {
+    fileInputRef.current?.click();
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) {
+      return;
+    }
+
+    try {
+      const raw = await file.text();
+      const result = onImportJson(raw);
+      if (result.ok) {
+        const count = result.state.items.length;
+        const noun = count === 1 ? "item" : "items";
+        setImportFeedback({
+          kind: "success",
+          text: `Imported ${count} ${noun} from backup.`,
+        });
+      } else {
+        setImportFeedback({
+          kind: "error",
+          text: result.error,
+        });
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error";
+      setImportFeedback({
+        kind: "error",
+        text: `Could not read backup file: ${detail}`,
+      });
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <section
+        aria-labelledby={`${fieldIdPrefix}-palette-heading`}
+        className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+      >
+        <div className="flex flex-col gap-1 border-b border-hairline pb-4">
+          <h2
+            id={`${fieldIdPrefix}-palette-heading`}
+            className="text-base font-semibold tracking-tight text-ink"
+          >
+            Active Color Palette
+          </h2>
+          <p className="text-sm text-ink-muted">
+            Switching palettes updates your color guardrails and swatch picker
+            without altering existing wardrobe items.
+          </p>
+        </div>
+
+        <fieldset className="mt-4 grid gap-2.5 border-0 p-0 sm:grid-cols-2">
+          <legend className="sr-only">Color palettes</legend>
+          {PALETTES.map((palette) => {
+            const isSelected = palette.id === activePalette.id;
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => onUpdateProfile({ activePaletteId: palette.id })}
+                className={
+                  isSelected
+                    ? "flex min-h-11 flex-col items-start justify-center gap-2.5 rounded-lg border border-ink bg-surface-muted px-4 py-3 text-left transition-colors"
+                    : "flex min-h-11 flex-col items-start justify-center gap-2.5 rounded-lg border border-hairline bg-canvas px-4 py-3 text-left transition-colors hover:bg-surface-muted/60"
+                }
+              >
+                <div className="flex w-full items-baseline justify-between gap-2">
+                  <span className="text-sm font-medium text-ink">
+                    {palette.name}
+                  </span>
+                  <span className="text-xs text-ink-muted">
+                    {palette.subtitle}
+                  </span>
+                </div>
+                <div
+                  aria-hidden="true"
+                  className="flex h-3 w-full overflow-hidden rounded-sm border border-ink/10"
+                >
+                  {palette.swatches.map((swatch) => (
+                    <span
+                      key={`${palette.id}-${swatch.name}`}
+                      className="h-full flex-1"
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                  ))}
+                </div>
+              </button>
+            );
+          })}
+        </fieldset>
+
+        <div className="mt-5 space-y-4">
+          {SWATCH_GROUPS.map((group) => {
+            const swatches = groupSwatchesByRole(
+              activePalette.swatches,
+              group.role,
+            );
+            return (
+              <div key={group.role} className="space-y-2.5">
+                <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+                  {group.label}
+                </h3>
+                <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                  {swatches.map((swatch) => (
+                    <li
+                      key={`${swatch.role}-${swatch.name}`}
+                      className="flex flex-col gap-1.5 rounded-lg border border-hairline bg-canvas p-2"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="block h-12 w-full rounded-md border border-ink/15"
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                      <span className="text-xs font-medium text-ink">
+                        {swatch.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+
+          <div className="space-y-2 border-t border-hairline pt-4">
+            <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+              Avoid
+            </h3>
+            <ul className="flex flex-wrap gap-2">
+              {activePalette.avoid.map((entry) => (
+                <li
+                  key={entry.label}
+                  className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-muted/60 px-3 py-1.5 text-xs text-ink-muted"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`relative flex h-5 shrink-0 overflow-hidden rounded-sm border border-ink/20 ${
+                      entry.sampleHexes.length > 1 ? "w-8" : "w-5"
+                    }`}
+                  >
+                    {entry.sampleHexes.map((hex) => (
+                      <span
+                        key={`${entry.label}-${hex}`}
+                        className="h-full flex-1"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-[2px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
+                  </span>
+                  <span>{entry.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+
+        <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Want a fresh starter wardrobe tuned to {activePalette.name}? Re-seed
+            explicitly below.
+          </p>
+
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <button
+                type="button"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Re-seed starter capsule in {activePalette.name}</span>
+              </button>
+            </AlertDialogTrigger>
+
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Re-seed starter capsule in {activePalette.name}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This replaces your current wardrobe items with the{" "}
+                  {activePalette.name} starter capsule, with every item starting
+                  at Need. Your sizing notes, sock rules, and personal style
+                  rules stay intact.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => onResetAndReseed(activePalette.id)}
+                >
+                  Re-seed starter capsule
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+      </section>
+
+      <div className="grid gap-6">
+        {RULE_SECTIONS.map((section) => {
+          const inputId = `${fieldIdPrefix}-${section.field}`;
+          return (
+            <section
+              key={section.field}
+              className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+            >
+              <label
+                htmlFor={inputId}
+                className="block text-base font-semibold tracking-tight text-ink"
+              >
+                {section.label}
+              </label>
+              <p className="mt-1 text-sm text-ink-muted">
+                {section.description}
+              </p>
+              <textarea
+                id={inputId}
+                rows={3}
+                value={state.profile[section.field]}
+                onChange={(event) =>
+                  onUpdateProfile({ [section.field]: event.target.value })
+                }
+                placeholder={section.placeholder}
+                className="mt-3 w-full rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70"
+              />
+            </section>
+          );
+        })}
+      </div>
+
+      <section
+        aria-labelledby={`${fieldIdPrefix}-portability-heading`}
+        className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+      >
+        <div className="border-b border-hairline pb-4">
+          <h2
+            id={`${fieldIdPrefix}-portability-heading`}
+            className="text-base font-semibold tracking-tight text-ink"
+          >
+            Export &amp; Portability
+          </h2>
+          <p className="mt-1 text-sm text-ink-muted">
+            Copy a structured markdown summary of your palette, rules, and
+            shopping list, or back up and restore your wardrobe JSON locally.
+          </p>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap">
+          <button
+            type="button"
+            onClick={() => {
+              void handleCopyShoppingContext();
+            }}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md bg-ink px-4 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90"
+          >
+            {copyFeedback?.kind === "success" ? (
+              <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+            )}
+            <span>
+              {copyFeedback?.kind === "success"
+                ? "Copied"
+                : "Copy Shopping List"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleExportJson}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+          >
+            <Download className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Export JSON</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleImportClick}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+          >
+            <Upload className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Import JSON</span>
+          </button>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".json,application/json"
+            aria-label="Import wardrobe backup JSON"
+            tabIndex={-1}
+            onChange={(event) => {
+              void handleFileChange(event);
+            }}
+            className="sr-only"
+          />
+        </div>
+
+        {copyFeedback ? (
+          <p
+            role={copyFeedback.kind === "error" ? "alert" : "status"}
+            aria-live="polite"
+            className={
+              copyFeedback.kind === "error"
+                ? "mt-3 text-sm text-danger"
+                : "mt-3 text-sm text-ink-muted"
+            }
+          >
+            {copyFeedback.text}
+          </p>
+        ) : null}
+
+        {importFeedback ? (
+          <p
+            role={importFeedback.kind === "error" ? "alert" : "status"}
+            aria-live="polite"
+            className={
+              importFeedback.kind === "error"
+                ? "mt-3 text-sm text-danger"
+                : "mt-3 text-sm text-ink-muted"
+            }
+          >
+            {importFeedback.text}
+          </p>
+        ) : null}
+      </section>
+    </div>
+  );
+}

@@ -1,0 +1,598 @@
+import { Check } from "lucide-react";
+import { type FormEvent, useId, useState } from "react";
+import { GarmentIllustration } from "@/components/GarmentIllustration";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import type {
+  NewWardrobeItem,
+  WardrobeItemPatch,
+} from "@/hooks/useWardrobeStore";
+import { cn } from "@/lib/utils";
+import {
+  type Category,
+  type ColorPalette,
+  GARMENT_CATEGORIES,
+  GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_LABEL_BY_TYPE,
+  GARMENT_TYPES,
+  type GarmentType,
+  ITEM_STATUSES,
+  type ItemStatus,
+  SEASONS,
+  type Season,
+  type WardrobeItem,
+} from "@/types/wardrobe";
+
+export interface ItemDetailSheetProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  item: WardrobeItem | null;
+  activePalette: ColorPalette;
+  onSaveNew: (item: NewWardrobeItem) => void;
+  onUpdateItem: (id: string, updates: WardrobeItemPatch) => void;
+  onSetStatus: (id: string, status: ItemStatus) => void;
+  onDeleteItem: (id: string) => void;
+}
+
+interface ItemDraft {
+  title: string;
+  category: Category;
+  garmentType: GarmentType;
+  colorName: string;
+  colorHex: string;
+  season: Season;
+  status: ItemStatus;
+  notes: string;
+}
+
+const FALLBACK_SWATCH = {
+  name: "Navy",
+  hex: "#1E2A3A",
+} as const;
+
+const GARMENT_TYPES_BY_CATEGORY: Record<Category, readonly GarmentType[]> = {
+  Bottoms: GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Bottoms",
+  ),
+  Shoes: GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Shoes",
+  ),
+  "Base Tops": GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Base Tops",
+  ),
+  "Layers & Outerwear": GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Layers & Outerwear",
+  ),
+  Accessories: GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Accessories",
+  ),
+};
+
+function getFirstGarmentType(category: Category): GarmentType {
+  return GARMENT_TYPES_BY_CATEGORY[category][0] ?? "jeans";
+}
+
+function createDraft(
+  item: WardrobeItem | null,
+  activePalette: ColorPalette,
+): ItemDraft {
+  if (item !== null) {
+    return {
+      title: item.title,
+      category: item.category,
+      garmentType: item.garmentType,
+      colorName: item.colorName,
+      colorHex: item.colorHex,
+      season: item.season,
+      status: item.status,
+      notes: item.notes,
+    };
+  }
+
+  const defaultCategory = GARMENT_CATEGORIES[0];
+  const defaultSwatch = activePalette.swatches[0] ?? FALLBACK_SWATCH;
+
+  return {
+    title: "",
+    category: defaultCategory,
+    garmentType: getFirstGarmentType(defaultCategory),
+    colorName: defaultSwatch.name,
+    colorHex: defaultSwatch.hex,
+    season: SEASONS[0],
+    status: "Need",
+    notes: "",
+  };
+}
+
+/** Add/edit slide-over sheet for a single wardrobe item with status, silhouette, and swatch controls. */
+export function ItemDetailSheet({
+  open,
+  onOpenChange,
+  item,
+  activePalette,
+  onSaveNew,
+  onUpdateItem,
+  onSetStatus,
+  onDeleteItem,
+}: ItemDetailSheetProps) {
+  const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
+  const [prevResetKey, setPrevResetKey] = useState(resetKey);
+  const [draft, setDraft] = useState<ItemDraft>(() =>
+    createDraft(item, activePalette),
+  );
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
+
+  if (resetKey !== prevResetKey) {
+    setPrevResetKey(resetKey);
+    if (open) {
+      const nextDraft = createDraft(item, activePalette);
+      setDraft(nextDraft);
+      setValidationError(null);
+      setDeleteDialogOpen(false);
+      setColorPickerOpen(item === null);
+    }
+  }
+
+  const fieldIdPrefix = useId();
+  const titleId = `${fieldIdPrefix}-title`;
+  const categoryId = `${fieldIdPrefix}-category`;
+  const seasonId = `${fieldIdPrefix}-season`;
+  const colorNameId = `${fieldIdPrefix}-color-name`;
+  const notesId = `${fieldIdPrefix}-notes`;
+
+  const isEditMode = item !== null;
+  const silhouettesInCategory = GARMENT_TYPES_BY_CATEGORY[draft.category];
+  const trimmedColorLabel = draft.colorName.trim();
+
+  function handleStatusSelect(nextStatus: ItemStatus) {
+    setDraft((prev) => ({ ...prev, status: nextStatus }));
+    if (item !== null) {
+      onSetStatus(item.id, nextStatus);
+    }
+  }
+
+  function handleCategoryChange(nextCategory: Category) {
+    setDraft((prev) => {
+      const belongsToNext =
+        GARMENT_CATEGORY_BY_TYPE[prev.garmentType] === nextCategory;
+      return {
+        ...prev,
+        category: nextCategory,
+        garmentType: belongsToNext
+          ? prev.garmentType
+          : getFirstGarmentType(nextCategory),
+      };
+    });
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const trimmedTitle = draft.title.trim();
+    const trimmedColorName = draft.colorName.trim();
+
+    if (trimmedTitle.length === 0) {
+      setValidationError("Enter a title for this item.");
+      return;
+    }
+
+    if (trimmedColorName.length === 0) {
+      setValidationError("Enter a color label.");
+      return;
+    }
+
+    const payload: NewWardrobeItem = {
+      title: trimmedTitle,
+      category: draft.category,
+      garmentType: draft.garmentType,
+      colorName: trimmedColorName,
+      colorHex: draft.colorHex.toUpperCase(),
+      season: draft.season,
+      status: draft.status,
+      notes: draft.notes,
+    };
+
+    if (item === null) {
+      onSaveNew(payload);
+    } else {
+      onUpdateItem(item.id, payload);
+    }
+    onOpenChange(false);
+  }
+
+  function handleConfirmDelete() {
+    if (item === null) {
+      return;
+    }
+    onDeleteItem(item.id);
+    setDeleteDialogOpen(false);
+    onOpenChange(false);
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent>
+        <SheetHeader>
+          <SheetTitle>{isEditMode ? "Edit Item" : "Add Item"}</SheetTitle>
+          <SheetDescription>
+            {isEditMode
+              ? "Update status, silhouette, color, and notes."
+              : "Add a garment to your capsule roadmap."}
+          </SheetDescription>
+        </SheetHeader>
+
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+            <fieldset>
+              <legend className="sr-only">Item status</legend>
+              <div className="grid grid-cols-3 gap-1 rounded-lg border border-hairline bg-surface-muted p-1">
+                {ITEM_STATUSES.map((status) => {
+                  const isSelected = draft.status === status;
+                  return (
+                    <button
+                      key={status}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => handleStatusSelect(status)}
+                      className={cn(
+                        "min-h-11 rounded-md px-3 text-sm font-medium transition-colors",
+                        isSelected
+                          ? "bg-ink text-surface"
+                          : "text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      {status}
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <div className="relative flex flex-col items-center rounded-xl border border-hairline bg-canvas px-4 py-5">
+              {draft.status === "Upgrade" ? (
+                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] leading-none font-medium text-ink">
+                  Upgrade
+                </span>
+              ) : null}
+              <div className="h-28 w-28">
+                <GarmentIllustration
+                  garmentType={draft.garmentType}
+                  fillHex={draft.colorHex}
+                  status={draft.status}
+                  title={
+                    draft.title.trim() ||
+                    GARMENT_LABEL_BY_TYPE[draft.garmentType]
+                  }
+                />
+              </div>
+              <p className="mt-2 text-xs text-ink-muted">
+                {GARMENT_LABEL_BY_TYPE[draft.garmentType]}
+                {trimmedColorLabel ? ` · ${trimmedColorLabel}` : ""}
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor={titleId}
+                className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+              >
+                Title
+              </label>
+              <input
+                id={titleId}
+                type="text"
+                value={draft.title}
+                onChange={(event) => {
+                  setDraft((prev) => ({ ...prev, title: event.target.value }));
+                  setValidationError(null);
+                }}
+                placeholder={`e.g. ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
+                className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70"
+              />
+            </div>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={categoryId}
+                  className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+                >
+                  Category
+                </label>
+                <select
+                  id={categoryId}
+                  value={draft.category}
+                  onChange={(event) =>
+                    handleCategoryChange(event.target.value as Category)
+                  }
+                  className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink"
+                >
+                  {GARMENT_CATEGORIES.map((category) => (
+                    <option key={category} value={category}>
+                      {category}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor={seasonId}
+                  className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+                >
+                  Season
+                </label>
+                <select
+                  id={seasonId}
+                  value={draft.season}
+                  onChange={(event) =>
+                    setDraft((prev) => ({
+                      ...prev,
+                      season: event.target.value as Season,
+                    }))
+                  }
+                  className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink"
+                >
+                  {SEASONS.map((season) => (
+                    <option key={season} value={season}>
+                      {season}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <fieldset className="space-y-2">
+              <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+                Silhouette
+              </legend>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                {silhouettesInCategory.map((garmentType) => {
+                  const isSelected = draft.garmentType === garmentType;
+                  return (
+                    <button
+                      key={garmentType}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() =>
+                        setDraft((prev) => ({ ...prev, garmentType }))
+                      }
+                      className={cn(
+                        "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-center transition-colors",
+                        isSelected
+                          ? "border-ink bg-surface ring-1 ring-ink"
+                          : "border-hairline bg-canvas hover:bg-surface",
+                      )}
+                    >
+                      <div className="h-10 w-10">
+                        <GarmentIllustration
+                          garmentType={garmentType}
+                          fillHex={draft.colorHex}
+                          status={draft.status}
+                          title={GARMENT_LABEL_BY_TYPE[garmentType]}
+                        />
+                      </div>
+                      <span className="text-[11px] leading-tight text-ink">
+                        {GARMENT_LABEL_BY_TYPE[garmentType]}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </fieldset>
+
+            <fieldset className="space-y-3">
+              <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+                Color
+              </legend>
+
+              <div className="flex items-center justify-between gap-3 rounded-lg border border-hairline bg-canvas p-2.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="h-11 w-16 shrink-0 rounded-md border border-ink/15"
+                    style={{ backgroundColor: draft.colorHex }}
+                  />
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-ink">
+                      {trimmedColorLabel || "Selected color"}
+                    </p>
+                    <p className="truncate text-xs text-ink-muted">
+                      {activePalette.name}
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  aria-expanded={colorPickerOpen}
+                  onClick={() => setColorPickerOpen((prev) => !prev)}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                >
+                  {colorPickerOpen ? "Done" : "Change"}
+                </button>
+              </div>
+
+              {colorPickerOpen ? (
+                <div className="space-y-3 rounded-lg border border-hairline bg-surface p-3">
+                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                    {activePalette.swatches.map((swatch) => {
+                      const isSelected =
+                        draft.colorHex.toUpperCase() ===
+                          swatch.hex.toUpperCase() &&
+                        draft.colorName.trim() === swatch.name;
+                      return (
+                        <button
+                          key={`${swatch.name}-${swatch.hex}`}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            setDraft((prev) => ({
+                              ...prev,
+                              colorHex: swatch.hex,
+                              colorName: swatch.name,
+                            }));
+                            setValidationError(null);
+                            if (item !== null) {
+                              setColorPickerOpen(false);
+                            }
+                          }}
+                          className={cn(
+                            "flex min-h-11 flex-col items-start gap-1.5 rounded-lg border p-2 text-left transition-colors",
+                            isSelected
+                              ? "border-ink bg-surface font-medium text-ink ring-1 ring-ink"
+                              : "border-hairline bg-canvas text-ink hover:bg-surface",
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="relative block h-10 w-full rounded-md border border-ink/15"
+                            style={{ backgroundColor: swatch.hex }}
+                          >
+                            {isSelected ? (
+                              <span className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow-xs ring-1 ring-ink/15">
+                                <Check className="h-3 w-3" aria-hidden="true" />
+                              </span>
+                            ) : null}
+                          </span>
+                          <span className="text-xs leading-tight text-ink">
+                            {swatch.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="space-y-1">
+                    <label
+                      htmlFor={colorNameId}
+                      className="block text-xs text-ink-muted"
+                    >
+                      Color label
+                    </label>
+                    <input
+                      id={colorNameId}
+                      type="text"
+                      value={draft.colorName}
+                      onChange={(event) => {
+                        setDraft((prev) => ({
+                          ...prev,
+                          colorName: event.target.value,
+                        }));
+                        setValidationError(null);
+                      }}
+                      placeholder="e.g. Washed Olive"
+                      className="min-h-11 w-full rounded-md border border-hairline bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70"
+                    />
+                  </div>
+                </div>
+              ) : null}
+            </fieldset>
+
+            <div className="space-y-1.5">
+              <label
+                htmlFor={notesId}
+                className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+              >
+                Notes
+              </label>
+              <textarea
+                id={notesId}
+                rows={3}
+                value={draft.notes}
+                onChange={(event) =>
+                  setDraft((prev) => ({ ...prev, notes: event.target.value }))
+                }
+                placeholder="Fit, fabric, brand, or replacement notes…"
+                className="w-full rounded-md border border-hairline bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70"
+              />
+            </div>
+
+            {validationError !== null ? (
+              <p role="alert" className="text-sm text-danger">
+                {validationError}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-4">
+            {isEditMode ? (
+              <button
+                type="button"
+                onClick={() => setDeleteDialogOpen(true)}
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-hairline px-4 py-2 text-sm font-medium text-danger transition-colors hover:bg-surface-muted"
+              >
+                Delete
+              </button>
+            ) : (
+              <span />
+            )}
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="inline-flex min-h-11 items-center justify-center rounded-md border border-hairline bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90"
+              >
+                {isEditMode ? "Save changes" : "Add item"}
+              </button>
+            </div>
+          </div>
+        </form>
+
+        {item !== null ? (
+          <AlertDialog
+            open={deleteDialogOpen}
+            onOpenChange={setDeleteDialogOpen}
+          >
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Delete “{item.title}”?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  This removes the item from your wardrobe roadmap. This action
+                  cannot be undone.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={handleConfirmDelete}
+                  className="bg-danger text-surface"
+                >
+                  Delete item
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        ) : null}
+      </SheetContent>
+    </Sheet>
+  );
+}

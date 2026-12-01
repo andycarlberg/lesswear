@@ -191,7 +191,7 @@
         "W2-integrate"
       ],
       "model": "flash",
-      "status": "pending",
+      "status": "done",
       "owned_paths": [
         "src/components/WardrobeView.tsx",
         "src/components/OnboardingView.tsx"
@@ -207,12 +207,12 @@
         "W2-integrate"
       ],
       "model": "flash",
-      "status": "pending",
+      "status": "done",
       "owned_paths": [
         "src/components/ItemDetailSheet.tsx"
       ],
       "acceptance": "Uses minimal shadcn Sheet & AlertDialog, 3-way status control at top, live GarmentIllustration preview, palette swatch picker + custom hex, notes, and confirmed delete",
-      "details": "Export `ItemDetailSheetProps` (`{ open: boolean; onOpenChange: (open: boolean) => void; item: WardrobeItem | null; activePalette: ColorPalette; onSaveNew: (item: NewWardrobeItem) => void; onUpdateItem: (id: string, updates: WardrobeItemPatch) => void; onSetStatus: (id: string, status: ItemStatus) => void; onDeleteItem: (id: string) => void }`) and `ItemDetailSheet`. Import `NewWardrobeItem` and `WardrobeItemPatch` from `@/hooks/useWardrobeStore`, `Sheet*` from `@/components/ui/sheet`, `AlertDialog*` from `@/components/ui/alert-dialog`, `GarmentIllustration` from `@/components/GarmentIllustration`, `isValidHex` from `@/lib/color`, and enums/maps from `@/types/wardrobe`.\n- Top of sheet: prominent 3-way segmented control (`Need` | `Owned` | `Upgrade`, `min-h-11`); in Edit mode (`item !== null`), clicking immediately calls `onSetStatus(item.id, nextStatus)` while syncing local draft state.\n- Live `<GarmentIllustration>` preview with HTML `Upgrade` corner pill outside SVG when draft status is `'Upgrade'`.\n- Editable fields: Title, Category (`GARMENT_CATEGORIES` — changing Category auto-switches `garmentType` to the first silhouette in that category if current doesn't belong), Season (`SEASONS`), visual Silhouette picker (mini `<GarmentIllustration>` buttons for silhouettes in the selected Category), Palette Swatch picker from `activePalette.swatches` + optional custom `#RRGGBB` hex & color name inputs (validated with `isValidHex`), and multi-line Notes textarea.\n- Reset draft state cleanly whenever `open` or `item?.id` changes. Save updates/adds and closes; secondary Delete button in Edit mode opens `AlertDialog` confirmation before calling `onDeleteItem(item.id)` and closing."
+      "details": "Export `ItemDetailSheetProps` (`{ open: boolean; onOpenChange: (open: boolean) => void; item: WardrobeItem | null; activePalette: ColorPalette; onSaveNew: (item: NewWardrobeItem) => void; onUpdateItem: (id: string, updates: WardrobeItemPatch) => void; onSetStatus: (id: string, status: ItemStatus) => void; onDeleteItem: (id: string) => void }`) and `ItemDetailSheet`. Import `NewWardrobeItem` and `WardrobeItemPatch` from `@/hooks/useWardrobeStore`, `Sheet*` from `@/components/ui/sheet`, `AlertDialog*` from `@/components/ui/alert-dialog`, `GarmentIllustration` from `@/components/GarmentIllustration`, `isValidHex` from `@/lib/color`, and enums/maps from `@/types/wardrobe`.\n- Top of sheet: prominent 3-way segmented control (`Need` | `Owned` | `Upgrade`, `min-h-11`); in Edit mode (`item !== null`), clicking immediately calls `onSetStatus(item.id, nextStatus)` while syncing local draft state.\n- Live `<GarmentIllustration>` preview with HTML `Upgrade` corner pill outside SVG when draft status is `'Upgrade'`.\n- Editable fields: Title, Category (`GARMENT_CATEGORIES` \u2014 changing Category auto-switches `garmentType` to the first silhouette in that category if current doesn't belong), Season (`SEASONS`), visual Silhouette picker (mini `<GarmentIllustration>` buttons for silhouettes in the selected Category), Palette Swatch picker from `activePalette.swatches` + optional custom `#RRGGBB` hex & color name inputs (validated with `isValidHex`), and multi-line Notes textarea.\n- Reset draft state cleanly whenever `open` or `item?.id` changes. Save updates/adds and closes; secondary Delete button in Edit mode opens `AlertDialog` confirmation before calling `onDeleteItem(item.id)` and closing."
     },
     {
       "id": "W3-reference-view",
@@ -222,7 +222,7 @@
         "W2-integrate"
       ],
       "model": "flash",
-      "status": "pending",
+      "status": "done",
       "owned_paths": [
         "src/components/ReferenceView.tsx"
       ],
@@ -239,7 +239,7 @@
         "W3-reference-view"
       ],
       "model": "flash",
-      "status": "pending",
+      "status": "done",
       "owned_paths": [
         "src/App.tsx"
       ],
@@ -258,7 +258,8 @@
       "owned_paths": [
         "README.md"
       ],
-      "acceptance": "pnpm check and pnpm build pass, preview serves offline PWA cleanly, relative dist paths verified, README documents app and .workflow orchestration"
+      "acceptance": "pnpm check and pnpm build pass, preview serves offline PWA cleanly, relative dist paths verified, README documents app and .workflow orchestration",
+      "details": "Write a crisp, well-structured README.md at /home/andyc/Projects/lesswear/README.md covering:\n1. Lesswear (https://lesswear.app) — static, offline-first capsule wardrobe roadmap PWA inspired by 2015-era Cladwell Roadmaps and Dieter Rams / Kinfolk minimalism. Flexible capsule size (never anchor to '30 pieces'), store-recognizable paint-chip color palettes, and 27 minimalist garment SVGs.\n2. Core Philosophy & Explicit Anti-Goals (no photo uploads/camera capture, no IndexedDB, no daily outfit/weather picker, no wear-count/laundry tracking, no backend/auth).\n3. Features: Onboarding palette preview, Wardrobe gap-tracking grid (Need / Owned / Upgrade), focused Item Detail drawer (shows single intended color by default with one-tap Change picker), Reference palette board (large paint chips + crossed-out Avoid mini-swatches, explicit Option A+ re-seed), Export & Portability (plain-English Markdown shopping list copy without hex clutter + versioned JSON backup/restore), and dev-only ?preview=garments SVG contact sheet.\n4. Tech Stack: Vite, React, strict TypeScript, Tailwind CSS v4, thin Radix Dialog/AlertDialog wrappers, lucide-react, Biome, Vitest, and vite-plugin-pwa (Workbox generateSW, relative ./ paths compatible with both GitHub Pages and Vercel).\n5. Local Development & Scripts: mise + pnpm install, pnpm dev, pnpm check (tsc --noEmit, biome check ., vitest run), pnpm build, pnpm preview.\n6. Orchestration (.workflow/): Brief overview of the Noodle-lite 4-wave DAG in .workflow/orders.json, .workflow/brain.md, and .workflow/run.py (parallel execution, deterministic gates, local CodeRabbit CLI, bounded repair, additive-only reflect).\n7. Post-MVP Ideas: Wider palette library and offline palette recommender (no photos/backend).\nAlso verify `pnpm check`, `pnpm build`, and post-build `pnpm test` pass cleanly."
     }
   ]
 }

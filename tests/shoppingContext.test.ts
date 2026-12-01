@@ -87,16 +87,17 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("### Need (1)");
     expect(md).toContain(
-      "**Soft White OCBD** (Base Tops) — Soft White (#F4F3EE) · Year-Round — Heavyweight oxford cloth",
+      "**Soft White OCBD** (Base Tops) — Soft White · Year-Round — Heavyweight oxford cloth",
     );
 
     expect(md).toContain("### Upgrade (1)");
     expect(md).toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal (#363B40) · Cold",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold",
     );
     expect(md).not.toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal (#363B40) · Cold —",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold —",
     );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     expect(md).not.toContain("Dark Indigo Jeans");
     expect(md).not.toContain("Already have");

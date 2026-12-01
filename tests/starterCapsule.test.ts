@@ -61,6 +61,14 @@ describe("palettes", () => {
       for (const swatch of palette.swatches) {
         expect(swatch.hex).toMatch(HEX_COLOR_PATTERN);
       }
+      for (const avoidEntry of palette.avoid) {
+        expect(avoidEntry.label.trim().length).toBeGreaterThan(0);
+        expect(avoidEntry.sampleHexes.length).toBeGreaterThanOrEqual(1);
+        expect(avoidEntry.sampleHexes.length).toBeLessThanOrEqual(3);
+        for (const hex of avoidEntry.sampleHexes) {
+          expect(hex).toMatch(HEX_COLOR_PATTERN);
+        }
+      }
     }
   });
 });

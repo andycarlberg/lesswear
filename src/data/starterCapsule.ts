@@ -27,9 +27,9 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Mid-weight 12-13oz cotton denim with a clean straight leg and no distressing.",
     colors: {
-      "cool-neutral": "Dark Indigo",
+      "cool-neutral": "Navy",
       "warm-earth": "Dark Indigo",
-      "high-contrast": "Raw Indigo",
+      "high-contrast": "Navy",
       monochrome: "Navy",
     },
   },
@@ -41,10 +41,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Brushed cotton twill with light stretch; hemmed with minimal break for casual or smart wear.",
     colors: {
-      "cool-neutral": "Cool Stone",
-      "warm-earth": "Warm Khaki",
+      "cool-neutral": "Stone",
+      "warm-earth": "Khaki",
       "high-contrast": "Charcoal",
-      monochrome: "Mid-Gray",
+      monochrome: "Stone",
     },
   },
   {
@@ -56,7 +56,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "Four-season worsted wool or wool-blend drape; tailored waist with a gentle taper.",
     colors: {
       "cool-neutral": "Charcoal",
-      "warm-earth": "Warm Charcoal",
+      "warm-earth": "Chocolate Brown",
       "high-contrast": "Black",
       monochrome: "Charcoal",
     },
@@ -69,9 +69,9 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "7-inch or 8-inch inseam in breathable organic cotton twill sitting cleanly above the knee.",
     colors: {
-      "cool-neutral": "Cool Olive",
+      "cool-neutral": "Olive",
       "warm-earth": "Olive",
-      "high-contrast": "Dark Navy",
+      "high-contrast": "Navy",
       monochrome: "Stone",
     },
   },
@@ -83,8 +83,8 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Structured heavyweight French terry with a tailored ankle cuff for travel and off-duty days.",
     colors: {
-      "cool-neutral": "Midnight Navy",
-      "warm-earth": "Warm Charcoal",
+      "cool-neutral": "Navy",
+      "warm-earth": "Olive",
       "high-contrast": "Charcoal",
       monochrome: "Charcoal",
     },
@@ -98,7 +98,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "Low-profile full-grain leather court sneakers with tonal stitching and minimal branding.",
     colors: {
       "cool-neutral": "Soft White",
-      "warm-earth": "Cream/Ecru",
+      "warm-earth": "Cream",
       "high-contrast": "Crisp White",
       monochrome: "White",
     },
@@ -111,7 +111,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Goodyear-welted calfskin or suede with a slim rubber lug sole for wet weather.",
     colors: {
-      "cool-neutral": "Dark Brown Leather",
+      "cool-neutral": "Dark Brown",
       "warm-earth": "Chocolate Brown",
       "high-contrast": "Black",
       monochrome: "Black",
@@ -125,7 +125,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Unlined leather or suede loafers suited for sockless summer wear and smart-casual trousers.",
     colors: {
-      "cool-neutral": "Dark Brown Leather",
+      "cool-neutral": "Dark Brown",
       "warm-earth": "Chocolate Brown",
       "high-contrast": "Black",
       monochrome: "Black",
@@ -139,7 +139,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Plain-toe full-grain leather derbies that bridge tailored trousers and dark denim.",
     colors: {
-      "cool-neutral": "Dark Brown Leather",
+      "cool-neutral": "Dark Brown",
       "warm-earth": "Chocolate Brown",
       "high-contrast": "Black",
       monochrome: "Black",
@@ -154,7 +154,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "180-210gsm combed cotton jersey with a ribbed collar that holds its shape under layers.",
     colors: {
       "cool-neutral": "Soft White",
-      "warm-earth": "Cream/Ecru",
+      "warm-earth": "Cream",
       "high-contrast": "Crisp White",
       monochrome: "White",
     },
@@ -167,10 +167,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Relaxed everyday cotton jersey; hits mid-fly without clinging or boxy excess.",
     colors: {
-      "cool-neutral": "Dove Gray",
-      "warm-earth": "Oatmeal",
-      "high-contrast": "Mid-Gray",
-      monochrome: "Heather Gray",
+      "cool-neutral": "Stone",
+      "warm-earth": "Khaki",
+      "high-contrast": "Light Gray",
+      monochrome: "Light Gray",
     },
   },
   {
@@ -181,10 +181,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Mid-weight interlock cotton with snug ribbed cuffs for easy layering under overshirts.",
     colors: {
-      "cool-neutral": "Slate Blue",
-      "warm-earth": "Oatmeal",
-      "high-contrast": "Slate",
-      monochrome: "Slate",
+      "cool-neutral": "Light Blue",
+      "warm-earth": "Cream",
+      "high-contrast": "Light Gray",
+      monochrome: "Light Gray",
     },
   },
   {
@@ -195,10 +195,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
     colors: {
-      "cool-neutral": "Dove Gray",
+      "cool-neutral": "Stone",
       "warm-earth": "Forest Green",
-      "high-contrast": "Mid-Gray",
-      monochrome: "Heather Gray",
+      "high-contrast": "Light Gray",
+      monochrome: "Light Gray",
     },
   },
   {
@@ -210,7 +210,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
     colors: {
       "cool-neutral": "Light Blue",
-      "warm-earth": "Chambray",
+      "warm-earth": "Chambray Blue",
       "high-contrast": "Light Blue",
       monochrome: "White",
     },
@@ -223,10 +223,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Double-brushed cotton flannel with subtle depth; worn buttoned or open over a tee.",
     colors: {
-      "cool-neutral": "Cool Burgundy",
+      "cool-neutral": "Burgundy",
       "warm-earth": "Rust",
       "high-contrast": "Burgundy",
-      monochrome: "Muted Olive",
+      monochrome: "Olive",
     },
   },
   {
@@ -237,7 +237,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Breathable linen-cotton slub weave with a relaxed drape and straight hem.",
     colors: {
-      "cool-neutral": "Sage",
+      "cool-neutral": "Pine Green",
       "warm-earth": "Terracotta",
       "high-contrast": "Light Blue",
       monochrome: "Stone",
@@ -254,7 +254,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "cool-neutral": "Dusty Teal",
       "warm-earth": "Forest Green",
       "high-contrast": "Cobalt",
-      monochrome: "Deep Navy",
+      monochrome: "Navy",
     },
   },
   {
@@ -268,7 +268,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "cool-neutral": "Pine Green",
       "warm-earth": "Mustard",
       "high-contrast": "Emerald",
-      monochrome: "Slate",
+      monochrome: "Charcoal",
     },
   },
   {
@@ -279,10 +279,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
     colors: {
-      "cool-neutral": "Muted Plum",
-      "warm-earth": "Warm Burgundy",
-      "high-contrast": "Slate",
-      monochrome: "Deep Navy",
+      "cool-neutral": "Burgundy",
+      "warm-earth": "Terracotta",
+      "high-contrast": "Navy",
+      monochrome: "Navy",
     },
   },
   {
@@ -294,7 +294,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
       "Substantial lambswool or cotton-merino knit that doubles as indoor outerwear.",
     colors: {
       "cool-neutral": "Charcoal",
-      "warm-earth": "Warm Charcoal",
+      "warm-earth": "Chocolate Brown",
       "high-contrast": "Charcoal",
       monochrome: "Charcoal",
     },
@@ -307,10 +307,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Heavy 9-11oz brushed cotton twill cut slightly boxy to layer cleanly over knitwear.",
     colors: {
-      "cool-neutral": "Cool Olive",
+      "cool-neutral": "Olive",
       "warm-earth": "Olive",
-      "high-contrast": "Dark Navy",
-      monochrome: "Muted Olive",
+      "high-contrast": "Navy",
+      monochrome: "Olive",
     },
   },
   {
@@ -321,9 +321,9 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Soft-shouldered hopsack wool or cotton-linen blend that dresses up denim or trousers.",
     colors: {
-      "cool-neutral": "Midnight Navy",
+      "cool-neutral": "Navy",
       "warm-earth": "Dark Indigo",
-      "high-contrast": "Dark Navy",
+      "high-contrast": "Navy",
       monochrome: "Navy",
     },
   },
@@ -335,7 +335,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Water-resistant waxed or dry-finish cotton canvas with clean utility pockets.",
     colors: {
-      "cool-neutral": "Cool Olive",
+      "cool-neutral": "Olive",
       "warm-earth": "Olive",
       "high-contrast": "Black",
       monochrome: "Charcoal",
@@ -351,7 +351,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     colors: {
       "cool-neutral": "Charcoal",
       "warm-earth": "Chocolate Brown",
-      "high-contrast": "Dark Navy",
+      "high-contrast": "Navy",
       monochrome: "Black",
     },
   },
@@ -363,7 +363,7 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "1.25-inch full-grain vegetable-tanned leather strap with a matte brushed buckle.",
     colors: {
-      "cool-neutral": "Dark Brown Leather",
+      "cool-neutral": "Dark Brown",
       "warm-earth": "Chocolate Brown",
       "high-contrast": "Black",
       monochrome: "Black",
@@ -377,10 +377,10 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
     colors: {
-      "cool-neutral": "Cool Stone",
-      "warm-earth": "Warm Charcoal",
-      "high-contrast": "Mid-Gray",
-      monochrome: "Mid-Gray",
+      "cool-neutral": "Stone",
+      "warm-earth": "Khaki",
+      "high-contrast": "Light Gray",
+      monochrome: "Light Gray",
     },
   },
   {
@@ -405,9 +405,9 @@ const STARTER_SLOTS: readonly StarterSlot[] = [
     notes:
       "Heavy 18oz waxed canvas with reinforced leather handles for daily carry or overnight trips.",
     colors: {
-      "cool-neutral": "Midnight Navy",
+      "cool-neutral": "Navy",
       "warm-earth": "Olive",
-      "high-contrast": "Dark Navy",
+      "high-contrast": "Navy",
       monochrome: "Charcoal",
     },
   },

@@ -137,6 +137,11 @@ export const PALETTE_IDS = [
 
 export type PaletteId = (typeof PALETTE_IDS)[number];
 
+export interface AvoidColorGuidance {
+  label: string;
+  sampleHexes: readonly string[];
+}
+
 export interface ColorPalette {
   id: PaletteId;
   name: string;
@@ -144,7 +149,7 @@ export interface ColorPalette {
   anchors: readonly string[];
   topsAndLayers: readonly string[];
   accents: readonly string[];
-  avoid: readonly string[];
+  avoid: readonly AvoidColorGuidance[];
   swatches: readonly ColorSwatch[];
 }
 
