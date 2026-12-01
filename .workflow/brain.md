@@ -4,7 +4,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 
 ## Visual & Editorial Restraint
 - Inspired by Dieter Rams, Kinfolk, and 2015-era Cladwell Roadmaps: warm off-white paper canvas (`#F7F6F3`), crisp ink (`#1F2428`), subtle hairlines (`#E2DFD7`), generous whitespace, and 44px+ mobile tap targets.
-- Wardrobe cards show only the `GarmentIllustration` SVG, plain-English title, and an HTML/CSS corner pill (`Need` with solid hairline border on recessed dashed card framing for `Need`, `Upgrade` pill for `Upgrade`, no pill on solid white card for `Owned`) — no notes, tags, or hex codes on grid cards.
+- Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
 - All 27 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
