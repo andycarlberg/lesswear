@@ -1,0 +1,165 @@
+export const GARMENT_CATEGORIES = [
+  "Bottoms",
+  "Shoes",
+  "Base Tops",
+  "Layers & Outerwear",
+  "Accessories",
+] as const;
+
+export type Category = (typeof GARMENT_CATEGORIES)[number];
+
+export const SEASONS = ["Year-Round", "Warm", "Cold"] as const;
+
+export type Season = (typeof SEASONS)[number];
+
+export const ITEM_STATUSES = ["Need", "Owned", "Upgrade"] as const;
+
+export type ItemStatus = (typeof ITEM_STATUSES)[number];
+
+export const GARMENT_TYPES = [
+  "jeans",
+  "chinos",
+  "trousers",
+  "shorts",
+  "joggers",
+  "sneakers",
+  "boots",
+  "loafers",
+  "dress-shoes",
+  "crewneck-tee",
+  "long-sleeve-tee",
+  "henley",
+  "ocbd",
+  "flannel",
+  "short-sleeve-shirt",
+  "polo",
+  "sweater",
+  "quarter-zip",
+  "cardigan",
+  "overshirt",
+  "blazer",
+  "jacket",
+  "coat",
+  "belt",
+  "watch",
+  "sunglasses",
+  "bag",
+] as const;
+
+export type GarmentType = (typeof GARMENT_TYPES)[number];
+
+export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
+  jeans: "Bottoms",
+  chinos: "Bottoms",
+  trousers: "Bottoms",
+  shorts: "Bottoms",
+  joggers: "Bottoms",
+  sneakers: "Shoes",
+  boots: "Shoes",
+  loafers: "Shoes",
+  "dress-shoes": "Shoes",
+  "crewneck-tee": "Base Tops",
+  "long-sleeve-tee": "Base Tops",
+  henley: "Base Tops",
+  ocbd: "Base Tops",
+  flannel: "Base Tops",
+  "short-sleeve-shirt": "Base Tops",
+  polo: "Base Tops",
+  sweater: "Layers & Outerwear",
+  "quarter-zip": "Layers & Outerwear",
+  cardigan: "Layers & Outerwear",
+  overshirt: "Layers & Outerwear",
+  blazer: "Layers & Outerwear",
+  jacket: "Layers & Outerwear",
+  coat: "Layers & Outerwear",
+  belt: "Accessories",
+  watch: "Accessories",
+  sunglasses: "Accessories",
+  bag: "Accessories",
+};
+
+export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
+  jeans: "Jeans",
+  chinos: "Chinos",
+  trousers: "Trousers",
+  shorts: "Shorts",
+  joggers: "Joggers",
+  sneakers: "Sneakers",
+  boots: "Boots",
+  loafers: "Loafers",
+  "dress-shoes": "Dress Shoes",
+  "crewneck-tee": "Crewneck Tee",
+  "long-sleeve-tee": "Long-Sleeve Tee",
+  henley: "Henley",
+  ocbd: "OCBD Shirt",
+  flannel: "Flannel Shirt",
+  "short-sleeve-shirt": "Short-Sleeve Shirt",
+  polo: "Polo",
+  sweater: "Sweater",
+  "quarter-zip": "Quarter-Zip",
+  cardigan: "Cardigan",
+  overshirt: "Overshirt",
+  blazer: "Blazer",
+  jacket: "Jacket",
+  coat: "Coat",
+  belt: "Belt",
+  watch: "Watch",
+  sunglasses: "Sunglasses",
+  bag: "Bag",
+};
+
+export interface WardrobeItem {
+  id: string;
+  title: string;
+  category: Category;
+  garmentType: GarmentType;
+  colorName: string;
+  colorHex: string;
+  season: Season;
+  status: ItemStatus;
+  notes: string;
+}
+
+export type SwatchRole = "anchor" | "top" | "accent";
+
+export interface ColorSwatch {
+  name: string;
+  hex: string;
+  role: SwatchRole;
+}
+
+export const PALETTE_IDS = [
+  "cool-neutral",
+  "warm-earth",
+  "high-contrast",
+  "monochrome",
+] as const;
+
+export type PaletteId = (typeof PALETTE_IDS)[number];
+
+export interface ColorPalette {
+  id: PaletteId;
+  name: string;
+  subtitle: string;
+  anchors: readonly string[];
+  topsAndLayers: readonly string[];
+  accents: readonly string[];
+  avoid: readonly string[];
+  swatches: readonly ColorSwatch[];
+}
+
+export interface ReferenceProfile {
+  activePaletteId: PaletteId;
+  sizingNotes: string;
+  sockRules: string;
+  customRules: string;
+}
+
+export const SCHEMA_VERSION = 1 as const;
+
+export interface AppState {
+  schemaVersion: typeof SCHEMA_VERSION;
+  seeded: boolean;
+  items: WardrobeItem[];
+  profile: ReferenceProfile;
+}

@@ -1,0 +1,214 @@
+{
+  "project": "lesswear",
+  "orders": [
+    {
+      "id": "W1-scaffold",
+      "wave": 1,
+      "title": "Foundation scaffold, configs, PWA icons, shadcn primitives, core types, and workflow harness",
+      "deps": [],
+      "model": "inherit",
+      "status": "done",
+      "owned_paths": [
+        ".gitignore",
+        "mise.toml",
+        "package.json",
+        "tsconfig.json",
+        "biome.json",
+        "vite.config.ts",
+        "index.html",
+        "public/favicon.svg",
+        "public/icons",
+        "src/index.css",
+        "src/lib/utils.ts",
+        "src/components/ui/sheet.tsx",
+        "src/components/ui/alert-dialog.tsx",
+        "src/types/wardrobe.ts",
+        "src/components/garments/types.ts",
+        "src/main.tsx",
+        "src/App.tsx",
+        "tests/invariants.test.ts",
+        ".workflow"
+      ],
+      "acceptance": "pnpm check, pnpm build, ast.PyCF_ALLOW_TOP_LEVEL_AWAIT syntax check pass with zero errors"
+    },
+    {
+      "id": "W2-palettes-seed",
+      "wave": 2,
+      "title": "Static color palettes and flexible starter capsule generator (all items start at Need)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": [
+        "src/data/palettes.ts",
+        "src/data/starterCapsule.ts",
+        "tests/starterCapsule.test.ts"
+      ],
+      "acceptance": "All 4 palettes define anchors, topsAndLayers, accents, avoid, and swatches; starter capsule maps every slot to the chosen palette and sets every item status to Need",
+      "details": "1. src/data/palettes.ts: Export `PALETTES: readonly ColorPalette[]`, `PALETTES_BY_ID: Record<PaletteId, ColorPalette>`, `DEFAULT_PALETTE_ID: PaletteId = 'cool-neutral'`, and `getPalette(id: PaletteId): ColorPalette`. Define the exact 4 palettes with muted editorial 6-char display hexes (#RRGGBB) and swatches covering every listed color with role 'anchor' | 'top' | 'accent':\n- 'cool-neutral' (name: 'Cool-Neutral', subtitle: 'Low–Med Contrast'): Anchors (Midnight Navy, Charcoal, Dark Indigo, Cool Olive, Cool Stone, Dark Brown Leather) | Tops/Layers (Light Blue, Slate Blue, Sage, Pine Green, Dove Gray, Soft White) | Accents (Muted Plum, Cool Burgundy, Dusty Teal) | Avoid (Stark Optic White, Jet Black, Warm Rust/Mustard/Camel, Neons).\n- 'warm-earth' (name: 'Warm-Earth', subtitle: 'Low–Med Contrast'): Anchors (Chocolate Brown, Olive, Warm Khaki, Dark Indigo, Warm Charcoal) | Tops/Layers (Cream/Ecru, Oatmeal, Forest Green, Chambray, Terracotta) | Accents (Rust, Mustard, Warm Burgundy) | Avoid (Stark Optic White, Icy Pastels, Jet Black, Neons).\n- 'high-contrast' (name: 'High-Contrast Classic', subtitle: 'High Contrast'): Anchors (Black, Charcoal, Dark Navy, Raw Indigo) | Tops/Layers (Crisp White, Slate, Light Blue, Mid-Gray) | Accents (Burgundy, Emerald, Cobalt) | Avoid (Muddy Browns, Washed-Out Pastels).\n- 'monochrome' (name: 'Minimalist Monochrome', subtitle: 'Tonal Monochrome'): Anchors (Black, Charcoal, Mid-Gray, Navy) | Tops/Layers (White, Heather Gray, Slate, Stone) | Accents (Muted Olive, Deep Navy) | Avoid (High-Saturation Colors, Warm Earth Tones).\n2. src/data/starterCapsule.ts: Export `buildStarterCapsule(paletteId: PaletteId): WardrobeItem[]`. Generate a balanced ~28-item 3-season roadmap ('Year-Round', 'Warm', 'Cold') across all 5 categories, selecting colorName and colorHex from the chosen palette's swatches (using anchor/top/accent roles). EVERY item MUST have `status: 'Need'`, plain-English store-friendly titles (including the color name naturally), fit/material guidance in `notes`, and deterministic unique `id`s. Do NOT hardcode or mention '30 pieces' anywhere.\n3. tests/starterCapsule.test.ts: Verify all 4 palettes produce valid items covering all 5 categories, all statuses are 'Need', all IDs are unique, all garmentTypes/categories match `GARMENT_CATEGORY_BY_TYPE`, and all hexes are valid #RRGGBB."
+    },
+    {
+      "id": "W2-storage-handoff",
+      "wave": 2,
+      "title": "localStorage persistence with schemaVersion validator, AI shopping handoff, and store hook",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": [
+        "src/lib/storage.ts",
+        "src/lib/shoppingContext.ts",
+        "src/hooks/useWardrobeStore.ts",
+        "tests/storage.test.ts",
+        "tests/shoppingContext.test.ts"
+      ],
+      "acceptance": "Schema-versioned JSON read/write/import/export validates strictly and surfaces corrupt-state errors without wiping data; Markdown shopping handoff includes active palette, sizing/rules, and Need/Upgrade items",
+      "details": "1. src/lib/storage.ts: Export `STORAGE_KEY = 'lesswear:state:v1'`, `createDefaultState(paletteId?: PaletteId): AppState`, `validateAppState(input: unknown): { ok: true; state: AppState } | { ok: false; error: string }`, `loadAppState(): { state: AppState; storageError: string | null }`, `saveAppState(state: AppState): { ok: true } | { ok: false; error: string }`, `exportStateJson(state: AppState): string`, and `importStateJson(raw: string): { ok: true; state: AppState } | { ok: false; error: string }`. Validate schemaVersion === 1, seeded boolean, all WardrobeItem fields (including valid Category, GarmentType, Season, ItemStatus, #RRGGBB hex), and ReferenceProfile (valid PaletteId, string sizingNotes/sockRules/customRules). Never silently wipe or overwrite corrupt localStorage data on loadAppState—return default state alongside a descriptive `storageError`.\n2. src/lib/shoppingContext.ts: Export `buildShoppingContextMarkdown(state: AppState): string` importing `getPalette` from '@/data/palettes'. Produce compact Markdown with active palette name + Anchors/Tops/Accents/Avoid guidance, sizing/sock/custom rules (omitting empty sections cleanly), and current `Need` and `Upgrade` items grouped clearly with color, season, and notes.\n3. src/hooks/useWardrobeStore.ts: Export `useWardrobeStore()` using `useReducer`, `storage.ts`, and `buildStarterCapsule` from '@/data/starterCapsule'. Return `{ state, storageError, clearStorageError, loadStarterCapsule, startEmpty, addItem, updateItem, deleteItem, setItemStatus, updateProfile, importJson, exportJson, resetAndReseed }`. Persist valid state changes to localStorage and surface write errors if any.\n4. tests/storage.test.ts & tests/shoppingContext.test.ts: Thoroughly test valid round-trip export/import, corrupt JSON, wrong schemaVersion, invalid enum/hex values, loadAppState preserving corrupt storage without wiping it, and Markdown handoff content (including empty Need/Upgrade handling)."
+    },
+    {
+      "id": "W2-svg-wrapper",
+      "wave": 2,
+      "title": "Color luminance helpers, GarmentIllustration wrapper, and dev contact sheet",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": [
+        "src/lib/color.ts",
+        "src/components/GarmentIllustration.tsx",
+        "src/components/GarmentContactSheet.tsx"
+      ],
+      "acceptance": "Wrapper handles viewBox='0 0 120 120', luminance-aware interior strokes and light-color Need contrast floor; Upgrade badge stays outside SVG in HTML/CSS",
+      "details": "1. src/lib/color.ts: Export `isValidHex(hex: string): boolean` (#RRGGBB), `getRelativeLuminance(hex: string): number` (WCAG sRGB luminance 0..1), `isDarkHex(hex: string): boolean` (`luminance < 0.2`), and `isVeryLightHex(hex: string): boolean` (`luminance > 0.82`).\n2. src/components/GarmentIllustration.tsx: Define `GarmentIllustrationProps` (`garmentType: GarmentType`, `fillHex: string`, `status: ItemStatus`, `className?: string | undefined`, `title?: string | undefined`). Import `GARMENT_GEOMETRY` from './garments' and `GARMENT_LABEL_BY_TYPE` from '@/types/wardrobe'. Render `<svg viewBox='0 0 120 120' role='img' className={...}>` with `<title>{title ?? GARMENT_LABEL_BY_TYPE[garmentType]}</title>`. Do NOT render any `<text>` elements inside the SVG. Rendering rules: `Owned` & `Upgrade` use `fill={fillHex}`, `fillOpacity={1}`, outline `stroke='#1F2428'`, `strokeWidth={1.85}`; `Need` uses `stroke='#6B7280'`, `strokeWidth={1.6}`, `strokeDasharray='4 3'`, and if `isVeryLightHex(fillHex)` render an under-backing `geometry.renderFill({ fill: '#D9D4C9', fillOpacity: 0.35 })` followed by `geometry.renderFill({ fill: fillHex, fillOpacity: 0.55 })`, else `geometry.renderFill({ fill: fillHex, fillOpacity: 0.26 })`. Detail layer uses `stroke={status !== 'Need' && isDarkHex(fillHex) ? 'rgba(255,255,255,0.45)' : 'rgba(31,36,40,0.42)'}`, `strokeWidth={1.35}`.\n3. src/components/GarmentContactSheet.tsx: Export `GarmentContactSheet()` displaying all 27 `GARMENT_TYPES` grouped or listed cleanly across Light (`#F4F3EE`), Mid (`#5E738B`), and Dark (`#1C2026`) swatches and all 3 statuses (`Owned`, `Need`, `Upgrade`), rendering an HTML/CSS `Upgrade` pill badge outside the SVG."
+    },
+    {
+      "id": "W2-svg-bottoms",
+      "wave": 2,
+      "title": "Garment SVGs for Bottoms (jeans, chinos, trousers, shorts, joggers)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/garments/bottoms.tsx"],
+      "acceptance": "Exports BOTTOMS_GEOMETRY matching Record<'jeans'|'chinos'|'trousers'|'shorts'|'joggers', GarmentGeometry> within 12..108 bounds",
+      "details": "Export `BOTTOMS_GEOMETRY: Record<'jeans' | 'chinos' | 'trousers' | 'shorts' | 'joggers', GarmentGeometry>` using `GarmentGeometry` from './types'. Distinct, clean minimalist line-art silhouettes centered inside x:12..108, y:12..108: jeans (waistband, belt loops, curved front pockets, fly, straight/tapered legs, subtle hem stitch), chinos (clean tailored waist, slant pockets, crisp leg), trousers (pleat/center crease lines, tailored waistband, draped legs), shorts (above-knee legs, pockets, fly), joggers (elastic waistband, drawstring tie detail, tapered legs, ankle cuffs). Follow fill/outline/detail layer rules strictly (outline/detail fill='none', round caps/joins, forward strokeDasharray on outline, zero <text>)."
+    },
+    {
+      "id": "W2-svg-shoes",
+      "wave": 2,
+      "title": "Garment SVGs for Shoes (sneakers, boots, loafers, dress-shoes)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/garments/shoes.tsx"],
+      "acceptance": "Exports SHOES_GEOMETRY matching Record<'sneakers'|'boots'|'loafers'|'dress-shoes', GarmentGeometry> within 12..108 bounds",
+      "details": "Export `SHOES_GEOMETRY: Record<'sneakers' | 'boots' | 'loafers' | 'dress-shoes', GarmentGeometry>` using `GarmentGeometry` from './types'. Clean minimalist right-facing side-profile silhouettes centered in 12..108: sneakers (low-top cup sole, toe cap seam, collar, 3 lace bars), boots (Chelsea/service boot height ankle shaft, pull tab, welt/lug sole detail, gusset or lace line), loafers (low-profile heel, moc-toe apron stitching, penny strap detail), dress-shoes (derby/oxford sleek toe, distinct stacked heel, quarter seam, subtle laces). Follow fill/outline/detail layer rules strictly (zero <text>)."
+    },
+    {
+      "id": "W2-svg-tops",
+      "wave": 2,
+      "title": "Garment SVGs for Base Tops (7 silhouettes)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/garments/baseTops.tsx"],
+      "acceptance": "Exports BASE_TOPS_GEOMETRY matching all 7 Base Tops GarmentTypes within 12..108 bounds",
+      "details": "Export `BASE_TOPS_GEOMETRY: Record<'crewneck-tee' | 'long-sleeve-tee' | 'henley' | 'ocbd' | 'flannel' | 'short-sleeve-shirt' | 'polo', GarmentGeometry>` using `GarmentGeometry` from './types'. Clean minimalist front flat-lay silhouettes inside 12..108 with distinguishable details: crewneck-tee (short sleeves, ribbed crew neckband), long-sleeve-tee (full sleeves, crew neck, cuff seams), henley (long sleeves, round neck with 3-button half placket), ocbd (button-down collar points, full front placket, chest pocket, cuffed long sleeves), flannel (spread collar, dual button-flap chest pockets, front placket, cuffed sleeves), short-sleeve-shirt (camp/point collar, short sleeves, front placket, chest pocket), polo (knit collar, short sleeves, 2-button placket). Follow fill/outline/detail layer rules strictly (zero <text>)."
+    },
+    {
+      "id": "W2-svg-outerwear",
+      "wave": 2,
+      "title": "Garment SVGs for Layers & Outerwear (7 silhouettes)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/garments/outerwear.tsx"],
+      "acceptance": "Exports OUTERWEAR_GEOMETRY matching all 7 Layers & Outerwear GarmentTypes within 12..108 bounds",
+      "details": "Export `OUTERWEAR_GEOMETRY: Record<'sweater' | 'quarter-zip' | 'cardigan' | 'overshirt' | 'blazer' | 'jacket' | 'coat', GarmentGeometry>` using `GarmentGeometry` from './types'. Clean minimalist front flat-lay silhouettes inside 12..108: sweater (crewneck knit with ribbed collar, cuffs, and hem), quarter-zip (mock/stand collar with short center zip line + pull, ribbed cuffs/hem), cardigan (V-neck opening, full button placket, two lower patch pockets), overshirt (structured shirt-jacket collar, two chest flap pockets, straight hem), blazer (notched lapels, 2-button closure, welt chest pocket, two hip flap pockets), jacket (bomber/field/chore silhouette with stand/point collar, zip or placket, side welt pockets, ribbed/straight hem), coat (longer knee/thigh trench/overcoat silhouette, wide lapel/collar, button front, side slant pockets). Follow fill/outline/detail layer rules strictly (zero <text>)."
+    },
+    {
+      "id": "W2-svg-accessories",
+      "wave": 2,
+      "title": "Garment SVGs for Accessories (belt, watch, sunglasses, bag)",
+      "deps": ["W1-scaffold"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/garments/accessories.tsx"],
+      "acceptance": "Exports ACCESSORIES_GEOMETRY matching all 4 Accessories GarmentTypes within 12..108 bounds",
+      "details": "Export `ACCESSORIES_GEOMETRY: Record<'belt' | 'watch' | 'sunglasses' | 'bag', GarmentGeometry>` using `GarmentGeometry` from './types'. Clean minimalist silhouettes inside 12..108: belt (coiled or curved horizontal leather strap with rectangular buckle, keeper loop, and tip holes), watch (vertical strap top/bottom, round case with crown, minimalist dial ticks and two hands), sunglasses (classic key-hole bridge front frame, temples folded/angled, twin rounded-square lenses), bag (structured minimalist tote/weekender or messenger with top handles, crossbody/front flap or seam line, subtle hardware). Follow fill/outline/detail layer rules strictly (zero <text>)."
+    },
+    {
+      "id": "W2-integrate",
+      "wave": 2,
+      "title": "Garment geometry registry, 27x3 SVG invariant tests, and ?preview=garments route",
+      "deps": [
+        "W2-palettes-seed",
+        "W2-storage-handoff",
+        "W2-svg-wrapper",
+        "W2-svg-bottoms",
+        "W2-svg-shoes",
+        "W2-svg-tops",
+        "W2-svg-outerwear",
+        "W2-svg-accessories"
+      ],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": [
+        "src/components/garments/index.ts",
+        "tests/invariants.test.ts",
+        "src/App.tsx"
+      ],
+      "acceptance": "Exhaustive GARMENT_GEOMETRY registry compiles; invariants.test.ts asserts all 27x3 SVGs + palette/seed integrity; ?preview=garments renders GarmentContactSheet",
+      "details": "1. src/components/garments/index.ts: Import BOTTOMS_GEOMETRY, SHOES_GEOMETRY, BASE_TOPS_GEOMETRY, OUTERWEAR_GEOMETRY, ACCESSORIES_GEOMETRY and export `GARMENT_GEOMETRY: Record<GarmentType, GarmentGeometry>`.\n2. tests/invariants.test.ts: Keep existing domain, anti-goal, and dist relative-path tests intact, and ADD:\n- 27x3 SVG contract test: render `<GarmentIllustration>` via `@testing-library/react` for every `GarmentType` x every `ItemStatus` ('Need', 'Owned', 'Upgrade'), asserting `<svg>` has `viewBox='0 0 120 120'`, `<title>` present, zero `<text>` elements inside `<svg>`, uniform stroke widths between 1.2 and 2, and `stroke-dasharray` present on the outline for 'Need'.\n- Palette & starter-capsule integrity test: assert all 4 `PALETTES` have valid #RRGGBB hex swatches and every `buildStarterCapsule(p.id)` produces valid items all starting at `status === 'Need'`.\n3. src/App.tsx: When `window.location.search` contains `preview=garments`, render `<GarmentContactSheet />`; otherwise render the existing placeholder shell (which Wave 3 replaces)."
+    },
+    {
+      "id": "W3-wardrobe-view",
+      "wave": 3,
+      "title": "WardrobeView grid/filters/progress and OnboardingView palette welcome",
+      "deps": ["W2-integrate"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": [
+        "src/components/WardrobeView.tsx",
+        "src/components/OnboardingView.tsx"
+      ],
+      "acceptance": "2-col mobile to 4-5-col desktop grid grouped by Category, Season/Status pills, minimalist card (SVG + title + HTML Upgrade pill), onboarding palette preview + Load Starter Capsule / Start Empty"
+    },
+    {
+      "id": "W3-item-sheet",
+      "wave": 3,
+      "title": "ItemDetailSheet for adding/editing items with one-tap status, silhouette, and swatch pickers",
+      "deps": ["W2-integrate"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/ItemDetailSheet.tsx"],
+      "acceptance": "Uses minimal shadcn Sheet & AlertDialog, 3-way status control at top, live GarmentIllustration preview, palette swatch picker + custom hex, notes, and confirmed delete"
+    },
+    {
+      "id": "W3-reference-view",
+      "wave": 3,
+      "title": "ReferenceView with Option A+ palette switcher, sizing/rules, shopping export, and JSON I/O",
+      "deps": ["W2-integrate"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/components/ReferenceView.tsx"],
+      "acceptance": "Displays anchors/tops/accents/avoid swatches, explicit Option A+ re-seed prompt when switching palettes, editable sizing/sock/custom rules, Copy Shopping Context, and JSON export/import"
+    },
+    {
+      "id": "W3-integrate",
+      "wave": 3,
+      "title": "Wire full App.tsx shell with 2-tab responsive nav and storage error recovery",
+      "deps": ["W3-wardrobe-view", "W3-item-sheet", "W3-reference-view"],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["src/App.tsx"],
+      "acceptance": "Mobile bottom 2-tab nav + desktop top 2-tab nav, 44px+ tap targets, onboarding vs main shell, corrupt-storage recovery banner, ?preview=garments dev hook"
+    },
+    {
+      "id": "W4-verify-docs",
+      "wave": 4,
+      "title": "Production PWA offline verification, responsive pass, and README.md",
+      "deps": ["W3-integrate"],
+      "model": "inherit",
+      "status": "pending",
+      "owned_paths": ["README.md"],
+      "acceptance": "pnpm check and pnpm build pass, preview serves offline PWA cleanly, relative dist paths verified, README documents app and .workflow orchestration"
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# Lesswear — Engineering & Aesthetic Brain
+
+Keep this file strictly for non-automatable judgment calls. Whenever a wave surfaces a repeatable bug, promote it into `biome.json`, `tsconfig.json`, or `tests/invariants.test.ts` first; prose is the last resort.
+
+## Visual & Editorial Restraint
+- Inspired by Dieter Rams, Kinfolk, and 2015-era Cladwell Roadmaps: warm off-white paper canvas (`#F7F6F3`), crisp ink (`#1F2428`), subtle hairlines (`#E2DFD7`), generous whitespace, and 44px+ mobile tap targets.
+- Wardrobe cards show only the `GarmentIllustration` SVG, plain-English title, and an HTML/CSS `Upgrade` pill when `status === "Upgrade"` — no notes, tags, or clutter on grid cards.
+
+## SVG Craft & Contrast
+- All 27 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with uniform stroke weights (`~1.85px` solid for `Owned`/`Upgrade`, `~1.6px` dashed for `Need`).
+- Dark fabrics (`Black`, `Midnight Navy`) need light-on-dark interior detail strokes so collars, seams, and pockets stay legible. Very light `Need` colors (`Soft White`, `Cream/Ecru`) need a subtle contrast floor on `#F7F6F3` so they do not disappear.
+
+## Domain & UX Guardrails
+- **Flexible capsule size:** Never anchor copy or UI around "30 pieces" — the starter capsule is a starting template users customize to their schedule and needs, and every seeded item starts at `Need`.
+- **Option A+ palette model:** `WardrobeItem` stores literal `colorName` and `colorHex`. Switching `activePaletteId` in Reference updates guardrails and the swatch picker without silently mutating existing items; offer an explicit confirmed re-seed action instead.
+- **Anti-goals:** Never add photo uploads, camera capture, IndexedDB, outfit/weather pickers, wear-count/laundry tracking, or network backends.
