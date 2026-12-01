@@ -495,7 +495,7 @@ describe("WardrobeView grid status cycling", () => {
     expect(onSetStatus).toHaveBeenCalledTimes(3);
   });
 
-  it("shows an accessible Undo notice when toggling hides an item under an active status filter", () => {
+  it("shows an accessible Undo notice and manages focus when toggling hides an item under an active status filter", () => {
     const onSetStatusSpy = vi.fn();
 
     render(
@@ -508,11 +508,13 @@ describe("WardrobeView grid status cycling", () => {
     fireEvent.click(screen.getByRole("button", { name: "Need" }));
     expect(screen.getByText("Navy Chinos")).toBeTruthy();
 
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Change Navy Chinos status from Need to Owned",
-      }),
-    );
+    const needToggle = screen.getByRole("button", {
+      name: "Change Navy Chinos status from Need to Owned",
+    });
+    needToggle.focus();
+    expect(document.activeElement).toBe(needToggle);
+
+    fireEvent.click(needToggle);
 
     expect(onSetStatusSpy).toHaveBeenCalledWith("item-need", "Owned");
     expect(screen.queryByText("Navy Chinos")).toBeNull();
@@ -520,10 +522,66 @@ describe("WardrobeView grid status cycling", () => {
 
     const undoButton = screen.getByRole("button", { name: "Undo" });
     expect(undoButton.className).toContain("min-h-11");
+    expect(document.activeElement).toBe(undoButton);
 
     fireEvent.click(undoButton);
     expect(onSetStatusSpy).toHaveBeenLastCalledWith("item-need", "Need");
     expect(screen.getByText("Navy Chinos")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", {
+        name: "Change Navy Chinos status from Need to Owned",
+      }),
+    );
+  });
+
+  it("keeps focus on visible card status button and falls back cleanly if Undo target is hidden by season filter", () => {
+    const onSetStatusSpy = vi.fn();
+
+    render(
+      createElement(StatefulWardrobeHarness, {
+        initialItems: sampleItems,
+        onSetStatusSpy,
+      }),
+    );
+
+    const statusButton = screen.getByRole("button", {
+      name: "Change Navy Chinos status from Need to Owned",
+    });
+    statusButton.focus();
+    fireEvent.click(statusButton);
+
+    const updatedStatusButton = screen.getByRole("button", {
+      name: "Change Navy Chinos status from Owned to Upgrade",
+    });
+    expect(document.activeElement).toBe(updatedStatusButton);
+
+    // Cycle Navy Chinos back to Need while still on All (Owned -> Upgrade -> Need)
+    fireEvent.click(updatedStatusButton);
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Change Navy Chinos status from Upgrade to Need",
+      }),
+    );
+
+    // Filter to Need, cycle Navy Chinos out, switch season filter so restored item stays hidden, then click Undo
+    const needFilterButton = screen.getByRole("button", { name: "Need" });
+    fireEvent.click(needFilterButton);
+
+    const needToggle = screen.getByRole("button", {
+      name: "Change Navy Chinos status from Need to Owned",
+    });
+    needToggle.focus();
+    fireEvent.click(needToggle);
+
+    // Switch season filter to Warm so Navy Chinos (Year-Round) remains hidden after Undo
+    fireEvent.click(screen.getByRole("button", { name: "Warm" }));
+
+    const undoButton = screen.getByRole("button", { name: "Undo" });
+    undoButton.focus();
+    fireEvent.click(undoButton);
+
+    expect(screen.queryByText("Navy Chinos")).toBeNull();
+    expect(document.activeElement).toBe(needFilterButton);
   });
 });

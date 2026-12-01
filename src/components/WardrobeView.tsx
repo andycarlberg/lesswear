@@ -1,5 +1,5 @@
 import { Check, Plus } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { cn } from "@/lib/utils";
 import {
@@ -27,6 +27,10 @@ interface StatusChangeRecord {
   nextStatus: ItemStatus;
 }
 
+type PendingFocusTarget =
+  | { kind: "after-cycle"; itemId: string }
+  | { kind: "after-undo"; itemId: string };
+
 const SEASON_FILTERS: readonly SeasonFilter[] = ["All", ...SEASONS];
 const STATUS_FILTERS: readonly StatusFilter[] = [
   "All",
@@ -52,6 +56,33 @@ export function WardrobeView({
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("All");
   const [lastStatusChange, setLastStatusChange] =
     useState<StatusChangeRecord | null>(null);
+  const [pendingFocus, setPendingFocus] = useState<PendingFocusTarget | null>(
+    null,
+  );
+
+  const undoButtonRef = useRef<HTMLButtonElement | null>(null);
+  const statusButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const activeStatusFilterRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    if (pendingFocus === null) {
+      return;
+    }
+
+    if (pendingFocus.kind === "after-cycle") {
+      if (!statusButtonRefs.current.has(pendingFocus.itemId)) {
+        const fallback = undoButtonRef.current ?? activeStatusFilterRef.current;
+        fallback?.focus();
+      }
+    } else {
+      const restoredButton =
+        statusButtonRefs.current.get(pendingFocus.itemId) ??
+        activeStatusFilterRef.current;
+      restoredButton?.focus();
+    }
+
+    setPendingFocus(null);
+  }, [pendingFocus]);
 
   const ownedCount = items.filter((item) => item.status === "Owned").length;
   const upgradeCount = items.filter((item) => item.status === "Upgrade").length;
@@ -99,6 +130,9 @@ export function WardrobeView({
 
   function handleCycleStatus(item: WardrobeItem) {
     const nextStatus = NEXT_STATUS[item.status];
+    if (statusFilter !== "All" && nextStatus !== statusFilter) {
+      setPendingFocus({ kind: "after-cycle", itemId: item.id });
+    }
     onSetStatus(item.id, nextStatus);
     setLastStatusChange({
       itemId: item.id,
@@ -112,7 +146,9 @@ export function WardrobeView({
     if (!hiddenChangeUndo) {
       return;
     }
-    onSetStatus(hiddenChangeUndo.itemId, hiddenChangeUndo.previousStatus);
+    const { itemId, previousStatus } = hiddenChangeUndo;
+    setPendingFocus({ kind: "after-undo", itemId });
+    onSetStatus(itemId, previousStatus);
     setLastStatusChange(null);
   }
 
@@ -187,6 +223,7 @@ export function WardrobeView({
               return (
                 <button
                   key={option}
+                  ref={isSelected ? activeStatusFilterRef : null}
                   type="button"
                   aria-pressed={isSelected}
                   onClick={() => handleStatusFilterChange(option)}
@@ -217,6 +254,7 @@ export function WardrobeView({
             Marked {hiddenChangeUndo.itemTitle} as {hiddenChangeUndo.nextStatus}
           </span>
           <button
+            ref={undoButtonRef}
             type="button"
             onClick={handleUndoStatusChange}
             className="min-h-11 shrink-0 rounded-md px-2.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
@@ -305,6 +343,13 @@ export function WardrobeView({
                       </button>
 
                       <button
+                        ref={(node) => {
+                          if (node) {
+                            statusButtonRefs.current.set(item.id, node);
+                          } else {
+                            statusButtonRefs.current.delete(item.id);
+                          }
+                        }}
                         type="button"
                         onClick={() => handleCycleStatus(item)}
                         aria-label={`Change ${item.title} status from ${item.status} to ${nextStatus}`}
