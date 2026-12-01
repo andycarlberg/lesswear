@@ -63,3 +63,7 @@ This project was built using a lightweight 4-wave DAG orchestrator under `.workf
 - **[.workflow/orders.json](.workflow/orders.json):** Declarative 15-order, 4-wave dependency graph (`W1-scaffold`, `W2-*` parallel domain/SVG slices + `W2-integrate`, `W3-*` parallel UI views + `W3-integrate`, and `W4-verify-docs`).
 - **[.workflow/brain.md](.workflow/brain.md):** Non-automatable visual, SVG craft, and UX judgment notes (promoting repeatable issues into deterministic lint, type, or test checks first).
 - **[.workflow/run.py](.workflow/run.py):** Executes ready DAG batches in parallel (`flash` / `pro` tiers), runs `pnpm check` + local `coderabbit review` with bounded repair (`max_repairs = 2`), performs an additive-only `pro` reflect pass, and stops at each wave boundary for human review.
+
+## License
+
+Licensed under the [GNU General Public License v3.0](LICENSE).
