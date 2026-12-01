@@ -1,6 +1,5 @@
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const DARK_LUMINANCE_THRESHOLD = 0.2;
-const VERY_LIGHT_LUMINANCE_THRESHOLD = 0.82;
 
 /** Return whether `hex` is a valid 6-digit `#RRGGBB` color string. */
 export function isValidHex(hex: string): boolean {
@@ -30,9 +29,4 @@ export function getRelativeLuminance(hex: string): number {
 /** Return true when a `#RRGGBB` color's relative luminance is below `0.2`. */
 export function isDarkHex(hex: string): boolean {
   return getRelativeLuminance(hex) < DARK_LUMINANCE_THRESHOLD;
-}
-
-/** Return true when a `#RRGGBB` color's relative luminance exceeds `0.82`. */
-export function isVeryLightHex(hex: string): boolean {
-  return getRelativeLuminance(hex) > VERY_LIGHT_LUMINANCE_THRESHOLD;
 }

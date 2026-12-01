@@ -269,17 +269,27 @@ export function ItemDetailSheet({
               </div>
             </fieldset>
 
-            <div className="relative flex flex-col items-center rounded-xl border border-hairline bg-canvas px-4 py-5">
+            <div
+              className={cn(
+                "relative flex flex-col items-center rounded-xl border bg-canvas px-4 py-5",
+                draft.status === "Need"
+                  ? "border-dashed border-ink/25"
+                  : "border-hairline",
+              )}
+            >
               {draft.status === "Upgrade" ? (
                 <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] leading-none font-medium text-ink">
                   Upgrade
+                </span>
+              ) : draft.status === "Need" ? (
+                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] leading-none font-medium text-ink-muted">
+                  Need
                 </span>
               ) : null}
               <div className="h-28 w-28">
                 <GarmentIllustration
                   garmentType={draft.garmentType}
                   fillHex={draft.colorHex}
-                  status={draft.status}
                   title={
                     draft.title.trim() ||
                     GARMENT_LABEL_BY_TYPE[draft.garmentType]
@@ -389,7 +399,6 @@ export function ItemDetailSheet({
                         <GarmentIllustration
                           garmentType={garmentType}
                           fillHex={draft.colorHex}
-                          status={draft.status}
                           title={GARMENT_LABEL_BY_TYPE[garmentType]}
                         />
                       </div>

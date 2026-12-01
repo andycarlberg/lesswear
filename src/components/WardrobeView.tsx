@@ -201,18 +201,26 @@ export function WardrobeView({
                     key={item.id}
                     type="button"
                     onClick={() => onSelectItem(item)}
-                    className="group relative flex min-h-11 flex-col items-center rounded-lg border border-hairline bg-surface px-3 pt-5 pb-3 text-center transition-colors hover:border-ink/35"
+                    className={cn(
+                      "group relative flex min-h-11 flex-col items-center rounded-lg border px-3 pt-5 pb-3 text-center transition-colors",
+                      item.status === "Need"
+                        ? "border-dashed border-ink/25 bg-canvas/70 hover:border-ink/45 hover:bg-surface/80"
+                        : "border-hairline bg-surface hover:border-ink/35",
+                    )}
                   >
                     {item.status === "Upgrade" ? (
                       <span className="absolute top-2 right-2 rounded-full border border-hairline bg-surface-muted px-2 py-0.5 text-[10px] leading-none font-medium text-ink">
                         Upgrade
+                      </span>
+                    ) : item.status === "Need" ? (
+                      <span className="absolute top-2 right-2 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] leading-none font-medium text-ink-muted">
+                        Need
                       </span>
                     ) : null}
                     <div className="h-24 w-24 shrink-0">
                       <GarmentIllustration
                         garmentType={item.garmentType}
                         fillHex={item.colorHex}
-                        status={item.status}
                       />
                     </div>
                     <span className="mt-2.5 text-sm leading-snug font-medium text-ink">

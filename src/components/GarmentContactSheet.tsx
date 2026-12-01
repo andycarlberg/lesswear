@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import {
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -77,18 +78,26 @@ export function GarmentContactSheet() {
                             {CONTACT_STATUSES.map((status) => (
                               <div
                                 key={status}
-                                className="relative flex flex-col items-center rounded border border-hairline bg-canvas px-1.5 pt-5 pb-2"
+                                className={cn(
+                                  "relative flex flex-col items-center rounded border px-1.5 pt-5 pb-2",
+                                  status === "Need"
+                                    ? "border-dashed border-ink/25 bg-canvas/70"
+                                    : "border-hairline bg-surface",
+                                )}
                               >
                                 {status === "Upgrade" ? (
                                   <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-[10px] leading-none font-medium text-ink">
                                     Upgrade
+                                  </span>
+                                ) : status === "Need" ? (
+                                  <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-[10px] leading-none font-medium text-ink-muted">
+                                    Need
                                   </span>
                                 ) : null}
                                 <div className="h-16 w-16">
                                   <GarmentIllustration
                                     garmentType={garmentType}
                                     fillHex={swatch.hex}
-                                    status={status}
                                     title={`${GARMENT_LABEL_BY_TYPE[garmentType]} — ${swatch.label} (${status})`}
                                   />
                                 </div>
