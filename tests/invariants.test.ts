@@ -1031,6 +1031,7 @@ describe("expanded palette UI invariants", () => {
     const onUpdateProfile = vi.fn();
     const baseState = createDefaultState("cool-neutral");
     const items = buildStarterCapsule("cool-neutral");
+    const itemsSnapshot = structuredClone(items);
     const initialState = {
       ...baseState,
       seeded: true,
@@ -1081,7 +1082,7 @@ describe("expanded palette UI invariants", () => {
       }),
     );
 
-    expect(switchedState.items).toEqual(items);
+    expect(switchedState.items).toEqual(itemsSnapshot);
     expect(screen.getByText("Espresso")).toBeTruthy();
     expect(screen.getByText("Amber")).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
