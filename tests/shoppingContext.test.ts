@@ -170,4 +170,36 @@ describe("buildShoppingContextMarkdown", () => {
     expect(upgradeOnlyMd).not.toContain("### Need");
     expect(upgradeOnlyMd).toContain("### Upgrade (1)");
   });
+
+  it("formats newly added palettes with Anchors, Tops & Layers, Accents, Avoid, and no hex codes", () => {
+    const warmClassicMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "warm-classic",
+          sizingNotes: "",
+          sockRules: "",
+          customRules: "",
+        },
+        items: [
+          makeItem({
+            id: "wc-1",
+            title: "Espresso Trousers",
+            category: "Bottoms",
+            garmentType: "trousers",
+            colorName: "Espresso",
+            colorHex: "#3B261D",
+            status: "Need",
+            notes: "",
+          }),
+        ],
+      }),
+    );
+
+    expect(warmClassicMd).toContain("Warm Classic");
+    expect(warmClassicMd).toContain("Espresso, Camel");
+    expect(warmClassicMd).toContain("Ivory, Warm Gray");
+    expect(warmClassicMd).toContain("Burgundy, Amber, Deep Teal");
+    expect(warmClassicMd).toContain("Stark Optic White");
+    expect(warmClassicMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
 });

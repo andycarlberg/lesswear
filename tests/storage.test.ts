@@ -580,4 +580,35 @@ describe("useWardrobeStore", () => {
       result.current.state.items.every((item) => item.status === "Need"),
     ).toBe(true);
   });
+
+  it("round-trips all newly added palette IDs and preserves Option A+ non-mutation on switch", () => {
+    const newPaletteIds = [
+      "warm-classic",
+      "coastal-light",
+      "soft-cool",
+      "warm-minimal",
+    ] as const;
+
+    for (const paletteId of newPaletteIds) {
+      const candidate = createDefaultState(paletteId);
+      const exported = exportStateJson(candidate);
+      const imported = importStateJson(exported);
+      expect(imported.ok).toBe(true);
+      if (imported.ok) {
+        expect(imported.state.profile.activePaletteId).toBe(paletteId);
+      }
+    }
+
+    const { result } = renderHook(() => useWardrobeStore());
+    act(() => {
+      result.current.loadStarterCapsule("cool-neutral");
+    });
+    const originalItems = structuredClone(result.current.state.items);
+
+    act(() => {
+      result.current.updateProfile({ activePaletteId: "coastal-light" });
+    });
+    expect(result.current.state.profile.activePaletteId).toBe("coastal-light");
+    expect(result.current.state.items).toEqual(originalItems);
+  });
 });

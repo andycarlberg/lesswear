@@ -1,6 +1,12 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
@@ -212,8 +218,8 @@ describe("garment 29 SVG contract", () => {
 });
 
 describe("palette & starter-capsule integrity", () => {
-  it("validates all 4 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
-    expect(PALETTES).toHaveLength(4);
+  it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
+    expect(PALETTES).toHaveLength(8);
     expect(PALETTES).toHaveLength(PALETTE_IDS.length);
 
     const validGarmentTypes = new Set<string>(GARMENT_TYPES);
@@ -994,5 +1000,90 @@ describe("WardrobeView priority sorting", () => {
       "Rust Crewneck Tee",
       "Light Blue Oxford Button-Down",
     ]);
+  });
+});
+
+describe("expanded palette UI invariants", () => {
+  it("renders all 8 palettes in OnboardingView with min-h-11 buttons, live previews, and no exposed hexes", () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "cool-neutral",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    for (const palette of PALETTES) {
+      const button = screen.getByRole("button", {
+        name: new RegExp(palette.name, "i"),
+      });
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /Coastal Light/i }));
+    expect(screen.getByText("Coastal Light preview")).toBeTruthy();
+    expect(screen.getByText("Off-White")).toBeTruthy();
+    expect(screen.getByText("Sand")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("renders all 8 palettes in ReferenceView, switches activePaletteId without mutating items, and hides hexes", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("cool-neutral");
+    const items = buildStarterCapsule("cool-neutral");
+    const initialState = {
+      ...baseState,
+      seeded: true,
+      items,
+    };
+
+    const { container, rerender } = render(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+      }),
+    );
+
+    const paletteGroup = screen.getByRole("group", { name: "Color palettes" });
+    for (const palette of PALETTES) {
+      const button = within(paletteGroup).getByRole("button", {
+        name: new RegExp(`^${palette.name}`, "i"),
+      });
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Warm Classic/i }),
+    );
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      activePaletteId: "warm-classic",
+    });
+
+    const switchedState = {
+      ...initialState,
+      profile: {
+        ...initialState.profile,
+        activePaletteId: "warm-classic" as const,
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: switchedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: switchedState }),
+      }),
+    );
+
+    expect(switchedState.items).toEqual(items);
+    expect(screen.getByText("Espresso")).toBeTruthy();
+    expect(screen.getByText("Amber")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 });

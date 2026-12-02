@@ -134,11 +134,43 @@ export interface ColorSwatch {
   role: SwatchRole;
 }
 
+export const COLOR_TEMPERATURES = ["cool", "neutral", "warm"] as const;
+
+export type ColorTemperature = (typeof COLOR_TEMPERATURES)[number];
+
+export const COLOR_VALUES = ["light", "mid", "dark"] as const;
+
+export type ColorValue = (typeof COLOR_VALUES)[number];
+
+export const COLOR_CHROMAS = ["muted", "balanced", "clear"] as const;
+
+export type ColorChroma = (typeof COLOR_CHROMAS)[number];
+
+export const CONTRAST_LEVELS = ["low", "medium", "high"] as const;
+
+export type ContrastLevel = (typeof CONTRAST_LEVELS)[number];
+
+export const LEATHER_TONES = ["black", "dark-brown", "tan"] as const;
+
+export type LeatherTone = (typeof LEATHER_TONES)[number];
+
+export interface PaletteCharacteristics {
+  readonly temperature: ColorTemperature;
+  readonly contrast: ContrastLevel;
+  readonly depth: ColorValue;
+  readonly chroma: ColorChroma;
+  readonly leatherTone: LeatherTone;
+}
+
 export const PALETTE_IDS = [
   "cool-neutral",
   "warm-earth",
   "high-contrast",
   "monochrome",
+  "warm-classic",
+  "coastal-light",
+  "soft-cool",
+  "warm-minimal",
 ] as const;
 
 export type PaletteId = (typeof PALETTE_IDS)[number];
@@ -152,9 +184,11 @@ export interface ColorPalette {
   id: PaletteId;
   name: string;
   subtitle: string;
+  characteristics: PaletteCharacteristics;
   anchors: readonly string[];
   topsAndLayers: readonly string[];
   accents: readonly string[];
+  compatibleAccents: readonly string[];
   avoid: readonly AvoidColorGuidance[];
   swatches: readonly ColorSwatch[];
 }

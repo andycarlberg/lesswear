@@ -7,8 +7,10 @@ import {
 } from "../src/data/palettes";
 import {
   buildStarterCapsule,
+  PALETTE_SEEDING_SLOTS,
   planRoutineSync,
 } from "../src/data/starterCapsule";
+import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
   computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
@@ -17,11 +19,16 @@ import {
 } from "../src/lib/scheduleSizing";
 import {
   CLIMATES,
+  COLOR_CHROMAS,
+  COLOR_TEMPERATURES,
+  COLOR_VALUES,
+  CONTRAST_LEVELS,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
+  LEATHER_TONES,
   PALETTE_IDS,
   SEASONS,
   type StarterRoutine,
@@ -30,8 +37,37 @@ import {
 
 const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
+function srgbToLab(hex: string): readonly [number, number, number] {
+  const red = Number.parseInt(hex.slice(1, 3), 16) / 255;
+  const green = Number.parseInt(hex.slice(3, 5), 16) / 255;
+  const blue = Number.parseInt(hex.slice(5, 7), 16) / 255;
+  const linearize = (channel: number) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+  const lr = linearize(red);
+  const lg = linearize(green);
+  const lb = linearize(blue);
+
+  const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / 0.95047;
+  const y = (0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb) / 1.0;
+  const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / 1.08883;
+
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+function deltaE76(hexA: string, hexB: string): number {
+  const [l1, a1, b1] = srgbToLab(hexA);
+  const [l2, a2, b2] = srgbToLab(hexB);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
 describe("palettes", () => {
-  it("exports all four palettes with consistent lookup helpers", () => {
+  it("exports all 8 curated palettes with consistent lookup helpers", () => {
     expect(DEFAULT_PALETTE_ID).toBe("cool-neutral");
     expect(PALETTES).toHaveLength(PALETTE_IDS.length);
 
@@ -82,6 +118,92 @@ describe("palettes", () => {
         for (const hex of avoidEntry.sampleHexes) {
           expect(hex).toMatch(HEX_COLOR_PATTERN);
         }
+      }
+    }
+  });
+
+  it("validates Munsell swatch catalog, palette characteristics, compatibleAccents, and semantic seeding slots", () => {
+    const validTemps = new Set<string>(COLOR_TEMPERATURES);
+    const validValues = new Set<string>(COLOR_VALUES);
+    const validChromas = new Set<string>(COLOR_CHROMAS);
+    const validContrasts = new Set<string>(CONTRAST_LEVELS);
+    const validLeathers = new Set<string>(LEATHER_TONES);
+    const catalogNames = new Set(
+      SWATCH_CATALOG_LIST.map((entry) => entry.name),
+    );
+
+    expect(Object.keys(SWATCH_CATALOG).length).toBeGreaterThanOrEqual(35);
+    for (const swatch of SWATCH_CATALOG_LIST) {
+      expect(swatch.name.trim().length).toBeGreaterThan(0);
+      expect(swatch.hex).toMatch(HEX_COLOR_PATTERN);
+      expect(validTemps.has(swatch.temperature)).toBe(true);
+      expect(validValues.has(swatch.value)).toBe(true);
+      expect(validChromas.has(swatch.chroma)).toBe(true);
+    }
+
+    for (const palette of PALETTES) {
+      expect(validTemps.has(palette.characteristics.temperature)).toBe(true);
+      expect(validContrasts.has(palette.characteristics.contrast)).toBe(true);
+      expect(validValues.has(palette.characteristics.depth)).toBe(true);
+      expect(validChromas.has(palette.characteristics.chroma)).toBe(true);
+      expect(validLeathers.has(palette.characteristics.leatherTone)).toBe(true);
+
+      expect(palette.compatibleAccents.length).toBeGreaterThanOrEqual(
+        palette.accents.length,
+      );
+      expect(new Set(palette.compatibleAccents).size).toBe(
+        palette.compatibleAccents.length,
+      );
+      for (const accent of palette.accents) {
+        expect(palette.compatibleAccents).toContain(accent);
+      }
+      const anchorAndTopNames = new Set([
+        ...palette.anchors,
+        ...palette.topsAndLayers,
+      ]);
+      for (const accentName of palette.compatibleAccents) {
+        expect(catalogNames.has(accentName)).toBe(true);
+        expect(anchorAndTopNames.has(accentName)).toBe(false);
+      }
+
+      const paletteSwatchNames = new Set(
+        palette.swatches.map((swatch) => swatch.name),
+      );
+      const slotMap = PALETTE_SEEDING_SLOTS[palette.id];
+      for (const slotColor of Object.values(slotMap)) {
+        expect(paletteSwatchNames.has(slotColor)).toBe(true);
+      }
+    }
+  });
+
+  it("maintains unique swatch hexes and perceptual separation (CIELAB deltaE) within every palette", () => {
+    const newPaletteIds = new Set<string>([
+      "warm-classic",
+      "coastal-light",
+      "soft-cool",
+      "warm-minimal",
+    ]);
+
+    for (const palette of PALETTES) {
+      const hexes = palette.swatches.map((swatch) => swatch.hex);
+      expect(new Set(hexes).size).toBe(hexes.length);
+
+      let minDeltaE = Number.POSITIVE_INFINITY;
+      for (let i = 0; i < palette.swatches.length; i += 1) {
+        for (let j = i + 1; j < palette.swatches.length; j += 1) {
+          const swatchA = palette.swatches[i];
+          const swatchB = palette.swatches[j];
+          if (!swatchA || !swatchB) continue;
+          const distance = deltaE76(swatchA.hex, swatchB.hex);
+          if (distance < minDeltaE) {
+            minDeltaE = distance;
+          }
+        }
+      }
+
+      expect(minDeltaE).toBeGreaterThanOrEqual(9);
+      if (newPaletteIds.has(palette.id)) {
+        expect(minDeltaE).toBeGreaterThanOrEqual(14);
       }
     }
   });
@@ -895,5 +1017,59 @@ describe("schedule-driven starter sizing", () => {
     expect(surplusPlan.toAdd).toHaveLength(0);
     expect(surplusPlan.toRemoveIds).toHaveLength(0);
     expect(surplusPlan.protectedSurplusCount).toBe(7);
+  });
+
+  it("syncs non-destructively on newly added palettes while preserving Owned and Upgrade pieces", () => {
+    const baseRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const expandedRoutine: StarterRoutine = {
+      ...baseRoutine,
+      coverage: {
+        ...baseRoutine.coverage,
+        "business-casual": "3-5-days",
+      },
+    };
+
+    const initialItems = buildStarterCapsule("coastal-light", baseRoutine);
+    const itemsWithOwned = initialItems.map((item, idx) =>
+      idx === 0 ? { ...item, status: "Owned" as const } : item,
+    );
+
+    const addPlan = planRoutineSync(
+      itemsWithOwned,
+      "coastal-light",
+      expandedRoutine,
+    );
+    expect(addPlan.toAdd.length).toBeGreaterThan(0);
+    expect(addPlan.toAdd.every((item) => item.status === "Need")).toBe(true);
+    expect(addPlan.toAdd.some((item) => item.colorName === "Sand")).toBe(true);
+
+    const withUpgrade = addPlan.nextItems.map((item) =>
+      item.garmentType === "trousers"
+        ? { ...item, status: "Upgrade" as const }
+        : item,
+    );
+    const retirePlan = planRoutineSync(
+      withUpgrade,
+      "coastal-light",
+      baseRoutine,
+    );
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.garmentType === "trousers" && item.status === "Upgrade",
+      ),
+    ).toBe(true);
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.id === itemsWithOwned[0]?.id && item.status === "Owned",
+      ),
+    ).toBe(true);
   });
 });
