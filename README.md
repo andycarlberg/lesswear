@@ -7,7 +7,7 @@ Rather than prescribing one universal piece count, Lesswear gives you a practica
 ## Features
 
 - **Schedule-Driven Starter Sizing:** Two-step onboarding lets you choose your color palette first, then tailor your starting roadmap by days to cover across four dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`) and climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`)—with non-destructive routine syncing in Reference whenever life or work changes.
-- **Color Palettes & Store-Ready Swatches:** Pick from four curated, store-recognizable color palettes with large paint-chip swatches (**Anchors**, **Tops & Layers**, **Accents**) and crossed-out **Avoid** cues so you can match colors on a rack at a glance.
+- **Color Palettes & Store-Ready Swatches:** Pick from eight curated, store-recognizable color palettes with large paint-chip swatches (**Anchors**, **Tops & Layers**, **Accents**) and crossed-out **Avoid** cues so you can match colors on a rack at a glance.
 - **Visual Wardrobe Roadmap:** Browse a clean gallery of minimalist garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and track ownership progress at a glance.
 - **Focused Item View:** Tap any piece to update its status (`Need` / `Owned` / `Upgrade`), inspect its single intended color (with a one-tap **Change** palette picker), choose its silhouette, and keep fit, fabric, or sizing notes.
 - **Personal Reference & Guardrails:** Store your sizing notes, sock rules, and personal style rules alongside your active palette. Switching palettes updates your Reference guide and color picker while leaving all existing wardrobe items untouched—including colors outside the new palette—with an explicit option to replace them with a fresh starter capsule.
@@ -18,7 +18,7 @@ Rather than prescribing one universal piece count, Lesswear gives you a practica
 
 - [x] **Faster Status Toggling:** Cycle `Need` / `Owned` / `Upgrade` directly from each wardrobe card's full-width bottom status control in a single tap.
 - [x] **Schedule-Driven Starter Sizing:** Deterministic rules based on your days-to-cover across dress levels and climate to calculate a tailored starting count per garment type—giving you a concrete baseline to add, remove, sync, or tweak to taste.
-- [ ] **Wider Palette Library:** Additional curated seasonal and tonal color palettes beyond the initial four.
+- [x] **Wider Palette Library:** Additional curated seasonal and tonal color palettes beyond the initial four.
 - [ ] **Offline Palette Recommender:** A short 3–4 question offline guide (contrast level, warm vs. cool preference, routine/climate) to recommend a starting palette without photos or a backend.
 
 ## What Lesswear Intentionally Doesn't Do

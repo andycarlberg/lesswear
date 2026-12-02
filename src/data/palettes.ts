@@ -2,28 +2,34 @@ import type {
   AvoidColorGuidance,
   ColorPalette,
   ColorSwatch,
+  PaletteCharacteristics,
   PaletteId,
   SwatchRole,
 } from "../types/wardrobe";
+import { getCatalogSwatch, type SwatchId } from "./swatchCatalog";
 
-type SwatchTuple = readonly [name: string, hex: string];
 type AvoidTuple = readonly [label: string, sampleHexes: readonly string[]];
 
 interface PaletteDefinition {
   readonly id: PaletteId;
   readonly name: string;
   readonly subtitle: string;
-  readonly anchors: readonly SwatchTuple[];
-  readonly topsAndLayers: readonly SwatchTuple[];
-  readonly accents: readonly SwatchTuple[];
+  readonly characteristics: PaletteCharacteristics;
+  readonly anchors: readonly SwatchId[];
+  readonly topsAndLayers: readonly SwatchId[];
+  readonly accents: readonly SwatchId[];
+  readonly compatibleAccents: readonly SwatchId[];
   readonly avoid: readonly AvoidTuple[];
 }
 
 function toSwatches(
-  entries: readonly SwatchTuple[],
+  swatchIds: readonly SwatchId[],
   role: SwatchRole,
 ): readonly ColorSwatch[] {
-  return entries.map(([name, hex]) => ({ name, hex, role }));
+  return swatchIds.map((id) => {
+    const entry = getCatalogSwatch(id);
+    return { name: entry.name, hex: entry.hex, role };
+  });
 }
 
 function toAvoidGuidance(
@@ -41,9 +47,13 @@ function createPalette(definition: PaletteDefinition): ColorPalette {
     id: definition.id,
     name: definition.name,
     subtitle: definition.subtitle,
+    characteristics: definition.characteristics,
     anchors: anchorSwatches.map((swatch) => swatch.name),
     topsAndLayers: topSwatches.map((swatch) => swatch.name),
     accents: accentSwatches.map((swatch) => swatch.name),
+    compatibleAccents: definition.compatibleAccents.map(
+      (id) => getCatalogSwatch(id).name,
+    ),
     avoid: toAvoidGuidance(definition.avoid),
     swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
   };
@@ -53,22 +63,17 @@ const COOL_NEUTRAL = createPalette({
   id: "cool-neutral",
   name: "Cool-Neutral",
   subtitle: "Low–Med Contrast",
-  anchors: [
-    ["Navy", "#1E2A3A"],
-    ["Charcoal", "#363B40"],
-    ["Olive", "#555D4D"],
-    ["Dark Brown", "#4A372D"],
-  ],
-  topsAndLayers: [
-    ["Soft White", "#EFEDE8"],
-    ["Stone", "#B9B8B2"],
-    ["Light Blue", "#A8BED1"],
-    ["Pine Green", "#314E43"],
-  ],
-  accents: [
-    ["Burgundy", "#6B3442"],
-    ["Dusty Teal", "#4A7577"],
-  ],
+  characteristics: {
+    temperature: "cool",
+    contrast: "medium",
+    depth: "mid",
+    chroma: "muted",
+    leatherTone: "dark-brown",
+  },
+  anchors: ["navy", "charcoal", "cool-olive", "dark-brown"],
+  topsAndLayers: ["soft-white", "stone", "light-blue", "pine-green"],
+  accents: ["burgundy", "dusty-teal"],
+  compatibleAccents: ["burgundy", "dusty-teal", "plum", "slate-blue", "sage"],
   avoid: [
     ["Stark Optic White", ["#FFFFFF"]],
     ["Jet Black", ["#0A0A0A"]],
@@ -81,22 +86,17 @@ const WARM_EARTH = createPalette({
   id: "warm-earth",
   name: "Warm-Earth",
   subtitle: "Low–Med Contrast",
-  anchors: [
-    ["Chocolate Brown", "#483226"],
-    ["Olive", "#5D6142"],
-    ["Khaki", "#A99573"],
-    ["Dark Indigo", "#2B3648"],
-  ],
-  topsAndLayers: [
-    ["Cream", "#EAE2D0"],
-    ["Forest Green", "#2F4938"],
-    ["Chambray Blue", "#7A94A8"],
-    ["Terracotta", "#B3644B"],
-  ],
-  accents: [
-    ["Rust", "#9E4B32"],
-    ["Mustard", "#B88B3A"],
-  ],
+  characteristics: {
+    temperature: "warm",
+    contrast: "medium",
+    depth: "mid",
+    chroma: "muted",
+    leatherTone: "dark-brown",
+  },
+  anchors: ["chocolate-brown", "warm-olive", "khaki", "dark-indigo"],
+  topsAndLayers: ["cream", "forest-green", "chambray-blue", "terracotta"],
+  accents: ["rust", "mustard"],
+  compatibleAccents: ["rust", "mustard", "burgundy", "deep-teal", "amber"],
   avoid: [
     ["Stark Optic White", ["#FFFFFF"]],
     ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
@@ -109,21 +109,17 @@ const HIGH_CONTRAST = createPalette({
   id: "high-contrast",
   name: "High-Contrast Classic",
   subtitle: "High Contrast",
-  anchors: [
-    ["Black", "#1C1E21"],
-    ["Charcoal", "#383C42"],
-    ["Navy", "#1D293B"],
-  ],
-  topsAndLayers: [
-    ["Crisp White", "#F4F4F0"],
-    ["Light Gray", "#AEB3B8"],
-    ["Light Blue", "#B0C6DA"],
-  ],
-  accents: [
-    ["Burgundy", "#6F2B38"],
-    ["Emerald", "#295C46"],
-    ["Cobalt", "#2D5182"],
-  ],
+  characteristics: {
+    temperature: "cool",
+    contrast: "high",
+    depth: "dark",
+    chroma: "clear",
+    leatherTone: "black",
+  },
+  anchors: ["black", "charcoal", "navy"],
+  topsAndLayers: ["crisp-white", "light-gray", "light-blue"],
+  accents: ["burgundy", "emerald", "cobalt"],
+  compatibleAccents: ["burgundy", "emerald", "cobalt", "plum", "deep-teal"],
   avoid: [
     ["Muddy Browns", ["#7A634E", "#8B7765", "#6B5B45"]],
     ["Washed-Out Pastels", ["#E6D5D8", "#D9E4DC", "#ECE5C7"]],
@@ -134,20 +130,110 @@ const MONOCHROME = createPalette({
   id: "monochrome",
   name: "Minimalist Monochrome",
   subtitle: "Tonal Monochrome",
-  anchors: [
-    ["Black", "#1C1E21"],
-    ["Charcoal", "#393C40"],
-    ["Navy", "#242F40"],
-  ],
-  topsAndLayers: [
-    ["White", "#F2F1ED"],
-    ["Light Gray", "#B4B7BA"],
-    ["Stone", "#C8C5BD"],
-  ],
-  accents: [["Olive", "#5B6150"]],
+  characteristics: {
+    temperature: "neutral",
+    contrast: "high",
+    depth: "dark",
+    chroma: "muted",
+    leatherTone: "black",
+  },
+  anchors: ["black", "charcoal", "navy"],
+  topsAndLayers: ["white", "light-gray", "stone"],
+  accents: ["cool-olive"],
+  compatibleAccents: ["cool-olive", "burgundy", "slate-blue", "pine-green"],
   avoid: [
     ["High-Saturation Colors", ["#E63946", "#2563EB", "#F59E0B"]],
     ["Warm Earth Tones", ["#A85134", "#B88B3A", "#8B5A2B"]],
+  ],
+});
+
+const WARM_CLASSIC = createPalette({
+  id: "warm-classic",
+  name: "Warm Classic",
+  subtitle: "Warm · High Contrast",
+  characteristics: {
+    temperature: "warm",
+    contrast: "high",
+    depth: "dark",
+    chroma: "balanced",
+    leatherTone: "dark-brown",
+  },
+  anchors: ["navy", "espresso", "camel"],
+  topsAndLayers: ["ivory", "warm-gray", "forest-green", "light-blue"],
+  accents: ["burgundy", "amber", "deep-teal"],
+  compatibleAccents: ["burgundy", "amber", "deep-teal", "rust", "warm-olive"],
+  avoid: [
+    ["Stark Optic White", ["#FFFFFF"]],
+    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+});
+
+const COASTAL_LIGHT = createPalette({
+  id: "coastal-light",
+  name: "Coastal Light",
+  subtitle: "Light · Warm-Weather",
+  characteristics: {
+    temperature: "warm",
+    contrast: "low",
+    depth: "light",
+    chroma: "balanced",
+    leatherTone: "tan",
+  },
+  anchors: ["navy", "tan", "sand"],
+  topsAndLayers: ["off-white", "sage", "sky-blue"],
+  accents: ["terracotta", "teal"],
+  compatibleAccents: ["terracotta", "teal", "amber", "chambray-blue"],
+  avoid: [
+    ["Jet Black", ["#0A0A0A"]],
+    ["Heavy Charcoal", ["#2F3337"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+});
+
+const SOFT_COOL = createPalette({
+  id: "soft-cool",
+  name: "Soft Cool",
+  subtitle: "Low Contrast · Cool",
+  characteristics: {
+    temperature: "cool",
+    contrast: "low",
+    depth: "light",
+    chroma: "muted",
+    leatherTone: "dark-brown",
+  },
+  anchors: ["slate-blue", "charcoal", "taupe"],
+  topsAndLayers: ["soft-white", "light-gray", "dusty-blue", "sage"],
+  accents: ["plum", "dusty-teal"],
+  compatibleAccents: ["plum", "dusty-teal", "burgundy", "pine-green"],
+  avoid: [
+    ["Jet Black", ["#0A0A0A"]],
+    ["Stark Optic White", ["#FFFFFF"]],
+    ["Warm Orange / Mustard", ["#D96B27", "#C4912C"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+});
+
+const WARM_MINIMAL = createPalette({
+  id: "warm-minimal",
+  name: "Warm Minimalist",
+  subtitle: "Tonal · Warm Neutral",
+  characteristics: {
+    temperature: "warm",
+    contrast: "low",
+    depth: "mid",
+    chroma: "muted",
+    leatherTone: "dark-brown",
+  },
+  anchors: ["espresso", "taupe", "camel"],
+  topsAndLayers: ["cream", "warm-gray", "warm-olive"],
+  accents: ["terracotta"],
+  compatibleAccents: ["terracotta", "rust", "forest-green", "amber"],
+  avoid: [
+    ["Jet Black", ["#0A0A0A"]],
+    ["Cool Bright Blues", ["#2563EB", "#60A5FA"]],
+    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
   ],
 });
 
@@ -156,6 +242,10 @@ export const PALETTES: readonly ColorPalette[] = [
   WARM_EARTH,
   HIGH_CONTRAST,
   MONOCHROME,
+  WARM_CLASSIC,
+  COASTAL_LIGHT,
+  SOFT_COOL,
+  WARM_MINIMAL,
 ];
 
 export const PALETTES_BY_ID: Record<PaletteId, ColorPalette> = {
@@ -163,6 +253,10 @@ export const PALETTES_BY_ID: Record<PaletteId, ColorPalette> = {
   "warm-earth": WARM_EARTH,
   "high-contrast": HIGH_CONTRAST,
   monochrome: MONOCHROME,
+  "warm-classic": WARM_CLASSIC,
+  "coastal-light": COASTAL_LIGHT,
+  "soft-cool": SOFT_COOL,
+  "warm-minimal": WARM_MINIMAL,
 };
 
 export const DEFAULT_PALETTE_ID: PaletteId = "cool-neutral";
