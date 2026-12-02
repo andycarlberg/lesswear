@@ -1,8 +1,15 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
+import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
-import { getPalette, PALETTES } from "@/data/palettes";
+import {
+  DEFAULT_COLOR_APPETITE,
+  PALETTES,
+  resolvePalette,
+} from "@/data/palettes";
+import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import { COLOR_APPETITE_OPTIONS } from "@/lib/paletteRecommender";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -10,6 +17,7 @@ import {
 } from "@/lib/scheduleSizing";
 import { cn } from "@/lib/utils";
 import {
+  type ColorAppetite,
   type ColorPalette,
   type ColorSwatch,
   GARMENT_CATEGORIES,
@@ -21,12 +29,22 @@ import {
 
 export interface OnboardingViewProps {
   initialPaletteId: PaletteId;
+  initialColorAppetite?: ColorAppetite | undefined;
   initialRoutine?: StarterRoutine | undefined;
-  onLoadStarterCapsule: (paletteId: PaletteId, routine: StarterRoutine) => void;
-  onStartEmpty: (paletteId: PaletteId, routine?: StarterRoutine) => void;
+  onLoadStarterCapsule: (
+    paletteId: PaletteId,
+    routine: StarterRoutine,
+    colorAppetite?: ColorAppetite,
+  ) => void;
+  onStartEmpty: (
+    paletteId: PaletteId,
+    routine?: StarterRoutine,
+    colorAppetite?: ColorAppetite,
+  ) => void;
 }
 
 type OnboardingStep = "palette" | "routine";
+type PaletteSelectionMode = "recommend" | "browse";
 
 interface PreviewSample {
   garmentType: GarmentType;
@@ -77,18 +95,33 @@ function getPalettePreviewSamples(
 /** Two-step editorial welcome flow: color palette direction, then schedule & climate sizing. */
 export function OnboardingView({
   initialPaletteId,
+  initialColorAppetite,
   initialRoutine,
   onLoadStarterCapsule,
   onStartEmpty,
 }: OnboardingViewProps) {
   const [step, setStep] = useState<OnboardingStep>("palette");
+  const [paletteMode, setPaletteMode] =
+    useState<PaletteSelectionMode>("recommend");
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
+  const [selectedColorAppetite, setSelectedColorAppetite] =
+    useState<ColorAppetite>(initialColorAppetite ?? DEFAULT_COLOR_APPETITE);
+  const [inspectedSwatchName, setInspectedSwatchName] = useState<string | null>(
+    null,
+  );
   const [routine, setRoutine] = useState<StarterRoutine>(
     initialRoutine ?? DEFAULT_STARTER_ROUTINE,
   );
 
-  const selectedPalette = getPalette(selectedPaletteId);
+  const selectedPalette = resolvePalette(
+    selectedPaletteId,
+    selectedColorAppetite,
+  );
+  const inspectedSwatch =
+    selectedPalette.swatches.find(
+      (swatch) => swatch.name === inspectedSwatchName,
+    ) ?? null;
   const previewSamples = getPalettePreviewSamples(selectedPalette);
   const summary = summarizeStarterCapsule(routine);
   const canLoadCapsule = hasActiveRoutineTier(routine);
@@ -167,14 +200,22 @@ export function OnboardingView({
             <button
               type="button"
               disabled={!canLoadCapsule}
-              onClick={() => onLoadStarterCapsule(selectedPaletteId, routine)}
+              onClick={() =>
+                onLoadStarterCapsule(
+                  selectedPaletteId,
+                  routine,
+                  selectedColorAppetite,
+                )
+              }
               className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
             >
               Load Starter Capsule
             </button>
             <button
               type="button"
-              onClick={() => onStartEmpty(selectedPaletteId, routine)}
+              onClick={() =>
+                onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
+              }
               className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
             >
               Start Empty
@@ -203,99 +244,261 @@ export function OnboardingView({
         </header>
 
         <section aria-label="Color palette" className="space-y-3">
-          <div className="flex items-baseline justify-between">
-            <h2 className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
-              Choose a palette
-            </h2>
-            <span className="text-xs text-ink-muted">
-              {selectedPalette.name}
-            </span>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-baseline gap-2.5">
+              <h2 className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
+                {paletteMode === "recommend"
+                  ? "Find your palette"
+                  : "Choose a palette"}
+              </h2>
+              <span className="text-xs text-ink-muted">
+                {selectedPalette.name}
+              </span>
+            </div>
+
+            <fieldset className="inline-flex rounded-lg border border-hairline bg-surface p-0.5">
+              <legend className="sr-only">Palette selection mode</legend>
+              <button
+                type="button"
+                aria-pressed={paletteMode === "recommend"}
+                onClick={() => setPaletteMode("recommend")}
+                className={cn(
+                  "min-h-11 rounded-md px-3 text-xs font-medium transition-colors",
+                  paletteMode === "recommend"
+                    ? "bg-canvas text-ink shadow-xs"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                Recommend a palette
+              </button>
+              <button
+                type="button"
+                aria-pressed={paletteMode === "browse"}
+                onClick={() => setPaletteMode("browse")}
+                className={cn(
+                  "min-h-11 rounded-md px-3 text-xs font-medium transition-colors",
+                  paletteMode === "browse"
+                    ? "bg-canvas text-ink shadow-xs"
+                    : "text-ink-muted hover:text-ink",
+                )}
+              >
+                Pick directly
+              </button>
+            </fieldset>
           </div>
 
-          <fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-2">
-            <legend className="sr-only">Color palette</legend>
-            {PALETTES.map((palette) => {
-              const isSelected = palette.id === selectedPaletteId;
-              return (
-                <button
-                  key={palette.id}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => setSelectedPaletteId(palette.id)}
-                  className={cn(
-                    "flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                    isSelected
-                      ? "border-ink bg-surface shadow-xs"
-                      : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
-                  )}
-                >
-                  <div className="flex w-full items-baseline justify-between gap-2">
-                    <span className="text-sm font-medium text-ink">
-                      {palette.name}
-                    </span>
-                    <span className="text-xs text-ink-muted">
-                      {palette.subtitle}
-                    </span>
-                  </div>
+          {paletteMode === "recommend" ? (
+            <PaletteRecommender
+              mode="live"
+              activePaletteId={selectedPaletteId}
+              activeColorAppetite={selectedColorAppetite}
+              onSelectPalette={(paletteId, colorAppetite) => {
+                setSelectedPaletteId(paletteId);
+                setSelectedColorAppetite(colorAppetite);
+              }}
+            />
+          ) : (
+            <div className="space-y-4">
+              <fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-2">
+                <legend className="sr-only">Color palette</legend>
+                {PALETTES.map((basePalette) => {
+                  const palette = resolvePalette(
+                    basePalette.id,
+                    selectedColorAppetite,
+                  );
+                  const isSelected = palette.id === selectedPaletteId;
+                  return (
+                    <button
+                      key={palette.id}
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedPaletteId(palette.id)}
+                      className={cn(
+                        "flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors",
+                        isSelected
+                          ? "border-ink bg-surface shadow-xs"
+                          : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
+                      )}
+                    >
+                      <div className="flex w-full items-baseline justify-between gap-2">
+                        <span className="text-sm font-medium text-ink">
+                          {palette.name}
+                        </span>
+                        <span className="text-xs text-ink-muted">
+                          {palette.subtitle}
+                        </span>
+                      </div>
 
-                  <div
-                    className="flex h-6 w-full overflow-hidden rounded-md border border-ink/10"
-                    aria-hidden="true"
-                  >
-                    {palette.swatches.map((swatch) => (
-                      <span
-                        key={`${palette.id}-${swatch.name}`}
-                        title={swatch.name}
-                        className="h-full flex-1"
-                        style={{ backgroundColor: swatch.hex }}
-                      />
-                    ))}
-                  </div>
-                </button>
-              );
-            })}
-          </fieldset>
+                      <div
+                        className="flex h-6 w-full overflow-hidden rounded-md border border-ink/10"
+                        aria-hidden="true"
+                      >
+                        {palette.swatches.map((swatch) => (
+                          <span
+                            key={`${palette.id}-${swatch.name}`}
+                            title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
+                            className="h-full flex-1"
+                            style={{ backgroundColor: swatch.hex }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </fieldset>
+
+              <fieldset className="space-y-2 border-0 border-t border-hairline p-0 pt-4">
+                <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+                  Color appetite
+                </legend>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  {COLOR_APPETITE_OPTIONS.map((option) => {
+                    const isSelected = selectedColorAppetite === option.value;
+                    return (
+                      <button
+                        key={option.value}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => setSelectedColorAppetite(option.value)}
+                        className={cn(
+                          "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
+                          isSelected
+                            ? "border-ink bg-surface shadow-xs"
+                            : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
+                        )}
+                      >
+                        <span className="text-sm font-medium text-ink">
+                          {option.label}
+                        </span>{" "}
+                        <span className="text-xs leading-snug text-ink-muted">
+                          {option.hint}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            </div>
+          )}
         </section>
 
         <section
           aria-label="Palette silhouette preview"
           className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
         >
-          <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline pb-3">
-            <div>
-              <h2 className="text-sm font-medium text-ink">
-                {selectedPalette.name} preview
-              </h2>
+          <div
+            key={`${selectedPalette.id}-${selectedColorAppetite}`}
+            className="animate-palette-preview motion-reduce:animate-none"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline pb-3">
+              <div>
+                <h2 className="text-sm font-medium text-ink">
+                  {selectedPalette.name} preview
+                </h2>
+                <p className="text-xs text-ink-muted">
+                  {selectedPalette.subtitle}
+                </p>
+              </div>
               <p className="text-xs text-ink-muted">
-                {selectedPalette.subtitle}
+                Avoid:{" "}
+                {selectedPalette.avoid.map((entry) => entry.label).join(" · ")}
               </p>
             </div>
-            <p className="text-xs text-ink-muted">
-              Avoid:{" "}
-              {selectedPalette.avoid.map((entry) => entry.label).join(" · ")}
-            </p>
-          </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            {previewSamples.map(({ garmentType, swatch }) => (
-              <div
-                key={garmentType}
-                className="flex flex-col items-center rounded-lg border border-hairline bg-canvas px-3 py-4 text-center"
-              >
-                <div className="h-20 w-20">
-                  <GarmentIllustration
-                    garmentType={garmentType}
-                    fillHex={swatch.hex}
-                  />
-                </div>
-                <span className="mt-2 text-xs font-medium text-ink">
-                  {GARMENT_LABEL_BY_TYPE[garmentType]}
+            <div className="mt-3 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="font-medium text-ink-muted">
+                  Palette colors
                 </span>
-                <span className="mt-0.5 text-[11px] text-ink-muted">
-                  {swatch.name}
+                <span aria-live="polite" className="text-ink-muted">
+                  {inspectedSwatch ? (
+                    <>
+                      <strong className="font-medium text-ink">
+                        {inspectedSwatch.name}
+                      </strong>{" "}
+                      · {SWATCH_ROLE_LABEL[inspectedSwatch.role]}
+                    </>
+                  ) : (
+                    "Hover or tap any swatch to inspect"
+                  )}
                 </span>
               </div>
-            ))}
+
+              <div className="flex h-7 w-full overflow-hidden rounded-md border border-ink/10">
+                {selectedPalette.swatches.map((swatch) => {
+                  const isInspected = inspectedSwatch?.name === swatch.name;
+                  return (
+                    <button
+                      key={`${selectedPalette.id}-preview-${swatch.name}`}
+                      type="button"
+                      aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
+                      aria-pressed={isInspected}
+                      title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
+                      onMouseEnter={() => setInspectedSwatchName(swatch.name)}
+                      onFocus={() => setInspectedSwatchName(swatch.name)}
+                      onClick={() =>
+                        setInspectedSwatchName((prev) =>
+                          prev === swatch.name ? null : swatch.name,
+                        )
+                      }
+                      className={cn(
+                        "h-full flex-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink",
+                        isInspected
+                          ? "flex-[1.6] ring-2 ring-inset ring-surface/90"
+                          : "hover:flex-[1.6]",
+                      )}
+                      style={{ backgroundColor: swatch.hex }}
+                    />
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-0.5">
+                {selectedPalette.swatches.map((swatch) => {
+                  const isInspected = inspectedSwatch?.name === swatch.name;
+                  return (
+                    <span
+                      key={`${selectedPalette.id}-chip-${swatch.name}`}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                        isInspected
+                          ? "border-ink bg-surface-muted font-medium text-ink"
+                          : "border-hairline bg-canvas text-ink-muted",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 shrink-0 rounded-full border border-ink/15"
+                        style={{ backgroundColor: swatch.hex }}
+                      />
+                      <span>{swatch.name}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+              {previewSamples.map(({ garmentType, swatch }) => (
+                <div
+                  key={garmentType}
+                  className="flex flex-col items-center rounded-lg border border-hairline bg-canvas px-3 py-4 text-center"
+                >
+                  <div className="h-20 w-20">
+                    <GarmentIllustration
+                      garmentType={garmentType}
+                      fillHex={swatch.hex}
+                    />
+                  </div>
+                  <span className="mt-2 text-xs font-medium text-ink">
+                    {GARMENT_LABEL_BY_TYPE[garmentType]}
+                  </span>
+                  <span className="mt-0.5 text-[11px] text-ink-muted">
+                    {swatch.name}
+                  </span>
+                </div>
+              ))}
+            </div>
           </div>
         </section>
 
@@ -309,7 +512,9 @@ export function OnboardingView({
           </button>
           <button
             type="button"
-            onClick={() => onStartEmpty(selectedPaletteId, routine)}
+            onClick={() =>
+              onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
+            }
             className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
           >
             Start Empty

@@ -1,69 +1,74 @@
 # Lesswear
 
-**[lesswear.app](https://lesswear.app)** — a calm, visual wardrobe roadmap that helps you build a cohesive, intentional wardrobe: spot what you already own, see what is missing, and check what colors actually belong when you are standing in a store—without turning getting dressed into a daily chore.
+**[lesswear.app](https://lesswear.app)** — a free, open-source, offline-first visual wardrobe roadmap.
 
-Rather than prescribing one universal piece count, Lesswear gives you a practical starting roadmap you can add to, trim, and tailor to your own schedule and climate.
+Lesswear helps you build a cohesive wardrobe that works together on autopilot: see what you already own, spot what is missing, and check which colors actually belong when you are standing in front of a store rack—without accounts, cloud sync, clothing photos, or affiliate links.
 
-## Features
+Most closet apps turn into daily maintenance chores (photographing clothes on hangers, logging outfits, tracking laundry). Lesswear solves the harder, higher-leverage problem up front: **deciding what belongs in your closet before you buy**. Everything lives locally in your browser (`localStorage`), installs to your phone home screen as an offline PWA, and exports cleanly to plain-English Markdown or JSON backups whenever you want it.
 
-- **Schedule-Driven Starter Sizing:** Two-step onboarding lets you choose your color palette first, then tailor your starting roadmap by days to cover across four dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`) and climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`)—with non-destructive routine syncing in Reference whenever life or work changes.
-- **Color Palettes & Store-Ready Swatches:** Pick from eight curated, store-recognizable color palettes with large paint-chip swatches (**Anchors**, **Tops & Layers**, **Accents**) and crossed-out **Avoid** cues so you can match colors on a rack at a glance.
-- **Visual Wardrobe Roadmap:** Browse a clean gallery of minimalist garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and track ownership progress at a glance.
-- **Focused Item View:** Tap any piece to update its status (`Need` / `Owned` / `Upgrade`), inspect its single intended color (with a one-tap **Change** palette picker), choose its silhouette, and keep fit, fabric, or sizing notes.
-- **Personal Reference & Guardrails:** Store your sizing notes, sock rules, and personal style rules alongside your active palette. Switching palettes updates your Reference guide and color picker while leaving all existing wardrobe items untouched—including colors outside the new palette—with an explicit option to replace them with a fresh starter capsule.
-- **Export & Portability:** Copy a clean, plain-English Markdown shopping list of items marked `Need` or `Upgrade`, and back up or restore your wardrobe via JSON export and import.
-- **Offline & Private by Default:** Runs locally in your browser and installs to your phone home screen for offline use in stores—no sign-up required.
+## How It Works
 
-## Planned Features
+### 1. A color system grounded in color science—not guesswork
 
-- [x] **Faster Status Toggling:** Cycle `Need` / `Owned` / `Upgrade` directly from each wardrobe card's full-width bottom status control in a single tap.
-- [x] **Schedule-Driven Starter Sizing:** Deterministic rules based on your days-to-cover across dress levels and climate to calculate a tailored starting count per garment type—giving you a concrete baseline to add, remove, sync, or tweak to taste.
-- [x] **Wider Palette Library:** Additional curated seasonal and tonal color palettes beyond the initial four.
-- [ ] **Offline Palette Recommender:** A short 3–4 question offline guide (contrast level, warm vs. cool preference, routine/climate) to recommend a starting palette without photos or a backend.
+Most online color quizzes rely on selfies, vague "season" stereotypes, or debunked myths like wrist vein color and sunburn reaction. Lesswear starts with a short, **6-question offline Palette Guide** grounded in Munsell color theory and modern menswear/capsule contrast practice:
+
+- **Derives contrast for you:** Rather than asking you to guess whether you are "low" or "high" contrast (where beginners routinely misclassify deep skin + dark hair), Lesswear derives overall depth and facial value contrast mathematically from natural **skin depth**, **hair/brow/beard color**, and **eye brightness**.
+- **Tests clarity directly:** A simple **jet-black & bright-white shirt check** replaces abstract chroma questions, while **jewelry & flattering tones** includes **olive skin** explicitly instead of forcing muted neutral-warm complexions into the wrong bucket. Deep-skin depth protection ensures deep complexions with dark hair are never misrouted into pale palettes, and gray or shaved hair is handled cleanly.
+- **Separates biology from personal taste:** Your natural coloring maps to **8 symmetric biological palettes** (`4 Cool × 4 Warm` — `Light`, `Classic/Warm Earth`, `Deep`, and `Crisp`), with separate **Best match** and **Also close** cards when two cores are tight—plus one-tap **Pick directly** browsing. Independently, **Color appetite** scales how many non-neutral accents sit in your closet (`1` quiet accent, `2` subtle accents, or `3` clearer accents), so _any_ coloring can dress strictly minimalist or richer.
+- **Built for store racks:** No `#RRGGBB` hex codes or paint-tube jargon appear in the UI or shopping list. Swatches use ordinary clothing-tag color names (`Navy`, `Dark Brown`, `Chambray Blue`, `Burgundy`, `Royal Blue`) verified for perceptual distinctness (`CIELAB ΔE`) and grouped into **Anchors**, **Tops & Layers**, **Accents**, and crossed-out **Avoid** cues.
+
+### 2. Starter sizing tailored to your actual week
+
+Rather than prescribing a rigid "30-piece capsule," Lesswear calculates a baseline starting rotation from how many days between washes you need across four dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`) and your climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`):
+
+- Crossover staples (crewneck tees, denim, chinos, knitwear) pool automatically across tiers instead of naive double-counting.
+- Every starter item begins at `Need` so you check off what you already own instead of inheriting clutter.
+- Whenever your schedule or job changes, **Sync roadmap to routine** in Reference adds missing `Need` gaps and trims only surplus `Need` placeholders—never touching your `Owned` or `Upgrade` pieces.
+
+### 3. Visual roadmap, in-store reference, and portable data
+
+- **Visual Wardrobe Roadmap:** Browse 29 clean garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
+- **Focused Item View:** Tap any piece to change its color from your active palette, switch its silhouette, update its status, or keep fit, fabric, and sizing notes.
+- **Non-Destructive Reference Guide:** Store sizing notes, sock rules, and personal style guardrails alongside large in-store swatch chips and crossed-out **Avoid** reminders. Switching palettes or Color appetite updates your guide and color picker without altering existing wardrobe items—unless you explicitly confirm a re-seed.
+- **Export & Portability:** Copy a clean Markdown shopping list of items marked `Need` or `Upgrade`, or export and import your full wardrobe backup as versioned JSON.
 
 ## What Lesswear Intentionally Doesn't Do
 
-Lesswear stays useful by leaving out features that add maintenance without helping you decide what to buy:
+Lesswear stays useful by leaving out features that add upkeep without helping you decide what to buy:
 
-- **No clothing photography:** You never have to photograph, crop, or catalog your closet on hangers.
-- **No daily outfit picker or weather planner:** Lesswear helps you build a wardrobe where pieces already work together, rather than telling you what to wear each morning.
-- **No wear-count or laundry tracking:** No daily logging or upkeep chores.
-- **No accounts, feeds, or shopping links:** No sign-up, no social sharing, and no brand or affiliate links pushing you to buy.
+- **No clothing photography:** Never photograph, crop, or catalog your closet on hangers.
+- **No daily outfit picker or weather planner:** Build a wardrobe where pieces already work together instead of being told what to wear each morning.
+- **No wear-count or laundry tracking:** No daily logging chores.
+- **No accounts, feeds, or shopping links:** No sign-up, no social sharing, and no brand or affiliate links pushing purchases.
 
 ---
 
-## Tech Stack
-
-- **App:** Vite 8, React 19, strict TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), Radix UI, `lucide-react`
-- **Persistence & Offline PWA:** Versioned `localStorage` JSON state (`lesswear:state:v1`) with strict import validation, `vite-plugin-pwa` (Workbox `generateSW`, `autoUpdate`), and relative `./` paths portable across both Vercel root domains and GitHub Pages subpaths
-- **Quality & Testing:** Biome and Vitest + `@testing-library/react` + `jsdom` (including domain, anti-goal, and 29×3 SVG contract invariants in [tests/invariants.test.ts](tests/invariants.test.ts))
-
-## Local Development & Scripts
+## Local Development & Testing
 
 Toolchain versions are pinned in [mise.toml](mise.toml) (`node` 24.15.0, `pnpm` 10.33.3).
 
 ```bash
 pnpm install
-pnpm dev       # Start local Vite dev server (append ?preview=garments for the 29-SVG contact sheet)
+pnpm dev       # Start local Vite dev server (?preview=garments opens the 29-SVG contact sheet)
 ```
 
 Available scripts in [package.json](package.json):
 
 - `pnpm check` — Run `pnpm typecheck`, `pnpm lint`, and `pnpm test`
-- `pnpm typecheck` — Run strict TypeScript type-checking (`tsc --noEmit`)
-- `pnpm lint` — Run Biome lint and formatting checks (`biome check .`)
+- `pnpm typecheck` — Strict TypeScript check (`tsc --noEmit`)
+- `pnpm lint` — Biome lint and formatting check (`biome check .`)
 - `pnpm format` — Format workspace files with Biome (`biome format --write .`)
-- `pnpm test` — Run the Vitest suite (`vitest run`)
-- `pnpm build` — Type-check and build the production bundle and Service Worker into `dist/`
-- `pnpm preview` — Serve the production `dist/` PWA locally for verification
+- `pnpm test` — Run the Vitest suite (`vitest run`) covering schedule sizing, Munsell & `CIELAB ΔE` palette invariants, 6-question recommender reachability, strict import validation, anti-goal static guards (no IndexedDB, camera/image input, or network `fetch`), the 29×3 SVG contract, and built Service Worker precaching
+- `pnpm build` — Type-check and build the production app + Service Worker into `dist/`
+- `pnpm preview` — Serve the production `dist/` PWA locally
 
-## Orchestration (`.workflow/`)
+## Contributing
 
-This project was built using a lightweight 4-wave DAG orchestrator under `.workflow/`, inspired by [Noodle](https://github.com/poteto/noodle):
+Bug reports, UX refinements, and pull requests are welcome via [GitHub Issues](https://github.com/andycarlberg/lesswear/issues). Please preserve the project's core guardrails (100% offline, no image uploads or camera capture, no external network calls or accounts, no exposed hex codes in user-facing UI, and `44px+` touch targets) and make sure `pnpm check` and `pnpm build` pass before opening a PR.
 
-- **[.workflow/orders.json](.workflow/orders.json):** Declarative 15-order, 4-wave dependency graph (`W1-scaffold`, `W2-*` parallel domain/SVG slices + `W2-integrate`, `W3-*` parallel UI views + `W3-integrate`, and `W4-verify-docs`).
-- **[.workflow/brain.md](.workflow/brain.md):** Non-automatable visual, SVG craft, and UX judgment notes (promoting repeatable issues into deterministic lint, type, or test checks first).
-- **[.workflow/run.py](.workflow/run.py):** Executes ready DAG batches in parallel (`flash` / `pro` tiers), runs `pnpm check` + local `coderabbit review` with bounded repair (`max_repairs = 2`), performs an additive-only `pro` reflect pass, and stops at each wave boundary for human review.
+## Built With
+
+Lesswear stands on open-source tools including [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Radix UI](https://www.radix-ui.com/), [Lucide Icons](https://lucide.dev/), [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) / Workbox, [Biome](https://biomejs.dev/), [Vitest](https://vitest.dev/), and [Testing Library](https://testing-library.com/). The repository also includes a lightweight 4-wave `.workflow/` orchestrator ([.workflow/orders.json](.workflow/orders.json), [.workflow/brain.md](.workflow/brain.md), [.workflow/run.py](.workflow/run.py)) inspired by [Noodle](https://github.com/poteto/noodle).
 
 ## License
 

@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  DEFAULT_COLOR_APPETITE,
   DEFAULT_PALETTE_ID,
   getPalette,
   PALETTES,
   PALETTES_BY_ID,
+  resolvePalette,
 } from "../src/data/palettes";
 import {
   buildStarterCapsule,
@@ -19,6 +21,7 @@ import {
 } from "../src/lib/scheduleSizing";
 import {
   CLIMATES,
+  COLOR_APPETITES,
   COLOR_CHROMAS,
   COLOR_TEMPERATURES,
   COLOR_VALUES,
@@ -68,7 +71,7 @@ function deltaE76(hexA: string, hexB: string): number {
 
 describe("palettes", () => {
   it("exports all 8 curated palettes with consistent lookup helpers", () => {
-    expect(DEFAULT_PALETTE_ID).toBe("cool-neutral");
+    expect(DEFAULT_PALETTE_ID).toBe("mid-cool");
     expect(PALETTES).toHaveLength(PALETTE_IDS.length);
 
     for (const paletteId of PALETTE_IDS) {
@@ -131,8 +134,14 @@ describe("palettes", () => {
     const catalogNames = new Set(
       SWATCH_CATALOG_LIST.map((entry) => entry.name),
     );
+    const catalogChromaByName = new Map(
+      SWATCH_CATALOG_LIST.map((entry) => [entry.name, entry.chroma]),
+    );
 
     expect(Object.keys(SWATCH_CATALOG).length).toBeGreaterThanOrEqual(35);
+    expect(catalogNames.has("Cobalt")).toBe(false);
+    expect(catalogNames.has("Royal Blue")).toBe(true);
+    expect(getPalette("crisp-cool").accents).toContain("Royal Blue");
     for (const swatch of SWATCH_CATALOG_LIST) {
       expect(swatch.name.trim().length).toBeGreaterThan(0);
       expect(swatch.hex).toMatch(HEX_COLOR_PATTERN);
@@ -147,6 +156,9 @@ describe("palettes", () => {
       expect(validValues.has(palette.characteristics.depth)).toBe(true);
       expect(validChromas.has(palette.characteristics.chroma)).toBe(true);
       expect(validLeathers.has(palette.characteristics.leatherTone)).toBe(true);
+      if (palette.characteristics.leatherTone === "black") {
+        expect(palette.anchors).toContain("Black");
+      }
 
       expect(palette.compatibleAccents.length).toBeGreaterThanOrEqual(
         palette.accents.length,
@@ -164,6 +176,14 @@ describe("palettes", () => {
       for (const accentName of palette.compatibleAccents) {
         expect(catalogNames.has(accentName)).toBe(true);
         expect(anchorAndTopNames.has(accentName)).toBe(false);
+        if (palette.characteristics.chroma === "muted") {
+          expect(catalogChromaByName.get(accentName)).not.toBe("clear");
+        }
+      }
+      if (palette.characteristics.chroma === "muted") {
+        for (const swatch of palette.swatches) {
+          expect(catalogChromaByName.get(swatch.name)).not.toBe("clear");
+        }
       }
 
       const paletteSwatchNames = new Set(
@@ -176,14 +196,7 @@ describe("palettes", () => {
     }
   });
 
-  it("maintains unique swatch hexes and perceptual separation (CIELAB deltaE) within every palette", () => {
-    const newPaletteIds = new Set<string>([
-      "warm-classic",
-      "coastal-light",
-      "soft-cool",
-      "warm-minimal",
-    ]);
-
+  it("maintains unique swatch hexes and perceptual separation (CIELAB deltaE >= 10) within every palette", () => {
     for (const palette of PALETTES) {
       const hexes = palette.swatches.map((swatch) => swatch.hex);
       expect(new Set(hexes).size).toBe(hexes.length);
@@ -201,19 +214,56 @@ describe("palettes", () => {
         }
       }
 
-      expect(minDeltaE).toBeGreaterThanOrEqual(9);
-      if (newPaletteIds.has(palette.id)) {
-        expect(minDeltaE).toBeGreaterThanOrEqual(14);
-      }
+      expect(minDeltaE).toBeGreaterThanOrEqual(10);
+    }
+  });
+
+  it("slices active accents via resolvePalette for minimal (1), balanced (2), and rich (3)", () => {
+    expect(DEFAULT_COLOR_APPETITE).toBe("balanced");
+
+    for (const paletteId of PALETTE_IDS) {
+      const base = getPalette(paletteId);
+      expect(base.accents).toHaveLength(3);
+
+      const minimal = resolvePalette(paletteId, "minimal");
+      const balanced = resolvePalette(paletteId, "balanced");
+      const rich = resolvePalette(paletteId, "rich");
+
+      expect(minimal.accents).toEqual(base.accents.slice(0, 1));
+      expect(balanced.accents).toEqual(base.accents.slice(0, 2));
+      expect(rich.accents).toEqual(base.accents);
+      expect(minimal.swatches.filter((s) => s.role === "accent")).toHaveLength(
+        1,
+      );
+      expect(balanced.swatches.filter((s) => s.role === "accent")).toHaveLength(
+        2,
+      );
+      expect(rich.swatches.filter((s) => s.role === "accent")).toHaveLength(3);
     }
   });
 });
 
 describe("buildStarterCapsule", () => {
   it.each(PALETTE_IDS)(
-    "builds a balanced 3-season Need capsule for palette %s",
+    "builds a balanced 3-season Need capsule for palette %s across all colorAppetite levels",
     (paletteId) => {
-      const palette = getPalette(paletteId);
+      for (const colorAppetite of COLOR_APPETITES) {
+        const palette = resolvePalette(paletteId, colorAppetite);
+        const swatchHexByName = new Map(
+          palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+        );
+        const items = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          colorAppetite,
+        );
+        expect(items.length).toBeGreaterThanOrEqual(28);
+        for (const item of items) {
+          expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+        }
+      }
+
+      const palette = resolvePalette(paletteId, DEFAULT_COLOR_APPETITE);
       const swatchHexByName = new Map(
         palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
       );
@@ -408,7 +458,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-warm",
     };
-    const items = buildStarterCapsule("cool-neutral", maxWarmRoutine);
+    const items = buildStarterCapsule("mid-cool", maxWarmRoutine);
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(5);
@@ -614,7 +664,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "four-season",
     };
-    const initialItems = buildStarterCapsule("cool-neutral", initialRoutine);
+    const initialItems = buildStarterCapsule("mid-cool", initialRoutine);
 
     // Promote user to a business-casual job while keeping existing items
     const officeRoutine: StarterRoutine = {
@@ -624,11 +674,7 @@ describe("schedule-driven starter sizing", () => {
         "business-casual": "3-5-days",
       },
     };
-    const addPlan = planRoutineSync(
-      initialItems,
-      "cool-neutral",
-      officeRoutine,
-    );
+    const addPlan = planRoutineSync(initialItems, "mid-cool", officeRoutine);
     expect(addPlan.toAdd.length).toBeGreaterThan(0);
     expect(addPlan.toAdd.some((item) => item.garmentType === "trousers")).toBe(
       true,
@@ -648,7 +694,7 @@ describe("schedule-driven starter sizing", () => {
 
     const retirePlan = planRoutineSync(
       itemsWithOwnedAndUpgrade,
-      "cool-neutral",
+      "mid-cool",
       initialRoutine,
     );
     expect(retirePlan.toRemoveIds.length).toBeGreaterThan(0);
@@ -682,7 +728,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-warm",
     };
-    const seeded = buildStarterCapsule("cool-neutral", warmRoutine);
+    const seeded = buildStarterCapsule("mid-cool", warmRoutine);
     const softWhiteTees = seeded.filter(
       (item) =>
         item.garmentType === "crewneck-tee" && item.colorName === "Soft White",
@@ -704,10 +750,10 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-warm",
     };
-    const trimmed = planRoutineSync(fiveTees, "cool-neutral", leanRoutine);
+    const trimmed = planRoutineSync(fiveTees, "mid-cool", leanRoutine);
     const expanded = planRoutineSync(
       trimmed.nextItems,
-      "cool-neutral",
+      "mid-cool",
       warmRoutine,
     );
 
@@ -829,7 +875,7 @@ describe("schedule-driven starter sizing", () => {
     };
 
     // User swaps seeded Quarter-Zip into a Cardigan -> still 2 knits total
-    const seeded = buildStarterCapsule("cool-neutral", twoKnitRoutine);
+    const seeded = buildStarterCapsule("mid-cool", twoKnitRoutine);
     const swapped = seeded.map((item) =>
       item.garmentType === "quarter-zip"
         ? {
@@ -840,7 +886,7 @@ describe("schedule-driven starter sizing", () => {
         : item,
     );
 
-    const noOpSync = planRoutineSync(swapped, "cool-neutral", twoKnitRoutine);
+    const noOpSync = planRoutineSync(swapped, "mid-cool", twoKnitRoutine);
     expect(
       noOpSync.toAdd.some(
         (item) =>
@@ -852,11 +898,7 @@ describe("schedule-driven starter sizing", () => {
     expect(noOpSync.toRemoveIds).toHaveLength(0);
 
     // Growing knit pool 2 -> 3 adds the missing Quarter-Zip (not another Sweater or Cardigan)
-    const grownSync = planRoutineSync(
-      swapped,
-      "cool-neutral",
-      threeKnitRoutine,
-    );
+    const grownSync = planRoutineSync(swapped, "mid-cool", threeKnitRoutine);
     const addedKnits = grownSync.toAdd.filter((item) =>
       ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
     );
@@ -871,7 +913,7 @@ describe("schedule-driven starter sizing", () => {
     );
     const shrunkSync = planRoutineSync(
       withOwnedCardigan,
-      "cool-neutral",
+      "mid-cool",
       oneKnitRoutine,
     );
     const remainingKnits = shrunkSync.nextItems.filter((item) =>
@@ -898,7 +940,7 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...twoDayWarm.coverage, lounge: "rarely" },
     };
 
-    const seededWarm = buildStarterCapsule("cool-neutral", twoDayWarm);
+    const seededWarm = buildStarterCapsule("mid-cool", twoDayWarm);
     const warmWithStoneOwned = seededWarm.map((item) =>
       item.garmentType === "crewneck-tee" && item.colorName === "Stone"
         ? { ...item, status: "Owned" as const }
@@ -906,7 +948,7 @@ describe("schedule-driven starter sizing", () => {
     );
     const trimmedWarm = planRoutineSync(
       warmWithStoneOwned,
-      "cool-neutral",
+      "mid-cool",
       rarelyWarm,
     );
     expect(
@@ -917,7 +959,7 @@ describe("schedule-driven starter sizing", () => {
 
     const restoredFromStone = planRoutineSync(
       trimmedWarm.nextItems,
-      "cool-neutral",
+      "mid-cool",
       twoDayWarm,
     );
     const restoredTees = restoredFromStone.toAdd.filter(
@@ -934,12 +976,12 @@ describe("schedule-driven starter sizing", () => {
     );
     const trimmedToWhite = planRoutineSync(
       warmWithWhiteOwned,
-      "cool-neutral",
+      "mid-cool",
       rarelyWarm,
     );
     const restoredFromWhite = planRoutineSync(
       trimmedToWhite.nextItems,
-      "cool-neutral",
+      "mid-cool",
       twoDayWarm,
     );
     const addedAfterWhite = restoredFromWhite.toAdd.filter(
@@ -962,7 +1004,7 @@ describe("schedule-driven starter sizing", () => {
       ...nineDayCold,
       coverage: { ...nineDayCold.coverage, lounge: "rarely" },
     };
-    const seededCold = buildStarterCapsule("cool-neutral", nineDayCold);
+    const seededCold = buildStarterCapsule("mid-cool", nineDayCold);
     const coldWithStoneRetained = seededCold.map((item) =>
       (item.garmentType === "long-sleeve-tee" ||
         item.garmentType === "henley") &&
@@ -972,12 +1014,12 @@ describe("schedule-driven starter sizing", () => {
     );
     const trimmedCold = planRoutineSync(
       coldWithStoneRetained,
-      "cool-neutral",
+      "mid-cool",
       rarelyCold,
     );
     const restoredCold = planRoutineSync(
       trimmedCold.nextItems,
-      "cool-neutral",
+      "mid-cool",
       nineDayCold,
     );
     const addedLongSleeves = restoredCold.toAdd.filter(
@@ -1002,8 +1044,8 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...routine.coverage, lounge: "1-2-days" },
     };
 
-    const seeded = buildStarterCapsule("cool-neutral", routine);
-    const exactPlan = planRoutineSync(seeded, "cool-neutral", routine);
+    const seeded = buildStarterCapsule("mid-cool", routine);
+    const exactPlan = planRoutineSync(seeded, "mid-cool", routine);
     expect(exactPlan.toAdd).toHaveLength(0);
     expect(exactPlan.toRemoveIds).toHaveLength(0);
     expect(exactPlan.protectedSurplusCount).toBe(0);
@@ -1013,7 +1055,7 @@ describe("schedule-driven starter sizing", () => {
       ...item,
       status: "Owned" as const,
     }));
-    const surplusPlan = planRoutineSync(allOwned, "cool-neutral", leanRoutine);
+    const surplusPlan = planRoutineSync(allOwned, "mid-cool", leanRoutine);
     expect(surplusPlan.toAdd).toHaveLength(0);
     expect(surplusPlan.toRemoveIds).toHaveLength(0);
     expect(surplusPlan.protectedSurplusCount).toBe(7);
@@ -1037,14 +1079,14 @@ describe("schedule-driven starter sizing", () => {
       },
     };
 
-    const initialItems = buildStarterCapsule("coastal-light", baseRoutine);
+    const initialItems = buildStarterCapsule("light-warm", baseRoutine);
     const itemsWithOwned = initialItems.map((item, idx) =>
       idx === 0 ? { ...item, status: "Owned" as const } : item,
     );
 
     const addPlan = planRoutineSync(
       itemsWithOwned,
-      "coastal-light",
+      "light-warm",
       expandedRoutine,
     );
     expect(addPlan.toAdd.length).toBeGreaterThan(0);
@@ -1056,11 +1098,7 @@ describe("schedule-driven starter sizing", () => {
         ? { ...item, status: "Upgrade" as const }
         : item,
     );
-    const retirePlan = planRoutineSync(
-      withUpgrade,
-      "coastal-light",
-      baseRoutine,
-    );
+    const retirePlan = planRoutineSync(withUpgrade, "light-warm", baseRoutine);
     expect(
       retirePlan.nextItems.some(
         (item) => item.garmentType === "trousers" && item.status === "Upgrade",

@@ -1,0 +1,430 @@
+import { Check, Compass } from "lucide-react";
+import { useId, useState } from "react";
+import { resolvePalette } from "@/data/palettes";
+import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import {
+  BLACK_WHITE_OPTIONS,
+  type BlackWhiteResult,
+  COLOR_APPETITE_OPTIONS,
+  type ColorAppetite,
+  EYE_COLOR_OPTIONS,
+  type EyeColor,
+  HAIR_COLOR_OPTIONS,
+  type HairColor,
+  type PaletteRecommendation,
+  type RecommenderAnswers,
+  type RecommenderOption,
+  recommendPalette,
+  SKIN_DEPTH_OPTIONS,
+  type SkinDepth,
+  UNDERTONE_OPTIONS,
+  type Undertone,
+} from "@/lib/paletteRecommender";
+import { cn } from "@/lib/utils";
+import type { ColorPalette, PaletteId } from "@/types/wardrobe";
+
+export interface PaletteRecommenderProps {
+  activePaletteId: PaletteId;
+  activeColorAppetite: ColorAppetite;
+  mode: "live" | "collapsible";
+  onSelectPalette: (paletteId: PaletteId, colorAppetite: ColorAppetite) => void;
+}
+
+interface DraftAnswers {
+  skinDepth?: SkinDepth | undefined;
+  hairColor?: HairColor | undefined;
+  eyeColor?: EyeColor | undefined;
+  undertone?: Undertone | undefined;
+  blackWhiteTest?: BlackWhiteResult | undefined;
+  colorAppetite?: ColorAppetite | undefined;
+}
+
+interface QuestionGroupProps<T extends string> {
+  legend: string;
+  description: string;
+  options: readonly RecommenderOption<T>[];
+  selectedValue: T | undefined;
+  columns?: 2 | 3;
+  onSelect: (value: T) => void;
+}
+
+interface CandidateCard {
+  readonly badge: "Best match" | "Also close";
+  readonly palette: ColorPalette;
+  readonly explanation: string;
+}
+
+function QuestionGroup<T extends string>({
+  legend,
+  description,
+  options,
+  selectedValue,
+  columns = 3,
+  onSelect,
+}: QuestionGroupProps<T>) {
+  return (
+    <fieldset className="space-y-2 border-0 border-t border-hairline p-0 pt-4 first:border-t-0 first:pt-0">
+      <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+        {legend}
+      </legend>
+      <p className="text-xs leading-snug text-ink-muted">{description}</p>
+      <div
+        className={cn(
+          "grid grid-cols-1 gap-2",
+          columns === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3",
+        )}
+      >
+        {options.map((option) => {
+          const isSelected = selectedValue === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              aria-pressed={isSelected}
+              onClick={() => onSelect(option.value)}
+              className={cn(
+                "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
+                isSelected
+                  ? "border-ink bg-surface shadow-xs"
+                  : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
+              )}
+            >
+              <span className="text-sm font-medium text-ink">
+                {option.label}
+              </span>{" "}
+              <span className="text-xs leading-snug text-ink-muted">
+                {option.hint}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function toCompleteAnswers(draft: DraftAnswers): RecommenderAnswers | null {
+  if (
+    !draft.skinDepth ||
+    !draft.hairColor ||
+    !draft.eyeColor ||
+    !draft.undertone ||
+    !draft.blackWhiteTest ||
+    !draft.colorAppetite
+  ) {
+    return null;
+  }
+  return {
+    skinDepth: draft.skinDepth,
+    hairColor: draft.hairColor,
+    eyeColor: draft.eyeColor,
+    undertone: draft.undertone,
+    blackWhiteTest: draft.blackWhiteTest,
+    colorAppetite: draft.colorAppetite,
+  };
+}
+
+function countAnswered(draft: DraftAnswers): number {
+  return [
+    draft.skinDepth,
+    draft.hairColor,
+    draft.eyeColor,
+    draft.undertone,
+    draft.blackWhiteTest,
+    draft.colorAppetite,
+  ].filter(Boolean).length;
+}
+
+/** 6-question offline guide deriving personal coloring dimensions and accent appetite. */
+export function PaletteRecommender({
+  activePaletteId,
+  activeColorAppetite,
+  mode,
+  onSelectPalette,
+}: PaletteRecommenderProps) {
+  const panelId = useId();
+  const [isOpen, setIsOpen] = useState(false);
+  const [draft, setDraft] = useState<DraftAnswers>({});
+  const [previewPaletteId, setPreviewPaletteId] =
+    useState<PaletteId>(activePaletteId);
+
+  const answeredCount = countAnswered(draft);
+  const completeAnswers = toCompleteAnswers(draft);
+  const recommendation: PaletteRecommendation | null = completeAnswers
+    ? recommendPalette(completeAnswers)
+    : null;
+
+  const candidates: readonly CandidateCard[] = recommendation
+    ? recommendation.isRunnerUpClose
+      ? [
+          {
+            badge: "Best match",
+            palette: recommendation.primary.palette,
+            explanation: recommendation.explanation,
+          },
+          {
+            badge: "Also close",
+            palette: recommendation.runnerUp.palette,
+            explanation: recommendation.runnerUpExplanation,
+          },
+        ]
+      : [
+          {
+            badge: "Best match",
+            palette: recommendation.primary.palette,
+            explanation: recommendation.explanation,
+          },
+        ]
+    : [];
+
+  const validPreviewId = recommendation
+    ? candidates.some((candidate) => candidate.palette.id === previewPaletteId)
+      ? previewPaletteId
+      : recommendation.primary.palette.id
+    : activePaletteId;
+  const selectedCardId = mode === "live" ? activePaletteId : validPreviewId;
+  const selectedPreviewPalette = resolvePalette(
+    validPreviewId,
+    completeAnswers?.colorAppetite ?? activeColorAppetite,
+  );
+
+  function handleUpdateDraft(updates: Partial<DraftAnswers>) {
+    const nextDraft: DraftAnswers = { ...draft, ...updates };
+    setDraft(nextDraft);
+    const nextComplete = toCompleteAnswers(nextDraft);
+    if (!nextComplete) {
+      return;
+    }
+    const nextRec = recommendPalette(nextComplete);
+    setPreviewPaletteId(nextRec.primary.palette.id);
+    if (mode === "live") {
+      onSelectPalette(nextRec.primary.palette.id, nextComplete.colorAppetite);
+    }
+  }
+
+  function handleSelectCandidate(paletteId: PaletteId) {
+    setPreviewPaletteId(paletteId);
+    if (mode === "live" && completeAnswers) {
+      onSelectPalette(paletteId, completeAnswers.colorAppetite);
+    }
+  }
+
+  function handleReset() {
+    setDraft({});
+  }
+
+  function handleConfirmCollapsible() {
+    if (!completeAnswers) {
+      return;
+    }
+    onSelectPalette(validPreviewId, completeAnswers.colorAppetite);
+    setIsOpen(false);
+  }
+
+  const guidePanel = (
+    <div
+      id={panelId}
+      className="space-y-4 rounded-xl border border-hairline bg-canvas p-4 sm:p-5"
+    >
+      <div className="flex flex-wrap items-start justify-between gap-2 border-b border-hairline pb-3">
+        <div className="space-y-1">
+          <h3 className="text-sm font-semibold tracking-tight text-ink">
+            Palette Guide
+          </h3>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {mode === "live"
+              ? "Six quick questions based on your natural skin, hair, and eye coloring—completely offline."
+              : "Answer six quick questions to preview a match before switching—completely offline."}
+          </p>
+        </div>
+        {answeredCount > 0 ? (
+          <button
+            type="button"
+            onClick={handleReset}
+            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface px-3 text-xs font-medium text-ink-muted transition-colors hover:border-ink/35 hover:text-ink"
+          >
+            Reset
+          </button>
+        ) : null}
+      </div>
+
+      <div className="space-y-4">
+        <QuestionGroup
+          legend="1. Natural skin depth"
+          description="Sets how light or deep your everyday anchor garments sit without overpowering your face."
+          options={SKIN_DEPTH_OPTIONS}
+          selectedValue={draft.skinDepth}
+          columns={2}
+          onSelect={(skinDepth) => handleUpdateDraft({ skinDepth })}
+        />
+        <QuestionGroup
+          legend="2. Natural hair color"
+          description="Use eyebrows or beard if shaved or dyed—paired with skin depth to calculate your natural contrast."
+          options={HAIR_COLOR_OPTIONS}
+          selectedValue={draft.hairColor}
+          columns={2}
+          onSelect={(hairColor) => handleUpdateDraft({ hairColor })}
+        />
+        <QuestionGroup
+          legend="3. Eye color & brightness"
+          description="Refines contrast and clarity—especially helpful when hair is light, gray, or shaved."
+          options={EYE_COLOR_OPTIONS}
+          selectedValue={draft.eyeColor}
+          onSelect={(eyeColor) => handleUpdateDraft({ eyeColor })}
+        />
+        <QuestionGroup
+          legend="4. Jewelry & flattering tones"
+          description="Think about which metals and shirt tones make you look rested vs. washed out—no color-theory jargon."
+          options={UNDERTONE_OPTIONS}
+          selectedValue={draft.undertone}
+          columns={2}
+          onSelect={(undertone) => handleUpdateDraft({ undertone })}
+        />
+        <QuestionGroup
+          legend="5. The jet-black & bright-white test"
+          description="Tests whether stark black and optic white sharpen or flatten your complexion."
+          options={BLACK_WHITE_OPTIONS}
+          selectedValue={draft.blackWhiteTest}
+          onSelect={(blackWhiteTest) => handleUpdateDraft({ blackWhiteTest })}
+        />
+        <QuestionGroup
+          legend="6. Color appetite"
+          description="Personal preference—controls whether your matched palette carries 1 quiet accent, 2 subtle accents, or 3 clearer accents."
+          options={COLOR_APPETITE_OPTIONS}
+          selectedValue={draft.colorAppetite}
+          onSelect={(colorAppetite) => handleUpdateDraft({ colorAppetite })}
+        />
+      </div>
+
+      <div className="space-y-3 border-t border-hairline pt-4">
+        {recommendation && completeAnswers ? (
+          <>
+            <p aria-live="polite" aria-atomic="true" className="sr-only">
+              Best match: {recommendation.primary.palette.name}.
+              {recommendation.isRunnerUpClose
+                ? ` Also close: ${recommendation.runnerUp.palette.name}.`
+                : ""}
+            </p>
+            <fieldset
+              className={cn(
+                "grid gap-3 border-0 p-0",
+                recommendation.isRunnerUpClose
+                  ? "md:grid-cols-2"
+                  : "grid-cols-1",
+              )}
+            >
+              <legend className="sr-only">Recommended palettes</legend>
+              {candidates.map((candidate) => {
+                const isSelected = selectedCardId === candidate.palette.id;
+                return (
+                  <button
+                    key={candidate.palette.id}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleSelectCandidate(candidate.palette.id)}
+                    className={cn(
+                      "flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-all duration-200",
+                      isSelected
+                        ? "border-ink bg-surface shadow-sm ring-1 ring-ink/10"
+                        : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
+                    )}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2">
+                      <span className="text-[11px] font-medium tracking-[0.12em] text-ink-muted uppercase">
+                        {candidate.badge}
+                      </span>
+                      {isSelected ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                          <span>Selected</span>
+                        </span>
+                      ) : null}
+                    </div>
+
+                    <div className="flex w-full items-baseline justify-between gap-2">
+                      <span className="text-base font-semibold text-ink">
+                        {candidate.palette.name}
+                      </span>
+                      <span className="text-xs text-ink-muted">
+                        {candidate.palette.subtitle}
+                      </span>
+                    </div>
+
+                    <div
+                      aria-hidden="true"
+                      className="flex h-5 w-full overflow-hidden rounded-md border border-ink/10"
+                    >
+                      {candidate.palette.swatches.map((swatch) => (
+                        <span
+                          key={`${candidate.palette.id}-${swatch.name}`}
+                          title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
+                          className="h-full flex-1"
+                          style={{ backgroundColor: swatch.hex }}
+                        />
+                      ))}
+                    </div>
+
+                    <p className="text-sm leading-relaxed text-ink">
+                      {candidate.explanation}
+                    </p>
+                  </button>
+                );
+              })}
+            </fieldset>
+
+            {mode === "collapsible" ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={handleConfirmCollapsible}
+                  className="inline-flex min-h-11 items-center justify-center rounded-lg bg-accent px-4 py-2 text-sm font-medium text-surface transition-colors hover:bg-ink"
+                >
+                  {selectedPreviewPalette.id === activePaletteId &&
+                  completeAnswers.colorAppetite === activeColorAppetite
+                    ? `Keep ${selectedPreviewPalette.name} (selected)`
+                    : `Use ${selectedPreviewPalette.name}`}
+                </button>
+                <p className="text-xs text-ink-muted">
+                  Or pick any palette directly below.
+                </p>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="rounded-lg border border-hairline bg-surface p-4">
+            <p className="text-xs text-ink-muted">
+              Answer all 6 questions to see your tailored match ({answeredCount}{" "}
+              of 6 answered).
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+
+  if (mode === "live") {
+    return guidePanel;
+  }
+
+  return (
+    <div className="space-y-3">
+      <button
+        type="button"
+        aria-expanded={isOpen}
+        aria-controls={panelId}
+        onClick={() => setIsOpen((prev) => !prev)}
+        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+      >
+        <Compass
+          className="h-4 w-4 shrink-0 text-ink-muted"
+          aria-hidden="true"
+        />
+        <span>
+          {isOpen ? "Hide palette guide" : "Not sure? Find your palette"}
+        </span>
+      </button>
+
+      {isOpen ? guidePanel : null}
+    </div>
+  );
+}

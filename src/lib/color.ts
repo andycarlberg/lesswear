@@ -1,5 +1,13 @@
+import type { SwatchRole } from "@/types/wardrobe";
+
 const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 const DARK_LUMINANCE_THRESHOLD = 0.2;
+
+export const SWATCH_ROLE_LABEL: Readonly<Record<SwatchRole, string>> = {
+  anchor: "Anchor",
+  top: "Top / Layer",
+  accent: "Accent",
+};
 
 /** Return whether `hex` is a valid 6-digit `#RRGGBB` color string. */
 export function isValidHex(hex: string): boolean {

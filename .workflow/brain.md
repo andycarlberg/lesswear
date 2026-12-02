@@ -22,6 +22,6 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 ## Wave 3 Notes (Color System & Copy)
 - **Store-recognizable color system:** Keep palette swatches distinct and store-recognizable (avoid near-duplicate grays or redundant dark blues), render them as large paint-chip tiles so colors are easy to match in-store at a glance, and never expose hex codes in the UI or shopping list export.
 - **Plain portability framing:** Keep export/backup wording grounded (`Export & Portability`, `Copy Shopping List`) rather than framing it around AI.
-- **Post-MVP Backlog:** The Munsell-tagged swatch catalog and 8 PCA-grounded palettes (`src/data/swatchCatalog.ts`, `src/data/palettes.ts`) are in place; next up is the offline 3–4 question palette recommender (#6) using `characteristics` and vetted `compatibleAccents`.
+- **Offline Palette Guide & Option A Cores:** The palette library comprises 8 symmetric biological color cores (4 Cool × 4 Warm) resolved by `resolvePalette(paletteId, colorAppetite)` (`1` / `2` / `3` active accents), matched via the 6-question Munsell/PCA intake (`src/lib/paletteRecommender.ts`, `src/components/PaletteRecommender.tsx`) while keeping Climate strictly in `RoutineSelector`. Constrained per-swatch accent customization from `compatibleAccents` remains a separate follow-up.
 
 

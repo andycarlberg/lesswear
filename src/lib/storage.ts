@@ -3,6 +3,8 @@ import {
   type Category,
   CLIMATES,
   type Climate,
+  COLOR_APPETITES,
+  type ColorAppetite,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_TYPES,
@@ -30,6 +32,7 @@ const VALID_GARMENT_TYPES = new Set<string>(GARMENT_TYPES);
 const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
+const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 
@@ -230,6 +233,18 @@ function validateProfile(
     customRules: input.customRules,
   };
 
+  if (input.colorAppetite !== undefined) {
+    const appetiteResult = validateEnum<ColorAppetite>(
+      input.colorAppetite,
+      VALID_COLOR_APPETITES,
+      "profile.colorAppetite",
+    );
+    if (!appetiteResult.ok) {
+      return appetiteResult;
+    }
+    profile.colorAppetite = appetiteResult.value;
+  }
+
   if (input.starterRoutine !== undefined) {
     const routineResult = validateStarterRoutine(input.starterRoutine);
     if (!routineResult.ok) {
@@ -256,7 +271,7 @@ function getStorage(): Storage | null {
 }
 
 export function createDefaultState(
-  paletteId: PaletteId = "cool-neutral",
+  paletteId: PaletteId = "mid-cool",
 ): AppState {
   return {
     schemaVersion: SCHEMA_VERSION,

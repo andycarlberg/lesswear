@@ -10,6 +10,7 @@ import {
 } from "@/lib/storage";
 import type {
   AppState,
+  ColorAppetite,
   ItemStatus,
   PaletteId,
   ReferenceProfile,
@@ -31,12 +32,14 @@ type StoreAction =
       type: "SEED_CAPSULE";
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
     }
   | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
   | {
       type: "START_EMPTY";
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
@@ -79,17 +82,27 @@ function storeReducer(
         action.routine ??
         current.state.profile.starterRoutine ??
         DEFAULT_STARTER_ROUTINE;
+      const targetColorAppetite =
+        action.colorAppetite ?? current.state.profile.colorAppetite;
+      const nextProfile: ReferenceProfile = {
+        ...current.state.profile,
+        activePaletteId: targetPaletteId,
+        starterRoutine: targetRoutine,
+      };
+      if (targetColorAppetite !== undefined) {
+        nextProfile.colorAppetite = targetColorAppetite;
+      }
       return {
         ...current,
         state: {
           ...current.state,
           seeded: true,
-          items: buildStarterCapsule(targetPaletteId, targetRoutine),
-          profile: {
-            ...current.state.profile,
-            activePaletteId: targetPaletteId,
-            starterRoutine: targetRoutine,
-          },
+          items: buildStarterCapsule(
+            targetPaletteId,
+            targetRoutine,
+            targetColorAppetite,
+          ),
+          profile: nextProfile,
         },
         shouldPersist: true,
       };
@@ -100,6 +113,7 @@ function storeReducer(
         current.state.items,
         current.state.profile.activePaletteId,
         action.routine,
+        current.state.profile.colorAppetite,
       );
       return {
         ...current,
@@ -125,6 +139,9 @@ function storeReducer(
       };
       if (action.routine !== undefined) {
         nextProfile.starterRoutine = action.routine;
+      }
+      if (action.colorAppetite !== undefined) {
+        nextProfile.colorAppetite = action.colorAppetite;
       }
       return {
         ...current,
@@ -246,15 +263,23 @@ export function useWardrobeStore() {
   }, []);
 
   const loadStarterCapsule = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine) => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ) => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
     },
     [],
   );
 
   const startEmpty = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine) => {
-      dispatch({ type: "START_EMPTY", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ) => {
+      dispatch({ type: "START_EMPTY", paletteId, routine, colorAppetite });
     },
     [],
   );
@@ -303,8 +328,12 @@ export function useWardrobeStore() {
   }, [store.state]);
 
   const resetAndReseed = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine): void => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ): void => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
     },
     [],
   );

@@ -11,7 +11,7 @@ import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
 import { WardrobeView } from "@/components/WardrobeView";
-import { getPalette } from "@/data/palettes";
+import { resolvePalette } from "@/data/palettes";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
 import type { WardrobeItem } from "@/types/wardrobe";
@@ -87,7 +87,10 @@ function WardrobeApp() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [sheetMode, setSheetMode] = useState<SheetMode>("closed");
 
-  const activePalette = getPalette(state.profile.activePaletteId);
+  const activePalette = resolvePalette(
+    state.profile.activePaletteId,
+    state.profile.colorAppetite,
+  );
   const showOnboarding = !state.seeded && state.items.length === 0;
 
   const selectedItem =
@@ -126,6 +129,7 @@ function WardrobeApp() {
         ) : null}
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
+          initialColorAppetite={state.profile.colorAppetite}
           initialRoutine={state.profile.starterRoutine}
           onLoadStarterCapsule={loadStarterCapsule}
           onStartEmpty={startEmpty}

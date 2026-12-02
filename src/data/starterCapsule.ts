@@ -4,6 +4,7 @@ import {
   GARMENT_POOLS,
 } from "../lib/scheduleSizing";
 import {
+  type ColorAppetite,
   type ColorPalette,
   type ColorSwatch,
   GARMENT_CATEGORY_BY_TYPE,
@@ -13,7 +14,7 @@ import {
   type StarterRoutine,
   type WardrobeItem,
 } from "../types/wardrobe";
-import { getPalette } from "./palettes";
+import { DEFAULT_COLOR_APPETITE, resolvePalette } from "./palettes";
 
 export type SemanticColorSlot =
   | "denimAnchor"
@@ -32,7 +33,7 @@ export type SemanticColorSlot =
 type SlotMap = Readonly<Record<SemanticColorSlot, string>>;
 
 export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
-  "cool-neutral": {
+  "mid-cool": {
     denimAnchor: "Navy",
     darkNeutralAnchor: "Charcoal",
     chinoAnchor: "Stone",
@@ -43,66 +44,52 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     midNeutralTop: "Stone",
     coolShirtTop: "Light Blue",
     layerMid: "Pine Green",
-    accentPrimary: "Burgundy",
-    accentSecondary: "Dusty Teal",
+    accentPrimary: "Dusty Teal",
+    accentSecondary: "Burgundy",
   },
-  "warm-earth": {
-    denimAnchor: "Dark Indigo",
-    darkNeutralAnchor: "Chocolate Brown",
-    chinoAnchor: "Khaki",
+  "light-cool": {
+    denimAnchor: "Slate Blue",
+    darkNeutralAnchor: "Charcoal",
+    chinoAnchor: "Taupe",
+    earthAnchor: "Sage",
+    leatherPrimary: "Taupe",
+    leatherSecondary: "Charcoal",
+    lightBaseTop: "Soft White",
+    midNeutralTop: "Light Gray",
+    coolShirtTop: "Dusty Blue",
+    layerMid: "Sage",
+    accentPrimary: "Dusty Teal",
+    accentSecondary: "Plum",
+  },
+  "deep-cool": {
+    denimAnchor: "Navy",
+    darkNeutralAnchor: "Charcoal",
+    chinoAnchor: "Slate Blue",
     earthAnchor: "Olive",
-    leatherPrimary: "Chocolate Brown",
-    leatherSecondary: "Khaki",
-    lightBaseTop: "Cream",
-    midNeutralTop: "Khaki",
-    coolShirtTop: "Chambray Blue",
-    layerMid: "Forest Green",
-    accentPrimary: "Rust",
-    accentSecondary: "Mustard",
+    leatherPrimary: "Dark Brown",
+    leatherSecondary: "Charcoal",
+    lightBaseTop: "Soft White",
+    midNeutralTop: "Light Gray",
+    coolShirtTop: "Slate Blue",
+    layerMid: "Olive",
+    accentPrimary: "Deep Teal",
+    accentSecondary: "Burgundy",
   },
-  "high-contrast": {
+  "crisp-cool": {
     denimAnchor: "Navy",
     darkNeutralAnchor: "Black",
     chinoAnchor: "Charcoal",
     earthAnchor: "Charcoal",
     leatherPrimary: "Black",
-    leatherSecondary: "Burgundy",
+    leatherSecondary: "Charcoal",
     lightBaseTop: "Crisp White",
     midNeutralTop: "Light Gray",
     coolShirtTop: "Light Blue",
-    layerMid: "Emerald",
-    accentPrimary: "Burgundy",
-    accentSecondary: "Cobalt",
-  },
-  monochrome: {
-    denimAnchor: "Navy",
-    darkNeutralAnchor: "Charcoal",
-    chinoAnchor: "Stone",
-    earthAnchor: "Olive",
-    leatherPrimary: "Black",
-    leatherSecondary: "Charcoal",
-    lightBaseTop: "White",
-    midNeutralTop: "Light Gray",
-    coolShirtTop: "Stone",
     layerMid: "Charcoal",
-    accentPrimary: "Olive",
-    accentSecondary: "Navy",
-  },
-  "warm-classic": {
-    denimAnchor: "Navy",
-    darkNeutralAnchor: "Espresso",
-    chinoAnchor: "Camel",
-    earthAnchor: "Forest Green",
-    leatherPrimary: "Espresso",
-    leatherSecondary: "Camel",
-    lightBaseTop: "Ivory",
-    midNeutralTop: "Warm Gray",
-    coolShirtTop: "Light Blue",
-    layerMid: "Forest Green",
     accentPrimary: "Burgundy",
-    accentSecondary: "Amber",
+    accentSecondary: "Emerald",
   },
-  "coastal-light": {
+  "light-warm": {
     denimAnchor: "Navy",
     darkNeutralAnchor: "Navy",
     chinoAnchor: "Sand",
@@ -116,33 +103,47 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     accentPrimary: "Terracotta",
     accentSecondary: "Teal",
   },
-  "soft-cool": {
-    denimAnchor: "Slate Blue",
-    darkNeutralAnchor: "Charcoal",
-    chinoAnchor: "Taupe",
-    earthAnchor: "Sage",
-    leatherPrimary: "Taupe",
-    leatherSecondary: "Charcoal",
-    lightBaseTop: "Soft White",
-    midNeutralTop: "Light Gray",
-    coolShirtTop: "Dusty Blue",
-    layerMid: "Sage",
-    accentPrimary: "Plum",
-    accentSecondary: "Dusty Teal",
+  "mid-warm": {
+    denimAnchor: "Dark Indigo",
+    darkNeutralAnchor: "Chocolate Brown",
+    chinoAnchor: "Khaki",
+    earthAnchor: "Olive",
+    leatherPrimary: "Chocolate Brown",
+    leatherSecondary: "Khaki",
+    lightBaseTop: "Cream",
+    midNeutralTop: "Taupe",
+    coolShirtTop: "Chambray Blue",
+    layerMid: "Forest Green",
+    accentPrimary: "Rust",
+    accentSecondary: "Mustard",
   },
-  "warm-minimal": {
-    denimAnchor: "Espresso",
+  "deep-warm": {
+    denimAnchor: "Navy",
     darkNeutralAnchor: "Espresso",
     chinoAnchor: "Camel",
-    earthAnchor: "Taupe",
+    earthAnchor: "Forest Green",
     leatherPrimary: "Espresso",
-    leatherSecondary: "Taupe",
-    lightBaseTop: "Cream",
+    leatherSecondary: "Camel",
+    lightBaseTop: "Ivory",
     midNeutralTop: "Warm Gray",
-    coolShirtTop: "Warm Gray",
+    coolShirtTop: "Chambray Blue",
+    layerMid: "Forest Green",
+    accentPrimary: "Burgundy",
+    accentSecondary: "Deep Teal",
+  },
+  "crisp-warm": {
+    denimAnchor: "Navy",
+    darkNeutralAnchor: "Chocolate Brown",
+    chinoAnchor: "Camel",
+    earthAnchor: "Olive",
+    leatherPrimary: "Camel",
+    leatherSecondary: "Chocolate Brown",
+    lightBaseTop: "Ivory",
+    midNeutralTop: "Sky Blue",
+    coolShirtTop: "Sky Blue",
     layerMid: "Olive",
     accentPrimary: "Terracotta",
-    accentSecondary: "Olive",
+    accentSecondary: "Emerald",
   },
 };
 
@@ -494,12 +495,18 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
 function getColorSequence(
   template: StarterTemplate,
   paletteId: PaletteId,
+  palette: ColorPalette,
 ): readonly [string, ...string[]] {
   const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
+  const activeNames = new Set(palette.swatches.map((swatch) => swatch.name));
+  const fallbackColor = activeNames.has(slotMap.layerMid)
+    ? slotMap.layerMid
+    : slotMap.denimAnchor;
   const deduped: string[] = [];
 
   for (const slot of template.slotSequence) {
-    const colorName = slotMap[slot];
+    const candidate = slotMap[slot];
+    const colorName = activeNames.has(candidate) ? candidate : fallbackColor;
     if (deduped[deduped.length - 1] !== colorName) {
       deduped.push(colorName);
     }
@@ -507,7 +514,7 @@ function getColorSequence(
 
   const first = deduped[0];
   if (!first) {
-    return [slotMap[template.slotSequence[0]]];
+    return [fallbackColor];
   }
   return [first, ...deduped.slice(1)];
 }
@@ -546,6 +553,7 @@ function allocateUniqueId(
 function pickMissingColors(
   template: StarterTemplate,
   paletteId: PaletteId,
+  palette: ColorPalette,
   existingItems: readonly WardrobeItem[],
   targetCount: number,
 ): string[] {
@@ -554,7 +562,7 @@ function pickMissingColors(
     return [];
   }
 
-  const colorList = getColorSequence(template, paletteId);
+  const colorList = getColorSequence(template, paletteId, palette);
   const remainingByColor = new Map<string, number>();
   for (const item of existingItems) {
     remainingByColor.set(
@@ -605,8 +613,9 @@ function buildTemplateItem(
 export function buildStarterCapsule(
   paletteId: PaletteId,
   routine: StarterRoutine = DEFAULT_STARTER_ROUTINE,
+  colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
 ): WardrobeItem[] {
-  const palette = getPalette(paletteId);
+  const palette = resolvePalette(paletteId, colorAppetite);
   const counts = computeStarterCounts(routine);
   const items: WardrobeItem[] = [];
   const usedIds = new Set<string>();
@@ -617,7 +626,7 @@ export function buildStarterCapsule(
       continue;
     }
 
-    const colorList = getColorSequence(template, paletteId);
+    const colorList = getColorSequence(template, paletteId, palette);
     for (let index = 0; index < count; index += 1) {
       const colorName = colorList[index % colorList.length] ?? colorList[0];
       items.push(buildTemplateItem(template, palette, colorName, usedIds));
@@ -643,8 +652,9 @@ export function planRoutineSync(
   currentItems: readonly WardrobeItem[],
   paletteId: PaletteId,
   routine: StarterRoutine,
+  colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
 ): RoutineSyncPlan {
-  const palette = getPalette(paletteId);
+  const palette = resolvePalette(paletteId, colorAppetite);
   const targetCounts = computeStarterCounts(routine);
   const usedIds = new Set(currentItems.map((item) => item.id));
   const templateByType = new Map(
@@ -671,6 +681,7 @@ export function planRoutineSync(
       const missingColors = pickMissingColors(
         template,
         paletteId,
+        palette,
         existing,
         target,
       );
@@ -733,11 +744,12 @@ export function planRoutineSync(
         const missingColors = pickMissingColors(
           template,
           paletteId,
+          palette,
           existingOfType,
           existingOfType.length + 1,
         );
         const colorName =
-          missingColors[0] ?? getColorSequence(template, paletteId)[0];
+          missingColors[0] ?? getColorSequence(template, paletteId, palette)[0];
         const newItem = buildTemplateItem(
           template,
           palette,
