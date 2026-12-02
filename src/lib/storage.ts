@@ -1,6 +1,9 @@
 import {
   type AppState,
   type Category,
+  CLIMATES,
+  type Climate,
+  DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_TYPES,
   type GarmentType,
@@ -9,9 +12,13 @@ import {
   PALETTE_IDS,
   type PaletteId,
   type ReferenceProfile,
+  type RoutineCoverage,
   SCHEMA_VERSION,
   SEASONS,
   type Season,
+  type StarterRoutine,
+  TIER_COVERAGES,
+  type TierCoverage,
   type WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -23,6 +30,8 @@ const VALID_GARMENT_TYPES = new Set<string>(GARMENT_TYPES);
 const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
+const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
+const VALID_CLIMATES = new Set<string>(CLIMATES);
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -149,6 +158,47 @@ function validateItem(
   };
 }
 
+function validateStarterRoutine(
+  input: unknown,
+): { ok: true; routine: StarterRoutine } | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: "profile.starterRoutine must be an object" };
+  }
+
+  if (!isRecord(input.coverage)) {
+    return {
+      ok: false,
+      error: "profile.starterRoutine.coverage must be an object",
+    };
+  }
+
+  const coverage = {} as RoutineCoverage;
+  for (const tier of DRESS_TIERS) {
+    const tierResult = validateEnum<TierCoverage>(
+      input.coverage[tier],
+      VALID_TIER_COVERAGES,
+      `profile.starterRoutine.coverage.${tier}`,
+    );
+    if (!tierResult.ok) return tierResult;
+    coverage[tier] = tierResult.value;
+  }
+
+  const climate = validateEnum<Climate>(
+    input.climate,
+    VALID_CLIMATES,
+    "profile.starterRoutine.climate",
+  );
+  if (!climate.ok) return climate;
+
+  return {
+    ok: true,
+    routine: {
+      coverage,
+      climate: climate.value,
+    },
+  };
+}
+
 function validateProfile(
   input: unknown,
 ): { ok: true; profile: ReferenceProfile } | { ok: false; error: string } {
@@ -173,14 +223,24 @@ function validateProfile(
     return { ok: false, error: "profile.customRules must be a string" };
   }
 
+  const profile: ReferenceProfile = {
+    activePaletteId: activePaletteId.value,
+    sizingNotes: input.sizingNotes,
+    sockRules: input.sockRules,
+    customRules: input.customRules,
+  };
+
+  if (input.starterRoutine !== undefined) {
+    const routineResult = validateStarterRoutine(input.starterRoutine);
+    if (!routineResult.ok) {
+      return routineResult;
+    }
+    profile.starterRoutine = routineResult.routine;
+  }
+
   return {
     ok: true,
-    profile: {
-      activePaletteId: activePaletteId.value,
-      sizingNotes: input.sizingNotes,
-      sockRules: input.sockRules,
-      customRules: input.customRules,
-    },
+    profile,
   };
 }
 

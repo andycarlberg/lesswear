@@ -31,7 +31,7 @@ export interface GarmentDetailProps {
 }
 
 /**
- * 3-layer SVG geometry contract for all 27 silhouettes.
+ * 3-layer SVG geometry contract for all 29 silhouettes.
  * - Rendered inside a shared `<svg viewBox="0 0 120 120">` wrapper.
  * - All geometry must stay within the safe art frame `x: 12..108`, `y: 12..108`.
  * - Must NOT render `<text>` badges inside SVG geometry (status badges live in HTML).

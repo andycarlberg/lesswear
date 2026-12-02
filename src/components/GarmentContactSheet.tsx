@@ -16,7 +16,7 @@ const CONTACT_SWATCHES = [
 
 const CONTACT_STATUSES: readonly ItemStatus[] = ["Owned", "Need", "Upgrade"];
 
-/** Developer contact sheet rendering all 27 garment types across Light/Mid/Dark swatches and all 3 statuses. */
+/** Developer contact sheet rendering all garment types across Light/Mid/Dark swatches and all 3 statuses. */
 export function GarmentContactSheet() {
   return (
     <section className="mx-auto max-w-6xl bg-canvas px-6 py-10 text-ink">
@@ -25,7 +25,8 @@ export function GarmentContactSheet() {
           Garment Contact Sheet
         </p>
         <h1 className="mt-1 text-xl font-medium tracking-tight">
-          27 Silhouettes &times; 3 Swatches &times; 3 Statuses
+          {GARMENT_TYPES.length} Silhouettes &times; 3 Swatches &times; 3
+          Statuses
         </h1>
       </header>
 

@@ -106,7 +106,7 @@ describe("storage", () => {
       makeSampleItem({ title: "" }),
       makeSampleItem({ colorName: "" }),
       makeSampleItem({ category: "Tops" as WardrobeItem["category"] }),
-      makeSampleItem({ garmentType: "hoodie" as WardrobeItem["garmentType"] }),
+      makeSampleItem({ garmentType: "tuxedo" as WardrobeItem["garmentType"] }),
       makeSampleItem({ season: "Winter" as WardrobeItem["season"] }),
       makeSampleItem({ status: "Wanted" as WardrobeItem["status"] }),
       makeSampleItem({ colorHex: "1F2428" }),
@@ -154,6 +154,81 @@ describe("storage", () => {
         profile: { ...base.profile, customRules: [] },
       }).ok,
     ).toBe(false);
+  });
+
+  it("preserves backwards compatibility without starterRoutine and round-trips valid starterRoutine", () => {
+    const withoutRoutine = makeSampleState();
+    const jsonWithoutRoutine = exportStateJson(withoutRoutine);
+    const parsedWithoutRoutine = importStateJson(jsonWithoutRoutine);
+    expect(parsedWithoutRoutine).toEqual({ ok: true, state: withoutRoutine });
+    if (parsedWithoutRoutine.ok) {
+      expect("starterRoutine" in parsedWithoutRoutine.state.profile).toBe(
+        false,
+      );
+    }
+
+    const withRoutine = makeSampleState({
+      profile: {
+        ...withoutRoutine.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "7-10-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+          },
+          climate: "mostly-cold",
+        },
+      },
+    });
+    const jsonWithRoutine = exportStateJson(withRoutine);
+    expect(importStateJson(jsonWithRoutine)).toEqual({
+      ok: true,
+      state: withRoutine,
+    });
+    expect(saveAppState(withRoutine)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({ state: withRoutine, storageError: null });
+  });
+
+  it("rejects invalid profile.starterRoutine values without throwing", () => {
+    const base = makeSampleState();
+    const validCoverage = {
+      lounge: "1-2-days",
+      everyday: "3-5-days",
+      "smart-casual": "1-2-days",
+      "business-casual": "rarely",
+    };
+
+    for (const badRoutine of [
+      null,
+      "weekly",
+      [],
+      {
+        coverage: null,
+        climate: "four-season",
+      },
+      {
+        coverage: { ...validCoverage, lounge: "daily" },
+        climate: "four-season",
+      },
+      {
+        coverage: { ...validCoverage, "business-casual": { toString: null } },
+        climate: "four-season",
+      },
+      {
+        coverage: validCoverage,
+        climate: "tropical",
+      },
+    ]) {
+      const result = validateAppState({
+        ...base,
+        profile: {
+          ...base.profile,
+          starterRoutine: badRoutine,
+        },
+      });
+      expect(result.ok).toBe(false);
+    }
   });
 
   it("validateAppState rejects duplicate item IDs while accepting distinct IDs with the same garmentType", () => {
@@ -417,5 +492,92 @@ describe("useWardrobeStore", () => {
       result.current.updateProfile({ customRules: "100% cotton" });
     });
     expect(result.current.storageError).toContain("Storage full");
+  });
+
+  it("seeds, syncs non-destructively, and reseeds with starterRoutine", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+    const warmLoungeRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "1-2-days",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    } as const;
+
+    act(() => {
+      result.current.loadStarterCapsule("warm-earth", warmLoungeRoutine);
+    });
+    expect(result.current.state.profile.activePaletteId).toBe("warm-earth");
+    expect(result.current.state.profile.starterRoutine).toEqual(
+      warmLoungeRoutine,
+    );
+    expect(
+      result.current.state.items.some((item) => item.garmentType === "coat"),
+    ).toBe(false);
+    expect(
+      result.current.state.items.some(
+        (item) => item.garmentType === "lounge-shorts",
+      ),
+    ).toBe(true);
+    expect(
+      result.current.state.items.every((item) => item.status === "Need"),
+    ).toBe(true);
+
+    const firstSneaker = result.current.state.items.find(
+      (item) => item.garmentType === "sneakers",
+    );
+    expect(firstSneaker).toBeDefined();
+    if (firstSneaker) {
+      act(() => {
+        result.current.setItemStatus(firstSneaker.id, "Owned");
+      });
+    }
+
+    const coldOfficeRoutine = {
+      coverage: {
+        lounge: "rarely",
+        everyday: "1-2-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "7-10-days",
+      },
+      climate: "mostly-cold",
+    } as const;
+
+    act(() => {
+      result.current.syncRoutine(coldOfficeRoutine);
+    });
+    expect(result.current.state.profile.starterRoutine).toEqual(
+      coldOfficeRoutine,
+    );
+    if (firstSneaker) {
+      expect(
+        result.current.state.items.find((item) => item.id === firstSneaker.id)
+          ?.status,
+      ).toBe("Owned");
+    }
+    expect(
+      result.current.state.items.some(
+        (item) => item.garmentType === "trousers",
+      ),
+    ).toBe(true);
+
+    act(() => {
+      result.current.resetAndReseed("cool-neutral", coldOfficeRoutine);
+    });
+    expect(result.current.state.profile.activePaletteId).toBe("cool-neutral");
+    expect(result.current.state.profile.starterRoutine).toEqual(
+      coldOfficeRoutine,
+    );
+    expect(
+      result.current.state.items.some((item) => item.garmentType === "shorts"),
+    ).toBe(false);
+    expect(
+      result.current.state.items.some((item) => item.garmentType === "coat"),
+    ).toBe(true);
+    expect(
+      result.current.state.items.every((item) => item.status === "Need"),
+    ).toBe(true);
   });
 });
