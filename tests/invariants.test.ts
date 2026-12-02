@@ -111,6 +111,32 @@ describe("static build portability", () => {
       }
     }
   });
+
+  it("precaches index.html, manifest, and built asset bundles in dist/sw.js when built", () => {
+    const distIndex = join(DIST_DIR, "index.html");
+    if (!existsSync(distIndex)) {
+      return;
+    }
+
+    const swPath = join(DIST_DIR, "sw.js");
+    expect(existsSync(swPath)).toBe(true);
+
+    const swContent = readFileSync(swPath, "utf8");
+    expect(swContent).toMatch(/url:["']index\.html["']/);
+    expect(swContent).toMatch(/url:["']manifest\.webmanifest["']/);
+
+    const assetsDir = join(DIST_DIR, "assets");
+    expect(existsSync(assetsDir)).toBe(true);
+    const assetFiles = readdirSync(assetsDir).filter((file) =>
+      /\.(?:js|css)$/.test(file),
+    );
+    expect(assetFiles.some((file) => file.endsWith(".js"))).toBe(true);
+    expect(assetFiles.some((file) => file.endsWith(".css"))).toBe(true);
+
+    for (const file of assetFiles) {
+      expect(swContent).toContain(`assets/${file}`);
+    }
+  });
 });
 
 const HEX_SWATCH_PATTERN = /^#[0-9A-Fa-f]{6}$/;
