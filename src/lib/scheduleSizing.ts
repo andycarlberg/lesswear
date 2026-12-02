@@ -92,7 +92,7 @@ export const CLIMATE_OPTIONS: readonly RoutineOption<Climate>[] = [
   {
     value: "mostly-cold",
     label: "Mostly Cold",
-    hint: "Extra knitwear and flannel, skips shorts",
+    hint: "More long sleeves, skips shorts and summer gear",
   },
 ];
 

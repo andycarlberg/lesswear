@@ -617,9 +617,11 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
     expect(screen.getByText("Climate")).toBeTruthy();
 
     const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
-    expect(
-      screen.getByText(`${defaultSummary.total} starting pieces`),
-    ).toBeTruthy();
+    const summaryStatus = screen.getByRole("status");
+    expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
+    expect(summaryStatus.textContent).toContain(
+      `${defaultSummary.total} starting pieces`,
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Lounge: 7–10 days" }));
     fireEvent.click(
@@ -636,9 +638,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
       climate: "mostly-warm",
     } as const;
     const updatedSummary = summarizeStarterCapsule(updatedRoutine);
-    expect(
-      screen.getByText(`${updatedSummary.total} starting pieces`),
-    ).toBeTruthy();
+    expect(summaryStatus.textContent).toContain(
+      `${updatedSummary.total} starting pieces`,
+    );
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     fireEvent.click(
@@ -650,20 +652,22 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
       updatedRoutine,
     );
 
-    // Setting all four tiers to Never disables Load Starter Capsule
+    // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
     fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
     fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
     fireEvent.click(
       screen.getByRole("button", { name: "Smart Casual: Never" }),
+    );
+    expect(summaryStatus.textContent).toContain(
+      "Select at least one style above",
     );
     const loadButton = screen.getByRole("button", {
       name: "Load Starter Capsule",
     }) as HTMLButtonElement;
     expect(loadButton.disabled).toBe(true);
 
-    // Start Empty preserves the selected palette and routine
-    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenCalledWith("cool-neutral", {
+    // Going Back to Step 1 and choosing Start Empty preserves the edited routine
+    const emptyRoutine = {
       coverage: {
         lounge: "never",
         everyday: "never",
@@ -671,7 +675,16 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         "business-casual": "never",
       },
       climate: "mostly-warm",
-    });
+    } as const;
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
+
+    // Return to Step 2 and verify Start Empty also preserves the edited routine there
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
   });
 });
 
@@ -800,6 +813,47 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       name: "Re-seed starter capsule in Warm-Earth",
     }) as HTMLButtonElement;
     expect(disabledReseedButton.disabled).toBe(true);
+
+    // When surplus Owned/Upgrade items remain after reducing routine, do not claim exact match
+    const shrunkRoutineState = {
+      ...stateWithRoutine,
+      items: stateWithRoutine.items.map((item) => ({
+        ...item,
+        status: "Owned" as const,
+      })),
+      profile: {
+        ...stateWithRoutine.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "never",
+            "smart-casual": "never",
+            "business-casual": "never",
+          } as const,
+          climate: "four-season" as const,
+        },
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: shrunkRoutineState,
+        onUpdateProfile,
+        onResetAndReseed,
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: shrunkRoutineState }),
+      }),
+    );
+    expect(
+      screen.queryByText("Your wardrobe already matches this routine."),
+    ).toBeNull();
+    expect(
+      screen.getByText(/Nothing to change—\d+ extra Owned or Upgrade/),
+    ).toBeTruthy();
+    const syncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(syncButton.disabled).toBe(true);
   });
 });
 

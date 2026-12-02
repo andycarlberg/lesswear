@@ -132,33 +132,35 @@ export function OnboardingView({
             aria-label="Starting roadmap summary"
             className="rounded-xl border border-hairline bg-surface/65 p-4 sm:p-5"
           >
-            {canLoadCapsule ? (
-              <div className="space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-sm font-medium text-ink">
-                    {summary.total} starting pieces
-                  </span>
-                  <span className="text-xs text-ink-muted">
-                    Palette: {selectedPalette.name}
-                  </span>
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-                  {GARMENT_CATEGORIES.map((category) => (
-                    <span key={category}>
-                      {category}:{" "}
-                      <strong className="font-medium text-ink">
-                        {summary.byCategory[category]}
-                      </strong>
+            <div role="status" aria-live="polite" aria-atomic="true">
+              {canLoadCapsule ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium text-ink">
+                      {summary.total} starting pieces
                     </span>
-                  ))}
+                    <span className="text-xs text-ink-muted">
+                      Palette: {selectedPalette.name}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+                    {GARMENT_CATEGORIES.map((category) => (
+                      <span key={category}>
+                        {category}:{" "}
+                        <strong className="font-medium text-ink">
+                          {summary.byCategory[category]}
+                        </strong>
+                      </span>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            ) : (
-              <p className="text-sm text-ink-muted">
-                Select at least one style above to generate a starter roadmap,
-                or start empty.
-              </p>
-            )}
+              ) : (
+                <p className="text-sm text-ink-muted">
+                  Select at least one style above to generate a starter roadmap,
+                  or start empty.
+                </p>
+              )}
+            </div>
           </section>
 
           <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
@@ -307,7 +309,7 @@ export function OnboardingView({
           </button>
           <button
             type="button"
-            onClick={() => onStartEmpty(selectedPaletteId)}
+            onClick={() => onStartEmpty(selectedPaletteId, routine)}
             className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
           >
             Start Empty

@@ -141,6 +141,21 @@ export function ReferenceView({
     return `${parts.join(" · ")}. Owned and Upgrade items stay untouched.`;
   }
 
+  function formatSyncStatus(): string {
+    if (!canSyncRoutine) {
+      return "Select at least one active style above before syncing your roadmap.";
+    }
+    if (hasSyncChanges) {
+      return formatSyncSummary();
+    }
+    if (syncPlan.protectedSurplusCount > 0) {
+      const noun = syncPlan.protectedSurplusCount === 1 ? "piece" : "pieces";
+      const verb = syncPlan.protectedSurplusCount === 1 ? "stays" : "stay";
+      return `Nothing to change—${syncPlan.protectedSurplusCount} extra Owned or Upgrade ${noun} above this routine ${verb} untouched.`;
+    }
+    return "Your wardrobe already matches this routine.";
+  }
+
   async function handleCopyShoppingContext() {
     const markdown = buildShoppingContextMarkdown(state);
 
@@ -420,12 +435,12 @@ export function ReferenceView({
         </div>
 
         <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-relaxed text-ink-muted">
-            {!canSyncRoutine
-              ? "Select at least one active style above before syncing your roadmap."
-              : hasSyncChanges
-                ? formatSyncSummary()
-                : "Your wardrobe already matches this routine."}
+          <p
+            aria-live="polite"
+            aria-atomic="true"
+            className="text-xs leading-relaxed text-ink-muted"
+          >
+            {formatSyncStatus()}
           </p>
 
           <button

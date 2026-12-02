@@ -548,35 +548,68 @@ function resolveSwatch(palette: ColorPalette, colorName: string): ColorSwatch {
 function allocateUniqueId(
   paletteId: PaletteId,
   slotKey: string,
-  index: number,
   usedIds: Set<string>,
 ): string {
-  let candidate =
-    index === 0
-      ? `starter-${paletteId}-${slotKey}`
-      : `starter-${paletteId}-${slotKey}-${index + 1}`;
-  let suffix = index + 1;
+  const baseId = `starter-${paletteId}-${slotKey}`;
+  if (!usedIds.has(baseId)) {
+    usedIds.add(baseId);
+    return baseId;
+  }
+
+  let suffix = 2;
+  let candidate = `${baseId}-${suffix}`;
   while (usedIds.has(candidate)) {
     suffix += 1;
-    candidate = `starter-${paletteId}-${slotKey}-${suffix}`;
+    candidate = `${baseId}-${suffix}`;
   }
   usedIds.add(candidate);
   return candidate;
 }
 
+function pickMissingColors(
+  template: StarterTemplate,
+  paletteId: PaletteId,
+  existingItems: readonly WardrobeItem[],
+  targetCount: number,
+): string[] {
+  const neededCount = targetCount - existingItems.length;
+  if (neededCount <= 0) {
+    return [];
+  }
+
+  const colorList = template.colorSequence[paletteId];
+  const remainingByColor = new Map<string, number>();
+  for (const item of existingItems) {
+    remainingByColor.set(
+      item.colorName,
+      (remainingByColor.get(item.colorName) ?? 0) + 1,
+    );
+  }
+
+  const missingColors: string[] = [];
+  for (let index = 0; index < targetCount; index += 1) {
+    const plannedColor = colorList[index % colorList.length] ?? colorList[0];
+    const availableCount = remainingByColor.get(plannedColor) ?? 0;
+    if (availableCount > 0) {
+      remainingByColor.set(plannedColor, availableCount - 1);
+    } else {
+      missingColors.push(plannedColor);
+    }
+  }
+
+  return missingColors.slice(0, neededCount);
+}
+
 function buildTemplateItem(
   template: StarterTemplate,
   palette: ColorPalette,
-  sequenceIndex: number,
+  colorName: string,
   usedIds: Set<string>,
 ): WardrobeItem {
-  const colorList = template.colorSequence[palette.id];
-  const targetColorName =
-    colorList[sequenceIndex % colorList.length] ?? colorList[0];
-  const swatch = resolveSwatch(palette, targetColorName);
+  const swatch = resolveSwatch(palette, colorName);
 
   return {
-    id: allocateUniqueId(palette.id, template.slotKey, sequenceIndex, usedIds),
+    id: allocateUniqueId(palette.id, template.slotKey, usedIds),
     title: `${swatch.name} ${template.titleSuffix}`,
     category: GARMENT_CATEGORY_BY_TYPE[template.garmentType],
     garmentType: template.garmentType,
@@ -607,8 +640,10 @@ export function buildStarterCapsule(
       continue;
     }
 
+    const colorList = template.colorSequence[paletteId];
     for (let index = 0; index < count; index += 1) {
-      items.push(buildTemplateItem(template, palette, index, usedIds));
+      const colorName = colorList[index % colorList.length] ?? colorList[0];
+      items.push(buildTemplateItem(template, palette, colorName, usedIds));
     }
   }
 
@@ -618,6 +653,7 @@ export function buildStarterCapsule(
 export interface RoutineSyncPlan {
   readonly toAdd: readonly WardrobeItem[];
   readonly toRemoveIds: readonly string[];
+  readonly protectedSurplusCount: number;
   readonly nextItems: WardrobeItem[];
 }
 
@@ -642,6 +678,7 @@ export function planRoutineSync(
   );
   const toAdd: WardrobeItem[] = [];
   const toRemoveIds: string[] = [];
+  let protectedSurplusCount = 0;
 
   for (const template of STARTER_TEMPLATES) {
     if (pooledTypes.has(template.garmentType)) {
@@ -654,8 +691,14 @@ export function planRoutineSync(
     );
 
     if (existing.length < target) {
-      for (let index = existing.length; index < target; index += 1) {
-        toAdd.push(buildTemplateItem(template, palette, index, usedIds));
+      const missingColors = pickMissingColors(
+        template,
+        paletteId,
+        existing,
+        target,
+      );
+      for (const colorName of missingColors) {
+        toAdd.push(buildTemplateItem(template, palette, colorName, usedIds));
       }
     } else if (existing.length > target) {
       let remainingToRemove = existing.length - target;
@@ -670,6 +713,7 @@ export function planRoutineSync(
           remainingToRemove -= 1;
         }
       }
+      protectedSurplusCount += remainingToRemove;
     }
   }
 
@@ -685,15 +729,12 @@ export function planRoutineSync(
     );
 
     if (poolExisting.length < poolTarget) {
-      const countByType = new Map<GarmentType, number>();
+      const existingByType = new Map<GarmentType, WardrobeItem[]>();
       for (const type of pool.types) {
-        countByType.set(type, 0);
+        existingByType.set(type, []);
       }
       for (const item of poolExisting) {
-        countByType.set(
-          item.garmentType,
-          (countByType.get(item.garmentType) ?? 0) + 1,
-        );
+        existingByType.get(item.garmentType)?.push(item);
       }
 
       const missingCount = poolTarget - poolExisting.length;
@@ -701,7 +742,7 @@ export function planRoutineSync(
         let chosenType = pool.types[0];
         let minCount = Number.MAX_SAFE_INTEGER;
         for (const type of pool.types) {
-          const count = countByType.get(type) ?? 0;
+          const count = existingByType.get(type)?.length ?? 0;
           if (count < minCount) {
             minCount = count;
             chosenType = type;
@@ -711,8 +752,24 @@ export function planRoutineSync(
         const template = templateByType.get(chosenType);
         if (!template) continue;
 
-        toAdd.push(buildTemplateItem(template, palette, minCount, usedIds));
-        countByType.set(chosenType, minCount + 1);
+        const existingOfType = existingByType.get(chosenType) ?? [];
+        const missingColors = pickMissingColors(
+          template,
+          paletteId,
+          existingOfType,
+          existingOfType.length + 1,
+        );
+        const colorName =
+          missingColors[0] ?? template.colorSequence[paletteId][0];
+        const newItem = buildTemplateItem(
+          template,
+          palette,
+          colorName,
+          usedIds,
+        );
+        toAdd.push(newItem);
+        existingOfType.push(newItem);
+        existingByType.set(chosenType, existingOfType);
       }
     } else if (poolExisting.length > poolTarget) {
       let remainingToRemove = poolExisting.length - poolTarget;
@@ -738,6 +795,7 @@ export function planRoutineSync(
           }
         }
       }
+      protectedSurplusCount += remainingToRemove;
     }
   }
 
@@ -747,5 +805,5 @@ export function planRoutineSync(
     ...toAdd,
   ];
 
-  return { toAdd, toRemoveIds, nextItems };
+  return { toAdd, toRemoveIds, protectedSurplusCount, nextItems };
 }

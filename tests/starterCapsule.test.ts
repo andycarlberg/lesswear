@@ -759,4 +759,141 @@ describe("schedule-driven starter sizing", () => {
     expect(remainingKnits[0]?.garmentType).toBe("cardigan");
     expect(remainingKnits[0]?.status).toBe("Owned");
   });
+
+  it("picks missing planned colors on sync when retained items skip earlier sequence entries", () => {
+    // Non-pooled case: Soft White then Stone crewneck tee; keep Stone Owned, shrink, then restore
+    const twoDayWarm: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const rarelyWarm: StarterRoutine = {
+      ...twoDayWarm,
+      coverage: { ...twoDayWarm.coverage, lounge: "rarely" },
+    };
+
+    const seededWarm = buildStarterCapsule("cool-neutral", twoDayWarm);
+    const warmWithStoneOwned = seededWarm.map((item) =>
+      item.garmentType === "crewneck-tee" && item.colorName === "Stone"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedWarm = planRoutineSync(
+      warmWithStoneOwned,
+      "cool-neutral",
+      rarelyWarm,
+    );
+    expect(
+      trimmedWarm.nextItems.filter(
+        (item) => item.garmentType === "crewneck-tee",
+      ),
+    ).toHaveLength(1);
+
+    const restoredFromStone = planRoutineSync(
+      trimmedWarm.nextItems,
+      "cool-neutral",
+      twoDayWarm,
+    );
+    const restoredTees = restoredFromStone.toAdd.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(restoredTees).toHaveLength(1);
+    expect(restoredTees[0]?.colorName).toBe("Soft White");
+
+    // Symmetric case: Soft White retained -> restoring adds Stone
+    const warmWithWhiteOwned = seededWarm.map((item) =>
+      item.garmentType === "crewneck-tee" && item.colorName === "Soft White"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedToWhite = planRoutineSync(
+      warmWithWhiteOwned,
+      "cool-neutral",
+      rarelyWarm,
+    );
+    const restoredFromWhite = planRoutineSync(
+      trimmedToWhite.nextItems,
+      "cool-neutral",
+      twoDayWarm,
+    );
+    const addedAfterWhite = restoredFromWhite.toAdd.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(addedAfterWhite).toHaveLength(1);
+    expect(addedAfterWhite[0]?.colorName).toBe("Stone");
+
+    // Pooled case: cold-casual-tops keeps Stone long-sleeve-tee + Stone henley, then grows back -> adds Soft White long-sleeve-tee
+    const nineDayCold: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-cold",
+    };
+    const rarelyCold: StarterRoutine = {
+      ...nineDayCold,
+      coverage: { ...nineDayCold.coverage, lounge: "rarely" },
+    };
+    const seededCold = buildStarterCapsule("cool-neutral", nineDayCold);
+    const coldWithStoneRetained = seededCold.map((item) =>
+      (item.garmentType === "long-sleeve-tee" ||
+        item.garmentType === "henley") &&
+      item.colorName === "Stone"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedCold = planRoutineSync(
+      coldWithStoneRetained,
+      "cool-neutral",
+      rarelyCold,
+    );
+    const restoredCold = planRoutineSync(
+      trimmedCold.nextItems,
+      "cool-neutral",
+      nineDayCold,
+    );
+    const addedLongSleeves = restoredCold.toAdd.filter(
+      (item) => item.garmentType === "long-sleeve-tee",
+    );
+    expect(addedLongSleeves).toHaveLength(1);
+    expect(addedLongSleeves[0]?.colorName).toBe("Soft White");
+  });
+
+  it("reports protectedSurplusCount when non-Need items exceed routine targets", () => {
+    const routine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const leanRoutine: StarterRoutine = {
+      ...routine,
+      coverage: { ...routine.coverage, lounge: "1-2-days" },
+    };
+
+    const seeded = buildStarterCapsule("cool-neutral", routine);
+    const exactPlan = planRoutineSync(seeded, "cool-neutral", routine);
+    expect(exactPlan.toAdd).toHaveLength(0);
+    expect(exactPlan.toRemoveIds).toHaveLength(0);
+    expect(exactPlan.protectedSurplusCount).toBe(0);
+
+    // Mark all items Owned so nothing can be removed when shrinking to 1-2 days
+    const allOwned = seeded.map((item) => ({
+      ...item,
+      status: "Owned" as const,
+    }));
+    const surplusPlan = planRoutineSync(allOwned, "cool-neutral", leanRoutine);
+    expect(surplusPlan.toAdd).toHaveLength(0);
+    expect(surplusPlan.toRemoveIds).toHaveLength(0);
+    expect(surplusPlan.protectedSurplusCount).toBe(7);
+  });
 });
