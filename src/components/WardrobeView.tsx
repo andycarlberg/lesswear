@@ -3,7 +3,10 @@ import { useEffect, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { cn } from "@/lib/utils";
 import {
+  type ColorPalette,
   GARMENT_CATEGORIES,
+  GARMENT_TYPES,
+  type GarmentType,
   type ItemStatus,
   SEASONS,
   type Season,
@@ -12,6 +15,7 @@ import {
 
 export interface WardrobeViewProps {
   items: readonly WardrobeItem[];
+  activePalette?: ColorPalette | undefined;
   onSelectItem: (item: WardrobeItem) => void;
   onAddItem: () => void;
   onSetStatus: (id: string, status: ItemStatus) => void;
@@ -45,9 +49,50 @@ const NEXT_STATUS: Record<ItemStatus, ItemStatus> = {
   Upgrade: "Need",
 };
 
+const GARMENT_TYPE_ORDER: ReadonlyMap<GarmentType, number> = new Map(
+  GARMENT_TYPES.map((type, index) => [type, index]),
+);
+
+function sortCategoryItems(
+  categoryItems: readonly WardrobeItem[],
+  paletteOrder: ReadonlyMap<string, number>,
+): WardrobeItem[] {
+  const colorFrequency = new Map<string, number>();
+  for (const item of categoryItems) {
+    const key = `${item.garmentType}\0${item.colorName}`;
+    colorFrequency.set(key, (colorFrequency.get(key) ?? 0) + 1);
+  }
+
+  return [...categoryItems].sort((a, b) => {
+    const typeDelta =
+      (GARMENT_TYPE_ORDER.get(a.garmentType) ?? Number.MAX_SAFE_INTEGER) -
+      (GARMENT_TYPE_ORDER.get(b.garmentType) ?? Number.MAX_SAFE_INTEGER);
+    if (typeDelta !== 0) return typeDelta;
+
+    const aFreq = colorFrequency.get(`${a.garmentType}\0${a.colorName}`) ?? 0;
+    const bFreq = colorFrequency.get(`${b.garmentType}\0${b.colorName}`) ?? 0;
+    if (bFreq !== aFreq) return bFreq - aFreq;
+
+    const aPaletteIdx =
+      paletteOrder.get(a.colorName) ?? Number.MAX_SAFE_INTEGER;
+    const bPaletteIdx =
+      paletteOrder.get(b.colorName) ?? Number.MAX_SAFE_INTEGER;
+    if (aPaletteIdx !== bPaletteIdx) return aPaletteIdx - bPaletteIdx;
+
+    const colorDelta = a.colorName.localeCompare(b.colorName);
+    if (colorDelta !== 0) return colorDelta;
+
+    const titleDelta = a.title.localeCompare(b.title);
+    if (titleDelta !== 0) return titleDelta;
+
+    return a.id.localeCompare(b.id);
+  });
+}
+
 /** Filterable wardrobe grid grouped by category with owned progress tracking. */
 export function WardrobeView({
   items,
+  activePalette,
   onSelectItem,
   onAddItem,
   onSetStatus,
@@ -100,9 +145,16 @@ export function WardrobeView({
     return matchesSeason && matchesStatus;
   });
 
+  const paletteOrder = new Map(
+    activePalette?.swatches.map((swatch, index) => [swatch.name, index]) ?? [],
+  );
+
   const groupedCategories = GARMENT_CATEGORIES.map((category) => ({
     category,
-    items: filteredItems.filter((item) => item.category === category),
+    items: sortCategoryItems(
+      filteredItems.filter((item) => item.category === category),
+      paletteOrder,
+    ),
   })).filter((group) => group.items.length > 0);
 
   const hiddenChangeUndo =

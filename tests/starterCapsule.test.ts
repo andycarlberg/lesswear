@@ -5,13 +5,27 @@ import {
   PALETTES,
   PALETTES_BY_ID,
 } from "../src/data/palettes";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
 import {
+  buildStarterCapsule,
+  planRoutineSync,
+} from "../src/data/starterCapsule";
+import {
+  computeStarterCounts,
+  DEFAULT_STARTER_ROUTINE,
+  GARMENT_POOLS,
+  summarizeStarterCapsule,
+} from "../src/lib/scheduleSizing";
+import {
+  CLIMATES,
+  DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_TYPES,
+  type GarmentType,
   PALETTE_IDS,
   SEASONS,
+  type StarterRoutine,
+  TIER_COVERAGES,
 } from "../src/types/wardrobe";
 
 const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
@@ -89,8 +103,8 @@ describe("buildStarterCapsule", () => {
       const secondRun = buildStarterCapsule(paletteId);
 
       expect(items).toEqual(secondRun);
-      expect(items.length).toBeGreaterThanOrEqual(24);
-      expect(items.length).toBeLessThanOrEqual(32);
+      expect(items.length).toBeGreaterThanOrEqual(28);
+      expect(items.length).toBeLessThanOrEqual(46);
 
       const ids = new Set(items.map((item) => item.id));
       expect(ids.size).toBe(items.length);
@@ -103,11 +117,6 @@ describe("buildStarterCapsule", () => {
       const seasons = new Set(items.map((item) => item.season));
       for (const season of SEASONS) {
         expect(seasons.has(season)).toBe(true);
-      }
-
-      const garmentTypes = new Set(items.map((item) => item.garmentType));
-      for (const garmentType of GARMENT_TYPES) {
-        expect(garmentTypes.has(garmentType)).toBe(true);
       }
 
       const usedRoles = new Set<string>();
@@ -132,4 +141,759 @@ describe("buildStarterCapsule", () => {
       expect(usedRoles).toEqual(new Set(["anchor", "top", "accent"]));
     },
   );
+});
+
+const TEST_ROUTINES: readonly StarterRoutine[] = [
+  DEFAULT_STARTER_ROUTINE,
+  {
+    coverage: {
+      lounge: "7-10-days",
+      everyday: "1-2-days",
+      "smart-casual": "rarely",
+      "business-casual": "never",
+    },
+    climate: "four-season",
+  },
+  {
+    coverage: {
+      lounge: "2-weeks",
+      everyday: "never",
+      "smart-casual": "never",
+      "business-casual": "never",
+    },
+    climate: "mostly-warm",
+  },
+  {
+    coverage: {
+      lounge: "rarely",
+      everyday: "1-2-days",
+      "smart-casual": "3-5-days",
+      "business-casual": "7-10-days",
+    },
+    climate: "mostly-cold",
+  },
+  {
+    coverage: {
+      lounge: "2-weeks",
+      everyday: "2-weeks",
+      "smart-casual": "2-weeks",
+      "business-casual": "2-weeks",
+    },
+    climate: "four-season",
+  },
+  {
+    coverage: {
+      lounge: "2-weeks",
+      everyday: "2-weeks",
+      "smart-casual": "2-weeks",
+      "business-casual": "2-weeks",
+    },
+    climate: "mostly-warm",
+  },
+  {
+    coverage: {
+      lounge: "2-weeks",
+      everyday: "2-weeks",
+      "smart-casual": "2-weeks",
+      "business-casual": "2-weeks",
+    },
+    climate: "mostly-cold",
+  },
+];
+
+describe("schedule-driven starter sizing", () => {
+  it("keeps buildStarterCapsule(paletteId) equivalent to DEFAULT_STARTER_ROUTINE", () => {
+    for (const paletteId of PALETTE_IDS) {
+      expect(buildStarterCapsule(paletteId)).toEqual(
+        buildStarterCapsule(paletteId, DEFAULT_STARTER_ROUTINE),
+      );
+    }
+  });
+
+  it("returns an empty capsule when all four tiers are never", () => {
+    const emptyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    };
+
+    expect(summarizeStarterCapsule(emptyRoutine).total).toBe(0);
+    for (const paletteId of PALETTE_IDS) {
+      expect(buildStarterCapsule(paletteId, emptyRoutine)).toEqual([]);
+    }
+  });
+
+  it("generates valid, deterministic capsules across all palettes and diverse personas", () => {
+    for (const paletteId of PALETTE_IDS) {
+      const palette = getPalette(paletteId);
+      const swatchHexByName = new Map(
+        palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+      );
+
+      for (const routine of TEST_ROUTINES) {
+        const items = buildStarterCapsule(paletteId, routine);
+        expect(items).toEqual(buildStarterCapsule(paletteId, routine));
+
+        const summary = summarizeStarterCapsule(routine);
+        expect(items).toHaveLength(summary.total);
+
+        const ids = new Set(items.map((item) => item.id));
+        expect(ids.size).toBe(items.length);
+
+        for (const category of GARMENT_CATEGORIES) {
+          const catCount = items.filter(
+            (item) => item.category === category,
+          ).length;
+          expect(catCount).toBe(summary.byCategory[category]);
+        }
+
+        for (const item of items) {
+          expect(item.status).toBe("Need");
+          expect(item.category).toBe(
+            GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+          );
+          expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
+          expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+          expect(item.title).toContain(item.colorName);
+          expect(item.notes.trim().length).toBeGreaterThan(0);
+        }
+      }
+
+      const reachableTypes = new Set(
+        TEST_ROUTINES.flatMap((routine) =>
+          buildStarterCapsule(paletteId, routine).map(
+            (item) => item.garmentType,
+          ),
+        ),
+      );
+      for (const garmentType of GARMENT_TYPES) {
+        expect(reachableTypes.has(garmentType)).toBe(true);
+      }
+    }
+  });
+
+  it("cycles base neutrals first, then adds color, then repeats core neutrals cleanly", () => {
+    const maxWarmRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "2-weeks",
+        everyday: "2-weeks",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const items = buildStarterCapsule("cool-neutral", maxWarmRoutine);
+    const tees = items.filter((item) => item.garmentType === "crewneck-tee");
+
+    expect(tees.length).toBeGreaterThanOrEqual(5);
+    expect(tees[0]?.colorName).toBe("Soft White");
+    expect(tees[1]?.colorName).toBe("Stone");
+    expect(tees[2]?.colorName).toBe("Navy");
+    expect(tees[3]?.colorName).toBe("Olive");
+    expect(tees[4]?.colorName).toBe("Soft White");
+    expect(tees[4]?.title).toBe("Soft White Crewneck Tee");
+    expect(tees[4]?.id).not.toBe(tees[0]?.id);
+  });
+
+  it("pools crossover garments instead of summing overlapping tiers naively", () => {
+    const loungeOnly: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    };
+    const loungePlusShortEveryday: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "1-2-days",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    };
+
+    const loungeOnlyTees = computeStarterCounts(loungeOnly)["crewneck-tee"];
+    const pooledTees = computeStarterCounts(loungePlusShortEveryday)[
+      "crewneck-tee"
+    ];
+
+    expect(pooledTees).toBe(loungeOnlyTees);
+    expect(pooledTees).toBe(9);
+  });
+
+  it("increases or maintains every garment count monotonically as any tier coverage increases", () => {
+    for (const climate of CLIMATES) {
+      for (const tier of DRESS_TIERS) {
+        const baseCoverage = { ...DEFAULT_STARTER_ROUTINE.coverage };
+        for (let i = 0; i < TIER_COVERAGES.length - 1; i += 1) {
+          const currentCoverage = TIER_COVERAGES[i];
+          const nextCoverage = TIER_COVERAGES[i + 1];
+          if (!currentCoverage || !nextCoverage) continue;
+
+          const lower = computeStarterCounts({
+            coverage: { ...baseCoverage, [tier]: currentCoverage },
+            climate,
+          });
+          const higher = computeStarterCounts({
+            coverage: { ...baseCoverage, [tier]: nextCoverage },
+            climate,
+          });
+
+          for (const garmentType of GARMENT_TYPES) {
+            expect(lower[garmentType]).toBeLessThanOrEqual(higher[garmentType]);
+          }
+        }
+      }
+    }
+  });
+
+  it("enforces climate exclusions for mostly-warm and mostly-cold", () => {
+    const warmExcluded: readonly GarmentType[] = [
+      "joggers",
+      "coat",
+      "boots",
+      "flannel",
+      "henley",
+      "cardigan",
+      "quarter-zip",
+      "overshirt",
+      "long-sleeve-tee",
+    ];
+    const coldExcluded: readonly GarmentType[] = [
+      "lounge-shorts",
+      "shorts",
+      "short-sleeve-shirt",
+      "loafers",
+      "polo",
+    ];
+
+    const allMax = {
+      lounge: "2-weeks",
+      everyday: "2-weeks",
+      "smart-casual": "2-weeks",
+      "business-casual": "2-weeks",
+    } as const;
+
+    const warmCounts = computeStarterCounts({
+      coverage: allMax,
+      climate: "mostly-warm",
+    });
+    for (const garmentType of warmExcluded) {
+      expect(warmCounts[garmentType]).toBe(0);
+    }
+
+    const coldCounts = computeStarterCounts({
+      coverage: allMax,
+      climate: "mostly-cold",
+    });
+    for (const garmentType of coldExcluded) {
+      expect(coldCounts[garmentType]).toBe(0);
+    }
+  });
+
+  it("scales lounge-shorts 1:1 with target days (1 wear/wash) in warm and four-season climates", () => {
+    const expectedByCoverage = [
+      ["never", 0],
+      ["rarely", 1],
+      ["1-2-days", 2],
+      ["3-5-days", 5],
+      ["7-10-days", 9],
+      ["2-weeks", 14],
+    ] as const;
+
+    for (const climate of ["four-season", "mostly-warm"] as const) {
+      for (const [coverage, expected] of expectedByCoverage) {
+        const counts = computeStarterCounts({
+          coverage: {
+            ...DEFAULT_STARTER_ROUTINE.coverage,
+            lounge: coverage,
+          },
+          climate,
+        });
+        expect(counts["lounge-shorts"]).toBe(expected);
+      }
+    }
+  });
+
+  it("scales joggers at 1.5 wears/wash and keeps base tops uncapped through 2 weeks", () => {
+    const expectedJoggers = [
+      ["never", 0],
+      ["rarely", 1],
+      ["1-2-days", 2],
+      ["3-5-days", 4],
+      ["7-10-days", 6],
+      ["2-weeks", 10],
+    ] as const;
+
+    for (const climate of ["four-season", "mostly-cold"] as const) {
+      for (const [coverage, expected] of expectedJoggers) {
+        const counts = computeStarterCounts({
+          coverage: {
+            ...DEFAULT_STARTER_ROUTINE.coverage,
+            lounge: coverage,
+          },
+          climate,
+        });
+        expect(counts.joggers).toBe(expected);
+      }
+    }
+
+    const warmTwoWeekLounge = computeStarterCounts({
+      coverage: {
+        lounge: "2-weeks",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    });
+    expect(warmTwoWeekLounge["crewneck-tee"]).toBe(14);
+    expect(warmTwoWeekLounge["lounge-shorts"]).toBe(14);
+
+    const coldTwoWeekBiz = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "2-weeks",
+      },
+      climate: "mostly-cold",
+    });
+    expect(coldTwoWeekBiz.ocbd).toBe(12);
+    expect(coldTwoWeekBiz.trousers).toBe(3);
+
+    const fiveDayCasual = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "3-5-days",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    });
+    expect(fiveDayCasual.jeans).toBe(2);
+    expect(fiveDayCasual.sneakers).toBe(2);
+  });
+
+  it("syncs non-destructively when adding or retiring a dress tier", () => {
+    const initialRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    };
+    const initialItems = buildStarterCapsule("cool-neutral", initialRoutine);
+
+    // Promote user to a business-casual job while keeping existing items
+    const officeRoutine: StarterRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days",
+      },
+    };
+    const addPlan = planRoutineSync(
+      initialItems,
+      "cool-neutral",
+      officeRoutine,
+    );
+    expect(addPlan.toAdd.length).toBeGreaterThan(0);
+    expect(addPlan.toAdd.some((item) => item.garmentType === "trousers")).toBe(
+      true,
+    );
+    expect(addPlan.toAdd.every((item) => item.status === "Need")).toBe(true);
+
+    // Mark trousers Owned and blazer Upgrade, then retire business-casual back to never
+    const itemsWithOwnedAndUpgrade = addPlan.nextItems.map((item) => {
+      if (item.garmentType === "trousers") {
+        return { ...item, status: "Owned" as const };
+      }
+      if (item.garmentType === "blazer") {
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
+
+    const retirePlan = planRoutineSync(
+      itemsWithOwnedAndUpgrade,
+      "cool-neutral",
+      initialRoutine,
+    );
+    expect(retirePlan.toRemoveIds.length).toBeGreaterThan(0);
+    // Owned trousers and Upgrade blazer MUST never be removed
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.garmentType === "trousers" && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.garmentType === "blazer" && item.status === "Upgrade",
+      ),
+    ).toBe(true);
+    // All removed items must have been Need
+    const removedSet = new Set(retirePlan.toRemoveIds);
+    for (const item of itemsWithOwnedAndUpgrade) {
+      if (removedSet.has(item.id)) {
+        expect(item.status).toBe("Need");
+      }
+    }
+  });
+
+  it("keeps plain-English titles without (2) suffixes and unique IDs across sync trim + expand", () => {
+    const warmRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const seeded = buildStarterCapsule("cool-neutral", warmRoutine);
+    const softWhiteTees = seeded.filter(
+      (item) =>
+        item.garmentType === "crewneck-tee" && item.colorName === "Soft White",
+    );
+    expect(softWhiteTees.length).toBe(2);
+    const secondWhiteTeeId = softWhiteTees[1]?.id;
+    const fiveTees = seeded.map((item) =>
+      item.id === secondWhiteTeeId
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+
+    const leanRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "rarely",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const trimmed = planRoutineSync(fiveTees, "cool-neutral", leanRoutine);
+    const expanded = planRoutineSync(
+      trimmed.nextItems,
+      "cool-neutral",
+      warmRoutine,
+    );
+
+    const expandedTees = expanded.nextItems.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(new Set(expandedTees.map((item) => item.id)).size).toBe(
+      expandedTees.length,
+    );
+    expect(
+      expandedTees.some(
+        (item) => item.id === secondWhiteTeeId && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(expandedTees.every((item) => !/\(\d+\)$/.test(item.title))).toBe(
+      true,
+    );
+  });
+
+  it("distributes knitwear and cold-casual-tops pools round-robin and achieves 100% cold casual top coverage", () => {
+    expect(GARMENT_POOLS.map((pool) => pool.id)).toEqual([
+      "knitwear",
+      "cold-casual-tops",
+    ]);
+
+    // Knitwear pool: 1 -> Sweater only, 2 -> Sweater + Quarter-Zip, 3 -> Sweater + Quarter-Zip + Cardigan
+    const oneKnit = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    });
+    expect([oneKnit.sweater, oneKnit["quarter-zip"], oneKnit.cardigan]).toEqual(
+      [1, 0, 0],
+    );
+
+    const twoKnits = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+      },
+      climate: "four-season",
+    });
+    expect([
+      twoKnits.sweater,
+      twoKnits["quarter-zip"],
+      twoKnits.cardigan,
+    ]).toEqual([1, 1, 0]);
+
+    const threeKnits = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "2-weeks",
+        "business-casual": "2-weeks",
+      },
+      climate: "mostly-cold",
+    });
+    expect([
+      threeKnits.sweater,
+      threeKnits["quarter-zip"],
+      threeKnits.cardigan,
+    ]).toEqual([1, 1, 1]);
+
+    // Cold casual tops pool: 1 -> 1 Long-Sleeve Tee, 0 Henley; 2 -> 1+1; 3 -> 2+1; 5 -> 3+2
+    // Plus 100% coverage in mostly-cold for 5, 9, and 14 days
+    for (const [coverage, days] of [
+      ["3-5-days", 5],
+      ["7-10-days", 9],
+      ["2-weeks", 14],
+    ] as const) {
+      const counts = computeStarterCounts({
+        coverage: {
+          lounge: coverage,
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+        },
+        climate: "mostly-cold",
+      });
+      const totalCasualTops =
+        counts["crewneck-tee"] + counts["long-sleeve-tee"] + counts.henley;
+      expect(totalCasualTops).toBe(days);
+      expect(counts["long-sleeve-tee"]).toBeGreaterThanOrEqual(counts.henley);
+      expect(counts["long-sleeve-tee"] - counts.henley).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("syncs GARMENT_POOLS by combined total so user silhouette swaps stay respected", () => {
+    const twoKnitRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+      },
+      climate: "four-season",
+    };
+    const threeKnitRoutine: StarterRoutine = {
+      ...twoKnitRoutine,
+      coverage: {
+        ...twoKnitRoutine.coverage,
+        "smart-casual": "2-weeks",
+        "business-casual": "2-weeks",
+      },
+    };
+    const oneKnitRoutine: StarterRoutine = {
+      ...twoKnitRoutine,
+      coverage: {
+        ...twoKnitRoutine.coverage,
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+      },
+    };
+
+    // User swaps seeded Quarter-Zip into a Cardigan -> still 2 knits total
+    const seeded = buildStarterCapsule("cool-neutral", twoKnitRoutine);
+    const swapped = seeded.map((item) =>
+      item.garmentType === "quarter-zip"
+        ? {
+            ...item,
+            garmentType: "cardigan" as const,
+            title: "Charcoal Cardigan",
+          }
+        : item,
+    );
+
+    const noOpSync = planRoutineSync(swapped, "cool-neutral", twoKnitRoutine);
+    expect(
+      noOpSync.toAdd.some(
+        (item) =>
+          item.garmentType === "sweater" ||
+          item.garmentType === "quarter-zip" ||
+          item.garmentType === "cardigan",
+      ),
+    ).toBe(false);
+    expect(noOpSync.toRemoveIds).toHaveLength(0);
+
+    // Growing knit pool 2 -> 3 adds the missing Quarter-Zip (not another Sweater or Cardigan)
+    const grownSync = planRoutineSync(
+      swapped,
+      "cool-neutral",
+      threeKnitRoutine,
+    );
+    const addedKnits = grownSync.toAdd.filter((item) =>
+      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+    );
+    expect(addedKnits).toHaveLength(1);
+    expect(addedKnits[0]?.garmentType).toBe("quarter-zip");
+
+    // Mark Cardigan Owned, then shrink pool 3 -> 1: keeps Owned Cardigan and trims Need items in reverse priority
+    const withOwnedCardigan = grownSync.nextItems.map((item) =>
+      item.garmentType === "cardigan"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const shrunkSync = planRoutineSync(
+      withOwnedCardigan,
+      "cool-neutral",
+      oneKnitRoutine,
+    );
+    const remainingKnits = shrunkSync.nextItems.filter((item) =>
+      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+    );
+    expect(remainingKnits).toHaveLength(1);
+    expect(remainingKnits[0]?.garmentType).toBe("cardigan");
+    expect(remainingKnits[0]?.status).toBe("Owned");
+  });
+
+  it("picks missing planned colors on sync when retained items skip earlier sequence entries", () => {
+    // Non-pooled case: Soft White then Stone crewneck tee; keep Stone Owned, shrink, then restore
+    const twoDayWarm: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const rarelyWarm: StarterRoutine = {
+      ...twoDayWarm,
+      coverage: { ...twoDayWarm.coverage, lounge: "rarely" },
+    };
+
+    const seededWarm = buildStarterCapsule("cool-neutral", twoDayWarm);
+    const warmWithStoneOwned = seededWarm.map((item) =>
+      item.garmentType === "crewneck-tee" && item.colorName === "Stone"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedWarm = planRoutineSync(
+      warmWithStoneOwned,
+      "cool-neutral",
+      rarelyWarm,
+    );
+    expect(
+      trimmedWarm.nextItems.filter(
+        (item) => item.garmentType === "crewneck-tee",
+      ),
+    ).toHaveLength(1);
+
+    const restoredFromStone = planRoutineSync(
+      trimmedWarm.nextItems,
+      "cool-neutral",
+      twoDayWarm,
+    );
+    const restoredTees = restoredFromStone.toAdd.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(restoredTees).toHaveLength(1);
+    expect(restoredTees[0]?.colorName).toBe("Soft White");
+
+    // Symmetric case: Soft White retained -> restoring adds Stone
+    const warmWithWhiteOwned = seededWarm.map((item) =>
+      item.garmentType === "crewneck-tee" && item.colorName === "Soft White"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedToWhite = planRoutineSync(
+      warmWithWhiteOwned,
+      "cool-neutral",
+      rarelyWarm,
+    );
+    const restoredFromWhite = planRoutineSync(
+      trimmedToWhite.nextItems,
+      "cool-neutral",
+      twoDayWarm,
+    );
+    const addedAfterWhite = restoredFromWhite.toAdd.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(addedAfterWhite).toHaveLength(1);
+    expect(addedAfterWhite[0]?.colorName).toBe("Stone");
+
+    // Pooled case: cold-casual-tops keeps Stone long-sleeve-tee + Stone henley, then grows back -> adds Soft White long-sleeve-tee
+    const nineDayCold: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-cold",
+    };
+    const rarelyCold: StarterRoutine = {
+      ...nineDayCold,
+      coverage: { ...nineDayCold.coverage, lounge: "rarely" },
+    };
+    const seededCold = buildStarterCapsule("cool-neutral", nineDayCold);
+    const coldWithStoneRetained = seededCold.map((item) =>
+      (item.garmentType === "long-sleeve-tee" ||
+        item.garmentType === "henley") &&
+      item.colorName === "Stone"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const trimmedCold = planRoutineSync(
+      coldWithStoneRetained,
+      "cool-neutral",
+      rarelyCold,
+    );
+    const restoredCold = planRoutineSync(
+      trimmedCold.nextItems,
+      "cool-neutral",
+      nineDayCold,
+    );
+    const addedLongSleeves = restoredCold.toAdd.filter(
+      (item) => item.garmentType === "long-sleeve-tee",
+    );
+    expect(addedLongSleeves).toHaveLength(1);
+    expect(addedLongSleeves[0]?.colorName).toBe("Soft White");
+  });
+
+  it("reports protectedSurplusCount when non-Need items exceed routine targets", () => {
+    const routine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    };
+    const leanRoutine: StarterRoutine = {
+      ...routine,
+      coverage: { ...routine.coverage, lounge: "1-2-days" },
+    };
+
+    const seeded = buildStarterCapsule("cool-neutral", routine);
+    const exactPlan = planRoutineSync(seeded, "cool-neutral", routine);
+    expect(exactPlan.toAdd).toHaveLength(0);
+    expect(exactPlan.toRemoveIds).toHaveLength(0);
+    expect(exactPlan.protectedSurplusCount).toBe(0);
+
+    // Mark all items Owned so nothing can be removed when shrinking to 1-2 days
+    const allOwned = seeded.map((item) => ({
+      ...item,
+      status: "Owned" as const,
+    }));
+    const surplusPlan = planRoutineSync(allOwned, "cool-neutral", leanRoutine);
+    expect(surplusPlan.toAdd).toHaveLength(0);
+    expect(surplusPlan.toRemoveIds).toHaveLength(0);
+    expect(surplusPlan.protectedSurplusCount).toBe(7);
+  });
 });

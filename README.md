@@ -6,6 +6,7 @@ Rather than prescribing one universal piece count, Lesswear gives you a practica
 
 ## Features
 
+- **Schedule-Driven Starter Sizing:** Two-step onboarding lets you choose your color palette first, then tailor your starting roadmap by days to cover across four dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`) and climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`)—with non-destructive routine syncing in Reference whenever life or work changes.
 - **Color Palettes & Store-Ready Swatches:** Pick from four curated, store-recognizable color palettes with large paint-chip swatches (**Anchors**, **Tops & Layers**, **Accents**) and crossed-out **Avoid** cues so you can match colors on a rack at a glance.
 - **Visual Wardrobe Roadmap:** Browse a clean gallery of minimalist garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and track ownership progress at a glance.
 - **Focused Item View:** Tap any piece to update its status (`Need` / `Owned` / `Upgrade`), inspect its single intended color (with a one-tap **Change** palette picker), choose its silhouette, and keep fit, fabric, or sizing notes.
@@ -16,7 +17,7 @@ Rather than prescribing one universal piece count, Lesswear gives you a practica
 ## Planned Features
 
 - [x] **Faster Status Toggling:** Cycle `Need` / `Owned` / `Upgrade` directly from each wardrobe card's full-width bottom status control in a single tap.
-- [ ] **Schedule-Driven Starter Sizing:** Deterministic rules based on your weekly routine, climate, and laundry cadence to calculate a tailored starting count per garment type—giving you a concrete baseline to add, remove, or tweak to taste.
+- [x] **Schedule-Driven Starter Sizing:** Deterministic rules based on your days-to-cover across dress levels and climate to calculate a tailored starting count per garment type—giving you a concrete baseline to add, remove, sync, or tweak to taste.
 - [ ] **Wider Palette Library:** Additional curated seasonal and tonal color palettes beyond the initial four.
 - [ ] **Offline Palette Recommender:** A short 3–4 question offline guide (contrast level, warm vs. cool preference, routine/climate) to recommend a starting palette without photos or a backend.
 
@@ -35,7 +36,7 @@ Lesswear stays useful by leaving out features that add maintenance without helpi
 
 - **App:** Vite 8, React 19, strict TypeScript, Tailwind CSS v4 (`@tailwindcss/vite`), Radix UI, `lucide-react`
 - **Persistence & Offline PWA:** Versioned `localStorage` JSON state (`lesswear:state:v1`) with strict import validation, `vite-plugin-pwa` (Workbox `generateSW`, `autoUpdate`), and relative `./` paths portable across both Vercel root domains and GitHub Pages subpaths
-- **Quality & Testing:** Biome and Vitest + `@testing-library/react` + `jsdom` (including domain, anti-goal, and 27×3 SVG contract invariants in [tests/invariants.test.ts](tests/invariants.test.ts))
+- **Quality & Testing:** Biome and Vitest + `@testing-library/react` + `jsdom` (including domain, anti-goal, and 29×3 SVG contract invariants in [tests/invariants.test.ts](tests/invariants.test.ts))
 
 ## Local Development & Scripts
 
@@ -43,7 +44,7 @@ Toolchain versions are pinned in [mise.toml](mise.toml) (`node` 24.15.0, `pnpm` 
 
 ```bash
 pnpm install
-pnpm dev       # Start local Vite dev server (append ?preview=garments for the 27-SVG contact sheet)
+pnpm dev       # Start local Vite dev server (append ?preview=garments for the 29-SVG contact sheet)
 ```
 
 Available scripts in [package.json](package.json):

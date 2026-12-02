@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer } from "react";
-import { buildStarterCapsule } from "@/data/starterCapsule";
+import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
+import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
   exportStateJson,
   importStateJson,
@@ -12,6 +13,7 @@ import type {
   ItemStatus,
   PaletteId,
   ReferenceProfile,
+  StarterRoutine,
   WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -25,8 +27,17 @@ interface StoreInternalState {
 }
 
 type StoreAction =
-  | { type: "SEED_CAPSULE"; paletteId?: PaletteId | undefined }
-  | { type: "START_EMPTY"; paletteId?: PaletteId | undefined }
+  | {
+      type: "SEED_CAPSULE";
+      paletteId?: PaletteId | undefined;
+      routine?: StarterRoutine | undefined;
+    }
+  | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
+  | {
+      type: "START_EMPTY";
+      paletteId?: PaletteId | undefined;
+      routine?: StarterRoutine | undefined;
+    }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
   | { type: "DELETE_ITEM"; id: string }
@@ -64,15 +75,41 @@ function storeReducer(
     case "SEED_CAPSULE": {
       const targetPaletteId =
         action.paletteId ?? current.state.profile.activePaletteId;
+      const targetRoutine =
+        action.routine ??
+        current.state.profile.starterRoutine ??
+        DEFAULT_STARTER_ROUTINE;
       return {
         ...current,
         state: {
           ...current.state,
           seeded: true,
-          items: buildStarterCapsule(targetPaletteId),
+          items: buildStarterCapsule(targetPaletteId, targetRoutine),
           profile: {
             ...current.state.profile,
             activePaletteId: targetPaletteId,
+            starterRoutine: targetRoutine,
+          },
+        },
+        shouldPersist: true,
+      };
+    }
+
+    case "SYNC_ROUTINE": {
+      const plan = planRoutineSync(
+        current.state.items,
+        current.state.profile.activePaletteId,
+        action.routine,
+      );
+      return {
+        ...current,
+        state: {
+          ...current.state,
+          seeded: true,
+          items: plan.nextItems,
+          profile: {
+            ...current.state.profile,
+            starterRoutine: action.routine,
           },
         },
         shouldPersist: true,
@@ -82,16 +119,20 @@ function storeReducer(
     case "START_EMPTY": {
       const targetPaletteId =
         action.paletteId ?? current.state.profile.activePaletteId;
+      const nextProfile: ReferenceProfile = {
+        ...current.state.profile,
+        activePaletteId: targetPaletteId,
+      };
+      if (action.routine !== undefined) {
+        nextProfile.starterRoutine = action.routine;
+      }
       return {
         ...current,
         state: {
           ...current.state,
           seeded: true,
           items: [],
-          profile: {
-            ...current.state.profile,
-            activePaletteId: targetPaletteId,
-          },
+          profile: nextProfile,
         },
         shouldPersist: true,
       };
@@ -204,13 +245,19 @@ export function useWardrobeStore() {
     dispatch({ type: "CLEAR_STORAGE_ERROR" });
   }, []);
 
-  const loadStarterCapsule = useCallback((paletteId?: PaletteId) => {
-    dispatch({ type: "SEED_CAPSULE", paletteId });
-  }, []);
+  const loadStarterCapsule = useCallback(
+    (paletteId?: PaletteId, routine?: StarterRoutine) => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    },
+    [],
+  );
 
-  const startEmpty = useCallback((paletteId?: PaletteId) => {
-    dispatch({ type: "START_EMPTY", paletteId });
-  }, []);
+  const startEmpty = useCallback(
+    (paletteId?: PaletteId, routine?: StarterRoutine) => {
+      dispatch({ type: "START_EMPTY", paletteId, routine });
+    },
+    [],
+  );
 
   const addItem = useCallback((input: NewWardrobeItem): WardrobeItem => {
     const newItem: WardrobeItem = {
@@ -255,8 +302,15 @@ export function useWardrobeStore() {
     return exportStateJson(store.state);
   }, [store.state]);
 
-  const resetAndReseed = useCallback((paletteId?: PaletteId): void => {
-    dispatch({ type: "SEED_CAPSULE", paletteId });
+  const resetAndReseed = useCallback(
+    (paletteId?: PaletteId, routine?: StarterRoutine): void => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    },
+    [],
+  );
+
+  const syncRoutine = useCallback((routine: StarterRoutine): void => {
+    dispatch({ type: "SYNC_ROUTINE", routine });
   }, []);
 
   return {
@@ -273,5 +327,6 @@ export function useWardrobeStore() {
     importJson,
     exportJson,
     resetAndReseed,
+    syncRoutine,
   };
 }

@@ -7,7 +7,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
-- All 27 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
+- All 29 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
 - All statuses (`Owned`, `Upgrade`, and `Need`) render full target color (`fillOpacity: 1`) with luminance-aware interior detail strokes (`rgba(255,255,255,0.45)` on dark fabrics, `rgba(31,36,40,0.42)` on light/mid fabrics). Status distinction lives outside `<svg>` via dashed recessed card framing and clean solid-hairline `Need` / `Upgrade` pills.
 
 ## Domain & UX Guardrails

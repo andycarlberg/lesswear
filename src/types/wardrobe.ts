@@ -21,6 +21,7 @@ export const GARMENT_TYPES = [
   "chinos",
   "trousers",
   "shorts",
+  "lounge-shorts",
   "joggers",
   "sneakers",
   "boots",
@@ -33,6 +34,7 @@ export const GARMENT_TYPES = [
   "flannel",
   "short-sleeve-shirt",
   "polo",
+  "hoodie",
   "sweater",
   "quarter-zip",
   "cardigan",
@@ -53,6 +55,7 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   chinos: "Bottoms",
   trousers: "Bottoms",
   shorts: "Bottoms",
+  "lounge-shorts": "Bottoms",
   joggers: "Bottoms",
   sneakers: "Shoes",
   boots: "Shoes",
@@ -65,6 +68,7 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   flannel: "Base Tops",
   "short-sleeve-shirt": "Base Tops",
   polo: "Base Tops",
+  hoodie: "Layers & Outerwear",
   sweater: "Layers & Outerwear",
   "quarter-zip": "Layers & Outerwear",
   cardigan: "Layers & Outerwear",
@@ -83,6 +87,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   chinos: "Chinos",
   trousers: "Trousers",
   shorts: "Shorts",
+  "lounge-shorts": "Lounge Shorts",
   joggers: "Joggers",
   sneakers: "Sneakers",
   boots: "Boots",
@@ -95,6 +100,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   flannel: "Flannel Shirt",
   "short-sleeve-shirt": "Short-Sleeve Shirt",
   polo: "Polo",
+  hoodie: "Hoodie",
   sweater: "Sweater",
   "quarter-zip": "Quarter-Zip",
   cardigan: "Cardigan",
@@ -153,11 +159,43 @@ export interface ColorPalette {
   swatches: readonly ColorSwatch[];
 }
 
+export const DRESS_TIERS = [
+  "lounge",
+  "everyday",
+  "smart-casual",
+  "business-casual",
+] as const;
+
+export type DressTier = (typeof DRESS_TIERS)[number];
+
+export const TIER_COVERAGES = [
+  "never",
+  "rarely",
+  "1-2-days",
+  "3-5-days",
+  "7-10-days",
+  "2-weeks",
+] as const;
+
+export type TierCoverage = (typeof TIER_COVERAGES)[number];
+
+export const CLIMATES = ["four-season", "mostly-warm", "mostly-cold"] as const;
+
+export type Climate = (typeof CLIMATES)[number];
+
+export type RoutineCoverage = Record<DressTier, TierCoverage>;
+
+export interface StarterRoutine {
+  coverage: RoutineCoverage;
+  climate: Climate;
+}
+
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
   sizingNotes: string;
   sockRules: string;
   customRules: string;
+  starterRoutine?: StarterRoutine | undefined;
 }
 
 export const SCHEMA_VERSION = 1 as const;

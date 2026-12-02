@@ -80,6 +80,7 @@ function WardrobeApp() {
     importJson,
     exportJson,
     resetAndReseed,
+    syncRoutine,
   } = useWardrobeStore();
 
   const [activeTab, setActiveTab] = useState<AppTab>("wardrobe");
@@ -125,6 +126,7 @@ function WardrobeApp() {
         ) : null}
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
+          initialRoutine={state.profile.starterRoutine}
           onLoadStarterCapsule={loadStarterCapsule}
           onStartEmpty={startEmpty}
         />
@@ -180,6 +182,7 @@ function WardrobeApp() {
         {activeTab === "wardrobe" ? (
           <WardrobeView
             items={state.items}
+            activePalette={activePalette}
             onSelectItem={handleSelectItem}
             onAddItem={handleAddItem}
             onSetStatus={setItemStatus}
@@ -190,6 +193,7 @@ function WardrobeApp() {
               state={state}
               onUpdateProfile={updateProfile}
               onResetAndReseed={resetAndReseed}
+              onSyncRoutine={syncRoutine}
               onExportJson={exportJson}
               onImportJson={importJson}
             />

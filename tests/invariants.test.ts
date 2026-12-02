@@ -4,10 +4,17 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
+import { OnboardingView } from "../src/components/OnboardingView";
+import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
-import { PALETTES } from "../src/data/palettes";
+import { getPalette, PALETTES } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
 import { isDarkHex } from "../src/lib/color";
+import {
+  DEFAULT_STARTER_ROUTINE,
+  summarizeStarterCapsule,
+} from "../src/lib/scheduleSizing";
+import { createDefaultState } from "../src/lib/storage";
 import {
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -39,9 +46,9 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 describe("domain invariants", () => {
-  it("defines 27 unique garment types mapped to valid categories and labels", () => {
-    expect(GARMENT_TYPES).toHaveLength(27);
-    expect(new Set(GARMENT_TYPES).size).toBe(27);
+  it("defines 29 unique garment types mapped to valid categories and labels", () => {
+    expect(GARMENT_TYPES).toHaveLength(29);
+    expect(new Set(GARMENT_TYPES).size).toBe(29);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     for (const type of GARMENT_TYPES) {
@@ -108,7 +115,7 @@ describe("static build portability", () => {
 
 const HEX_SWATCH_PATTERN = /^#[0-9A-Fa-f]{6}$/;
 
-describe("garment 27 SVG contract", () => {
+describe("garment 29 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -583,5 +590,377 @@ describe("WardrobeView grid status cycling", () => {
 
     expect(screen.queryByText("Navy Chinos")).toBeNull();
     expect(document.activeElement).toBe(needFilterButton);
+  });
+});
+
+describe("OnboardingView two-step schedule-driven sizing", () => {
+  it("walks through palette -> routine steps, updates piece summary live, passes routine, and disables empty loading", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const onStartEmpty = vi.fn();
+
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "cool-neutral",
+        onLoadStarterCapsule,
+        onStartEmpty,
+      }),
+    );
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+    expect(screen.queryByText("Days to cover per dress level")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+    expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+    expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
+    expect(screen.getByText("Climate")).toBeTruthy();
+
+    const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
+    const summaryStatus = screen.getByRole("status");
+    expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
+    expect(summaryStatus.textContent).toContain(
+      `${defaultSummary.total} starting pieces`,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Lounge: 7–10 days" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Business Casual: Never" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
+
+    const updatedRoutine = {
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        lounge: "7-10-days",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    } as const;
+    const updatedSummary = summarizeStarterCapsule(updatedRoutine);
+    expect(summaryStatus.textContent).toContain(
+      `${updatedSummary.total} starting pieces`,
+    );
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load Starter Capsule" }),
+    );
+    expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
+    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+      "cool-neutral",
+      updatedRoutine,
+    );
+
+    // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
+    fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+    fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Smart Casual: Never" }),
+    );
+    expect(summaryStatus.textContent).toContain(
+      "Select at least one style above",
+    );
+    const loadButton = screen.getByRole("button", {
+      name: "Load Starter Capsule",
+    }) as HTMLButtonElement;
+    expect(loadButton.disabled).toBe(true);
+
+    // Going Back to Step 1 and choosing Start Empty preserves the edited routine
+    const emptyRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+      },
+      climate: "mostly-warm",
+    } as const;
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
+
+    // Return to Step 2 and verify Start Empty also preserves the edited routine there
+    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
+  });
+});
+
+describe("ReferenceView Wardrobe Routine and Re-seed", () => {
+  it("edits routine without mutating items, syncs roadmap explicitly, and keeps Re-seed simple", () => {
+    const onUpdateProfile = vi.fn();
+    const onSyncRoutine = vi.fn();
+    const onResetAndReseed = vi.fn();
+    const baseState = createDefaultState("warm-earth");
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    } as const;
+    const stateWithRoutine = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("warm-earth", initialRoutine),
+      profile: {
+        ...baseState.profile,
+        starterRoutine: initialRoutine,
+      },
+    };
+
+    const { container, rerender } = render(
+      createElement(ReferenceView, {
+        state: stateWithRoutine,
+        onUpdateProfile,
+        onResetAndReseed,
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: stateWithRoutine }),
+      }),
+    );
+
+    expect(screen.getByText("Wardrobe Routine")).toBeTruthy();
+    expect(
+      screen.getByText("Your wardrobe already matches this routine."),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Business Casual: 3–5 days" }),
+    );
+    const updatedRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days" as const,
+      },
+    };
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      starterRoutine: updatedRoutine,
+    });
+    expect(onSyncRoutine).not.toHaveBeenCalled();
+
+    const updatedState = {
+      ...stateWithRoutine,
+      profile: {
+        ...stateWithRoutine.profile,
+        starterRoutine: updatedRoutine,
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: updatedState,
+        onUpdateProfile,
+        onResetAndReseed,
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: updatedState }),
+      }),
+    );
+
+    expect(
+      screen.getByText(/Owned and Upgrade items stay untouched\./),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Sync roadmap to routine" }),
+    );
+    expect(onSyncRoutine).toHaveBeenCalledWith(updatedRoutine);
+
+    // Re-seed stays a simple confirmation dialog without routine controls inside
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Re-seed starter capsule in Warm-Earth",
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Re-seed starter capsule" }),
+    );
+    expect(onResetAndReseed).toHaveBeenCalledTimes(1);
+    expect(onResetAndReseed).toHaveBeenCalledWith("warm-earth");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // When all four tiers are Never, Re-seed is disabled so users cannot silently wipe to empty
+    const emptyRoutineState = {
+      ...stateWithRoutine,
+      profile: {
+        ...stateWithRoutine.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "never",
+            everyday: "never",
+            "smart-casual": "never",
+            "business-casual": "never",
+          } as const,
+          climate: "four-season" as const,
+        },
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: emptyRoutineState,
+        onUpdateProfile,
+        onResetAndReseed,
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: emptyRoutineState }),
+      }),
+    );
+    const disabledReseedButton = screen.getByRole("button", {
+      name: "Re-seed starter capsule in Warm-Earth",
+    }) as HTMLButtonElement;
+    expect(disabledReseedButton.disabled).toBe(true);
+
+    // When surplus Owned/Upgrade items remain after reducing routine, do not claim exact match
+    const shrunkRoutineState = {
+      ...stateWithRoutine,
+      items: stateWithRoutine.items.map((item) => ({
+        ...item,
+        status: "Owned" as const,
+      })),
+      profile: {
+        ...stateWithRoutine.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "never",
+            "smart-casual": "never",
+            "business-casual": "never",
+          } as const,
+          climate: "four-season" as const,
+        },
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: shrunkRoutineState,
+        onUpdateProfile,
+        onResetAndReseed,
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: shrunkRoutineState }),
+      }),
+    );
+    expect(
+      screen.queryByText("Your wardrobe already matches this routine."),
+    ).toBeNull();
+    expect(
+      screen.getByText(/Nothing to change—\d+ extra Owned or Upgrade/),
+    ).toBeTruthy();
+    const syncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(syncButton.disabled).toBe(true);
+  });
+});
+
+describe("WardrobeView priority sorting", () => {
+  it("groups by garmentType, leads with duplicate colors, then follows Anchors -> Tops & Layers -> Accents -> off-palette", () => {
+    const items: WardrobeItem[] = [
+      {
+        id: "ocbd-1",
+        title: "Light Blue Oxford Button-Down",
+        category: "Base Tops",
+        garmentType: "ocbd",
+        colorName: "Light Blue",
+        colorHex: "#A8BED1",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "tee-custom",
+        title: "Rust Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Rust",
+        colorHex: "#9E4B32",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "tee-accent",
+        title: "Burgundy Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Burgundy",
+        colorHex: "#6B3442",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "tee-white-1",
+        title: "Soft White Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      },
+      {
+        id: "tee-top",
+        title: "Stone Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Stone",
+        colorHex: "#B9B8B2",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "tee-anchor",
+        title: "Navy Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      {
+        id: "tee-white-2",
+        title: "Soft White Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+    ];
+
+    const { container } = render(
+      createElement(WardrobeView, {
+        items,
+        activePalette: getPalette("cool-neutral"),
+        onSelectItem: () => {},
+        onAddItem: () => {},
+        onSetStatus: () => {},
+      }),
+    );
+
+    const renderedTitles = Array.from(
+      container.querySelectorAll("article"),
+    ).map((article) => article.querySelector("button > span")?.textContent);
+
+    expect(renderedTitles).toEqual([
+      "Soft White Crewneck Tee",
+      "Soft White Crewneck Tee",
+      "Navy Crewneck Tee",
+      "Stone Crewneck Tee",
+      "Burgundy Crewneck Tee",
+      "Rust Crewneck Tee",
+      "Light Blue Oxford Button-Down",
+    ]);
   });
 });

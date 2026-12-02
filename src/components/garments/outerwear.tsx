@@ -6,6 +6,7 @@ import type {
 } from "./types";
 
 export type OuterwearGarmentType =
+  | "hoodie"
   | "sweater"
   | "quarter-zip"
   | "cardigan"
@@ -13,6 +14,9 @@ export type OuterwearGarmentType =
   | "blazer"
   | "jacket"
   | "coat";
+
+const HOODIE_OUTLINE =
+  "M 46 22 Q 44 13.5 60 12.5 Q 76 13.5 74 22 L 84 26 L 104 82 L 93 85.5 L 82 47 L 82 90 L 81 97 L 39 97 L 38 90 L 38 47 L 27 85.5 L 16 82 L 36 26 Z";
 
 const KNIT_TORSO_OUTLINE =
   "M 48 21 Q 60 23.5 72 21 L 84 26 L 104 82 L 93 85.5 L 82 47 L 82 90 L 81 97 L 39 97 L 38 90 L 38 47 L 27 85.5 L 16 82 L 36 26 Z";
@@ -166,6 +170,27 @@ function renderKnitRibbedCuffs(detail: GarmentDetailProps) {
     </>
   );
 }
+
+const HOODIE_GEOMETRY = createGarmentGeometry(HOODIE_OUTLINE, (detail) => {
+  const attrs = detailStrokeProps(detail);
+  return (
+    <>
+      <path d="M 46 22 Q 60 33 74 22" {...attrs} />
+      <path d="M 49 16 Q 60 14.5 71 16" {...attrs} />
+      <path d="M 49 16 Q 48 22 60 27.5 Q 72 22 71 16" {...attrs} />
+      <line x1={56.5} y1={28.5} x2={56.5} y2={42} {...attrs} />
+      <line x1={63.5} y1={28.5} x2={63.5} y2={40} {...attrs} />
+      <path
+        d="M 45 69 L 75 69 L 79 84 Q 79 86 77 86 L 43 86 Q 41 86 41 84 Z"
+        {...attrs}
+      />
+      {renderArmholes(36, 26, 39, 36, 38, 47, detail)}
+      {renderKnitRibbedCuffs(detail)}
+      <path d="M 38.5 90 L 81.5 90" {...attrs} />
+      {renderVerticalTicks([45, 50, 55, 60, 65, 70, 75], 91.5, 95.5, detail)}
+    </>
+  );
+});
 
 const SWEATER_GEOMETRY = createGarmentGeometry(KNIT_TORSO_OUTLINE, (detail) => {
   const attrs = detailStrokeProps(detail);
@@ -331,6 +356,7 @@ const COAT_GEOMETRY = createGarmentGeometry(COAT_OUTLINE, (detail) => {
 
 export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
   {
+    hoodie: HOODIE_GEOMETRY,
     sweater: SWEATER_GEOMETRY,
     "quarter-zip": QUARTER_ZIP_GEOMETRY,
     cardigan: CARDIGAN_GEOMETRY,
