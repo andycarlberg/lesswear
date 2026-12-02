@@ -652,4 +652,142 @@ describe("useWardrobeStore", () => {
     expect(result.current.state.profile.colorAppetite).toBe("minimal");
     expect(result.current.state.items).toEqual(originalItems);
   });
+
+  it("migrates all 8 legacy palette IDs cleanly through loadAppState and importStateJson without rejecting existing wardrobes", () => {
+    const legacyMappings = [
+      ["cool-neutral", "mid-cool", undefined],
+      ["warm-earth", "mid-warm", undefined],
+      ["high-contrast", "crisp-cool", undefined],
+      ["monochrome", "crisp-cool", "minimal"],
+      ["warm-classic", "deep-warm", undefined],
+      ["coastal-light", "light-warm", undefined],
+      ["soft-cool", "light-cool", undefined],
+      ["warm-minimal", "mid-warm", "minimal"],
+    ] as const;
+
+    for (const [
+      legacyId,
+      expectedPaletteId,
+      expectedAppetite,
+    ] of legacyMappings) {
+      const legacyPayload = JSON.stringify({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          activePaletteId: legacyId,
+        },
+      });
+
+      window.localStorage.setItem(STORAGE_KEY, legacyPayload);
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      expect(loaded.state.items).toHaveLength(2);
+      expect(loaded.state.profile.activePaletteId).toBe(expectedPaletteId);
+      expect(loaded.state.profile.colorAppetite).toBe(expectedAppetite);
+
+      const imported = importStateJson(legacyPayload);
+      expect(imported.ok).toBe(true);
+      if (imported.ok) {
+        expect(imported.state.profile.activePaletteId).toBe(expectedPaletteId);
+        expect(imported.state.profile.colorAppetite).toBe(expectedAppetite);
+      }
+    }
+
+    // Explicit colorAppetite is preserved over legacy minimal default
+    const monochromeRich = importStateJson(
+      JSON.stringify({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          activePaletteId: "monochrome",
+          colorAppetite: "rich",
+        },
+      }),
+    );
+    expect(monochromeRich.ok).toBe(true);
+    if (monochromeRich.ok) {
+      expect(monochromeRich.state.profile.activePaletteId).toBe("crisp-cool");
+      expect(monochromeRich.state.profile.colorAppetite).toBe("rich");
+    }
+
+    // Prototype keys still fail validation
+    for (const badKey of ["toString", "constructor", "__proto__"]) {
+      const invalid = importStateJson(
+        JSON.stringify({
+          ...makeSampleState(),
+          profile: {
+            ...makeSampleState().profile,
+            activePaletteId: badKey,
+          },
+        }),
+      );
+      expect(invalid.ok).toBe(false);
+    }
+  });
+
+  it("blocks mutations from overwriting preserved localStorage after a failed load until resolved by importJson or discardPreservedStorage", () => {
+    const schemaInvalidPayload = JSON.stringify({
+      ...makeSampleState(),
+      schemaVersion: 2,
+    });
+    window.localStorage.setItem(STORAGE_KEY, schemaInvalidPayload);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    // Dismissing the banner does not allow subsequent mutations to overwrite preserved storage
+    act(() => {
+      result.current.clearStorageError();
+    });
+    expect(result.current.storageError).toBeNull();
+
+    act(() => {
+      result.current.addItem({
+        title: "Navy Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      });
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(schemaInvalidPayload);
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    act(() => {
+      result.current.updateProfile({ customRules: "No logos" });
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(schemaInvalidPayload);
+
+    // Explicit discard resolves the block and persists current in-memory work
+    act(() => {
+      result.current.discardPreservedStorage();
+    });
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    const persistedAfterDiscard = window.localStorage.getItem(STORAGE_KEY);
+    expect(persistedAfterDiscard).not.toBeNull();
+    expect(persistedAfterDiscard).not.toBe(schemaInvalidPayload);
+    expect(persistedAfterDiscard).toContain("Navy Tee");
+
+    // Re-test resolution via importJson
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    const secondHook = renderHook(() => useWardrobeStore());
+    expect(secondHook.result.current.persistenceBlocked).toBe(true);
+    const validExport = exportStateJson(makeSampleState());
+    act(() => {
+      const imported = secondHook.result.current.importJson(validExport);
+      expect(imported.ok).toBe(true);
+    });
+    expect(secondHook.result.current.persistenceBlocked).toBe(false);
+    expect(secondHook.result.current.storageError).toBeNull();
+    expect(loadAppState()).toEqual({
+      state: makeSampleState(),
+      storageError: null,
+    });
+  });
 });

@@ -1051,12 +1051,21 @@ describe("expanded palette UI invariants", () => {
     expect(
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
-    fireEvent.click(
-      within(previewRegion).getByRole("button", {
-        name: "Terracotta (Accent)",
-      }),
-    );
+    const terracottaBtn = within(previewRegion).getByRole("button", {
+      name: "Terracotta (Accent)",
+    });
+    fireEvent.mouseEnter(terracottaBtn);
     expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.mouseLeave(terracottaBtn);
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
@@ -1236,6 +1245,105 @@ describe("expanded palette UI invariants", () => {
     expect(screen.getByRole("group", { name: "Climate" })).toBeTruthy();
   });
 
+  it("preserves guide answers across onboarding transitions, retains Also close when only appetite changes, and clears on Reset", () => {
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", { name: /^Fair \/ Light/i }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Red \/ Auburn \/ Strawberry/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Bright \/ clear light/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Subtle, muted accents/i,
+      }),
+    );
+
+    const recommendedGroup = within(colorSection).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    fireEvent.click(
+      within(recommendedGroup).getByRole("button", {
+        name: /Also close.*Crisp Warm/i,
+      }),
+    );
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+
+    // Changing only Q6 appetite retains the selected Also close candidate (Crisp Warm)
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+    expect(
+      within(colorSection)
+        .getByRole("button", {
+          name: /Also close.*Crisp Warm/i,
+        })
+        .querySelectorAll("span[style]"),
+    ).toHaveLength(resolvePalette("crisp-warm", "rich").swatches.length);
+
+    // Navigating to Pick directly -> Recommend a palette and Continue -> Back preserves answers & selection
+    fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Recommend a palette$/i }),
+    );
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/i }));
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    // Changing a biological answer recomputes to the new primary match
+    fireEvent.click(screen.getByRole("button", { name: /^A bit harsh/i }));
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    // Explicit Reset still clears all draft answers
+    fireEvent.click(screen.getByRole("button", { name: /^Reset$/i }));
+    expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+  });
+
   it("lets ReferenceView users preview Best match or Also close 6-question cards before confirming activePaletteId and colorAppetite without mutating items", () => {
     const onUpdateProfile = vi.fn();
     const baseState = createDefaultState("mid-cool");
@@ -1328,6 +1436,18 @@ describe("expanded palette UI invariants", () => {
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(onUpdateProfile).not.toHaveBeenCalled();
 
+    // Changing only Q6 appetite in collapsible mode keeps Crisp Warm selected
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+    expect(
+      within(recommendedGroup)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
     fireEvent.click(
       within(guidePanel).getByRole("button", {
         name: /^Use Crisp Warm$/i,
@@ -1337,7 +1457,7 @@ describe("expanded palette UI invariants", () => {
     expect(onUpdateProfile).toHaveBeenCalledTimes(1);
     expect(onUpdateProfile).toHaveBeenCalledWith({
       activePaletteId: "crisp-warm",
-      colorAppetite: "minimal",
+      colorAppetite: "rich",
     });
     expect(state.items).toEqual(itemsSnapshot);
   });

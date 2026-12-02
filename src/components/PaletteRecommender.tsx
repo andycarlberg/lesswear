@@ -23,20 +23,22 @@ import {
 import { cn } from "@/lib/utils";
 import type { ColorPalette, PaletteId } from "@/types/wardrobe";
 
-export interface PaletteRecommenderProps {
-  activePaletteId: PaletteId;
-  activeColorAppetite: ColorAppetite;
-  mode: "live" | "collapsible";
-  onSelectPalette: (paletteId: PaletteId, colorAppetite: ColorAppetite) => void;
-}
-
-interface DraftAnswers {
+export interface PaletteRecommenderDraft {
   skinDepth?: SkinDepth | undefined;
   hairColor?: HairColor | undefined;
   eyeColor?: EyeColor | undefined;
   undertone?: Undertone | undefined;
   blackWhiteTest?: BlackWhiteResult | undefined;
   colorAppetite?: ColorAppetite | undefined;
+}
+
+export interface PaletteRecommenderProps {
+  activePaletteId: PaletteId;
+  activeColorAppetite: ColorAppetite;
+  mode: "live" | "collapsible";
+  draft?: PaletteRecommenderDraft | undefined;
+  onDraftChange?: ((nextDraft: PaletteRecommenderDraft) => void) | undefined;
+  onSelectPalette: (paletteId: PaletteId, colorAppetite: ColorAppetite) => void;
 }
 
 interface QuestionGroupProps<T extends string> {
@@ -103,7 +105,9 @@ function QuestionGroup<T extends string>({
   );
 }
 
-function toCompleteAnswers(draft: DraftAnswers): RecommenderAnswers | null {
+function toCompleteAnswers(
+  draft: PaletteRecommenderDraft,
+): RecommenderAnswers | null {
   if (
     !draft.skinDepth ||
     !draft.hairColor ||
@@ -124,7 +128,7 @@ function toCompleteAnswers(draft: DraftAnswers): RecommenderAnswers | null {
   };
 }
 
-function countAnswered(draft: DraftAnswers): number {
+function countAnswered(draft: PaletteRecommenderDraft): number {
   return [
     draft.skinDepth,
     draft.hairColor,
@@ -140,14 +144,19 @@ export function PaletteRecommender({
   activePaletteId,
   activeColorAppetite,
   mode,
+  draft: controlledDraft,
+  onDraftChange,
   onSelectPalette,
 }: PaletteRecommenderProps) {
   const panelId = useId();
   const [isOpen, setIsOpen] = useState(false);
-  const [draft, setDraft] = useState<DraftAnswers>({});
+  const [internalDraft, setInternalDraft] = useState<PaletteRecommenderDraft>(
+    {},
+  );
   const [previewPaletteId, setPreviewPaletteId] =
     useState<PaletteId>(activePaletteId);
 
+  const draft = controlledDraft ?? internalDraft;
   const answeredCount = countAnswered(draft);
   const completeAnswers = toCompleteAnswers(draft);
   const recommendation: PaletteRecommendation | null = completeAnswers
@@ -188,17 +197,46 @@ export function PaletteRecommender({
     completeAnswers?.colorAppetite ?? activeColorAppetite,
   );
 
-  function handleUpdateDraft(updates: Partial<DraftAnswers>) {
-    const nextDraft: DraftAnswers = { ...draft, ...updates };
-    setDraft(nextDraft);
+  function updateDraft(nextDraft: PaletteRecommenderDraft) {
+    if (onDraftChange) {
+      onDraftChange(nextDraft);
+    } else {
+      setInternalDraft(nextDraft);
+    }
+  }
+
+  function handleUpdateDraft(updates: Partial<PaletteRecommenderDraft>) {
+    const nextDraft: PaletteRecommenderDraft = { ...draft, ...updates };
+    updateDraft(nextDraft);
     const nextComplete = toCompleteAnswers(nextDraft);
     if (!nextComplete) {
       return;
     }
+
+    const isBioChange =
+      "skinDepth" in updates ||
+      "hairColor" in updates ||
+      "eyeColor" in updates ||
+      "undertone" in updates ||
+      "blackWhiteTest" in updates;
+    const isAppetiteOnlyChange =
+      !isBioChange && updates.colorAppetite !== undefined;
+
     const nextRec = recommendPalette(nextComplete);
-    setPreviewPaletteId(nextRec.primary.palette.id);
+    const nextCandidateIds: readonly PaletteId[] = nextRec.isRunnerUpClose
+      ? [nextRec.primary.palette.id, nextRec.runnerUp.palette.id]
+      : [nextRec.primary.palette.id];
+
+    const targetPaletteId =
+      isAppetiteOnlyChange &&
+      completeAnswers !== null &&
+      nextCandidateIds.includes(selectedCardId)
+        ? selectedCardId
+        : nextRec.primary.palette.id;
+
+    setPreviewPaletteId(targetPaletteId);
     if (mode === "live") {
-      onSelectPalette(nextRec.primary.palette.id, nextComplete.colorAppetite);
+      onSelectPalette(targetPaletteId, nextComplete.colorAppetite);
     }
   }
 
@@ -210,7 +248,8 @@ export function PaletteRecommender({
   }
 
   function handleReset() {
-    setDraft({});
+    updateDraft({});
+    setPreviewPaletteId(activePaletteId);
   }
 
   function handleConfirmCollapsible() {

@@ -1,7 +1,10 @@
 import { ArrowLeft } from "lucide-react";
 import { useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
-import { PaletteRecommender } from "@/components/PaletteRecommender";
+import {
+  PaletteRecommender,
+  type PaletteRecommenderDraft,
+} from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import {
   DEFAULT_COLOR_APPETITE,
@@ -107,9 +110,12 @@ export function OnboardingView({
     useState<PaletteId>(initialPaletteId);
   const [selectedColorAppetite, setSelectedColorAppetite] =
     useState<ColorAppetite>(initialColorAppetite ?? DEFAULT_COLOR_APPETITE);
-  const [inspectedSwatchName, setInspectedSwatchName] = useState<string | null>(
+  const [recommenderDraft, setRecommenderDraft] =
+    useState<PaletteRecommenderDraft>({});
+  const [hoveredSwatchName, setHoveredSwatchName] = useState<string | null>(
     null,
   );
+  const [pinnedSwatchName, setPinnedSwatchName] = useState<string | null>(null);
   const [routine, setRoutine] = useState<StarterRoutine>(
     initialRoutine ?? DEFAULT_STARTER_ROUTINE,
   );
@@ -118,6 +124,7 @@ export function OnboardingView({
     selectedPaletteId,
     selectedColorAppetite,
   );
+  const inspectedSwatchName = hoveredSwatchName ?? pinnedSwatchName;
   const inspectedSwatch =
     selectedPalette.swatches.find(
       (swatch) => swatch.name === inspectedSwatchName,
@@ -292,6 +299,8 @@ export function OnboardingView({
               mode="live"
               activePaletteId={selectedPaletteId}
               activeColorAppetite={selectedColorAppetite}
+              draft={recommenderDraft}
+              onDraftChange={setRecommenderDraft}
               onSelectPalette={(paletteId, colorAppetite) => {
                 setSelectedPaletteId(paletteId);
                 setSelectedColorAppetite(colorAppetite);
@@ -359,7 +368,14 @@ export function OnboardingView({
                         key={option.value}
                         type="button"
                         aria-pressed={isSelected}
-                        onClick={() => setSelectedColorAppetite(option.value)}
+                        onClick={() => {
+                          setSelectedColorAppetite(option.value);
+                          setRecommenderDraft((prev) =>
+                            prev.colorAppetite !== undefined
+                              ? { ...prev, colorAppetite: option.value }
+                              : prev,
+                          );
+                        }}
                         className={cn(
                           "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
                           isSelected
@@ -426,18 +442,29 @@ export function OnboardingView({
 
               <div className="flex h-7 w-full overflow-hidden rounded-md border border-ink/10">
                 {selectedPalette.swatches.map((swatch) => {
+                  const isPinned = pinnedSwatchName === swatch.name;
                   const isInspected = inspectedSwatch?.name === swatch.name;
                   return (
                     <button
                       key={`${selectedPalette.id}-preview-${swatch.name}`}
                       type="button"
                       aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
-                      aria-pressed={isInspected}
+                      aria-pressed={isPinned}
                       title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
-                      onMouseEnter={() => setInspectedSwatchName(swatch.name)}
-                      onFocus={() => setInspectedSwatchName(swatch.name)}
+                      onMouseEnter={() => setHoveredSwatchName(swatch.name)}
+                      onMouseLeave={() =>
+                        setHoveredSwatchName((prev) =>
+                          prev === swatch.name ? null : prev,
+                        )
+                      }
+                      onFocus={() => setHoveredSwatchName(swatch.name)}
+                      onBlur={() =>
+                        setHoveredSwatchName((prev) =>
+                          prev === swatch.name ? null : prev,
+                        )
+                      }
                       onClick={() =>
-                        setInspectedSwatchName((prev) =>
+                        setPinnedSwatchName((prev) =>
                           prev === swatch.name ? null : swatch.name,
                         )
                       }

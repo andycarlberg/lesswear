@@ -36,6 +36,19 @@ const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 
+const LEGACY_PALETTE_MIGRATION: Readonly<
+  Record<string, { paletteId: PaletteId; colorAppetite?: ColorAppetite }>
+> = {
+  "cool-neutral": { paletteId: "mid-cool" },
+  "warm-earth": { paletteId: "mid-warm" },
+  "high-contrast": { paletteId: "crisp-cool" },
+  monochrome: { paletteId: "crisp-cool", colorAppetite: "minimal" },
+  "warm-classic": { paletteId: "deep-warm" },
+  "coastal-light": { paletteId: "light-warm" },
+  "soft-cool": { paletteId: "light-cool" },
+  "warm-minimal": { paletteId: "mid-warm", colorAppetite: "minimal" },
+};
+
 export type ValidationResult =
   | { ok: true; state: AppState }
   | { ok: false; error: string };
@@ -209,8 +222,14 @@ function validateProfile(
     return { ok: false, error: "profile must be an object" };
   }
 
+  const legacyMigration =
+    typeof input.activePaletteId === "string" &&
+    Object.hasOwn(LEGACY_PALETTE_MIGRATION, input.activePaletteId)
+      ? LEGACY_PALETTE_MIGRATION[input.activePaletteId]
+      : undefined;
+
   const activePaletteId = validateEnum<PaletteId>(
-    input.activePaletteId,
+    legacyMigration ? legacyMigration.paletteId : input.activePaletteId,
     VALID_PALETTES,
     "profile.activePaletteId",
   );
@@ -243,6 +262,8 @@ function validateProfile(
       return appetiteResult;
     }
     profile.colorAppetite = appetiteResult.value;
+  } else if (legacyMigration?.colorAppetite !== undefined) {
+    profile.colorAppetite = legacyMigration.colorAppetite;
   }
 
   if (input.starterRoutine !== undefined) {
@@ -407,6 +428,24 @@ export function saveAppState(state: AppState): SaveResult {
     return {
       ok: false,
       error: `Failed to save wardrobe data: ${message}`,
+    };
+  }
+}
+
+export function clearSavedAppState(): SaveResult {
+  const storage = getStorage();
+  if (!storage) {
+    return { ok: false, error: "Browser localStorage is unavailable." };
+  }
+
+  try {
+    storage.removeItem(STORAGE_KEY);
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: `Failed to clear saved wardrobe data: ${message}`,
     };
   }
 }
