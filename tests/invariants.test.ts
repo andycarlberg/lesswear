@@ -122,8 +122,14 @@ describe("static build portability", () => {
     expect(existsSync(swPath)).toBe(true);
 
     const swContent = readFileSync(swPath, "utf8");
-    expect(swContent).toMatch(/url:["']index\.html["']/);
-    expect(swContent).toMatch(/url:["']manifest\.webmanifest["']/);
+    const precachedUrls = new Set(
+      Array.from(
+        swContent.matchAll(/url:["']([^"']+)["']/g),
+        (match) => match[1],
+      ),
+    );
+    expect(precachedUrls.has("index.html")).toBe(true);
+    expect(precachedUrls.has("manifest.webmanifest")).toBe(true);
 
     const assetsDir = join(DIST_DIR, "assets");
     expect(existsSync(assetsDir)).toBe(true);
@@ -134,7 +140,7 @@ describe("static build portability", () => {
     expect(assetFiles.some((file) => file.endsWith(".css"))).toBe(true);
 
     for (const file of assetFiles) {
-      expect(swContent).toContain(`assets/${file}`);
+      expect(precachedUrls.has(`assets/${file}`)).toBe(true);
     }
   });
 });
