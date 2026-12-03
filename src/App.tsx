@@ -1,8 +1,8 @@
 import {
   AlertTriangle,
-  BookOpen,
   type LucideIcon,
   Shirt,
+  UserRound,
   X,
 } from "lucide-react";
 import { useState } from "react";
@@ -16,7 +16,7 @@ import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
 import type { WardrobeItem } from "@/types/wardrobe";
 
-type AppTab = "wardrobe" | "reference";
+type AppTab = "wardrobe" | "profile";
 type SheetMode = "closed" | "create" | "edit";
 
 interface NavTabConfig {
@@ -27,7 +27,7 @@ interface NavTabConfig {
 
 const NAV_TABS: readonly NavTabConfig[] = [
   { id: "wardrobe", label: "Wardrobe", icon: Shirt },
-  { id: "reference", label: "Reference", icon: BookOpen },
+  { id: "profile", label: "Profile", icon: UserRound },
 ];
 
 interface StorageErrorBannerProps {

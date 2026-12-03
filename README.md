@@ -50,13 +50,13 @@ Rather than prescribing a rigid "30-piece capsule," Lesswear calculates a baseli
 
 - Crossover staples (crewneck tees, denim, chinos, knitwear) pool automatically across tiers instead of naive double-counting.
 - Every starter item begins at `Need` so you check off what you already own instead of inheriting clutter.
-- Whenever your schedule or job changes, **Sync roadmap to routine** in Reference adds missing `Need` gaps and trims only surplus `Need` placeholders—never touching your `Owned` or `Upgrade` pieces.
+- Whenever your schedule or job changes, **Sync roadmap to routine** in Profile adds missing `Need` gaps and trims only surplus `Need` placeholders—never touching your `Owned` or `Upgrade` pieces.
 
 ### 3. Visual roadmap, in-store reference, and portable data
 
 - **Visual Wardrobe Roadmap:** Browse 29 clean garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
 - **Focused Item View:** Tap any piece to change its color from your active palette, switch its silhouette, update its status, or keep fit, fabric, and sizing notes.
-- **Non-Destructive Reference Guide:** Store sizing notes, sock rules, and personal style guardrails alongside large in-store swatch chips and crossed-out **Avoid** reminders. Switching palettes or Color appetite updates your guide and color picker without altering existing wardrobe items—unless you explicitly confirm a re-seed.
+- **Non-Destructive Profile:** Store sizing notes, sock rules, and personal style guardrails alongside large in-store swatch chips and crossed-out **Avoid** reminders. Switching palettes or Color appetite updates your guide and color picker without altering existing wardrobe items—unless you explicitly confirm a re-seed.
 - **Export & Portability:** Copy a clean Markdown shopping list of items marked `Need` or `Upgrade`, or export and import your full wardrobe backup as versioned JSON.
 
 ## What Lesswear Intentionally Doesn't Do
