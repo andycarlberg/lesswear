@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v1-mono-item-1",
+      "title": "Charcoal Field Jacket",
+      "category": "Layers & Outerwear",
+      "garmentType": "jacket",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": ""
+    }
+  ],
+  "profile": {
+    "activePaletteId": "monochrome",
+    "sizingNotes": "",
+    "sockRules": "",
+    "customRules": ""
+  }
+}

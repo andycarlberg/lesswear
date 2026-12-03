@@ -1,0 +1,165 @@
+import {
+  type ColorAppetite,
+  type PaletteId,
+  SCHEMA_VERSION,
+} from "@/types/wardrobe";
+
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function formatInvalidValue(value: unknown): string {
+  if (value === null) return "null";
+  if (Array.isArray(value)) return "array";
+  const valueType = typeof value;
+  if (valueType === "object" || valueType === "function") {
+    return valueType;
+  }
+  return String(value);
+}
+
+export type MigrationStepResult =
+  | { ok: true; state: Record<string, unknown> }
+  | { ok: false; error: string };
+
+export type MigrationStep = (
+  state: Record<string, unknown>,
+) => MigrationStepResult;
+
+export type MigrationRegistry = Readonly<Record<number, MigrationStep>>;
+
+export type MigrationResult =
+  | {
+      ok: true;
+      data: Record<string, unknown>;
+      fromVersion: number;
+      toVersion: number;
+      migrated: boolean;
+    }
+  | { ok: false; error: string };
+
+const LEGACY_PALETTE_MIGRATION: Readonly<
+  Record<string, { paletteId: PaletteId; colorAppetite?: ColorAppetite }>
+> = {
+  "cool-neutral": { paletteId: "mid-cool" },
+  "warm-earth": { paletteId: "mid-warm" },
+  "high-contrast": { paletteId: "crisp-cool" },
+  monochrome: { paletteId: "crisp-cool", colorAppetite: "minimal" },
+  "warm-classic": { paletteId: "deep-warm" },
+  "coastal-light": { paletteId: "light-warm" },
+  "soft-cool": { paletteId: "light-cool" },
+  "warm-minimal": { paletteId: "mid-warm", colorAppetite: "minimal" },
+};
+
+export function migrateV1ToV2(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  let nextProfile: Record<string, unknown> | undefined;
+
+  if (
+    isRecord(state.profile) &&
+    typeof state.profile.activePaletteId === "string" &&
+    Object.hasOwn(LEGACY_PALETTE_MIGRATION, state.profile.activePaletteId)
+  ) {
+    const mapping = LEGACY_PALETTE_MIGRATION[state.profile.activePaletteId];
+    if (mapping) {
+      nextProfile = {
+        ...state.profile,
+        activePaletteId: mapping.paletteId,
+      };
+      if (
+        state.profile.colorAppetite === undefined &&
+        mapping.colorAppetite !== undefined
+      ) {
+        nextProfile.colorAppetite = mapping.colorAppetite;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    state:
+      nextProfile !== undefined
+        ? { ...state, profile: nextProfile, schemaVersion: 2 }
+        : { ...state, schemaVersion: 2 },
+  };
+}
+
+export const MIGRATIONS: MigrationRegistry = {
+  1: migrateV1ToV2,
+};
+
+export function runMigrationPipeline(
+  input: unknown,
+  targetVersion: number,
+  migrations: MigrationRegistry,
+): MigrationResult {
+  if (!isRecord(input)) {
+    return { ok: false, error: "State must be a JSON object" };
+  }
+
+  const version = input.schemaVersion;
+  if (
+    typeof version !== "number" ||
+    !Number.isInteger(version) ||
+    version < 1
+  ) {
+    return {
+      ok: false,
+      error: `Unsupported schemaVersion: ${formatInvalidValue(version)} (expected a positive integer up to ${targetVersion})`,
+    };
+  }
+
+  if (version > targetVersion) {
+    return {
+      ok: false,
+      error: `This wardrobe data uses a newer schemaVersion (${version}) than this version of Lesswear supports (v${targetVersion}). Update Lesswear before loading or importing it.`,
+    };
+  }
+
+  let current: Record<string, unknown> = input;
+  let currentVersion = version;
+
+  while (currentVersion < targetVersion) {
+    const step = Object.hasOwn(migrations, currentVersion)
+      ? migrations[currentVersion]
+      : undefined;
+    if (!step) {
+      return {
+        ok: false,
+        error: `Unsupported schemaVersion: ${version} (missing migration from v${currentVersion} to v${currentVersion + 1})`,
+      };
+    }
+
+    const stepResult = step(current);
+    if (!stepResult.ok) {
+      return { ok: false, error: stepResult.error };
+    }
+
+    const nextState = stepResult.state;
+    if (
+      !isRecord(nextState) ||
+      nextState.schemaVersion !== currentVersion + 1
+    ) {
+      return {
+        ok: false,
+        error: `Migration from v${currentVersion} did not advance schemaVersion to ${currentVersion + 1}`,
+      };
+    }
+
+    current = nextState;
+    currentVersion += 1;
+  }
+
+  return {
+    ok: true,
+    data: current,
+    fromVersion: version,
+    toVersion: currentVersion,
+    migrated: version !== currentVersion,
+  };
+}
+
+export function migrateAppState(input: unknown): MigrationResult {
+  return runMigrationPipeline(input, SCHEMA_VERSION, MIGRATIONS);
+}

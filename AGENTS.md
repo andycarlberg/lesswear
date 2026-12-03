@@ -1,0 +1,61 @@
+# AGENTS.md — Lesswear
+
+Repo-specific guide for coding agents working in Lesswear (offline-first capsule wardrobe roadmap PWA). See [`.workflow/brain.md`](.workflow/brain.md) for aesthetic and domain judgment notes; do not duplicate its prose here.
+
+## Stack & Toolchain
+
+- **Runtime & tooling:** `mise.toml` (`node` 24.15.0, `pnpm` 10.33.3).
+- **App:** React 19, Vite 8, Tailwind CSS v4, Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-alert-dialog`), `lucide-react`, `vite-plugin-pwa` (Workbox `generateSW`, relative `./` paths).
+- **Quality:** TypeScript (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters`), Biome (`noExplicitAny`, `noConsole`, `useImportType`, `a11y` rules), Vitest + Testing Library (`jsdom`).
+
+## Codebase Map
+
+- `src/types/wardrobe.ts` — Core domain types, garment enums/categories, `SCHEMA_VERSION`, `AppState`.
+- `src/lib/` — Pure logic:
+  - `migrations.ts` — Sequential state migration pipeline (`MIGRATIONS`, `migrateAppState`, `runMigrationPipeline`).
+  - `storage.ts` — `localStorage` persistence (`STORAGE_KEY = "lesswear:state"`), strict validation (`validateAppState`), JSON import/export.
+  - `paletteRecommender.ts`, `scheduleSizing.ts`, `shoppingContext.ts`, `color.ts`, `utils.ts`.
+- `src/data/` — Static color cores (`palettes.ts`), swatch catalog (`swatchCatalog.ts`), starter capsule & routine sync (`starterCapsule.ts`).
+- `src/hooks/useWardrobeStore.ts` — `useReducer` store with `persistenceBlocked` safety on failed loads.
+- `src/components/` — Views and UI: `WardrobeView.tsx`, `ItemDetailSheet.tsx`, `ReferenceView.tsx` (UI tab label: **Profile**), `OnboardingView.tsx`, `PaletteRecommender.tsx`, `RoutineSelector.tsx`, `GarmentIllustration.tsx`, `garments/` (29 SVGs), `GarmentContactSheet.tsx` (`?preview=garments`), `ui/`.
+- `tests/` — `storage.test.ts`, `shoppingContext.test.ts`, `paletteRecommender.test.ts`, `starterCapsule.test.ts`, `invariants.test.ts`, and `fixtures/storage/`.
+
+## Verification Commands
+
+- `pnpm check` — Runs `pnpm typecheck` (`tsc --noEmit`), `pnpm lint` (`biome check .`), and `pnpm test` (`vitest run`).
+- `pnpm build && pnpm test` — Rebuilds `dist/` and exercises production relative-path and Workbox Service Worker precache invariants in `tests/invariants.test.ts`.
+
+## Core Guardrails
+
+Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, SVGs, or persistence. Whenever a bug or convention is deterministically checkable, promote it into `biome.json` or `tests/invariants.test.ts` rather than adding prose.
+
+- **Hard anti-goals:** 100% offline/client-side. Never add photo uploads/camera capture (`accept="image..."`, `getUserMedia`), `indexedDB`, outfit/weather pickers, wear-count/laundry tracking, or external network `fetch`/backends (statically guarded in `tests/invariants.test.ts`).
+- **UI & domain:** Never expose `#RRGGBB` hex codes in user-facing UI or Markdown exports. Keep interactive touch targets `min-h-11` (`44px+`). Keep palette switches non-destructive (Option A+) and capsule sizing flexible (never anchor copy to "30 pieces").
+- **Storage & schema changes:** Keep `STORAGE_KEY = "lesswear:state"` versionless. Any `AppState` or `ReferenceProfile` schema change that affects backwards compatibility must bump `SCHEMA_VERSION`, add a pure sequential step in `src/lib/migrations.ts`, and add a frozen `v{N}-*.json` fixture under `tests/fixtures/storage/`. Keep `loadAppState()` read-only on migration and preserve `localStorage` (`persistenceBlocked`) on load/validation errors.
+
+## `.workflow/` Orchestration (Noodle-Inspired DAG)
+
+The repo includes a lightweight DAG runner inspired by [Noodle](https://github.com/poteto/noodle):
+
+- `.workflow/orders.json` — Declarative task DAG (`id`, `issue`, `deps`, `model`, `status`, `owned_paths`, `acceptance`, `details`).
+- `.workflow/run.py` — Executes a target slice (`Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`), runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / `tests/invariants.test.ts` if `pnpm check` breaks), and stops uncommitted for human diff review.
+- `.workflow/brain.md` — Injected into every worker prompt for non-automatable domain/aesthetic judgment.
+
+### When to Use `.workflow/` vs. Direct Edits
+
+- **Use `.workflow/`** for multi-file issues or features where parallel execution, independent test authorship, or the `pnpm check` + CodeRabbit + Reflect loop earns its coordination cost.
+- **Edit directly** for small 1–2 file fixes, docs updates, or config tweaks.
+
+### Order Authoring Rules
+
+- Keep `owned_paths` **strictly disjoint** across any orders that can run in parallel.
+- Write **self-contained** `details` with exact file paths, exported symbols, types, and error contracts—workflow agents do not see the parent conversation.
+- Set `"model": "flash"` or `"model": "pro"` explicitly on every order; never use `"inherit"` under dual-model plan/execute sessions (see `.workflow/brain.md`).
+
+### Recommended DAG Shapes
+
+Only fan out where disjoint file ownership produces real leverage:
+
+1. **Parallel slices → integrator:** Fan out independent modules (e.g., separate garment SVG files or separate views) into a single integration/test order.
+2. **2→1 TDD fan-in (high-correctness logic):** Fan out `flash` test/fixture authorship and `flash` invariant updates in parallel, then converge on a single `flash` implementer (ideal for storage, migrations, sizing, and palette math).
+3. **Single order:** One `flash` order for tightly coupled changes that share a small contract while still benefiting from the automated Gate → Repair → `pro` Reflect pipeline.

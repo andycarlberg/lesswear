@@ -1,16 +1,35 @@
+import { readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
+import { migrateAppState, runMigrationPipeline } from "@/lib/migrations";
 import {
+  clearSavedAppState,
   createDefaultState,
   exportStateJson,
   importStateJson,
+  LEGACY_STORAGE_KEY,
   loadAppState,
   STORAGE_KEY,
   saveAppState,
   validateAppState,
 } from "@/lib/storage";
-import type { AppState, WardrobeItem } from "@/types/wardrobe";
+import {
+  type AppState,
+  SCHEMA_VERSION,
+  type WardrobeItem,
+} from "@/types/wardrobe";
+
+const STORAGE_FIXTURES_DIR = resolve("tests", "fixtures", "storage");
+
+function readStorageFixture(filename: string): string {
+  return readFileSync(join(STORAGE_FIXTURES_DIR, filename), "utf8");
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 function makeSampleItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
   return {
@@ -29,7 +48,7 @@ function makeSampleItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
 
 function makeSampleState(overrides: Partial<AppState> = {}): AppState {
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     seeded: true,
     items: [
       makeSampleItem(),
@@ -61,10 +80,16 @@ describe("storage", () => {
     vi.restoreAllMocks();
   });
 
-  it("createDefaultState builds an unseeded v1 state with expected defaults", () => {
+  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 2", () => {
+    expect(STORAGE_KEY).toBe("lesswear:state");
+    expect(LEGACY_STORAGE_KEY).toBe("lesswear:state:v1");
+    expect(SCHEMA_VERSION).toBe(2);
+  });
+
+  it("createDefaultState builds an unseeded v2 state with expected defaults", () => {
     const defaultState = createDefaultState();
     expect(defaultState).toEqual({
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       seeded: false,
       items: [],
       profile: {
@@ -74,6 +99,7 @@ describe("storage", () => {
         customRules: "",
       },
     });
+    expect(defaultState.schemaVersion).toBe(2);
 
     const warmState = createDefaultState("mid-warm");
     expect(warmState.profile.activePaletteId).toBe("mid-warm");
@@ -91,10 +117,15 @@ describe("storage", () => {
 
   it("validateAppState rejects wrong or missing schemaVersion, seeded, or items array", () => {
     const base = makeSampleState();
+    const { schemaVersion: _omitted, ...withoutSchemaVersion } = base;
 
-    expect(validateAppState({ ...base, schemaVersion: 2 }).ok).toBe(false);
+    expect(validateAppState(withoutSchemaVersion).ok).toBe(false);
+    expect(validateAppState({ ...base, schemaVersion: 1 }).ok).toBe(false);
+    expect(
+      validateAppState({ ...base, schemaVersion: SCHEMA_VERSION + 1 }).ok,
+    ).toBe(false);
     expect(validateAppState({ ...base, schemaVersion: 0 }).ok).toBe(false);
-    expect(validateAppState({ ...base, schemaVersion: "1" }).ok).toBe(false);
+    expect(validateAppState({ ...base, schemaVersion: "2" }).ok).toBe(false);
     expect(validateAppState({ ...base, seeded: "true" }).ok).toBe(false);
     expect(validateAppState({ ...base, items: "not-an-array" }).ok).toBe(false);
   });
@@ -134,6 +165,18 @@ describe("storage", () => {
       validateAppState({
         ...base,
         profile: { ...base.profile, activePaletteId: "neon-pop" },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, activePaletteId: "cool-neutral" },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, activePaletteId: "monochrome" },
       }).ok,
     ).toBe(false);
     expect(
@@ -374,7 +417,7 @@ describe("storage", () => {
   it("loadAppState preserves schema-invalid JSON in localStorage without wiping or overwriting it", () => {
     const invalidPayload = JSON.stringify({
       ...makeSampleState(),
-      schemaVersion: 2,
+      schemaVersion: SCHEMA_VERSION + 1,
     });
     window.localStorage.setItem(STORAGE_KEY, invalidPayload);
 
@@ -672,6 +715,7 @@ describe("useWardrobeStore", () => {
     ] of legacyMappings) {
       const legacyPayload = JSON.stringify({
         ...makeSampleState(),
+        schemaVersion: 1,
         profile: {
           ...makeSampleState().profile,
           activePaletteId: legacyId,
@@ -681,13 +725,16 @@ describe("useWardrobeStore", () => {
       window.localStorage.setItem(STORAGE_KEY, legacyPayload);
       const loaded = loadAppState();
       expect(loaded.storageError).toBeNull();
+      expect(loaded.state.schemaVersion).toBe(SCHEMA_VERSION);
       expect(loaded.state.items).toHaveLength(2);
       expect(loaded.state.profile.activePaletteId).toBe(expectedPaletteId);
       expect(loaded.state.profile.colorAppetite).toBe(expectedAppetite);
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(legacyPayload);
 
       const imported = importStateJson(legacyPayload);
       expect(imported.ok).toBe(true);
       if (imported.ok) {
+        expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
         expect(imported.state.profile.activePaletteId).toBe(expectedPaletteId);
         expect(imported.state.profile.colorAppetite).toBe(expectedAppetite);
       }
@@ -697,6 +744,7 @@ describe("useWardrobeStore", () => {
     const monochromeRich = importStateJson(
       JSON.stringify({
         ...makeSampleState(),
+        schemaVersion: 1,
         profile: {
           ...makeSampleState().profile,
           activePaletteId: "monochrome",
@@ -706,13 +754,14 @@ describe("useWardrobeStore", () => {
     );
     expect(monochromeRich.ok).toBe(true);
     if (monochromeRich.ok) {
+      expect(monochromeRich.state.schemaVersion).toBe(SCHEMA_VERSION);
       expect(monochromeRich.state.profile.activePaletteId).toBe("crisp-cool");
       expect(monochromeRich.state.profile.colorAppetite).toBe("rich");
     }
 
-    // Prototype keys still fail validation
+    // Prototype keys still fail validation (both direct v2 and migrated v1)
     for (const badKey of ["toString", "constructor", "__proto__"]) {
-      const invalid = importStateJson(
+      const invalidV2 = importStateJson(
         JSON.stringify({
           ...makeSampleState(),
           profile: {
@@ -721,20 +770,33 @@ describe("useWardrobeStore", () => {
           },
         }),
       );
-      expect(invalid.ok).toBe(false);
+      expect(invalidV2.ok).toBe(false);
+
+      const invalidV1 = importStateJson(
+        JSON.stringify({
+          ...makeSampleState(),
+          schemaVersion: 1,
+          profile: {
+            ...makeSampleState().profile,
+            activePaletteId: badKey,
+          },
+        }),
+      );
+      expect(invalidV1.ok).toBe(false);
     }
   });
 
   it("blocks mutations from overwriting preserved localStorage after a failed load until resolved by importJson or discardPreservedStorage", () => {
     const schemaInvalidPayload = JSON.stringify({
       ...makeSampleState(),
-      schemaVersion: 2,
+      schemaVersion: SCHEMA_VERSION + 1,
     });
     window.localStorage.setItem(STORAGE_KEY, schemaInvalidPayload);
 
     const { result } = renderHook(() => useWardrobeStore());
     expect(result.current.persistenceBlocked).toBe(true);
     expect(result.current.storageError).not.toBeNull();
+    expect(result.current.storageError).toContain("schemaVersion");
 
     // Dismissing the banner does not allow subsequent mutations to overwrite preserved storage
     act(() => {
@@ -882,5 +944,529 @@ describe("useWardrobeStore", () => {
     expect(loadAppState().state.profile.paletteGuideAnswers).toEqual(
       emptyAnswers,
     );
+  });
+
+  it("preserves unknown schemaVersion in localStorage and blocks mutations in useWardrobeStore", () => {
+    const unknownVersionPayload = JSON.stringify({
+      ...makeSampleState(),
+      schemaVersion: 0,
+    });
+    window.localStorage.setItem(STORAGE_KEY, unknownVersionPayload);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+    expect(result.current.storageError).toContain("schemaVersion");
+
+    act(() => {
+      result.current.updateProfile({ customRules: "Should not overwrite" });
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(
+      unknownVersionPayload,
+    );
+    expect(result.current.persistenceBlocked).toBe(true);
+  });
+});
+
+describe("storage fixtures", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("migrates and loads v1-legacy-palette.json without overwriting localStorage", () => {
+    const raw = readStorageFixture("v1-legacy-palette.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(1);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+      expect(migrated.migrated).toBe(true);
+      const validated = validateAppState(migrated.data);
+      expect(validated.ok).toBe(true);
+      if (validated.ok) {
+        expect(validated.state.schemaVersion).toBe(2);
+        expect(validated.state.profile.activePaletteId).toBe("mid-cool");
+        expect("colorAppetite" in validated.state.profile).toBe(false);
+        expect(validated.state.profile.sizingNotes).toBe(
+          "Tops: M, Bottoms: 32x30",
+        );
+        expect(validated.state.profile.sockRules).toBe(
+          "Charcoal wool crew socks",
+        );
+        expect(validated.state.profile.customRules).toBe("No logos");
+      }
+    }
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(imported.state.items).toHaveLength(2);
+      expect(imported.state.profile.activePaletteId).toBe("mid-cool");
+      expect("colorAppetite" in imported.state.profile).toBe(false);
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    expect(loaded.state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(loaded.state.profile.activePaletteId).toBe("mid-cool");
+    if (imported.ok) {
+      expect(loaded.state).toEqual(imported.state);
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("loads and migrates a v1 wardrobe stored only under LEGACY_STORAGE_KEY without overwriting it, and prefers STORAGE_KEY when both exist", () => {
+    const raw = readStorageFixture("v1-legacy-palette.json");
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, raw);
+
+    const loadedFromLegacy = loadAppState();
+    expect(loadedFromLegacy.storageError).toBeNull();
+    expect(loadedFromLegacy.state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(loadedFromLegacy.state.items).toHaveLength(2);
+    expect(loadedFromLegacy.state.profile.activePaletteId).toBe("mid-cool");
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+    // Once saved to STORAGE_KEY, STORAGE_KEY takes precedence over LEGACY_STORAGE_KEY
+    const newerState = makeSampleState({
+      profile: {
+        ...makeSampleState().profile,
+        activePaletteId: "deep-warm",
+      },
+    });
+    expect(saveAppState(newerState)).toEqual({ ok: true });
+    const loadedFromPrimary = loadAppState();
+    expect(loadedFromPrimary.storageError).toBeNull();
+    expect(loadedFromPrimary.state).toEqual(newerState);
+
+    // Corrupt primary STORAGE_KEY is preserved and never silently falls back to LEGACY_STORAGE_KEY
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-primary");
+    const loadedCorruptPrimary = loadAppState();
+    expect(loadedCorruptPrimary.storageError).not.toBeNull();
+    expect(loadedCorruptPrimary.storageError).toContain("corrupted");
+    expect(loadedCorruptPrimary.state).toEqual(createDefaultState());
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe("{corrupt-primary");
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(raw);
+
+    // clearSavedAppState clears both STORAGE_KEY and LEGACY_STORAGE_KEY
+    expect(clearSavedAppState()).toEqual({ ok: true });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+  });
+
+  it("preserves corrupt LEGACY_STORAGE_KEY on load and clears it when discardPreservedStorage runs", () => {
+    const corruptLegacy = "{corrupt-v1";
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, corruptLegacy);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).toContain("corrupted");
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(corruptLegacy);
+
+    act(() => {
+      result.current.discardPreservedStorage();
+    });
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+  });
+
+  it("migrates and loads v1-legacy-monochrome.json to crisp-cool with minimal colorAppetite", () => {
+    const raw = readStorageFixture("v1-legacy-monochrome.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(1);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+      expect(migrated.migrated).toBe(true);
+      const validated = validateAppState(migrated.data);
+      expect(validated.ok).toBe(true);
+      if (validated.ok) {
+        expect(validated.state.profile.activePaletteId).toBe("crisp-cool");
+        expect(validated.state.profile.colorAppetite).toBe("minimal");
+      }
+    }
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(imported.state.items).toHaveLength(1);
+      expect(imported.state.profile.activePaletteId).toBe("crisp-cool");
+      expect(imported.state.profile.colorAppetite).toBe("minimal");
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    if (imported.ok) {
+      expect(loaded.state).toEqual(imported.state);
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("migrates and loads v1-modern-full.json preserving paletteGuideAnswers and starterRoutine", () => {
+    const raw = readStorageFixture("v1-modern-full.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(1);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+      expect(migrated.migrated).toBe(true);
+      const validated = validateAppState(migrated.data);
+      expect(validated.ok).toBe(true);
+    }
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
+      expect(imported.state.items).toHaveLength(2);
+      expect(imported.state.profile.activePaletteId).toBe("deep-warm");
+      expect(imported.state.profile.colorAppetite).toBe("rich");
+      expect(imported.state.profile.paletteGuideAnswers).toEqual({
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "rich",
+      });
+      expect(imported.state.profile.starterRoutine).toEqual({
+        coverage: {
+          lounge: "1-2-days",
+          everyday: "3-5-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "never",
+        },
+        climate: "four-season",
+      });
+      expect(imported.state.profile.sizingNotes).toBe("42R");
+      expect(imported.state.profile.sockRules).toBe("Dark brown");
+      expect(imported.state.profile.customRules).toBe("Natural fibers");
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    if (imported.ok) {
+      expect(loaded.state).toEqual(imported.state);
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("loads v2-current.json with migrated: false and no localStorage rewrite", () => {
+    const raw = readStorageFixture("v2-current.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated).toEqual({
+      ok: true,
+      fromVersion: 2,
+      toVersion: 2,
+      migrated: false,
+      data: parsed,
+    });
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state).toEqual(parsed);
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    expect(loaded.state).toEqual(parsed);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+});
+
+describe("migrations", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("migrateAppState upgrades v1 to v2 without mutating caller input or nested profile", () => {
+    const sample = makeSampleState();
+    const v1Input = {
+      schemaVersion: 1,
+      seeded: sample.seeded,
+      items: sample.items.map((item) => Object.freeze({ ...item })),
+      profile: Object.freeze({
+        ...sample.profile,
+        activePaletteId: "monochrome",
+      }),
+    };
+    Object.freeze(v1Input.items);
+    Object.freeze(v1Input);
+
+    const snapshot = structuredClone(v1Input);
+    const result = migrateAppState(v1Input);
+
+    expect(v1Input).toEqual(snapshot);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.fromVersion).toBe(1);
+      expect(result.toVersion).toBe(2);
+      expect(result.migrated).toBe(true);
+      expect(result.data).not.toBe(v1Input);
+      expect(isRecord(result.data)).toBe(true);
+      if (isRecord(result.data)) {
+        expect(result.data.schemaVersion).toBe(2);
+        expect(result.data.profile).not.toBe(v1Input.profile);
+        expect(isRecord(result.data.profile)).toBe(true);
+        if (isRecord(result.data.profile)) {
+          expect(result.data.profile.activePaletteId).toBe("crisp-cool");
+          expect(result.data.profile.colorAppetite).toBe("minimal");
+        }
+      }
+    }
+  });
+
+  it("migrateAppState returns migrated: false for v2 inputs", () => {
+    const v2Input = makeSampleState();
+    const result = migrateAppState(v2Input);
+    expect(result).toEqual({
+      ok: true,
+      fromVersion: 2,
+      toVersion: 2,
+      migrated: false,
+      data: v2Input,
+    });
+  });
+
+  it("runMigrationPipeline chains multi-hop migrations sequentially (v1 -> v2 -> v3)", () => {
+    const v1Input = {
+      ...makeSampleState(),
+      schemaVersion: 1,
+    };
+
+    const v1ToV2 = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 2, stepOneApplied: true },
+      };
+    };
+
+    const v2ToV3 = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 3, stepTwoApplied: true },
+      };
+    };
+
+    const result = runMigrationPipeline(v1Input, 3, {
+      1: v1ToV2,
+      2: v2ToV3,
+    });
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.fromVersion).toBe(1);
+      expect(result.toVersion).toBe(3);
+      expect(result.migrated).toBe(true);
+      expect(isRecord(result.data)).toBe(true);
+      if (isRecord(result.data)) {
+        expect(result.data.schemaVersion).toBe(3);
+        expect(result.data.stepOneApplied).toBe(true);
+        expect(result.data.stepTwoApplied).toBe(true);
+      }
+    }
+  });
+
+  it("runMigrationPipeline fails loudly when an intermediate step is missing", () => {
+    const v1Input = { ...makeSampleState(), schemaVersion: 1 };
+    const v1ToV2 = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 2 },
+      };
+    };
+
+    const result = runMigrationPipeline(v1Input, 3, { 1: v1ToV2 });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("schemaVersion");
+    }
+  });
+
+  it("runMigrationPipeline propagates step errors", () => {
+    const v1Input = { ...makeSampleState(), schemaVersion: 1 };
+    const v1ToV2 = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 2 },
+      };
+    };
+    const failingStep = () => ({
+      ok: false as const,
+      error: "Corrupt v2 payload during upgrade",
+    });
+
+    const result = runMigrationPipeline(v1Input, 3, {
+      1: v1ToV2,
+      2: failingStep,
+    });
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).toContain("Corrupt v2 payload during upgrade");
+    }
+  });
+
+  it("runMigrationPipeline fails loudly when a step fails to bump schemaVersion to currentVersion + 1", () => {
+    const v1Input = { ...makeSampleState(), schemaVersion: 1 };
+
+    const unbumpedStep = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 1 },
+      };
+    };
+    const unbumpedResult = runMigrationPipeline(v1Input, 2, {
+      1: unbumpedStep,
+    });
+    expect(unbumpedResult.ok).toBe(false);
+    if (!unbumpedResult.ok) {
+      expect(unbumpedResult.error).toContain("schemaVersion");
+    }
+
+    const skippedBumpStep = (input: unknown) => {
+      if (!isRecord(input)) {
+        return { ok: false as const, error: "Expected object" };
+      }
+      return {
+        ok: true as const,
+        state: { ...input, schemaVersion: 3 },
+      };
+    };
+    const skippedResult = runMigrationPipeline(v1Input, 3, {
+      1: skippedBumpStep,
+      2: unbumpedStep,
+    });
+    expect(skippedResult.ok).toBe(false);
+    if (!skippedResult.ok) {
+      expect(skippedResult.error).toContain("schemaVersion");
+    }
+  });
+
+  it("rejects non-objects and invalid schemaVersion values mentioning schemaVersion without throwing", () => {
+    for (const badContainer of [null, undefined, "hello", 42, [], true]) {
+      const migrated = migrateAppState(badContainer);
+      expect(migrated.ok).toBe(false);
+    }
+
+    const base = makeSampleState();
+    const { schemaVersion: _missing, ...missingVersion } = base;
+    const missingResult = migrateAppState(missingVersion);
+    expect(missingResult.ok).toBe(false);
+    if (!missingResult.ok) {
+      expect(missingResult.error).toContain("schemaVersion");
+    }
+
+    const badVersions: unknown[] = [
+      undefined,
+      null,
+      0,
+      -1,
+      1.5,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "1",
+      { toString: null },
+    ];
+    for (const badVersion of badVersions) {
+      const payload = { ...base, schemaVersion: badVersion };
+      const migrated = migrateAppState(payload);
+      expect(migrated.ok).toBe(false);
+      if (!migrated.ok) {
+        expect(migrated.error).toContain("schemaVersion");
+      }
+
+      const pipelined = runMigrationPipeline(payload, 2, {});
+      expect(pipelined.ok).toBe(false);
+      if (!pipelined.ok) {
+        expect(pipelined.error).toContain("schemaVersion");
+      }
+    }
+  });
+
+  it("rejects newer schemaVersion values (3, 99) mentioning schemaVersion and preserves localStorage", () => {
+    for (const newerVersion of [3, 99]) {
+      const payload = { ...makeSampleState(), schemaVersion: newerVersion };
+      const raw = JSON.stringify(payload);
+
+      const migrated = migrateAppState(payload);
+      expect(migrated.ok).toBe(false);
+      if (!migrated.ok) {
+        expect(migrated.error).toContain("schemaVersion");
+      }
+
+      const imported = importStateJson(raw);
+      expect(imported.ok).toBe(false);
+      if (!imported.ok) {
+        expect(imported.error).toContain("schemaVersion");
+      }
+
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).not.toBeNull();
+      expect(loaded.storageError).toContain("schemaVersion");
+      expect(loaded.state).toEqual(createDefaultState());
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    }
+  });
+
+  it("rejects prototype keys as activePaletteId even after v1 -> v2 migration", () => {
+    for (const badKey of ["toString", "constructor", "__proto__"]) {
+      const v1Payload = {
+        ...makeSampleState(),
+        schemaVersion: 1,
+        profile: {
+          ...makeSampleState().profile,
+          activePaletteId: badKey,
+        },
+      };
+
+      const migrated = migrateAppState(v1Payload);
+      if (migrated.ok) {
+        expect(validateAppState(migrated.data).ok).toBe(false);
+      } else {
+        expect(migrated.ok).toBe(false);
+      }
+
+      const raw = JSON.stringify(v1Payload);
+      expect(importStateJson(raw).ok).toBe(false);
+
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).not.toBeNull();
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    }
   });
 });

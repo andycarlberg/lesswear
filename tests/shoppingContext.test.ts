@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
-import type { AppState, WardrobeItem } from "@/types/wardrobe";
+import {
+  type AppState,
+  SCHEMA_VERSION,
+  type WardrobeItem,
+} from "@/types/wardrobe";
 
 function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
   return {
@@ -19,7 +23,7 @@ function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
 
 function makeState(overrides: Partial<AppState> = {}): AppState {
   return {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     seeded: true,
     items: [],
     profile: {

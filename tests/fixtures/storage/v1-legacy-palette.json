@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v1-palette-item-1",
+      "title": "Dark Indigo Jeans",
+      "category": "Bottoms",
+      "garmentType": "jeans",
+      "colorName": "Dark Indigo",
+      "colorHex": "#243447",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Slim-straight 32x30"
+    },
+    {
+      "id": "v1-palette-item-2",
+      "title": "Soft White Crewneck Tee",
+      "category": "Base Tops",
+      "garmentType": "crewneck-tee",
+      "colorName": "Soft White",
+      "colorHex": "#F4F3EE",
+      "season": "Warm",
+      "status": "Need",
+      "notes": ""
+    }
+  ],
+  "profile": {
+    "activePaletteId": "cool-neutral",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "sockRules": "Charcoal wool crew socks",
+    "customRules": "No logos"
+  }
+}
