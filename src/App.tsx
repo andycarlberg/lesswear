@@ -140,6 +140,14 @@ function WardrobeApp() {
     }
   }
 
+  function handleBrandClick() {
+    if (activeTab === "wardrobe") {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    setActiveTab("wardrobe");
+  }
+
   if (showOnboarding) {
     return (
       <div className="min-h-dvh bg-canvas">
@@ -178,9 +186,19 @@ function WardrobeApp() {
 
       <header className="sticky top-0 z-30 hidden border-b border-hairline bg-surface/95 backdrop-blur-xs md:flex">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-2.5">
-          <span className="text-xs font-medium tracking-[0.16em] text-ink-muted uppercase">
-            Lesswear
-          </span>
+          <button
+            type="button"
+            onClick={handleBrandClick}
+            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-xs font-medium tracking-[0.16em] text-ink-muted uppercase transition-colors hover:text-ink"
+          >
+            <img
+              src="./favicon.svg"
+              alt=""
+              aria-hidden="true"
+              className="h-6 w-6 shrink-0 rounded-sm"
+            />
+            <span>Lesswear</span>
+          </button>
 
           <nav
             aria-label="Primary navigation"
