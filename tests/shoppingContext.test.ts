@@ -23,7 +23,7 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     seeded: true,
     items: [],
     profile: {
-      activePaletteId: "cool-neutral",
+      activePaletteId: "mid-cool",
       sizingNotes: "Tops: M, Pants: 32x30",
       sockRules: "Charcoal or navy crew socks",
       customRules: "Natural fibers only",
@@ -74,7 +74,7 @@ describe("buildShoppingContextMarkdown", () => {
 
     const md = buildShoppingContextMarkdown(state);
 
-    expect(md).toContain("Cool-Neutral");
+    expect(md).toContain("Classic Cool");
     expect(md).toContain("Anchors:");
     expect(md).toContain("Tops & Layers:");
     expect(md).toContain("Accents:");
@@ -107,7 +107,7 @@ describe("buildShoppingContextMarkdown", () => {
     const partialRulesMd = buildShoppingContextMarkdown(
       makeState({
         profile: {
-          activePaletteId: "warm-earth",
+          activePaletteId: "mid-warm",
           sizingNotes: "  Shoes: 10.5 D  ",
           sockRules: "   ",
           customRules: "",
@@ -115,7 +115,7 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
 
-    expect(partialRulesMd).toContain("Warm-Earth");
+    expect(partialRulesMd).toContain("Warm Earth");
     expect(partialRulesMd).toContain("## Sizing & Rules");
     expect(partialRulesMd).toContain("**Sizing:** Shoes: 10.5 D");
     expect(partialRulesMd).not.toContain("**Socks:**");
@@ -124,7 +124,7 @@ describe("buildShoppingContextMarkdown", () => {
     const noRulesMd = buildShoppingContextMarkdown(
       makeState({
         profile: {
-          activePaletteId: "monochrome",
+          activePaletteId: "deep-cool",
           sizingNotes: "",
           sockRules: " \n ",
           customRules: "",
@@ -132,7 +132,7 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
 
-    expect(noRulesMd).toContain("Minimalist Monochrome");
+    expect(noRulesMd).toContain("Deep Cool");
     expect(noRulesMd).not.toContain("## Sizing & Rules");
   });
 
@@ -171,18 +171,19 @@ describe("buildShoppingContextMarkdown", () => {
     expect(upgradeOnlyMd).toContain("### Upgrade (1)");
   });
 
-  it("formats newly added palettes with Anchors, Tops & Layers, Accents, Avoid, and no hex codes", () => {
-    const warmClassicMd = buildShoppingContextMarkdown(
+  it("respects colorAppetite when exporting active palette accents and hides hex codes", () => {
+    const deepWarmMinimalMd = buildShoppingContextMarkdown(
       makeState({
         profile: {
-          activePaletteId: "warm-classic",
+          activePaletteId: "deep-warm",
+          colorAppetite: "minimal",
           sizingNotes: "",
           sockRules: "",
           customRules: "",
         },
         items: [
           makeItem({
-            id: "wc-1",
+            id: "dw-1",
             title: "Espresso Trousers",
             category: "Bottoms",
             garmentType: "trousers",
@@ -195,11 +196,26 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
 
-    expect(warmClassicMd).toContain("Warm Classic");
-    expect(warmClassicMd).toContain("Espresso, Camel");
-    expect(warmClassicMd).toContain("Ivory, Warm Gray");
-    expect(warmClassicMd).toContain("Burgundy, Amber, Deep Teal");
-    expect(warmClassicMd).toContain("Stark Optic White");
-    expect(warmClassicMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(deepWarmMinimalMd).toContain("Deep Warm");
+    expect(deepWarmMinimalMd).toContain("Espresso, Camel");
+    expect(deepWarmMinimalMd).toContain("Ivory, Warm Gray");
+    expect(deepWarmMinimalMd).toContain("- **Accents:** Burgundy\n");
+    expect(deepWarmMinimalMd).toContain("Stark Optic White");
+    expect(deepWarmMinimalMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const deepWarmRichMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "deep-warm",
+          colorAppetite: "rich",
+          sizingNotes: "",
+          sockRules: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(deepWarmRichMd).toContain(
+      "- **Accents:** Burgundy, Deep Teal, Amber\n",
+    );
   });
 });

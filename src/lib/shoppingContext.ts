@@ -1,4 +1,4 @@
-import { getPalette } from "@/data/palettes";
+import { resolvePalette } from "@/data/palettes";
 import type { AppState, WardrobeItem } from "@/types/wardrobe";
 
 function formatRuleBullet(label: string, rawValue: string): string | null {
@@ -25,7 +25,10 @@ function formatShoppingItem(item: WardrobeItem): string {
 }
 
 export function buildShoppingContextMarkdown(state: AppState): string {
-  const palette = getPalette(state.profile.activePaletteId);
+  const palette = resolvePalette(
+    state.profile.activePaletteId,
+    state.profile.colorAppetite,
+  );
   const sections: string[] = [
     "# Lesswear Shopping Context",
     [

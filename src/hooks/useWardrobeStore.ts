@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer } from "react";
 import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
+  clearSavedAppState,
   exportStateJson,
   importStateJson,
   loadAppState,
@@ -10,6 +11,7 @@ import {
 } from "@/lib/storage";
 import type {
   AppState,
+  ColorAppetite,
   ItemStatus,
   PaletteId,
   ReferenceProfile,
@@ -23,6 +25,8 @@ export type WardrobeItemPatch = Partial<Omit<WardrobeItem, "id">>;
 interface StoreInternalState {
   state: AppState;
   storageError: string | null;
+  preservedLoadError: string | null;
+  persistenceBlocked: boolean;
   shouldPersist: boolean;
 }
 
@@ -31,12 +35,14 @@ type StoreAction =
       type: "SEED_CAPSULE";
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
     }
   | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
   | {
       type: "START_EMPTY";
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
@@ -45,6 +51,7 @@ type StoreAction =
   | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
   | { type: "IMPORT_STATE"; state: AppState }
   | { type: "CLEAR_STORAGE_ERROR" }
+  | { type: "RESOLVE_LOAD_ERROR" }
   | { type: "SET_STORAGE_ERROR"; error: string }
   | { type: "MARK_PERSISTED" };
 
@@ -63,7 +70,28 @@ function initStore(): StoreInternalState {
   return {
     state,
     storageError,
+    preservedLoadError: storageError,
+    persistenceBlocked: storageError !== null,
     shouldPersist: false,
+  };
+}
+
+function applyMutation(
+  current: StoreInternalState,
+  nextState: AppState,
+): StoreInternalState {
+  if (current.persistenceBlocked) {
+    return {
+      ...current,
+      state: nextState,
+      storageError: current.storageError ?? current.preservedLoadError,
+      shouldPersist: false,
+    };
+  }
+  return {
+    ...current,
+    state: nextState,
+    shouldPersist: true,
   };
 }
 
@@ -79,20 +107,26 @@ function storeReducer(
         action.routine ??
         current.state.profile.starterRoutine ??
         DEFAULT_STARTER_ROUTINE;
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          seeded: true,
-          items: buildStarterCapsule(targetPaletteId, targetRoutine),
-          profile: {
-            ...current.state.profile,
-            activePaletteId: targetPaletteId,
-            starterRoutine: targetRoutine,
-          },
-        },
-        shouldPersist: true,
+      const targetColorAppetite =
+        action.colorAppetite ?? current.state.profile.colorAppetite;
+      const nextProfile: ReferenceProfile = {
+        ...current.state.profile,
+        activePaletteId: targetPaletteId,
+        starterRoutine: targetRoutine,
       };
+      if (targetColorAppetite !== undefined) {
+        nextProfile.colorAppetite = targetColorAppetite;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: buildStarterCapsule(
+          targetPaletteId,
+          targetRoutine,
+          targetColorAppetite,
+        ),
+        profile: nextProfile,
+      });
     }
 
     case "SYNC_ROUTINE": {
@@ -100,20 +134,17 @@ function storeReducer(
         current.state.items,
         current.state.profile.activePaletteId,
         action.routine,
+        current.state.profile.colorAppetite,
       );
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          seeded: true,
-          items: plan.nextItems,
-          profile: {
-            ...current.state.profile,
-            starterRoutine: action.routine,
-          },
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: plan.nextItems,
+        profile: {
+          ...current.state.profile,
+          starterRoutine: action.routine,
         },
-        shouldPersist: true,
-      };
+      });
     }
 
     case "START_EMPTY": {
@@ -126,80 +157,62 @@ function storeReducer(
       if (action.routine !== undefined) {
         nextProfile.starterRoutine = action.routine;
       }
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          seeded: true,
-          items: [],
-          profile: nextProfile,
-        },
-        shouldPersist: true,
-      };
+      if (action.colorAppetite !== undefined) {
+        nextProfile.colorAppetite = action.colorAppetite;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: [],
+        profile: nextProfile,
+      });
     }
 
     case "ADD_ITEM":
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          seeded: true,
-          items: [...current.state.items, action.item],
-        },
-        shouldPersist: true,
-      };
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: [...current.state.items, action.item],
+      });
 
     case "UPDATE_ITEM":
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          items: current.state.items.map((item) =>
-            item.id === action.id ? { ...item, ...action.updates } : item,
-          ),
-        },
-        shouldPersist: true,
-      };
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id ? { ...item, ...action.updates } : item,
+        ),
+      });
 
     case "DELETE_ITEM":
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          items: current.state.items.filter((item) => item.id !== action.id),
-        },
-        shouldPersist: true,
-      };
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.filter((item) => item.id !== action.id),
+      });
 
     case "SET_ITEM_STATUS":
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          items: current.state.items.map((item) =>
-            item.id === action.id ? { ...item, status: action.status } : item,
-          ),
-        },
-        shouldPersist: true,
-      };
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id ? { ...item, status: action.status } : item,
+        ),
+      });
 
     case "UPDATE_PROFILE":
-      return {
-        ...current,
-        state: {
-          ...current.state,
-          profile: {
-            ...current.state.profile,
-            ...action.updates,
-          },
+      return applyMutation(current, {
+        ...current.state,
+        profile: {
+          ...current.state.profile,
+          ...action.updates,
         },
-        shouldPersist: true,
-      };
+      });
 
     case "IMPORT_STATE":
       return {
         ...current,
         state: action.state,
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
         shouldPersist: true,
       };
 
@@ -207,6 +220,15 @@ function storeReducer(
       return {
         ...current,
         storageError: null,
+      };
+
+    case "RESOLVE_LOAD_ERROR":
+      return {
+        ...current,
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
+        shouldPersist: current.state.seeded || current.state.items.length > 0,
       };
 
     case "SET_STORAGE_ERROR":
@@ -245,16 +267,33 @@ export function useWardrobeStore() {
     dispatch({ type: "CLEAR_STORAGE_ERROR" });
   }, []);
 
+  const discardPreservedStorage = useCallback(() => {
+    const result = clearSavedAppState();
+    if (!result.ok) {
+      dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
+      return;
+    }
+    dispatch({ type: "RESOLVE_LOAD_ERROR" });
+  }, []);
+
   const loadStarterCapsule = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine) => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ) => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
     },
     [],
   );
 
   const startEmpty = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine) => {
-      dispatch({ type: "START_EMPTY", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ) => {
+      dispatch({ type: "START_EMPTY", paletteId, routine, colorAppetite });
     },
     [],
   );
@@ -303,8 +342,12 @@ export function useWardrobeStore() {
   }, [store.state]);
 
   const resetAndReseed = useCallback(
-    (paletteId?: PaletteId, routine?: StarterRoutine): void => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine });
+    (
+      paletteId?: PaletteId,
+      routine?: StarterRoutine,
+      colorAppetite?: ColorAppetite,
+    ): void => {
+      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
     },
     [],
   );
@@ -316,7 +359,9 @@ export function useWardrobeStore() {
   return {
     state: store.state,
     storageError: store.storageError,
+    persistenceBlocked: store.persistenceBlocked,
     clearStorageError,
+    discardPreservedStorage,
     loadStarterCapsule,
     startEmpty,
     addItem,

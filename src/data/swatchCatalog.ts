@@ -248,8 +248,8 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
   },
-  cobalt: {
-    name: "Cobalt",
+  "royal-blue": {
+    name: "Royal Blue",
     hex: "#2D5182",
     temperature: "cool",
     value: "dark",

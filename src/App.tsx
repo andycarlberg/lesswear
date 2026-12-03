@@ -11,7 +11,7 @@ import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
 import { WardrobeView } from "@/components/WardrobeView";
-import { getPalette } from "@/data/palettes";
+import { resolvePalette } from "@/data/palettes";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
 import type { WardrobeItem } from "@/types/wardrobe";
@@ -33,9 +33,14 @@ const NAV_TABS: readonly NavTabConfig[] = [
 interface StorageErrorBannerProps {
   message: string;
   onDismiss: () => void;
+  onDiscardSavedData?: (() => void) | undefined;
 }
 
-function StorageErrorBanner({ message, onDismiss }: StorageErrorBannerProps) {
+function StorageErrorBanner({
+  message,
+  onDismiss,
+  onDiscardSavedData,
+}: StorageErrorBannerProps) {
   return (
     <div
       role="alert"
@@ -48,18 +53,33 @@ function StorageErrorBanner({ message, onDismiss }: StorageErrorBannerProps) {
             aria-hidden="true"
           />
           <div className="min-w-0 text-sm leading-snug">
-            <p className="font-medium text-ink">Storage warning</p>
+            <p className="font-medium text-ink">
+              {onDiscardSavedData
+                ? "Storage warning · Saving paused"
+                : "Storage warning"}
+            </p>
             <p className="mt-0.5 text-xs text-ink-muted">{message}</p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={onDismiss}
-          aria-label="Dismiss storage warning"
-          className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        <div className="flex shrink-0 items-center gap-2">
+          {onDiscardSavedData ? (
+            <button
+              type="button"
+              onClick={onDiscardSavedData}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+            >
+              Clear saved data
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onDismiss}
+            aria-label="Dismiss storage warning"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
       </div>
     </div>
   );
@@ -69,7 +89,9 @@ function WardrobeApp() {
   const {
     state,
     storageError,
+    persistenceBlocked,
     clearStorageError,
+    discardPreservedStorage,
     loadStarterCapsule,
     startEmpty,
     addItem,
@@ -87,7 +109,10 @@ function WardrobeApp() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [sheetMode, setSheetMode] = useState<SheetMode>("closed");
 
-  const activePalette = getPalette(state.profile.activePaletteId);
+  const activePalette = resolvePalette(
+    state.profile.activePaletteId,
+    state.profile.colorAppetite,
+  );
   const showOnboarding = !state.seeded && state.items.length === 0;
 
   const selectedItem =
@@ -122,10 +147,14 @@ function WardrobeApp() {
           <StorageErrorBanner
             message={storageError}
             onDismiss={clearStorageError}
+            onDiscardSavedData={
+              persistenceBlocked ? discardPreservedStorage : undefined
+            }
           />
         ) : null}
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
+          initialColorAppetite={state.profile.colorAppetite}
           initialRoutine={state.profile.starterRoutine}
           onLoadStarterCapsule={loadStarterCapsule}
           onStartEmpty={startEmpty}
@@ -140,6 +169,9 @@ function WardrobeApp() {
         <StorageErrorBanner
           message={storageError}
           onDismiss={clearStorageError}
+          onDiscardSavedData={
+            persistenceBlocked ? discardPreservedStorage : undefined
+          }
         />
       ) : null}
 

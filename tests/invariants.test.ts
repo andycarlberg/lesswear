@@ -13,7 +13,7 @@ import { GarmentIllustration } from "../src/components/GarmentIllustration";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
-import { getPalette, PALETTES } from "../src/data/palettes";
+import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
 import { isDarkHex } from "../src/lib/color";
 import {
@@ -638,7 +638,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
 
     const { container } = render(
       createElement(OnboardingView, {
-        initialPaletteId: "cool-neutral",
+        initialPaletteId: "mid-cool",
         onLoadStarterCapsule,
         onStartEmpty,
       }),
@@ -686,8 +686,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
     );
     expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
     expect(onLoadStarterCapsule).toHaveBeenCalledWith(
-      "cool-neutral",
+      "mid-cool",
       updatedRoutine,
+      "balanced",
     );
 
     // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
@@ -717,12 +718,20 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
+    expect(onStartEmpty).toHaveBeenLastCalledWith(
+      "mid-cool",
+      emptyRoutine,
+      "balanced",
+    );
 
     // Return to Step 2 and verify Start Empty also preserves the edited routine there
     fireEvent.click(screen.getByRole("button", { name: "Continue" }));
     fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith("cool-neutral", emptyRoutine);
+    expect(onStartEmpty).toHaveBeenLastCalledWith(
+      "mid-cool",
+      emptyRoutine,
+      "balanced",
+    );
   });
 });
 
@@ -731,7 +740,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     const onUpdateProfile = vi.fn();
     const onSyncRoutine = vi.fn();
     const onResetAndReseed = vi.fn();
-    const baseState = createDefaultState("warm-earth");
+    const baseState = createDefaultState("mid-warm");
     const initialRoutine = {
       coverage: {
         lounge: "3-5-days",
@@ -744,7 +753,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     const stateWithRoutine = {
       ...baseState,
       seeded: true,
-      items: buildStarterCapsule("warm-earth", initialRoutine),
+      items: buildStarterCapsule("mid-warm", initialRoutine),
       profile: {
         ...baseState.profile,
         starterRoutine: initialRoutine,
@@ -811,14 +820,14 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     // Re-seed stays a simple confirmation dialog without routine controls inside
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Re-seed starter capsule in Warm-Earth",
+        name: "Re-seed starter capsule in Warm Earth",
       }),
     );
     fireEvent.click(
       screen.getByRole("button", { name: "Re-seed starter capsule" }),
     );
     expect(onResetAndReseed).toHaveBeenCalledTimes(1);
-    expect(onResetAndReseed).toHaveBeenCalledWith("warm-earth");
+    expect(onResetAndReseed).toHaveBeenCalledWith("mid-warm");
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // When all four tiers are Never, Re-seed is disabled so users cannot silently wipe to empty
@@ -848,7 +857,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       }),
     );
     const disabledReseedButton = screen.getByRole("button", {
-      name: "Re-seed starter capsule in Warm-Earth",
+      name: "Re-seed starter capsule in Warm Earth",
     }) as HTMLButtonElement;
     expect(disabledReseedButton.disabled).toBe(true);
 
@@ -980,7 +989,7 @@ describe("WardrobeView priority sorting", () => {
     const { container } = render(
       createElement(WardrobeView, {
         items,
-        activePalette: getPalette("cool-neutral"),
+        activePalette: getPalette("mid-cool"),
         onSelectItem: () => {},
         onAddItem: () => {},
         onSetStatus: () => {},
@@ -1004,33 +1013,66 @@ describe("WardrobeView priority sorting", () => {
 });
 
 describe("expanded palette UI invariants", () => {
-  it("renders all 8 palettes in OnboardingView with min-h-11 buttons, live previews, and no exposed hexes", () => {
+  it("renders all 8 palettes in OnboardingView when switching to Pick directly, with min-h-11 buttons, live previews, and no exposed hexes", () => {
     const { container } = render(
       createElement(OnboardingView, {
-        initialPaletteId: "cool-neutral",
+        initialPaletteId: "mid-cool",
         onLoadStarterCapsule: () => {},
         onStartEmpty: () => {},
       }),
     );
 
+    const pickDirectlyBtn = screen.getByRole("button", {
+      name: /^Pick directly$/i,
+    });
+    expect(pickDirectlyBtn.className).toContain("min-h-11");
+    fireEvent.click(pickDirectlyBtn);
+
+    const paletteGroup = screen.getByRole("group", { name: "Color palette" });
     for (const palette of PALETTES) {
-      const button = screen.getByRole("button", {
+      const button = within(paletteGroup).getByRole("button", {
         name: new RegExp(palette.name, "i"),
       });
       expect(button.className).toContain("min-h-11");
     }
 
-    fireEvent.click(screen.getByRole("button", { name: /Coastal Light/i }));
-    expect(screen.getByText("Coastal Light preview")).toBeTruthy();
-    expect(screen.getByText("Off-White")).toBeTruthy();
-    expect(screen.getByText("Sand")).toBeTruthy();
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Light Warm/i }),
+    );
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+    expect(screen.getAllByText("Off-White").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Sand").length).toBeGreaterThan(0);
+
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    expect(within(previewRegion).getByText("Terracotta")).toBeTruthy();
+    expect(within(previewRegion).getByText("Teal")).toBeTruthy();
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
+    const terracottaBtn = within(previewRegion).getByRole("button", {
+      name: "Terracotta (Accent)",
+    });
+    fireEvent.mouseEnter(terracottaBtn);
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.mouseLeave(terracottaBtn);
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
-  it("renders all 8 palettes in ReferenceView, switches activePaletteId without mutating items, and hides hexes", () => {
+  it("renders all 8 palettes and color appetite in ReferenceView, switches without mutating items, and hides hexes", () => {
     const onUpdateProfile = vi.fn();
-    const baseState = createDefaultState("cool-neutral");
-    const items = buildStarterCapsule("cool-neutral");
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool");
     const itemsSnapshot = structuredClone(items);
     const initialState = {
       ...baseState,
@@ -1058,17 +1100,18 @@ describe("expanded palette UI invariants", () => {
     }
 
     fireEvent.click(
-      within(paletteGroup).getByRole("button", { name: /^Warm Classic/i }),
+      within(paletteGroup).getByRole("button", { name: /^Deep Warm/i }),
     );
     expect(onUpdateProfile).toHaveBeenCalledWith({
-      activePaletteId: "warm-classic",
+      activePaletteId: "deep-warm",
     });
 
     const switchedState = {
       ...initialState,
       profile: {
         ...initialState.profile,
-        activePaletteId: "warm-classic" as const,
+        activePaletteId: "deep-warm" as const,
+        colorAppetite: "rich" as const,
       },
     };
     rerender(
@@ -1086,5 +1129,373 @@ describe("expanded palette UI invariants", () => {
     expect(screen.getByText("Espresso")).toBeTruthy();
     expect(screen.getByText("Amber")).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("defaults OnboardingView to live 6-question biological recommendations, separates Best match and Also close cards, and lets users switch to Pick directly", () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const recommendModeBtn = screen.getByRole("button", {
+      name: /^Recommend a palette$/i,
+    });
+    const pickDirectlyBtn = screen.getByRole("button", {
+      name: /^Pick directly$/i,
+    });
+    expect(recommendModeBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(pickDirectlyBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(recommendModeBtn.className).toContain("min-h-11");
+    expect(pickDirectlyBtn.className).toContain("min-h-11");
+
+    expect(screen.getByText("1. Natural skin depth")).toBeTruthy();
+    expect(screen.getByText("2. Natural hair color")).toBeTruthy();
+    expect(screen.getByText("3. Eye color & brightness")).toBeTruthy();
+    expect(screen.getByText("4. Jewelry & flattering tones")).toBeTruthy();
+    expect(
+      screen.getByText("5. The jet-black & bright-white test"),
+    ).toBeTruthy();
+    expect(screen.getByText("6. Color appetite")).toBeTruthy();
+    expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /Climate/i })).toBeNull();
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    for (const button of within(colorSection).getAllByRole("button")) {
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(
+      within(colorSection).getByRole("button", { name: /^Fair \/ Light/i }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Red \/ Auburn \/ Strawberry/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Bright \/ clear light/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Subtle, muted accents/i,
+      }),
+    );
+
+    const recommendedGroup = within(colorSection).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    const bestMatchCard = within(recommendedGroup).getByRole("button", {
+      name: /Best match.*Light Warm/i,
+    });
+    const alsoCloseCard = within(recommendedGroup).getByRole("button", {
+      name: /Also close.*Crisp Warm/i,
+    });
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("true");
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("false");
+    expect(bestMatchCard.querySelectorAll("span[style]")).toHaveLength(
+      resolvePalette("light-warm", "balanced").swatches.length,
+    );
+    expect(alsoCloseCard.querySelectorAll("span[style]")).toHaveLength(
+      resolvePalette("crisp-warm", "balanced").swatches.length,
+    );
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    fireEvent.click(alsoCloseCard);
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("true");
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    expect(
+      previewRegion.querySelector(".animate-palette-preview"),
+    ).not.toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    fireEvent.click(pickDirectlyBtn);
+    expect(pickDirectlyBtn.getAttribute("aria-pressed")).toBe("true");
+    const paletteGroup = screen.getByRole("group", { name: "Color palette" });
+    const crispWarmCard = within(paletteGroup).getByRole("button", {
+      name: /^Crisp Warm/i,
+    });
+    expect(crispWarmCard.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Classic Cool/i }),
+    );
+    expect(screen.getByText("Classic Cool preview")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    expect(screen.getByRole("group", { name: "Climate" })).toBeTruthy();
+  });
+
+  it("preserves guide answers across onboarding transitions, retains Also close when only appetite changes, and clears on Reset", () => {
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", { name: /^Fair \/ Light/i }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Red \/ Auburn \/ Strawberry/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Bright \/ clear light/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Subtle, muted accents/i,
+      }),
+    );
+
+    const recommendedGroup = within(colorSection).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    fireEvent.click(
+      within(recommendedGroup).getByRole("button", {
+        name: /Also close.*Crisp Warm/i,
+      }),
+    );
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+
+    // Changing only Q6 appetite retains the selected Also close candidate (Crisp Warm)
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+    expect(
+      within(colorSection)
+        .getByRole("button", {
+          name: /Also close.*Crisp Warm/i,
+        })
+        .querySelectorAll("span[style]"),
+    ).toHaveLength(resolvePalette("crisp-warm", "rich").swatches.length);
+
+    // Navigating to Pick directly -> Recommend a palette and Continue -> Back preserves answers & selection
+    fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Recommend a palette$/i }),
+    );
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/i }));
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    // Changing a biological answer recomputes to the new primary match
+    fireEvent.click(screen.getByRole("button", { name: /^A bit harsh/i }));
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    // Explicit Reset still clears all draft answers
+    fireEvent.click(screen.getByRole("button", { name: /^Reset$/i }));
+    expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+  });
+
+  it("propagates Q6 appetite changes immediately in live mode even before all 6 questions are answered", () => {
+    const onStartEmpty = vi.fn();
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+
+    expect(screen.getByText(/1 of 6 answered/i)).toBeTruthy();
+    const richMidCool = resolvePalette("mid-cool", "rich");
+    const thirdAccent = richMidCool.accents[2];
+    expect(thirdAccent).toBeDefined();
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    if (thirdAccent) {
+      expect(within(previewRegion).getByText(thirdAccent)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "rich",
+    );
+  });
+
+  it("lets ReferenceView users preview Best match or Also close 6-question cards before confirming activePaletteId and colorAppetite without mutating items", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool");
+    const itemsSnapshot = structuredClone(items);
+    const state = {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        starterRoutine: {
+          ...DEFAULT_STARTER_ROUTINE,
+          climate: "mostly-cold" as const,
+        },
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /Not sure\? Find your palette/i,
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+
+    const guidePanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(guidePanel).not.toBeNull();
+    if (!guidePanel) {
+      return;
+    }
+
+    expect(within(guidePanel).getByText("1. Natural skin depth")).toBeTruthy();
+    expect(
+      within(guidePanel).queryByRole("group", { name: /Climate/i }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Deep \/ Dark/i }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Dark brown \/ Black/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Medium to dark brown \/ black/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Mostly neutrals/i }),
+    );
+
+    const recommendedGroup = within(guidePanel).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    const bestMatchCard = within(recommendedGroup).getByRole("button", {
+      name: /Best match.*Deep Warm/i,
+    });
+    const alsoCloseCard = within(recommendedGroup).getByRole("button", {
+      name: /Also close.*Crisp Warm/i,
+    });
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("true");
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    fireEvent.click(alsoCloseCard);
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    // Changing only Q6 appetite in collapsible mode keeps Crisp Warm selected
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+    expect(
+      within(recommendedGroup)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Use Crisp Warm$/i,
+      }),
+    );
+
+    expect(onUpdateProfile).toHaveBeenCalledTimes(1);
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      activePaletteId: "crisp-warm",
+      colorAppetite: "rich",
+    });
+    expect(state.items).toEqual(itemsSnapshot);
   });
 });

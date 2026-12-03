@@ -46,7 +46,7 @@ function makeSampleState(overrides: Partial<AppState> = {}): AppState {
       }),
     ],
     profile: {
-      activePaletteId: "cool-neutral",
+      activePaletteId: "mid-cool",
       sizingNotes: "Tops: M, Bottoms: 32x30",
       sockRules: "Charcoal merino crew socks",
       customRules: "No loud logos",
@@ -68,15 +68,15 @@ describe("storage", () => {
       seeded: false,
       items: [],
       profile: {
-        activePaletteId: "cool-neutral",
+        activePaletteId: "mid-cool",
         sizingNotes: "",
         sockRules: "",
         customRules: "",
       },
     });
 
-    const warmState = createDefaultState("warm-earth");
-    expect(warmState.profile.activePaletteId).toBe("warm-earth");
+    const warmState = createDefaultState("mid-warm");
+    expect(warmState.profile.activePaletteId).toBe("mid-warm");
   });
 
   it("validateAppState accepts valid states and rejects invalid primitives or containers", () => {
@@ -154,6 +154,33 @@ describe("storage", () => {
         profile: { ...base.profile, customRules: [] },
       }).ok,
     ).toBe(false);
+    expect(
+      validateAppState({
+        ...base,
+        profile: { ...base.profile, colorAppetite: "maximal" },
+      }).ok,
+    ).toBe(false);
+  });
+
+  it("round-trips optional profile.colorAppetite values cleanly", () => {
+    const base = makeSampleState();
+    const withMinimal = makeSampleState({
+      profile: {
+        ...base.profile,
+        colorAppetite: "minimal",
+      },
+    });
+    const importedMinimal = importStateJson(exportStateJson(withMinimal));
+    expect(importedMinimal).toEqual({ ok: true, state: withMinimal });
+
+    const withRich = makeSampleState({
+      profile: {
+        ...base.profile,
+        colorAppetite: "rich",
+      },
+    });
+    expect(saveAppState(withRich)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({ state: withRich, storageError: null });
   });
 
   it("preserves backwards compatibility without starterRoutine and round-trips valid starterRoutine", () => {
@@ -397,7 +424,7 @@ describe("useWardrobeStore", () => {
     const { result } = renderHook(() => useWardrobeStore());
 
     act(() => {
-      result.current.loadStarterCapsule("cool-neutral");
+      result.current.loadStarterCapsule("mid-cool");
     });
     expect(result.current.state.seeded).toBe(true);
     expect(result.current.state.items.length).toBeGreaterThan(20);
@@ -444,11 +471,11 @@ describe("useWardrobeStore", () => {
     );
     act(() => {
       result.current.updateProfile({
-        activePaletteId: "warm-earth",
+        activePaletteId: "mid-warm",
         sizingNotes: "32x30",
       });
     });
-    expect(result.current.state.profile.activePaletteId).toBe("warm-earth");
+    expect(result.current.state.profile.activePaletteId).toBe("mid-warm");
     expect(result.current.state.items).toEqual(itemsBeforeProfileChange);
 
     act(() => {
@@ -459,9 +486,9 @@ describe("useWardrobeStore", () => {
     );
 
     act(() => {
-      result.current.resetAndReseed("monochrome");
+      result.current.resetAndReseed("deep-cool");
     });
-    expect(result.current.state.profile.activePaletteId).toBe("monochrome");
+    expect(result.current.state.profile.activePaletteId).toBe("deep-cool");
     expect(result.current.state.items.every((i) => i.status === "Need")).toBe(
       true,
     );
@@ -471,11 +498,11 @@ describe("useWardrobeStore", () => {
     const { result } = renderHook(() => useWardrobeStore());
 
     act(() => {
-      result.current.startEmpty("high-contrast");
+      result.current.startEmpty("crisp-cool");
     });
     expect(result.current.state.seeded).toBe(true);
     expect(result.current.state.items).toEqual([]);
-    expect(result.current.state.profile.activePaletteId).toBe("high-contrast");
+    expect(result.current.state.profile.activePaletteId).toBe("crisp-cool");
 
     const invalidImport = result.current.importJson("{nope");
     expect(invalidImport.ok).toBe(false);
@@ -507,9 +534,14 @@ describe("useWardrobeStore", () => {
     } as const;
 
     act(() => {
-      result.current.loadStarterCapsule("warm-earth", warmLoungeRoutine);
+      result.current.loadStarterCapsule(
+        "mid-warm",
+        warmLoungeRoutine,
+        "minimal",
+      );
     });
-    expect(result.current.state.profile.activePaletteId).toBe("warm-earth");
+    expect(result.current.state.profile.activePaletteId).toBe("mid-warm");
+    expect(result.current.state.profile.colorAppetite).toBe("minimal");
     expect(result.current.state.profile.starterRoutine).toEqual(
       warmLoungeRoutine,
     );
@@ -564,9 +596,10 @@ describe("useWardrobeStore", () => {
     ).toBe(true);
 
     act(() => {
-      result.current.resetAndReseed("cool-neutral", coldOfficeRoutine);
+      result.current.resetAndReseed("mid-cool", coldOfficeRoutine, "rich");
     });
-    expect(result.current.state.profile.activePaletteId).toBe("cool-neutral");
+    expect(result.current.state.profile.activePaletteId).toBe("mid-cool");
+    expect(result.current.state.profile.colorAppetite).toBe("rich");
     expect(result.current.state.profile.starterRoutine).toEqual(
       coldOfficeRoutine,
     );
@@ -581,15 +614,19 @@ describe("useWardrobeStore", () => {
     ).toBe(true);
   });
 
-  it("round-trips all newly added palette IDs and preserves Option A+ non-mutation on switch", () => {
-    const newPaletteIds = [
-      "warm-classic",
-      "coastal-light",
-      "soft-cool",
-      "warm-minimal",
+  it("round-trips all Option A palette IDs and preserves Option A+ non-mutation on switch", () => {
+    const optionAPaletteIds = [
+      "mid-cool",
+      "light-cool",
+      "deep-cool",
+      "crisp-cool",
+      "light-warm",
+      "mid-warm",
+      "deep-warm",
+      "crisp-warm",
     ] as const;
 
-    for (const paletteId of newPaletteIds) {
+    for (const paletteId of optionAPaletteIds) {
       const candidate = createDefaultState(paletteId);
       const exported = exportStateJson(candidate);
       const imported = importStateJson(exported);
@@ -601,14 +638,156 @@ describe("useWardrobeStore", () => {
 
     const { result } = renderHook(() => useWardrobeStore());
     act(() => {
-      result.current.loadStarterCapsule("cool-neutral");
+      result.current.loadStarterCapsule("mid-cool");
     });
     const originalItems = structuredClone(result.current.state.items);
 
     act(() => {
-      result.current.updateProfile({ activePaletteId: "coastal-light" });
+      result.current.updateProfile({
+        activePaletteId: "light-warm",
+        colorAppetite: "minimal",
+      });
     });
-    expect(result.current.state.profile.activePaletteId).toBe("coastal-light");
+    expect(result.current.state.profile.activePaletteId).toBe("light-warm");
+    expect(result.current.state.profile.colorAppetite).toBe("minimal");
     expect(result.current.state.items).toEqual(originalItems);
+  });
+
+  it("migrates all 8 legacy palette IDs cleanly through loadAppState and importStateJson without rejecting existing wardrobes", () => {
+    const legacyMappings = [
+      ["cool-neutral", "mid-cool", undefined],
+      ["warm-earth", "mid-warm", undefined],
+      ["high-contrast", "crisp-cool", undefined],
+      ["monochrome", "crisp-cool", "minimal"],
+      ["warm-classic", "deep-warm", undefined],
+      ["coastal-light", "light-warm", undefined],
+      ["soft-cool", "light-cool", undefined],
+      ["warm-minimal", "mid-warm", "minimal"],
+    ] as const;
+
+    for (const [
+      legacyId,
+      expectedPaletteId,
+      expectedAppetite,
+    ] of legacyMappings) {
+      const legacyPayload = JSON.stringify({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          activePaletteId: legacyId,
+        },
+      });
+
+      window.localStorage.setItem(STORAGE_KEY, legacyPayload);
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      expect(loaded.state.items).toHaveLength(2);
+      expect(loaded.state.profile.activePaletteId).toBe(expectedPaletteId);
+      expect(loaded.state.profile.colorAppetite).toBe(expectedAppetite);
+
+      const imported = importStateJson(legacyPayload);
+      expect(imported.ok).toBe(true);
+      if (imported.ok) {
+        expect(imported.state.profile.activePaletteId).toBe(expectedPaletteId);
+        expect(imported.state.profile.colorAppetite).toBe(expectedAppetite);
+      }
+    }
+
+    // Explicit colorAppetite is preserved over legacy minimal default
+    const monochromeRich = importStateJson(
+      JSON.stringify({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          activePaletteId: "monochrome",
+          colorAppetite: "rich",
+        },
+      }),
+    );
+    expect(monochromeRich.ok).toBe(true);
+    if (monochromeRich.ok) {
+      expect(monochromeRich.state.profile.activePaletteId).toBe("crisp-cool");
+      expect(monochromeRich.state.profile.colorAppetite).toBe("rich");
+    }
+
+    // Prototype keys still fail validation
+    for (const badKey of ["toString", "constructor", "__proto__"]) {
+      const invalid = importStateJson(
+        JSON.stringify({
+          ...makeSampleState(),
+          profile: {
+            ...makeSampleState().profile,
+            activePaletteId: badKey,
+          },
+        }),
+      );
+      expect(invalid.ok).toBe(false);
+    }
+  });
+
+  it("blocks mutations from overwriting preserved localStorage after a failed load until resolved by importJson or discardPreservedStorage", () => {
+    const schemaInvalidPayload = JSON.stringify({
+      ...makeSampleState(),
+      schemaVersion: 2,
+    });
+    window.localStorage.setItem(STORAGE_KEY, schemaInvalidPayload);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    // Dismissing the banner does not allow subsequent mutations to overwrite preserved storage
+    act(() => {
+      result.current.clearStorageError();
+    });
+    expect(result.current.storageError).toBeNull();
+
+    act(() => {
+      result.current.addItem({
+        title: "Navy Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      });
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(schemaInvalidPayload);
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    act(() => {
+      result.current.updateProfile({ customRules: "No logos" });
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(schemaInvalidPayload);
+
+    // Explicit discard resolves the block and persists current in-memory work
+    act(() => {
+      result.current.discardPreservedStorage();
+    });
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    const persistedAfterDiscard = window.localStorage.getItem(STORAGE_KEY);
+    expect(persistedAfterDiscard).not.toBeNull();
+    expect(persistedAfterDiscard).not.toBe(schemaInvalidPayload);
+    expect(persistedAfterDiscard).toContain("Navy Tee");
+
+    // Re-test resolution via importJson
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    const secondHook = renderHook(() => useWardrobeStore());
+    expect(secondHook.result.current.persistenceBlocked).toBe(true);
+    const validExport = exportStateJson(makeSampleState());
+    act(() => {
+      const imported = secondHook.result.current.importJson(validExport);
+      expect(imported.ok).toBe(true);
+    });
+    expect(secondHook.result.current.persistenceBlocked).toBe(false);
+    expect(secondHook.result.current.storageError).toBeNull();
+    expect(loadAppState()).toEqual({
+      state: makeSampleState(),
+      storageError: null,
+    });
   });
 });

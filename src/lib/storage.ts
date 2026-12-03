@@ -3,6 +3,8 @@ import {
   type Category,
   CLIMATES,
   type Climate,
+  COLOR_APPETITES,
+  type ColorAppetite,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_TYPES,
@@ -30,8 +32,22 @@ const VALID_GARMENT_TYPES = new Set<string>(GARMENT_TYPES);
 const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
+const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
+
+const LEGACY_PALETTE_MIGRATION: Readonly<
+  Record<string, { paletteId: PaletteId; colorAppetite?: ColorAppetite }>
+> = {
+  "cool-neutral": { paletteId: "mid-cool" },
+  "warm-earth": { paletteId: "mid-warm" },
+  "high-contrast": { paletteId: "crisp-cool" },
+  monochrome: { paletteId: "crisp-cool", colorAppetite: "minimal" },
+  "warm-classic": { paletteId: "deep-warm" },
+  "coastal-light": { paletteId: "light-warm" },
+  "soft-cool": { paletteId: "light-cool" },
+  "warm-minimal": { paletteId: "mid-warm", colorAppetite: "minimal" },
+};
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -206,8 +222,14 @@ function validateProfile(
     return { ok: false, error: "profile must be an object" };
   }
 
+  const legacyMigration =
+    typeof input.activePaletteId === "string" &&
+    Object.hasOwn(LEGACY_PALETTE_MIGRATION, input.activePaletteId)
+      ? LEGACY_PALETTE_MIGRATION[input.activePaletteId]
+      : undefined;
+
   const activePaletteId = validateEnum<PaletteId>(
-    input.activePaletteId,
+    legacyMigration ? legacyMigration.paletteId : input.activePaletteId,
     VALID_PALETTES,
     "profile.activePaletteId",
   );
@@ -229,6 +251,20 @@ function validateProfile(
     sockRules: input.sockRules,
     customRules: input.customRules,
   };
+
+  if (input.colorAppetite !== undefined) {
+    const appetiteResult = validateEnum<ColorAppetite>(
+      input.colorAppetite,
+      VALID_COLOR_APPETITES,
+      "profile.colorAppetite",
+    );
+    if (!appetiteResult.ok) {
+      return appetiteResult;
+    }
+    profile.colorAppetite = appetiteResult.value;
+  } else if (legacyMigration?.colorAppetite !== undefined) {
+    profile.colorAppetite = legacyMigration.colorAppetite;
+  }
 
   if (input.starterRoutine !== undefined) {
     const routineResult = validateStarterRoutine(input.starterRoutine);
@@ -256,7 +292,7 @@ function getStorage(): Storage | null {
 }
 
 export function createDefaultState(
-  paletteId: PaletteId = "cool-neutral",
+  paletteId: PaletteId = "mid-cool",
 ): AppState {
   return {
     schemaVersion: SCHEMA_VERSION,
@@ -392,6 +428,24 @@ export function saveAppState(state: AppState): SaveResult {
     return {
       ok: false,
       error: `Failed to save wardrobe data: ${message}`,
+    };
+  }
+}
+
+export function clearSavedAppState(): SaveResult {
+  const storage = getStorage();
+  if (!storage) {
+    return { ok: false, error: "Browser localStorage is unavailable." };
+  }
+
+  try {
+    storage.removeItem(STORAGE_KEY);
+    return { ok: true };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    return {
+      ok: false,
+      error: `Failed to clear saved wardrobe data: ${message}`,
     };
   }
 }

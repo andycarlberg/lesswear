@@ -1,5 +1,6 @@
 import { Check, Copy, Download, RotateCcw, Upload } from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
+import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import {
   AlertDialog,
@@ -12,14 +13,21 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { getPalette, PALETTES } from "@/data/palettes";
+import {
+  DEFAULT_COLOR_APPETITE,
+  PALETTES,
+  resolvePalette,
+} from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
+import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import { COLOR_APPETITE_OPTIONS } from "@/lib/paletteRecommender";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
 } from "@/lib/scheduleSizing";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
+import { cn } from "@/lib/utils";
 import type {
   AppState,
   ColorSwatch,
@@ -114,13 +122,19 @@ export function ReferenceView({
     null,
   );
 
-  const activePalette = getPalette(state.profile.activePaletteId);
+  const activeColorAppetite =
+    state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE;
+  const activePalette = resolvePalette(
+    state.profile.activePaletteId,
+    activeColorAppetite,
+  );
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
   const syncPlan = planRoutineSync(
     state.items,
     activePalette.id,
     currentRoutine,
+    activeColorAppetite,
   );
   const hasSyncChanges =
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
@@ -258,9 +272,21 @@ export function ReferenceView({
           </p>
         </div>
 
+        <div className="mt-4">
+          <PaletteRecommender
+            mode="collapsible"
+            activePaletteId={activePalette.id}
+            activeColorAppetite={activeColorAppetite}
+            onSelectPalette={(paletteId, colorAppetite) =>
+              onUpdateProfile({ activePaletteId: paletteId, colorAppetite })
+            }
+          />
+        </div>
+
         <fieldset className="mt-4 grid gap-2.5 border-0 p-0 sm:grid-cols-2">
           <legend className="sr-only">Color palettes</legend>
-          {PALETTES.map((palette) => {
+          {PALETTES.map((basePalette) => {
+            const palette = resolvePalette(basePalette.id, activeColorAppetite);
             const isSelected = palette.id === activePalette.id;
             return (
               <button
@@ -289,6 +315,7 @@ export function ReferenceView({
                   {palette.swatches.map((swatch) => (
                     <span
                       key={`${palette.id}-${swatch.name}`}
+                      title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
                       className="h-full flex-1"
                       style={{ backgroundColor: swatch.hex }}
                     />
@@ -297,6 +324,40 @@ export function ReferenceView({
               </button>
             );
           })}
+        </fieldset>
+
+        <fieldset className="mt-5 space-y-2 border-0 border-t border-hairline p-0 pt-4">
+          <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+            Color appetite
+          </legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {COLOR_APPETITE_OPTIONS.map((option) => {
+              const isSelected = activeColorAppetite === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    onUpdateProfile({ colorAppetite: option.value })
+                  }
+                  className={cn(
+                    "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
+                    isSelected
+                      ? "border-ink bg-surface-muted shadow-xs"
+                      : "border-hairline bg-canvas hover:bg-surface-muted/60",
+                  )}
+                >
+                  <span className="text-sm font-medium text-ink">
+                    {option.label}
+                  </span>{" "}
+                  <span className="text-xs leading-snug text-ink-muted">
+                    {option.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
         </fieldset>
 
         <div className="mt-5 space-y-4">

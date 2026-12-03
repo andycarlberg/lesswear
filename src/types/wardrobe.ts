@@ -162,15 +162,19 @@ export interface PaletteCharacteristics {
   readonly leatherTone: LeatherTone;
 }
 
+export const COLOR_APPETITES = ["minimal", "balanced", "rich"] as const;
+
+export type ColorAppetite = (typeof COLOR_APPETITES)[number];
+
 export const PALETTE_IDS = [
-  "cool-neutral",
-  "warm-earth",
-  "high-contrast",
-  "monochrome",
-  "warm-classic",
-  "coastal-light",
-  "soft-cool",
-  "warm-minimal",
+  "mid-cool",
+  "light-cool",
+  "deep-cool",
+  "crisp-cool",
+  "light-warm",
+  "mid-warm",
+  "deep-warm",
+  "crisp-warm",
 ] as const;
 
 export type PaletteId = (typeof PALETTE_IDS)[number];
@@ -226,6 +230,7 @@ export interface StarterRoutine {
 
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
+  colorAppetite?: ColorAppetite | undefined;
   sizingNotes: string;
   sockRules: string;
   customRules: string;
