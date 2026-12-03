@@ -570,14 +570,14 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("scales lounge-shorts 1:1 with target days (1 wear/wash) in warm and four-season climates", () => {
+  it("scales lounge-shorts at 1.5 wears/wash in warm and four-season climates", () => {
     const expectedByCoverage = [
       ["never", 0],
       ["rarely", 1],
       ["1-2-days", 2],
-      ["3-5-days", 5],
-      ["7-10-days", 9],
-      ["2-weeks", 14],
+      ["3-5-days", 4],
+      ["7-10-days", 6],
+      ["2-weeks", 10],
     ] as const;
 
     for (const climate of ["four-season", "mostly-warm"] as const) {
@@ -627,7 +627,7 @@ describe("schedule-driven starter sizing", () => {
       climate: "mostly-warm",
     });
     expect(warmTwoWeekLounge["crewneck-tee"]).toBe(14);
-    expect(warmTwoWeekLounge["lounge-shorts"]).toBe(14);
+    expect(warmTwoWeekLounge["lounge-shorts"]).toBe(10);
 
     const coldTwoWeekBiz = computeStarterCounts({
       coverage: {
@@ -1058,7 +1058,7 @@ describe("schedule-driven starter sizing", () => {
     const surplusPlan = planRoutineSync(allOwned, "mid-cool", leanRoutine);
     expect(surplusPlan.toAdd).toHaveLength(0);
     expect(surplusPlan.toRemoveIds).toHaveLength(0);
-    expect(surplusPlan.protectedSurplusCount).toBe(7);
+    expect(surplusPlan.protectedSurplusCount).toBe(6);
   });
 
   it("syncs non-destructively on newly added palettes while preserving Owned and Upgrade pieces", () => {
