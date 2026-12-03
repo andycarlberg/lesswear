@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v1-modern-item-1",
+      "title": "Chocolate Brown Blazer",
+      "category": "Layers & Outerwear",
+      "garmentType": "blazer",
+      "colorName": "Espresso",
+      "colorHex": "#3B2820",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "42R unstructured wool"
+    },
+    {
+      "id": "v1-modern-item-2",
+      "title": "Olive Chinos",
+      "category": "Bottoms",
+      "garmentType": "chinos",
+      "colorName": "Olive",
+      "colorHex": "#556046",
+      "season": "Year-Round",
+      "status": "Upgrade",
+      "notes": ""
+    }
+  ],
+  "profile": {
+    "activePaletteId": "deep-warm",
+    "colorAppetite": "rich",
+    "paletteGuideAnswers": {
+      "skinDepth": "deep",
+      "hairColor": "dark-black",
+      "eyeColor": "dark-brown",
+      "undertone": "warm",
+      "blackWhiteTest": "sharp",
+      "colorAppetite": "rich"
+    },
+    "starterRoutine": {
+      "coverage": {
+        "lounge": "1-2-days",
+        "everyday": "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never"
+      },
+      "climate": "four-season"
+    },
+    "sizingNotes": "42R",
+    "sockRules": "Dark brown",
+    "customRules": "Natural fibers"
+  }
+}

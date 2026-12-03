@@ -1,4 +1,9 @@
 import {
+  formatInvalidValue,
+  isRecord,
+  migrateAppState,
+} from "@/lib/migrations";
+import {
   type AppState,
   BLACK_WHITE_RESULTS,
   type BlackWhiteResult,
@@ -35,7 +40,9 @@ import {
   type WardrobeItem,
 } from "@/types/wardrobe";
 
-export const STORAGE_KEY = "lesswear:state:v1";
+// Versioning lives inside payload `schemaVersion`, not the storage key.
+export const STORAGE_KEY = "lesswear:state";
+export const LEGACY_STORAGE_KEY = "lesswear:state:v1";
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const VALID_CATEGORIES = new Set<string>(GARMENT_CATEGORIES);
@@ -52,41 +59,14 @@ const VALID_BLACK_WHITE_RESULTS = new Set<string>(BLACK_WHITE_RESULTS);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 
-const LEGACY_PALETTE_MIGRATION: Readonly<
-  Record<string, { paletteId: PaletteId; colorAppetite?: ColorAppetite }>
-> = {
-  "cool-neutral": { paletteId: "mid-cool" },
-  "warm-earth": { paletteId: "mid-warm" },
-  "high-contrast": { paletteId: "crisp-cool" },
-  monochrome: { paletteId: "crisp-cool", colorAppetite: "minimal" },
-  "warm-classic": { paletteId: "deep-warm" },
-  "coastal-light": { paletteId: "light-warm" },
-  "soft-cool": { paletteId: "light-cool" },
-  "warm-minimal": { paletteId: "mid-warm", colorAppetite: "minimal" },
-};
-
 export type ValidationResult =
   | { ok: true; state: AppState }
   | { ok: false; error: string };
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
-}
-
-function formatInvalidValue(value: unknown): string {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  const valueType = typeof value;
-  if (valueType === "object" || valueType === "function") {
-    return valueType;
-  }
-  return String(value);
 }
 
 function validateEnum<T extends string>(
@@ -303,14 +283,8 @@ function validateProfile(
     return { ok: false, error: "profile must be an object" };
   }
 
-  const legacyMigration =
-    typeof input.activePaletteId === "string" &&
-    Object.hasOwn(LEGACY_PALETTE_MIGRATION, input.activePaletteId)
-      ? LEGACY_PALETTE_MIGRATION[input.activePaletteId]
-      : undefined;
-
   const activePaletteId = validateEnum<PaletteId>(
-    legacyMigration ? legacyMigration.paletteId : input.activePaletteId,
+    input.activePaletteId,
     VALID_PALETTES,
     "profile.activePaletteId",
   );
@@ -343,8 +317,6 @@ function validateProfile(
       return appetiteResult;
     }
     profile.colorAppetite = appetiteResult.value;
-  } else if (legacyMigration?.colorAppetite !== undefined) {
-    profile.colorAppetite = legacyMigration.colorAppetite;
   }
 
   if (input.starterRoutine !== undefined) {
@@ -464,6 +436,9 @@ export function loadAppState(): {
   let raw: string | null;
   try {
     raw = storage.getItem(STORAGE_KEY);
+    if (raw === null) {
+      raw = storage.getItem(LEGACY_STORAGE_KEY);
+    }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return {
@@ -487,7 +462,15 @@ export function loadAppState(): {
     };
   }
 
-  const validated = validateAppState(parsed);
+  const migrated = migrateAppState(parsed);
+  if (!migrated.ok) {
+    return {
+      state: createDefaultState(),
+      storageError: `Saved wardrobe data could not be loaded (${migrated.error}). Existing stored data was preserved.`,
+    };
+  }
+
+  const validated = validateAppState(migrated.data);
   if (!validated.ok) {
     return {
       state: createDefaultState(),
@@ -529,6 +512,7 @@ export function clearSavedAppState(): SaveResult {
 
   try {
     storage.removeItem(STORAGE_KEY);
+    storage.removeItem(LEGACY_STORAGE_KEY);
     return { ok: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -552,5 +536,10 @@ export function importStateJson(raw: string): ValidationResult {
     return { ok: false, error: `Invalid JSON: ${message}` };
   }
 
-  return validateAppState(parsed);
+  const migrated = migrateAppState(parsed);
+  if (!migrated.ok) {
+    return { ok: false, error: migrated.error };
+  }
+
+  return validateAppState(migrated.data);
 }

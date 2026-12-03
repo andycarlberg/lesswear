@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 2,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v2-current-item-1",
+      "title": "Navy OCBD Shirt",
+      "category": "Base Tops",
+      "garmentType": "ocbd",
+      "colorName": "Navy",
+      "colorHex": "#1F2D3D",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": ""
+    },
+    {
+      "id": "v2-current-item-2",
+      "title": "Stone Chinos",
+      "category": "Bottoms",
+      "garmentType": "chinos",
+      "colorName": "Stone",
+      "colorHex": "#D4CFC4",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "32x30"
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "colorAppetite": "balanced",
+    "sizingNotes": "32x30",
+    "sockRules": "",
+    "customRules": ""
+  }
+}

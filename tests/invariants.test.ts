@@ -16,11 +16,20 @@ import { WardrobeView } from "../src/components/WardrobeView";
 import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
 import { isDarkHex } from "../src/lib/color";
+import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   DEFAULT_STARTER_ROUTINE,
   summarizeStarterCapsule,
 } from "../src/lib/scheduleSizing";
-import { createDefaultState } from "../src/lib/storage";
+import {
+  clearSavedAppState,
+  createDefaultState,
+  importStateJson,
+  LEGACY_STORAGE_KEY,
+  loadAppState,
+  STORAGE_KEY,
+  validateAppState,
+} from "../src/lib/storage";
 import {
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -28,6 +37,7 @@ import {
   GARMENT_TYPES,
   type ItemStatus,
   PALETTE_IDS,
+  SCHEMA_VERSION,
   type WardrobeItem,
 } from "../src/types/wardrobe";
 
@@ -36,6 +46,7 @@ afterEach(cleanup);
 const ROOT_DIR = resolve(".");
 const SRC_DIR = join(ROOT_DIR, "src");
 const DIST_DIR = join(ROOT_DIR, "dist");
+const STORAGE_FIXTURES_DIR = join(ROOT_DIR, "tests", "fixtures", "storage");
 
 function collectSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir);
@@ -966,7 +977,9 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       },
     };
     const onResetAndReseed = vi.fn();
-    const onExportJson = vi.fn(() => '{"schemaVersion":1}');
+    const onExportJson = vi.fn(() =>
+      JSON.stringify({ schemaVersion: SCHEMA_VERSION }),
+    );
     const createObjectUrlSpy = vi
       .spyOn(URL, "createObjectURL")
       .mockReturnValue("blob:backup");
@@ -1853,5 +1866,147 @@ describe("expanded palette UI invariants", () => {
         .getByRole("button", { name: /^Deep \/ Dark/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+});
+
+describe("schema migration invariants", () => {
+  it("uses a versionless STORAGE_KEY", () => {
+    expect(STORAGE_KEY).toBe("lesswear:state");
+  });
+
+  it("registers a migration function for every prior schema version", () => {
+    for (let v = 1; v < SCHEMA_VERSION; v += 1) {
+      expect(Object.hasOwn(MIGRATIONS, v)).toBe(true);
+      expect(typeof MIGRATIONS[v]).toBe("function");
+    }
+  });
+
+  it("provides at least one storage fixture for every schema version from 1 to SCHEMA_VERSION", () => {
+    expect(existsSync(STORAGE_FIXTURES_DIR)).toBe(true);
+    expect(statSync(STORAGE_FIXTURES_DIR).isDirectory()).toBe(true);
+
+    const files = readdirSync(STORAGE_FIXTURES_DIR);
+    for (let v = 1; v <= SCHEMA_VERSION; v += 1) {
+      const prefix = `v${v}-`;
+      const hasFixture = files.some(
+        (file) => file.startsWith(prefix) && file.endsWith(".json"),
+      );
+      expect(
+        hasFixture,
+        `Missing storage fixture matching ${prefix}*.json in tests/fixtures/storage`,
+      ).toBe(true);
+    }
+  });
+
+  it("migrates and validates every versioned storage fixture to SCHEMA_VERSION", () => {
+    expect(existsSync(STORAGE_FIXTURES_DIR)).toBe(true);
+    const fixtureFiles = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v\d+-.*\.json$/.test(file))
+      .sort();
+    expect(fixtureFiles.length).toBeGreaterThan(0);
+
+    for (const file of fixtureFiles) {
+      const raw = readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8");
+      const parsed: unknown = JSON.parse(raw);
+
+      const migrated = migrateAppState(parsed);
+      expect(migrated.ok, `${file} failed migrateAppState`).toBe(true);
+      if (migrated.ok) {
+        expect(migrated.toVersion, `${file} toVersion`).toBe(SCHEMA_VERSION);
+        const validated = validateAppState(migrated.data);
+        expect(validated.ok, `${file} failed validateAppState`).toBe(true);
+      }
+
+      const imported = importStateJson(raw);
+      expect(imported.ok, `${file} failed importStateJson`).toBe(true);
+      if (imported.ok) {
+        expect(imported.state.schemaVersion, `${file} schemaVersion`).toBe(
+          SCHEMA_VERSION,
+        );
+      }
+    }
+  });
+
+  it("loads and migrates v1 fixtures from LEGACY_STORAGE_KEY read-only and clears both keys", () => {
+    expect(LEGACY_STORAGE_KEY).toBe("lesswear:state:v1");
+    expect(existsSync(STORAGE_FIXTURES_DIR)).toBe(true);
+
+    const v1Fixtures = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v1-.*\.json$/.test(file))
+      .sort();
+    expect(v1Fixtures.length).toBeGreaterThan(0);
+
+    try {
+      for (const file of v1Fixtures) {
+        window.localStorage.clear();
+        const raw = readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8");
+        window.localStorage.setItem(LEGACY_STORAGE_KEY, raw);
+
+        const loaded = loadAppState();
+        expect(loaded.storageError, `${file} storageError`).toBeNull();
+        expect(loaded.state.schemaVersion, `${file} schemaVersion`).toBe(
+          SCHEMA_VERSION,
+        );
+
+        const imported = importStateJson(raw);
+        expect(imported.ok, `${file} failed importStateJson`).toBe(true);
+        if (imported.ok) {
+          expect(loaded.state, `${file} loaded state`).toEqual(imported.state);
+        }
+
+        expect(
+          window.localStorage.getItem(LEGACY_STORAGE_KEY),
+          `${file} mutated LEGACY_STORAGE_KEY`,
+        ).toBe(raw);
+        expect(
+          window.localStorage.getItem(STORAGE_KEY),
+          `${file} unexpectedly wrote STORAGE_KEY`,
+        ).toBeNull();
+      }
+
+      window.localStorage.setItem(STORAGE_KEY, "{corrupt");
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, "{corrupt-v1");
+      expect(clearSavedAppState()).toEqual({ ok: true });
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("loads every versioned fixture via loadAppState from STORAGE_KEY without mutating storage or migration input", () => {
+    expect(existsSync(STORAGE_FIXTURES_DIR)).toBe(true);
+    const fixtureFiles = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v\d+-.*\.json$/.test(file))
+      .sort();
+    expect(fixtureFiles.length).toBeGreaterThan(0);
+
+    try {
+      for (const file of fixtureFiles) {
+        window.localStorage.clear();
+        const raw = readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8");
+        const parsed: unknown = JSON.parse(raw);
+        const snapshot = structuredClone(parsed);
+
+        const migrated = migrateAppState(parsed);
+        expect(migrated.ok, `${file} failed migrateAppState`).toBe(true);
+        expect(parsed, `${file} mutated input in migrateAppState`).toEqual(
+          snapshot,
+        );
+
+        window.localStorage.setItem(STORAGE_KEY, raw);
+        const loaded = loadAppState();
+        expect(loaded.storageError, `${file} storageError`).toBeNull();
+        expect(loaded.state.schemaVersion, `${file} schemaVersion`).toBe(
+          SCHEMA_VERSION,
+        );
+        expect(
+          window.localStorage.getItem(STORAGE_KEY),
+          `${file} mutated STORAGE_KEY`,
+        ).toBe(raw);
+      }
+    } finally {
+      window.localStorage.clear();
+    }
   });
 });
