@@ -545,7 +545,7 @@ export function ItemDetailSheet({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
             {isEditMode ? (
               <button
                 type="button"

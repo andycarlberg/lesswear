@@ -1213,6 +1213,18 @@ describe("expanded palette UI invariants", () => {
     expect(
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
+
+    const tealChipBtn = within(previewRegion).getByRole("button", {
+      name: "Teal",
+    });
+    fireEvent.click(tealChipBtn);
+    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(tealChipBtn);
+    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 

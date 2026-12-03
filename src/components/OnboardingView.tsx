@@ -159,6 +159,21 @@ export function OnboardingView({
     scrollToTop();
   }
 
+  function getSwatchInteractionProps(swatchName: string) {
+    return {
+      onMouseEnter: () => setHoveredSwatchName(swatchName),
+      onMouseLeave: () =>
+        setHoveredSwatchName((prev) => (prev === swatchName ? null : prev)),
+      onFocus: () => setHoveredSwatchName(swatchName),
+      onBlur: () =>
+        setHoveredSwatchName((prev) => (prev === swatchName ? null : prev)),
+      onClick: () =>
+        setPinnedSwatchName((prev) =>
+          prev === swatchName ? null : swatchName,
+        ),
+    };
+  }
+
   function handleLoadStarterCapsule() {
     scrollToTop();
     if (completeGuideAnswers !== null) {
@@ -262,7 +277,7 @@ export function OnboardingView({
               type="button"
               disabled={!canLoadCapsule}
               onClick={handleLoadStarterCapsule}
-              className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
+              className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors enabled:hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
             >
               Load Starter Capsule
             </button>
@@ -497,23 +512,7 @@ export function OnboardingView({
                       aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
                       aria-pressed={isPinned}
                       title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
-                      onMouseEnter={() => setHoveredSwatchName(swatch.name)}
-                      onMouseLeave={() =>
-                        setHoveredSwatchName((prev) =>
-                          prev === swatch.name ? null : prev,
-                        )
-                      }
-                      onFocus={() => setHoveredSwatchName(swatch.name)}
-                      onBlur={() =>
-                        setHoveredSwatchName((prev) =>
-                          prev === swatch.name ? null : prev,
-                        )
-                      }
-                      onClick={() =>
-                        setPinnedSwatchName((prev) =>
-                          prev === swatch.name ? null : swatch.name,
-                        )
-                      }
+                      {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
                         "h-full flex-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink",
                         isInspected
@@ -528,15 +527,20 @@ export function OnboardingView({
 
               <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {selectedPalette.swatches.map((swatch) => {
+                  const isPinned = pinnedSwatchName === swatch.name;
                   const isInspected = inspectedSwatch?.name === swatch.name;
                   return (
-                    <span
+                    <button
                       key={`${selectedPalette.id}-chip-${swatch.name}`}
+                      type="button"
+                      aria-pressed={isPinned}
+                      title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
+                      {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
                         isInspected
                           ? "border-ink bg-surface-muted font-medium text-ink"
-                          : "border-hairline bg-canvas text-ink-muted",
+                          : "border-hairline bg-canvas text-ink-muted hover:border-ink/35 hover:text-ink",
                       )}
                     >
                       <span
@@ -545,7 +549,7 @@ export function OnboardingView({
                         style={{ backgroundColor: swatch.hex }}
                       />
                       <span>{swatch.name}</span>
-                    </span>
+                    </button>
                   );
                 })}
               </div>

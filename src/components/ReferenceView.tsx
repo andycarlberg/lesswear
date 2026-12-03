@@ -339,7 +339,7 @@ export function ReferenceView({
               <button
                 type="button"
                 disabled={!canSyncRoutine}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
               >
                 <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Re-seed starter capsule in {activePalette.name}</span>
@@ -673,7 +673,7 @@ export function ReferenceView({
               "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium",
               isSyncReady
                 ? "bg-ink text-surface transition-opacity hover:opacity-90"
-                : "border border-hairline bg-canvas text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45",
+                : "border border-hairline bg-canvas text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-45",
             )}
           >
             <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
