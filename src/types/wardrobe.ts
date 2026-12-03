@@ -1,8 +1,8 @@
 export const GARMENT_CATEGORIES = [
-  "Bottoms",
-  "Shoes",
   "Base Tops",
+  "Bottoms",
   "Layers & Outerwear",
+  "Shoes",
   "Accessories",
 ] as const;
 

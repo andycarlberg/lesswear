@@ -54,7 +54,7 @@ Rather than prescribing a rigid "30-piece capsule," Lesswear calculates a baseli
 
 ### 3. Visual roadmap, in-store reference, and portable data
 
-- **Visual Wardrobe Roadmap:** Browse 29 clean garment illustrations grouped by category (`Bottoms`, `Shoes`, `Base Tops`, `Layers & Outerwear`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
+- **Visual Wardrobe Roadmap:** Browse 29 clean garment illustrations grouped by category (`Base Tops`, `Bottoms`, `Layers & Outerwear`, `Shoes`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
 - **Focused Item View:** Tap any piece to change its color from your active palette, switch its silhouette, update its status, or keep fit, fabric, and sizing notes.
 - **Non-Destructive Profile:** Store sizing notes, sock rules, and personal style guardrails alongside large in-store swatch chips and crossed-out **Avoid** reminders. Switching palettes or Color appetite updates your guide and color picker without altering existing wardrobe items—unless you explicitly confirm a re-seed.
 - **Export & Portability:** Copy a clean Markdown shopping list of items marked `Need` or `Upgrade`, or export and import your full wardrobe backup as versioned JSON.
