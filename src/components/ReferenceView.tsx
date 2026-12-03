@@ -1,4 +1,11 @@
-import { Check, Copy, Download, RotateCcw, Upload } from "lucide-react";
+import {
+  Check,
+  Copy,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Upload,
+} from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
@@ -139,6 +146,7 @@ export function ReferenceView({
   const hasSyncChanges =
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
+  const isSyncReady = hasSyncChanges && canSyncRoutine;
 
   function formatSyncSummary(): string {
     const parts: string[] = [];
@@ -157,7 +165,7 @@ export function ReferenceView({
 
   function formatSyncStatus(): string {
     if (!canSyncRoutine) {
-      return "Select at least one active style above before syncing your roadmap.";
+      return "Select at least one active style below before syncing your roadmap.";
     }
     if (hasSyncChanges) {
       return formatSyncSummary();
@@ -272,7 +280,51 @@ export function ReferenceView({
           </p>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-4 flex flex-col gap-3 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {canSyncRoutine
+              ? `Want a fresh starter wardrobe tuned to ${activePalette.name}?`
+              : "Select at least one active style in Wardrobe Routine below before re-seeding."}
+          </p>
+
+          <AlertDialog>
+            <AlertDialogTrigger asChild>
+              <button
+                type="button"
+                disabled={!canSyncRoutine}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Re-seed starter capsule in {activePalette.name}</span>
+              </button>
+            </AlertDialogTrigger>
+
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>
+                  Re-seed starter capsule in {activePalette.name}?
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  This replaces your current wardrobe items with a starter
+                  capsule tailored to your saved routine in {activePalette.name}
+                  , with every item starting at Need. Your sizing notes, sock
+                  rules, and personal style rules stay intact.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  onClick={() => onResetAndReseed(activePalette.id)}
+                >
+                  Re-seed starter capsule
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        <div className="mt-5">
           <PaletteRecommender
             mode="collapsible"
             activePaletteId={activePalette.id}
@@ -423,50 +475,6 @@ export function ReferenceView({
             </ul>
           </div>
         </div>
-
-        <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-relaxed text-ink-muted">
-            {canSyncRoutine
-              ? `Want a fresh starter wardrobe tuned to ${activePalette.name}? Re-seed explicitly below.`
-              : "Select at least one active style in Wardrobe Routine below before re-seeding."}
-          </p>
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <button
-                type="button"
-                disabled={!canSyncRoutine}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Re-seed starter capsule in {activePalette.name}</span>
-              </button>
-            </AlertDialogTrigger>
-
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  Re-seed starter capsule in {activePalette.name}?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  This replaces your current wardrobe items with a starter
-                  capsule tailored to your saved routine in {activePalette.name}
-                  , with every item starting at Need. Your sizing notes, sock
-                  rules, and personal style rules stay intact.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => onResetAndReseed(activePalette.id)}
-                >
-                  Re-seed starter capsule
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
       </section>
 
       <section
@@ -486,32 +494,50 @@ export function ReferenceView({
           </p>
         </div>
 
-        <div className="mt-4">
-          <RoutineSelector
-            value={currentRoutine}
-            onChange={(nextRoutine) =>
-              onUpdateProfile({ starterRoutine: nextRoutine })
-            }
-          />
-        </div>
-
-        <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className={cn(
+            "mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+            isSyncReady
+              ? "rounded-lg border border-ink/25 bg-surface-muted p-3.5 sm:px-4"
+              : "rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:px-4",
+          )}
+        >
           <p
             aria-live="polite"
             aria-atomic="true"
-            className="text-xs leading-relaxed text-ink-muted"
+            className={cn(
+              "leading-relaxed",
+              isSyncReady
+                ? "text-sm font-medium text-ink"
+                : "text-xs text-ink-muted",
+            )}
           >
             {formatSyncStatus()}
           </p>
 
           <button
             type="button"
-            disabled={!hasSyncChanges || !canSyncRoutine}
+            disabled={!isSyncReady}
             onClick={() => onSyncRoutine(currentRoutine)}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+            className={cn(
+              "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium",
+              isSyncReady
+                ? "bg-ink text-surface transition-opacity hover:opacity-90"
+                : "border border-hairline bg-canvas text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45",
+            )}
           >
-            Sync roadmap to routine
+            <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Sync roadmap to routine</span>
           </button>
+        </div>
+
+        <div className="mt-5">
+          <RoutineSelector
+            value={currentRoutine}
+            onChange={(nextRoutine) =>
+              onUpdateProfile({ starterRoutine: nextRoutine })
+            }
+          />
         </div>
       </section>
 

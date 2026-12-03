@@ -812,17 +812,34 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     expect(
       screen.getByText(/Owned and Upgrade items stay untouched\./),
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Sync roadmap to routine" }),
+    const pendingSyncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(pendingSyncButton.disabled).toBe(false);
+    expect(pendingSyncButton.className).toContain("bg-ink");
+    expect(pendingSyncButton.className).toContain("text-surface");
+    const routineControlsHeading = screen.getByText(
+      "Days to cover per dress level",
     );
+    expect(
+      pendingSyncButton.compareDocumentPosition(routineControlsHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(pendingSyncButton);
     expect(onSyncRoutine).toHaveBeenCalledWith(updatedRoutine);
 
-    // Re-seed stays a simple confirmation dialog without routine controls inside
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Re-seed starter capsule in Warm Earth",
-      }),
-    );
+    // Re-seed stays at the top of Active Color Palette with a simple confirmation dialog
+    const reseedTrigger = screen.getByRole("button", {
+      name: "Re-seed starter capsule in Warm Earth",
+    });
+    const warmEarthOption = screen.getByRole("button", {
+      name: /^Warm Earth/,
+    });
+    expect(
+      reseedTrigger.compareDocumentPosition(warmEarthOption) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(reseedTrigger);
     fireEvent.click(
       screen.getByRole("button", { name: "Re-seed starter capsule" }),
     );
@@ -901,6 +918,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       name: "Sync roadmap to routine",
     }) as HTMLButtonElement;
     expect(syncButton.disabled).toBe(true);
+    expect(syncButton.className).not.toContain("bg-ink");
   });
 });
 
