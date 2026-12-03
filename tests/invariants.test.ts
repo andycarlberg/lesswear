@@ -635,103 +635,123 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
   it("walks through palette -> routine steps, updates piece summary live, passes routine, and disables empty loading", () => {
     const onLoadStarterCapsule = vi.fn();
     const onStartEmpty = vi.fn();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
 
-    const { container } = render(
-      createElement(OnboardingView, {
-        initialPaletteId: "mid-cool",
-        onLoadStarterCapsule,
-        onStartEmpty,
-      }),
-    );
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule,
+          onStartEmpty,
+        }),
+      );
 
-    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
-    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
-    expect(screen.queryByText("Days to cover per dress level")).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+      expect(screen.queryByText("Days to cover per dress level")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
 
-    expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
-    expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
-    expect(screen.getByText("Climate")).toBeTruthy();
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+      expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
+      expect(screen.getByText("Climate")).toBeTruthy();
 
-    const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
-    const summaryStatus = screen.getByRole("status");
-    expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
-    expect(summaryStatus.textContent).toContain(
-      `${defaultSummary.total} starting pieces`,
-    );
+      const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
+      const summaryStatus = screen.getByRole("status");
+      expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
+      expect(summaryStatus.textContent).toContain(
+        `${defaultSummary.total} starting pieces`,
+      );
 
-    fireEvent.click(screen.getByRole("button", { name: "Lounge: 7–10 days" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Business Casual: Never" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Lounge: 7–10 days" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Business Casual: Never" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
 
-    const updatedRoutine = {
-      coverage: {
-        ...DEFAULT_STARTER_ROUTINE.coverage,
-        lounge: "7-10-days",
-        "business-casual": "never",
-      },
-      climate: "mostly-warm",
-    } as const;
-    const updatedSummary = summarizeStarterCapsule(updatedRoutine);
-    expect(summaryStatus.textContent).toContain(
-      `${updatedSummary.total} starting pieces`,
-    );
-    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      const updatedRoutine = {
+        coverage: {
+          ...DEFAULT_STARTER_ROUTINE.coverage,
+          lounge: "7-10-days",
+          "business-casual": "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      const updatedSummary = summarizeStarterCapsule(updatedRoutine);
+      expect(summaryStatus.textContent).toContain(
+        `${updatedSummary.total} starting pieces`,
+      );
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Load Starter Capsule" }),
-    );
-    expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
-    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
-      "mid-cool",
-      updatedRoutine,
-      "balanced",
-    );
+      scrollToSpy.mockClear();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load Starter Capsule" }),
+      );
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
+      expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+        "mid-cool",
+        updatedRoutine,
+        "balanced",
+      );
 
-    // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
-    fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
-    fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Smart Casual: Never" }),
-    );
-    expect(summaryStatus.textContent).toContain(
-      "Select at least one style above",
-    );
-    const loadButton = screen.getByRole("button", {
-      name: "Load Starter Capsule",
-    }) as HTMLButtonElement;
-    expect(loadButton.disabled).toBe(true);
+      // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
+      fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+      fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Smart Casual: Never" }),
+      );
+      expect(summaryStatus.textContent).toContain(
+        "Select at least one style above",
+      );
+      const loadButton = screen.getByRole("button", {
+        name: "Load Starter Capsule",
+      }) as HTMLButtonElement;
+      expect(loadButton.disabled).toBe(true);
 
-    // Going Back to Step 1 and choosing Start Empty preserves the edited routine
-    const emptyRoutine = {
-      coverage: {
-        lounge: "never",
-        everyday: "never",
-        "smart-casual": "never",
-        "business-casual": "never",
-      },
-      climate: "mostly-warm",
-    } as const;
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith(
-      "mid-cool",
-      emptyRoutine,
-      "balanced",
-    );
+      // Going Back to Step 1 and choosing Start Empty preserves the edited routine
+      const emptyRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
 
-    // Return to Step 2 and verify Start Empty also preserves the edited routine there
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith(
-      "mid-cool",
-      emptyRoutine,
-      "balanced",
-    );
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+      );
+
+      // Return to Step 2 and verify Start Empty also preserves the edited routine there
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });
 
@@ -812,20 +832,41 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     expect(
       screen.getByText(/Owned and Upgrade items stay untouched\./),
     ).toBeTruthy();
-    fireEvent.click(
-      screen.getByRole("button", { name: "Sync roadmap to routine" }),
+    const pendingSyncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(pendingSyncButton.disabled).toBe(false);
+    expect(pendingSyncButton.className).toContain("bg-ink");
+    expect(pendingSyncButton.className).toContain("text-surface");
+    const routineControlsHeading = screen.getByText(
+      "Days to cover per dress level",
     );
+    expect(
+      pendingSyncButton.compareDocumentPosition(routineControlsHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(pendingSyncButton);
     expect(onSyncRoutine).toHaveBeenCalledWith(updatedRoutine);
 
-    // Re-seed stays a simple confirmation dialog without routine controls inside
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: "Re-seed starter capsule in Warm Earth",
-      }),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: "Re-seed starter capsule" }),
-    );
+    // Re-seed stays at the top of Active Color Palette with a simple confirmation dialog
+    const reseedTrigger = screen.getByRole("button", {
+      name: "Re-seed starter capsule in Warm Earth",
+    });
+    const warmEarthOption = screen.getByRole("button", {
+      name: /^Warm Earth/,
+    });
+    expect(
+      reseedTrigger.compareDocumentPosition(warmEarthOption) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    fireEvent.click(reseedTrigger);
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    const confirmNeedReseed = screen.getByRole("button", {
+      name: "Re-seed starter capsule",
+    }) as HTMLButtonElement;
+    expect(confirmNeedReseed.disabled).toBe(false);
+    expect(confirmNeedReseed.className).toContain("bg-danger");
+    fireEvent.click(confirmNeedReseed);
     expect(onResetAndReseed).toHaveBeenCalledTimes(1);
     expect(onResetAndReseed).toHaveBeenCalledWith("mid-warm");
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -901,6 +942,117 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       name: "Sync roadmap to routine",
     }) as HTMLButtonElement;
     expect(syncButton.disabled).toBe(true);
+    expect(syncButton.className).not.toContain("bg-ink");
+  });
+
+  it("guards Re-seed with danger styling, exact Owned/Upgrade blast radius, inline JSON backup, and acknowledgment checkbox when Owned or Upgrade items exist", () => {
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool").map((item, index) => {
+      if (index === 0 || index === 1) {
+        return { ...item, status: "Owned" as const };
+      }
+      if (index === 2) {
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
+    const state = {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        starterRoutine: DEFAULT_STARTER_ROUTINE,
+      },
+    };
+    const onResetAndReseed = vi.fn();
+    const onExportJson = vi.fn(() => '{"schemaVersion":1}');
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:backup");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: () => {},
+          onResetAndReseed,
+          onSyncRoutine: () => {},
+          onExportJson,
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Re-seed starter capsule in Classic Cool",
+        }),
+      );
+
+      const dialog = screen.getByRole("alertdialog");
+      expect(dialog.textContent).toContain("2 Owned and 1 Upgrade");
+      const confirmButton = within(dialog).getByRole("button", {
+        name: "Re-seed starter capsule",
+      }) as HTMLButtonElement;
+      expect(confirmButton.className).toContain("bg-danger");
+      expect(confirmButton.disabled).toBe(true);
+
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: /Download backup JSON/i }),
+      );
+      expect(onExportJson).toHaveBeenCalledTimes(1);
+      expect(
+        within(dialog).getByRole("button", {
+          name: /Backup download requested/i,
+        }),
+      ).toBeTruthy();
+      expect(dialog.textContent).toContain(
+        "verify the saved file before re-seeding",
+      );
+      expect(onResetAndReseed).not.toHaveBeenCalled();
+
+      const ackCheckbox = within(dialog).getByRole("checkbox", {
+        name: /2 Owned and 1 Upgrade/i,
+      }) as HTMLInputElement;
+      expect(ackCheckbox.checked).toBe(false);
+      fireEvent.click(ackCheckbox);
+      expect(confirmButton.disabled).toBe(false);
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Re-seed starter capsule in Classic Cool",
+        }),
+      );
+
+      const reopenedDialog = screen.getByRole("alertdialog");
+      const reopenedConfirm = within(reopenedDialog).getByRole("button", {
+        name: "Re-seed starter capsule",
+      }) as HTMLButtonElement;
+      const reopenedCheckbox = within(reopenedDialog).getByRole("checkbox", {
+        name: /2 Owned and 1 Upgrade/i,
+      }) as HTMLInputElement;
+      expect(reopenedCheckbox.checked).toBe(false);
+      expect(reopenedConfirm.disabled).toBe(true);
+      expect(
+        within(reopenedDialog).getByRole("button", {
+          name: /Download backup JSON/i,
+        }),
+      ).toBeTruthy();
+
+      fireEvent.click(reopenedCheckbox);
+      expect(reopenedConfirm.disabled).toBe(false);
+      fireEvent.click(reopenedConfirm);
+      expect(onResetAndReseed).toHaveBeenCalledTimes(1);
+      expect(onResetAndReseed).toHaveBeenCalledWith("mid-cool");
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
   });
 });
 
@@ -1063,6 +1215,18 @@ describe("expanded palette UI invariants", () => {
     expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
     fireEvent.click(terracottaBtn);
     expect(terracottaBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
+
+    const tealChipBtn = within(previewRegion).getByRole("button", {
+      name: "Teal",
+    });
+    fireEvent.click(tealChipBtn);
+    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(tealChipBtn);
+    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("false");
     expect(
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
@@ -1344,6 +1508,39 @@ describe("expanded palette UI invariants", () => {
     expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
   });
 
+  it("initializes onboarding color appetite from saved guide answers when no explicit initialColorAppetite is provided", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const initialGuideAnswers = {
+      skinDepth: "fair" as const,
+      hairColor: "red-auburn" as const,
+      eyeColor: "bright-light" as const,
+      undertone: "warm" as const,
+      blackWhiteTest: "sharp" as const,
+      colorAppetite: "rich" as const,
+    };
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "light-warm",
+        initialGuideAnswers,
+        onLoadStarterCapsule,
+        onStartEmpty: () => {},
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+    );
+
+    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+      "light-warm",
+      expect.anything(),
+      "rich",
+      initialGuideAnswers,
+    );
+  });
+
   it("propagates Q6 appetite changes immediately in live mode even before all 6 questions are answered", () => {
     const onStartEmpty = vi.fn();
 
@@ -1495,7 +1692,166 @@ describe("expanded palette UI invariants", () => {
     expect(onUpdateProfile).toHaveBeenCalledWith({
       activePaletteId: "crisp-warm",
       colorAppetite: "rich",
+      paletteGuideAnswers: {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "rich",
+      },
     });
     expect(state.items).toEqual(itemsSnapshot);
+  });
+
+  it("persists completed guide answers from OnboardingView and surfaces saved answers and original matches in ReferenceView", () => {
+    const onStartEmpty = vi.fn();
+    const { unmount } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Deep \/ Dark/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Dark brown \/ Black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Medium to dark brown \/ black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Gold & earthy tones/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Sharp & effortless/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Mostly neutrals/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "deep-warm",
+      DEFAULT_STARTER_ROUTINE,
+      "minimal",
+      {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "minimal",
+      },
+    );
+    unmount();
+
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const savedState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+      profile: {
+        ...baseState.profile,
+        activePaletteId: "mid-cool" as const,
+        colorAppetite: "balanced" as const,
+        paletteGuideAnswers: {
+          skinDepth: "deep" as const,
+          hairColor: "dark-black" as const,
+          eyeColor: "dark-brown" as const,
+          undertone: "warm" as const,
+          blackWhiteTest: "sharp" as const,
+          colorAppetite: "minimal" as const,
+        },
+      },
+    };
+
+    render(
+      createElement(ReferenceView, {
+        state: savedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: savedState }),
+      }),
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /Edit palette guide/i,
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      screen.queryByRole("button", { name: /Not sure\? Find your palette/i }),
+    ).toBeNull();
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Deep Warm",
+    );
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Crisp Warm",
+    );
+
+    const deepWarmOption = screen.getByRole("button", {
+      name: /^Deep Warm\b/i,
+    });
+    const crispWarmOption = screen.getByRole("button", {
+      name: /^Crisp Warm\b/i,
+    });
+    const classicCoolOption = screen.getByRole("button", {
+      name: /^Classic Cool\b/i,
+    });
+    expect(deepWarmOption.textContent).toContain("Best match");
+    expect(crispWarmOption.textContent).toContain("Also close");
+    expect(classicCoolOption.textContent).not.toContain("Best match");
+    expect(classicCoolOption.textContent).not.toContain("Also close");
+
+    fireEvent.click(trigger);
+    const guidePanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(guidePanel).not.toBeNull();
+    if (!guidePanel) {
+      return;
+    }
+
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^Subtle, muted accents/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel).getByRole("group", { name: "Recommended palettes" }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Reset$/i }),
+    );
+    expect(within(guidePanel).getByText(/0 of 6 answered/i)).toBeTruthy();
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    // Closing and reopening restores saved answers cleanly
+    fireEvent.click(
+      screen.getByRole("button", { name: /Hide palette guide/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Edit palette guide/i }),
+    );
+    const reopenedPanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(reopenedPanel).not.toBeNull();
+    if (!reopenedPanel) {
+      return;
+    }
+    expect(
+      within(reopenedPanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 });

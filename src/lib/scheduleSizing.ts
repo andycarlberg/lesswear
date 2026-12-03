@@ -107,6 +107,7 @@ const COVERAGE_DAYS: Record<TierCoverage, number> = {
 
 /** Internal wears-per-wash divisors and rotation thresholds grounded in textile care. */
 const WEARS_PER_WASH = {
+  loungeShorts: 1.5,
   joggers: 1.5,
   jeans: 4.5,
   chinos: 2.8,
@@ -269,7 +270,8 @@ export function computeStarterCounts(
 
   return {
     // Bottoms
-    "lounge-shorts": warm && isActive(lounge) ? l : 0,
+    "lounge-shorts":
+      warm && isActive(lounge) ? Math.ceil(l / WEARS_PER_WASH.loungeShorts) : 0,
     joggers:
       cold && isActive(lounge) ? Math.ceil(l / WEARS_PER_WASH.joggers) : 0,
     jeans:

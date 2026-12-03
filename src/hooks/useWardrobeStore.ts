@@ -14,6 +14,7 @@ import type {
   ColorAppetite,
   ItemStatus,
   PaletteId,
+  RecommenderAnswers,
   ReferenceProfile,
   StarterRoutine,
   WardrobeItem,
@@ -36,6 +37,7 @@ type StoreAction =
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
       colorAppetite?: ColorAppetite | undefined;
+      paletteGuideAnswers?: RecommenderAnswers | undefined;
     }
   | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
   | {
@@ -43,6 +45,7 @@ type StoreAction =
       paletteId?: PaletteId | undefined;
       routine?: StarterRoutine | undefined;
       colorAppetite?: ColorAppetite | undefined;
+      paletteGuideAnswers?: RecommenderAnswers | undefined;
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
@@ -117,6 +120,9 @@ function storeReducer(
       if (targetColorAppetite !== undefined) {
         nextProfile.colorAppetite = targetColorAppetite;
       }
+      if (action.paletteGuideAnswers !== undefined) {
+        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+      }
       return applyMutation(current, {
         ...current.state,
         seeded: true,
@@ -159,6 +165,9 @@ function storeReducer(
       }
       if (action.colorAppetite !== undefined) {
         nextProfile.colorAppetite = action.colorAppetite;
+      }
+      if (action.paletteGuideAnswers !== undefined) {
+        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
       }
       return applyMutation(current, {
         ...current.state,
@@ -281,8 +290,15 @@ export function useWardrobeStore() {
       paletteId?: PaletteId,
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
+      paletteGuideAnswers?: RecommenderAnswers,
     ) => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
+      dispatch({
+        type: "SEED_CAPSULE",
+        paletteId,
+        routine,
+        colorAppetite,
+        paletteGuideAnswers,
+      });
     },
     [],
   );
@@ -292,8 +308,15 @@ export function useWardrobeStore() {
       paletteId?: PaletteId,
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
+      paletteGuideAnswers?: RecommenderAnswers,
     ) => {
-      dispatch({ type: "START_EMPTY", paletteId, routine, colorAppetite });
+      dispatch({
+        type: "START_EMPTY",
+        paletteId,
+        routine,
+        colorAppetite,
+        paletteGuideAnswers,
+      });
     },
     [],
   );
@@ -346,8 +369,15 @@ export function useWardrobeStore() {
       paletteId?: PaletteId,
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
+      paletteGuideAnswers?: RecommenderAnswers,
     ): void => {
-      dispatch({ type: "SEED_CAPSULE", paletteId, routine, colorAppetite });
+      dispatch({
+        type: "SEED_CAPSULE",
+        paletteId,
+        routine,
+        colorAppetite,
+        paletteGuideAnswers,
+      });
     },
     [],
   );

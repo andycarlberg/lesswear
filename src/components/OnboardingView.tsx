@@ -4,6 +4,7 @@ import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   PaletteRecommender,
   type PaletteRecommenderDraft,
+  toCompleteAnswers,
 } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import {
@@ -27,22 +28,26 @@ import {
   GARMENT_LABEL_BY_TYPE,
   type GarmentType,
   type PaletteId,
+  type RecommenderAnswers,
   type StarterRoutine,
 } from "@/types/wardrobe";
 
 export interface OnboardingViewProps {
   initialPaletteId: PaletteId;
   initialColorAppetite?: ColorAppetite | undefined;
+  initialGuideAnswers?: RecommenderAnswers | undefined;
   initialRoutine?: StarterRoutine | undefined;
   onLoadStarterCapsule: (
     paletteId: PaletteId,
     routine: StarterRoutine,
     colorAppetite?: ColorAppetite,
+    paletteGuideAnswers?: RecommenderAnswers,
   ) => void;
   onStartEmpty: (
     paletteId: PaletteId,
     routine?: StarterRoutine,
     colorAppetite?: ColorAppetite,
+    paletteGuideAnswers?: RecommenderAnswers,
   ) => void;
 }
 
@@ -95,10 +100,17 @@ function getPalettePreviewSamples(
   ];
 }
 
+function scrollToTop() {
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo(0, 0);
+  }
+}
+
 /** Two-step editorial welcome flow: color palette direction, then schedule & climate sizing. */
 export function OnboardingView({
   initialPaletteId,
   initialColorAppetite,
+  initialGuideAnswers,
   initialRoutine,
   onLoadStarterCapsule,
   onStartEmpty,
@@ -109,9 +121,21 @@ export function OnboardingView({
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
   const [selectedColorAppetite, setSelectedColorAppetite] =
-    useState<ColorAppetite>(initialColorAppetite ?? DEFAULT_COLOR_APPETITE);
+    useState<ColorAppetite>(
+      initialColorAppetite ??
+        initialGuideAnswers?.colorAppetite ??
+        DEFAULT_COLOR_APPETITE,
+    );
   const [recommenderDraft, setRecommenderDraft] =
-    useState<PaletteRecommenderDraft>({});
+    useState<PaletteRecommenderDraft>(() =>
+      initialGuideAnswers
+        ? {
+            ...initialGuideAnswers,
+            colorAppetite:
+              initialColorAppetite ?? initialGuideAnswers.colorAppetite,
+          }
+        : {},
+    );
   const [hoveredSwatchName, setHoveredSwatchName] = useState<string | null>(
     null,
   );
@@ -132,6 +156,55 @@ export function OnboardingView({
   const previewSamples = getPalettePreviewSamples(selectedPalette);
   const summary = summarizeStarterCapsule(routine);
   const canLoadCapsule = hasActiveRoutineTier(routine);
+  const completeGuideAnswers = toCompleteAnswers(recommenderDraft);
+
+  function handleStepChange(nextStep: OnboardingStep) {
+    setStep(nextStep);
+    scrollToTop();
+  }
+
+  function getSwatchInteractionProps(swatchName: string) {
+    return {
+      onMouseEnter: () => setHoveredSwatchName(swatchName),
+      onMouseLeave: () =>
+        setHoveredSwatchName((prev) => (prev === swatchName ? null : prev)),
+      onFocus: () => setHoveredSwatchName(swatchName),
+      onBlur: () =>
+        setHoveredSwatchName((prev) => (prev === swatchName ? null : prev)),
+      onClick: () =>
+        setPinnedSwatchName((prev) =>
+          prev === swatchName ? null : swatchName,
+        ),
+    };
+  }
+
+  function handleLoadStarterCapsule() {
+    scrollToTop();
+    if (completeGuideAnswers !== null) {
+      onLoadStarterCapsule(
+        selectedPaletteId,
+        routine,
+        selectedColorAppetite,
+        completeGuideAnswers,
+      );
+      return;
+    }
+    onLoadStarterCapsule(selectedPaletteId, routine, selectedColorAppetite);
+  }
+
+  function handleStartEmpty() {
+    scrollToTop();
+    if (completeGuideAnswers !== null) {
+      onStartEmpty(
+        selectedPaletteId,
+        routine,
+        selectedColorAppetite,
+        completeGuideAnswers,
+      );
+      return;
+    }
+    onStartEmpty(selectedPaletteId, routine, selectedColorAppetite);
+  }
 
   if (step === "routine") {
     return (
@@ -144,7 +217,7 @@ export function OnboardingView({
               </p>
               <button
                 type="button"
-                onClick={() => setStep("palette")}
+                onClick={() => handleStepChange("palette")}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-surface hover:text-ink"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -207,22 +280,14 @@ export function OnboardingView({
             <button
               type="button"
               disabled={!canLoadCapsule}
-              onClick={() =>
-                onLoadStarterCapsule(
-                  selectedPaletteId,
-                  routine,
-                  selectedColorAppetite,
-                )
-              }
-              className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
+              onClick={handleLoadStarterCapsule}
+              className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors enabled:hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
             >
               Load Starter Capsule
             </button>
             <button
               type="button"
-              onClick={() =>
-                onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
-              }
+              onClick={handleStartEmpty}
               className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
             >
               Start Empty
@@ -451,23 +516,7 @@ export function OnboardingView({
                       aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
                       aria-pressed={isPinned}
                       title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
-                      onMouseEnter={() => setHoveredSwatchName(swatch.name)}
-                      onMouseLeave={() =>
-                        setHoveredSwatchName((prev) =>
-                          prev === swatch.name ? null : prev,
-                        )
-                      }
-                      onFocus={() => setHoveredSwatchName(swatch.name)}
-                      onBlur={() =>
-                        setHoveredSwatchName((prev) =>
-                          prev === swatch.name ? null : prev,
-                        )
-                      }
-                      onClick={() =>
-                        setPinnedSwatchName((prev) =>
-                          prev === swatch.name ? null : swatch.name,
-                        )
-                      }
+                      {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
                         "h-full flex-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink",
                         isInspected
@@ -482,15 +531,20 @@ export function OnboardingView({
 
               <div className="flex flex-wrap gap-1.5 pt-0.5">
                 {selectedPalette.swatches.map((swatch) => {
+                  const isPinned = pinnedSwatchName === swatch.name;
                   const isInspected = inspectedSwatch?.name === swatch.name;
                   return (
-                    <span
+                    <button
                       key={`${selectedPalette.id}-chip-${swatch.name}`}
+                      type="button"
+                      aria-pressed={isPinned}
+                      title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
+                      {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
                         "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
                         isInspected
                           ? "border-ink bg-surface-muted font-medium text-ink"
-                          : "border-hairline bg-canvas text-ink-muted",
+                          : "border-hairline bg-canvas text-ink-muted hover:border-ink/35 hover:text-ink",
                       )}
                     >
                       <span
@@ -499,7 +553,7 @@ export function OnboardingView({
                         style={{ backgroundColor: swatch.hex }}
                       />
                       <span>{swatch.name}</span>
-                    </span>
+                    </button>
                   );
                 })}
               </div>
@@ -532,16 +586,14 @@ export function OnboardingView({
         <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
           <button
             type="button"
-            onClick={() => setStep("routine")}
+            onClick={() => handleStepChange("routine")}
             className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink"
           >
             Continue
           </button>
           <button
             type="button"
-            onClick={() =>
-              onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
-            }
+            onClick={handleStartEmpty}
             className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
           >
             Start Empty

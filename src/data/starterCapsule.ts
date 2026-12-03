@@ -28,7 +28,8 @@ export type SemanticColorSlot =
   | "coolShirtTop"
   | "layerMid"
   | "accentPrimary"
-  | "accentSecondary";
+  | "accentSecondary"
+  | "accentTertiary";
 
 type SlotMap = Readonly<Record<SemanticColorSlot, string>>;
 
@@ -46,20 +47,22 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Pine Green",
     accentPrimary: "Dusty Teal",
     accentSecondary: "Burgundy",
+    accentTertiary: "Slate Blue",
   },
   "light-cool": {
     denimAnchor: "Slate Blue",
     darkNeutralAnchor: "Charcoal",
     chinoAnchor: "Taupe",
     earthAnchor: "Sage",
-    leatherPrimary: "Taupe",
-    leatherSecondary: "Charcoal",
+    leatherPrimary: "Dark Brown",
+    leatherSecondary: "Taupe",
     lightBaseTop: "Soft White",
     midNeutralTop: "Light Gray",
     coolShirtTop: "Dusty Blue",
-    layerMid: "Sage",
+    layerMid: "Dusty Blue",
     accentPrimary: "Dusty Teal",
     accentSecondary: "Plum",
+    accentTertiary: "Pine Green",
   },
   "deep-cool": {
     denimAnchor: "Navy",
@@ -74,6 +77,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Olive",
     accentPrimary: "Deep Teal",
     accentSecondary: "Burgundy",
+    accentTertiary: "Plum",
   },
   "crisp-cool": {
     denimAnchor: "Navy",
@@ -88,6 +92,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Charcoal",
     accentPrimary: "Burgundy",
     accentSecondary: "Emerald",
+    accentTertiary: "Royal Blue",
   },
   "light-warm": {
     denimAnchor: "Navy",
@@ -102,6 +107,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Sage",
     accentPrimary: "Terracotta",
     accentSecondary: "Teal",
+    accentTertiary: "Amber",
   },
   "mid-warm": {
     denimAnchor: "Dark Indigo",
@@ -116,6 +122,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Forest Green",
     accentPrimary: "Rust",
     accentSecondary: "Mustard",
+    accentTertiary: "Deep Teal",
   },
   "deep-warm": {
     denimAnchor: "Navy",
@@ -130,6 +137,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     layerMid: "Forest Green",
     accentPrimary: "Burgundy",
     accentSecondary: "Deep Teal",
+    accentTertiary: "Amber",
   },
   "crisp-warm": {
     denimAnchor: "Navy",
@@ -139,13 +147,16 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     leatherPrimary: "Camel",
     leatherSecondary: "Chocolate Brown",
     lightBaseTop: "Ivory",
-    midNeutralTop: "Sky Blue",
+    midNeutralTop: "Camel",
     coolShirtTop: "Sky Blue",
     layerMid: "Olive",
     accentPrimary: "Terracotta",
     accentSecondary: "Emerald",
+    accentTertiary: "Amber",
   },
 };
+
+type SlotSequence = readonly [SemanticColorSlot, ...SemanticColorSlot[]];
 
 interface StarterTemplate {
   readonly slotKey: string;
@@ -153,7 +164,10 @@ interface StarterTemplate {
   readonly season: Season;
   readonly titleSuffix: string;
   readonly notes: string;
-  readonly slotSequence: readonly [SemanticColorSlot, ...SemanticColorSlot[]];
+  readonly slotSequence: SlotSequence;
+  readonly slotSequenceByAppetite?: Partial<
+    Record<ColorAppetite, SlotSequence>
+  >;
 }
 
 const STARTER_TEMPLATES: readonly StarterTemplate[] = [
@@ -221,8 +235,8 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "denimAnchor",
       "chinoAnchor",
       "earthAnchor",
+      "midNeutralTop",
       "darkNeutralAnchor",
-      "layerMid",
       "denimAnchor",
     ],
   },
@@ -238,6 +252,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "denimAnchor",
       "earthAnchor",
       "chinoAnchor",
+      "midNeutralTop",
     ],
   },
   {
@@ -288,11 +303,36 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "midNeutralTop",
       "denimAnchor",
       "earthAnchor",
-      "lightBaseTop",
       "coolShirtTop",
-      "darkNeutralAnchor",
+      "accentPrimary",
       "layerMid",
+      "darkNeutralAnchor",
+      "accentSecondary",
     ],
+    slotSequenceByAppetite: {
+      minimal: [
+        "lightBaseTop",
+        "midNeutralTop",
+        "denimAnchor",
+        "earthAnchor",
+        "coolShirtTop",
+        "darkNeutralAnchor",
+        "layerMid",
+        "accentPrimary",
+      ],
+      rich: [
+        "lightBaseTop",
+        "midNeutralTop",
+        "denimAnchor",
+        "accentPrimary",
+        "layerMid",
+        "earthAnchor",
+        "coolShirtTop",
+        "accentSecondary",
+        "darkNeutralAnchor",
+        "accentTertiary",
+      ],
+    },
   },
   {
     slotKey: "base-tops-long-sleeve-tee",
@@ -304,10 +344,26 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: [
       "lightBaseTop",
       "midNeutralTop",
+      "accentPrimary",
       "coolShirtTop",
       "denimAnchor",
-      "earthAnchor",
     ],
+    slotSequenceByAppetite: {
+      minimal: [
+        "lightBaseTop",
+        "midNeutralTop",
+        "coolShirtTop",
+        "denimAnchor",
+        "earthAnchor",
+      ],
+      rich: [
+        "lightBaseTop",
+        "midNeutralTop",
+        "accentTertiary",
+        "coolShirtTop",
+        "accentPrimary",
+      ],
+    },
   },
   {
     slotKey: "base-tops-henley",
@@ -316,7 +372,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Henley",
     notes:
       "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
-    slotSequence: ["midNeutralTop", "denimAnchor"],
+    slotSequence: ["midNeutralTop", "accentSecondary"],
+    slotSequenceByAppetite: {
+      minimal: ["midNeutralTop", "denimAnchor"],
+      rich: ["accentTertiary", "midNeutralTop"],
+    },
   },
   {
     slotKey: "base-tops-ocbd",
@@ -342,7 +402,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Flannel Shirt",
     notes:
       "Double-brushed cotton flannel with subtle depth; worn buttoned or open over a tee.",
-    slotSequence: ["accentPrimary", "layerMid", "denimAnchor"],
+    slotSequence: ["accentPrimary", "accentSecondary", "layerMid"],
+    slotSequenceByAppetite: {
+      minimal: ["accentPrimary", "layerMid", "denimAnchor"],
+      rich: ["accentPrimary", "accentTertiary", "accentSecondary"],
+    },
   },
   {
     slotKey: "base-tops-short-sleeve-shirt",
@@ -353,10 +417,14 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Breathable linen-cotton slub weave with a relaxed drape and straight hem.",
     slotSequence: [
       "lightBaseTop",
-      "layerMid",
       "coolShirtTop",
+      "accentPrimary",
       "accentSecondary",
     ],
+    slotSequenceByAppetite: {
+      minimal: ["lightBaseTop", "coolShirtTop", "layerMid"],
+      rich: ["coolShirtTop", "accentPrimary", "lightBaseTop", "accentTertiary"],
+    },
   },
   {
     slotKey: "base-tops-polo",
@@ -371,6 +439,20 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "lightBaseTop",
       "midNeutralTop",
     ],
+    slotSequenceByAppetite: {
+      minimal: [
+        "denimAnchor",
+        "lightBaseTop",
+        "midNeutralTop",
+        "accentPrimary",
+      ],
+      rich: [
+        "accentSecondary",
+        "accentTertiary",
+        "denimAnchor",
+        "lightBaseTop",
+      ],
+    },
   },
   {
     slotKey: "layers-hoodie",
@@ -381,10 +463,24 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Mid-to-heavyweight loopback French terry or fleece hoodie (pullover or full-zip) with a clean structured hood.",
     slotSequence: [
       "darkNeutralAnchor",
+      "accentPrimary",
       "denimAnchor",
       "earthAnchor",
-      "midNeutralTop",
     ],
+    slotSequenceByAppetite: {
+      minimal: [
+        "darkNeutralAnchor",
+        "denimAnchor",
+        "earthAnchor",
+        "midNeutralTop",
+      ],
+      rich: [
+        "darkNeutralAnchor",
+        "accentPrimary",
+        "denimAnchor",
+        "accentTertiary",
+      ],
+    },
   },
   {
     slotKey: "layers-sweater",
@@ -394,11 +490,20 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
     slotSequence: [
-      "layerMid",
+      "accentPrimary",
       "denimAnchor",
       "darkNeutralAnchor",
-      "chinoAnchor",
+      "layerMid",
     ],
+    slotSequenceByAppetite: {
+      minimal: ["layerMid", "denimAnchor", "darkNeutralAnchor", "chinoAnchor"],
+      rich: [
+        "accentSecondary",
+        "accentTertiary",
+        "denimAnchor",
+        "darkNeutralAnchor",
+      ],
+    },
   },
   {
     slotKey: "layers-quarter-zip",
@@ -407,7 +512,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Quarter-Zip",
     notes:
       "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
-    slotSequence: ["accentPrimary", "denimAnchor"],
+    slotSequence: ["accentSecondary", "denimAnchor"],
+    slotSequenceByAppetite: {
+      minimal: ["darkNeutralAnchor", "denimAnchor"],
+      rich: ["accentPrimary", "accentTertiary"],
+    },
   },
   {
     slotKey: "layers-cardigan",
@@ -416,7 +525,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Cardigan",
     notes:
       "Substantial lambswool or cotton-merino knit that doubles as indoor outerwear.",
-    slotSequence: ["darkNeutralAnchor", "denimAnchor", "chinoAnchor"],
+    slotSequence: ["darkNeutralAnchor", "accentPrimary", "chinoAnchor"],
+    slotSequenceByAppetite: {
+      minimal: ["darkNeutralAnchor", "denimAnchor", "chinoAnchor"],
+      rich: ["accentTertiary", "darkNeutralAnchor", "chinoAnchor"],
+    },
   },
   {
     slotKey: "layers-overshirt",
@@ -425,7 +538,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Overshirt",
     notes:
       "Heavy 9-11oz brushed cotton twill cut slightly boxy to layer cleanly over knitwear.",
-    slotSequence: ["earthAnchor", "denimAnchor", "chinoAnchor"],
+    slotSequence: ["denimAnchor", "layerMid", "accentPrimary"],
+    slotSequenceByAppetite: {
+      minimal: ["denimAnchor", "earthAnchor", "chinoAnchor"],
+      rich: ["denimAnchor", "accentTertiary", "earthAnchor"],
+    },
   },
   {
     slotKey: "layers-blazer",
@@ -496,20 +613,34 @@ function getColorSequence(
   template: StarterTemplate,
   paletteId: PaletteId,
   palette: ColorPalette,
+  colorAppetite: ColorAppetite,
 ): readonly [string, ...string[]] {
   const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
   const activeNames = new Set(palette.swatches.map((swatch) => swatch.name));
   const fallbackColor = activeNames.has(slotMap.layerMid)
     ? slotMap.layerMid
     : slotMap.denimAnchor;
+  const sequence =
+    template.slotSequenceByAppetite?.[colorAppetite] ?? template.slotSequence;
   const deduped: string[] = [];
+  const seenSlots = new Set<SemanticColorSlot>();
+  const seenColors = new Set<string>();
 
-  for (const slot of template.slotSequence) {
+  for (const slot of sequence) {
     const candidate = slotMap[slot];
     const colorName = activeNames.has(candidate) ? candidate : fallbackColor;
-    if (deduped[deduped.length - 1] !== colorName) {
-      deduped.push(colorName);
+    const isIntentionalSlotRepeat = seenSlots.has(slot);
+    seenSlots.add(slot);
+
+    if (deduped[deduped.length - 1] === colorName) {
+      continue;
     }
+    if (!isIntentionalSlotRepeat && seenColors.has(colorName)) {
+      continue;
+    }
+
+    deduped.push(colorName);
+    seenColors.add(colorName);
   }
 
   const first = deduped[0];
@@ -554,6 +685,7 @@ function pickMissingColors(
   template: StarterTemplate,
   paletteId: PaletteId,
   palette: ColorPalette,
+  colorAppetite: ColorAppetite,
   existingItems: readonly WardrobeItem[],
   targetCount: number,
 ): string[] {
@@ -562,7 +694,12 @@ function pickMissingColors(
     return [];
   }
 
-  const colorList = getColorSequence(template, paletteId, palette);
+  const colorList = getColorSequence(
+    template,
+    paletteId,
+    palette,
+    colorAppetite,
+  );
   const remainingByColor = new Map<string, number>();
   for (const item of existingItems) {
     remainingByColor.set(
@@ -626,7 +763,12 @@ export function buildStarterCapsule(
       continue;
     }
 
-    const colorList = getColorSequence(template, paletteId, palette);
+    const colorList = getColorSequence(
+      template,
+      paletteId,
+      palette,
+      colorAppetite,
+    );
     for (let index = 0; index < count; index += 1) {
       const colorName = colorList[index % colorList.length] ?? colorList[0];
       items.push(buildTemplateItem(template, palette, colorName, usedIds));
@@ -682,6 +824,7 @@ export function planRoutineSync(
         template,
         paletteId,
         palette,
+        colorAppetite,
         existing,
         target,
       );
@@ -745,11 +888,13 @@ export function planRoutineSync(
           template,
           paletteId,
           palette,
+          colorAppetite,
           existingOfType,
           existingOfType.length + 1,
         );
         const colorName =
-          missingColors[0] ?? getColorSequence(template, paletteId, palette)[0];
+          missingColors[0] ??
+          getColorSequence(template, paletteId, palette, colorAppetite)[0];
         const newItem = buildTemplateItem(
           template,
           palette,

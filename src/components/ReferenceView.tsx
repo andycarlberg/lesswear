@@ -1,4 +1,12 @@
-import { Check, Copy, Download, RotateCcw, Upload } from "lucide-react";
+import {
+  AlertTriangle,
+  Check,
+  Copy,
+  Download,
+  RefreshCw,
+  RotateCcw,
+  Upload,
+} from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
@@ -20,7 +28,10 @@ import {
 } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
-import { COLOR_APPETITE_OPTIONS } from "@/lib/paletteRecommender";
+import {
+  COLOR_APPETITE_OPTIONS,
+  recommendPalette,
+} from "@/lib/paletteRecommender";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -121,6 +132,28 @@ export function ReferenceView({
   const [importFeedback, setImportFeedback] = useState<FeedbackMessage | null>(
     null,
   );
+  const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
+  const [reseedConfirmed, setReseedConfirmed] = useState(false);
+  const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
+
+  const totalItemCount = state.items.length;
+  const ownedItemCount = state.items.filter(
+    (item) => item.status === "Owned",
+  ).length;
+  const upgradeItemCount = state.items.filter(
+    (item) => item.status === "Upgrade",
+  ).length;
+  const investedItemCount = ownedItemCount + upgradeItemCount;
+  const requiresReseedAck = investedItemCount > 0;
+  const canConfirmReseed = !requiresReseedAck || reseedConfirmed;
+  const investedBreakdown =
+    ownedItemCount > 0 && upgradeItemCount > 0
+      ? `${ownedItemCount} Owned and ${upgradeItemCount} Upgrade`
+      : ownedItemCount > 0
+        ? `${ownedItemCount} Owned`
+        : upgradeItemCount > 0
+          ? `${upgradeItemCount} Upgrade`
+          : "";
 
   const activeColorAppetite =
     state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE;
@@ -128,6 +161,13 @@ export function ReferenceView({
     state.profile.activePaletteId,
     activeColorAppetite,
   );
+  const savedGuideAnswers = state.profile.paletteGuideAnswers;
+  const savedRecommendation = savedGuideAnswers
+    ? recommendPalette({
+        ...savedGuideAnswers,
+        colorAppetite: activeColorAppetite,
+      })
+    : null;
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
   const syncPlan = planRoutineSync(
@@ -139,6 +179,7 @@ export function ReferenceView({
   const hasSyncChanges =
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
+  const isSyncReady = hasSyncChanges && canSyncRoutine;
 
   function formatSyncSummary(): string {
     const parts: string[] = [];
@@ -157,7 +198,7 @@ export function ReferenceView({
 
   function formatSyncStatus(): string {
     if (!canSyncRoutine) {
-      return "Select at least one active style above before syncing your roadmap.";
+      return "Select at least one active style below before syncing your roadmap.";
     }
     if (hasSyncChanges) {
       return formatSyncSummary();
@@ -217,6 +258,17 @@ export function ReferenceView({
     }
   }
 
+  function handleReseedOpenChange(open: boolean) {
+    setReseedDialogOpen(open);
+    setReseedConfirmed(false);
+    setReseedBackupRequested(false);
+  }
+
+  function handleReseedBackup() {
+    handleExportJson();
+    setReseedBackupRequested(true);
+  }
+
   function handleImportClick() {
     fileInputRef.current?.click();
   }
@@ -272,13 +324,149 @@ export function ReferenceView({
           </p>
         </div>
 
-        <div className="mt-4">
+        <div className="mt-4 flex flex-col gap-3 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
+          <p className="text-xs leading-relaxed text-ink-muted">
+            {canSyncRoutine
+              ? `Want a fresh starter wardrobe tuned to ${activePalette.name}?`
+              : "Select at least one active style in Wardrobe Routine below before re-seeding."}
+          </p>
+
+          <AlertDialog
+            open={reseedDialogOpen}
+            onOpenChange={handleReseedOpenChange}
+          >
+            <AlertDialogTrigger asChild>
+              <button
+                type="button"
+                disabled={!canSyncRoutine}
+                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors enabled:hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>Re-seed starter capsule in {activePalette.name}</span>
+              </button>
+            </AlertDialogTrigger>
+
+            <AlertDialogContent className="sm:max-w-lg">
+              <AlertDialogHeader>
+                <AlertDialogTitle className="flex items-center gap-2">
+                  <AlertTriangle
+                    className="h-5 w-5 shrink-0 text-danger"
+                    aria-hidden="true"
+                  />
+                  <span>Re-seed starter capsule in {activePalette.name}?</span>
+                </AlertDialogTitle>
+                <AlertDialogDescription>
+                  Replaces all {totalItemCount}{" "}
+                  {totalItemCount === 1 ? "item" : "items"} with a fresh starter
+                  capsule in {activePalette.name}, starting every piece at Need.
+                  Your sizing notes, sock rules, personal style rules, and
+                  Palette Guide answers stay intact.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+
+              <div className="mt-4 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-3 text-xs leading-relaxed text-ink">
+                {requiresReseedAck ? (
+                  <p>
+                    <strong className="font-semibold text-danger">
+                      This cannot be undone.
+                    </strong>{" "}
+                    Your {investedBreakdown}{" "}
+                    {investedItemCount === 1 ? "piece" : "pieces"} (along with
+                    any custom colors or per-item notes) will be permanently
+                    removed.
+                  </p>
+                ) : (
+                  <p>
+                    <strong className="font-semibold text-danger">
+                      This replaces your current list.
+                    </strong>{" "}
+                    All {totalItemCount} unbought Need{" "}
+                    {totalItemCount === 1 ? "item" : "items"} (including any
+                    custom edits) will be replaced.
+                  </p>
+                )}
+              </div>
+
+              {totalItemCount > 0 ? (
+                <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p className="text-xs text-ink-muted">
+                    {reseedBackupRequested
+                      ? "Backup download requested—verify the saved file before re-seeding."
+                      : "Save a copy before replacing your wardrobe?"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleReseedBackup}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    {reseedBackupRequested ? (
+                      <Check
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Download
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {reseedBackupRequested
+                        ? "Backup download requested"
+                        : "Download backup JSON"}
+                    </span>
+                  </button>
+                </div>
+              ) : null}
+
+              {requiresReseedAck ? (
+                <label
+                  htmlFor={`${fieldIdPrefix}-reseed-ack`}
+                  className="mt-3 flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-xs leading-relaxed text-ink"
+                >
+                  <input
+                    id={`${fieldIdPrefix}-reseed-ack`}
+                    type="checkbox"
+                    checked={reseedConfirmed}
+                    onChange={(event) =>
+                      setReseedConfirmed(event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-danger"
+                  />
+                  <span>
+                    I understand this permanently replaces my{" "}
+                    {investedBreakdown}{" "}
+                    {investedItemCount === 1 ? "piece" : "pieces"}.
+                  </span>
+                </label>
+              ) : null}
+
+              <AlertDialogFooter>
+                <AlertDialogCancel>Cancel</AlertDialogCancel>
+                <AlertDialogAction
+                  disabled={!canConfirmReseed}
+                  onClick={() => onResetAndReseed(activePalette.id)}
+                  className="bg-danger text-surface disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  Re-seed starter capsule
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        </div>
+
+        <div className="mt-5">
           <PaletteRecommender
             mode="collapsible"
             activePaletteId={activePalette.id}
             activeColorAppetite={activeColorAppetite}
-            onSelectPalette={(paletteId, colorAppetite) =>
-              onUpdateProfile({ activePaletteId: paletteId, colorAppetite })
+            savedAnswers={savedGuideAnswers}
+            onSelectPalette={(paletteId, colorAppetite, answers) =>
+              onUpdateProfile({
+                activePaletteId: paletteId,
+                colorAppetite,
+                ...(answers ? { paletteGuideAnswers: answers } : {}),
+              })
             }
           />
         </div>
@@ -288,6 +476,13 @@ export function ReferenceView({
           {PALETTES.map((basePalette) => {
             const palette = resolvePalette(basePalette.id, activeColorAppetite);
             const isSelected = palette.id === activePalette.id;
+            const guideMatchLabel =
+              savedRecommendation?.primary.palette.id === palette.id
+                ? "Best match"
+                : savedRecommendation?.isRunnerUpClose &&
+                    savedRecommendation.runnerUp.palette.id === palette.id
+                  ? "Also close"
+                  : null;
             return (
               <button
                 key={palette.id}
@@ -301,9 +496,16 @@ export function ReferenceView({
                 }
               >
                 <div className="flex w-full items-baseline justify-between gap-2">
-                  <span className="text-sm font-medium text-ink">
-                    {palette.name}
-                  </span>
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-medium text-ink">
+                      {palette.name}
+                    </span>{" "}
+                    {guideMatchLabel ? (
+                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium tracking-[0.06em] text-ink-muted uppercase">
+                        {guideMatchLabel}
+                      </span>
+                    ) : null}
+                  </span>{" "}
                   <span className="text-xs text-ink-muted">
                     {palette.subtitle}
                   </span>
@@ -423,50 +625,6 @@ export function ReferenceView({
             </ul>
           </div>
         </div>
-
-        <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
-          <p className="text-xs leading-relaxed text-ink-muted">
-            {canSyncRoutine
-              ? `Want a fresh starter wardrobe tuned to ${activePalette.name}? Re-seed explicitly below.`
-              : "Select at least one active style in Wardrobe Routine below before re-seeding."}
-          </p>
-
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <button
-                type="button"
-                disabled={!canSyncRoutine}
-                className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
-              >
-                <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Re-seed starter capsule in {activePalette.name}</span>
-              </button>
-            </AlertDialogTrigger>
-
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>
-                  Re-seed starter capsule in {activePalette.name}?
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  This replaces your current wardrobe items with a starter
-                  capsule tailored to your saved routine in {activePalette.name}
-                  , with every item starting at Need. Your sizing notes, sock
-                  rules, and personal style rules stay intact.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  onClick={() => onResetAndReseed(activePalette.id)}
-                >
-                  Re-seed starter capsule
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        </div>
       </section>
 
       <section
@@ -486,32 +644,50 @@ export function ReferenceView({
           </p>
         </div>
 
-        <div className="mt-4">
-          <RoutineSelector
-            value={currentRoutine}
-            onChange={(nextRoutine) =>
-              onUpdateProfile({ starterRoutine: nextRoutine })
-            }
-          />
-        </div>
-
-        <div className="mt-5 flex flex-col gap-3 border-t border-hairline pt-4 sm:flex-row sm:items-center sm:justify-between">
+        <div
+          className={cn(
+            "mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
+            isSyncReady
+              ? "rounded-lg border border-ink/25 bg-surface-muted p-3.5 sm:px-4"
+              : "rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:px-4",
+          )}
+        >
           <p
             aria-live="polite"
             aria-atomic="true"
-            className="text-xs leading-relaxed text-ink-muted"
+            className={cn(
+              "leading-relaxed",
+              isSyncReady
+                ? "text-sm font-medium text-ink"
+                : "text-xs text-ink-muted",
+            )}
           >
             {formatSyncStatus()}
           </p>
 
           <button
             type="button"
-            disabled={!hasSyncChanges || !canSyncRoutine}
+            disabled={!isSyncReady}
             onClick={() => onSyncRoutine(currentRoutine)}
-            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-45"
+            className={cn(
+              "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md px-4 py-2 text-sm font-medium",
+              isSyncReady
+                ? "bg-ink text-surface transition-opacity hover:opacity-90"
+                : "border border-hairline bg-canvas text-ink transition-colors disabled:cursor-not-allowed disabled:opacity-45",
+            )}
           >
-            Sync roadmap to routine
+            <RefreshCw className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Sync roadmap to routine</span>
           </button>
+        </div>
+
+        <div className="mt-5">
+          <RoutineSelector
+            value={currentRoutine}
+            onChange={(nextRoutine) =>
+              onUpdateProfile({ starterRoutine: nextRoutine })
+            }
+          />
         </div>
       </section>
 

@@ -37,8 +37,13 @@ export interface PaletteRecommenderProps {
   activeColorAppetite: ColorAppetite;
   mode: "live" | "collapsible";
   draft?: PaletteRecommenderDraft | undefined;
+  savedAnswers?: RecommenderAnswers | undefined;
   onDraftChange?: ((nextDraft: PaletteRecommenderDraft) => void) | undefined;
-  onSelectPalette: (paletteId: PaletteId, colorAppetite: ColorAppetite) => void;
+  onSelectPalette: (
+    paletteId: PaletteId,
+    colorAppetite: ColorAppetite,
+    answers?: RecommenderAnswers,
+  ) => void;
 }
 
 interface QuestionGroupProps<T extends string> {
@@ -105,7 +110,7 @@ function QuestionGroup<T extends string>({
   );
 }
 
-function toCompleteAnswers(
+export function toCompleteAnswers(
   draft: PaletteRecommenderDraft,
 ): RecommenderAnswers | null {
   if (
@@ -145,6 +150,7 @@ export function PaletteRecommender({
   activeColorAppetite,
   mode,
   draft: controlledDraft,
+  savedAnswers,
   onDraftChange,
   onSelectPalette,
 }: PaletteRecommenderProps) {
@@ -259,7 +265,27 @@ export function PaletteRecommender({
     if (!completeAnswers) {
       return;
     }
-    onSelectPalette(validPreviewId, completeAnswers.colorAppetite);
+    onSelectPalette(
+      validPreviewId,
+      completeAnswers.colorAppetite,
+      completeAnswers,
+    );
+    setIsOpen(false);
+  }
+
+  function handleToggleOpen() {
+    if (!isOpen) {
+      if (!controlledDraft) {
+        setInternalDraft(
+          savedAnswers
+            ? { ...savedAnswers, colorAppetite: activeColorAppetite }
+            : {},
+        );
+      }
+      setPreviewPaletteId(activePaletteId);
+      setIsOpen(true);
+      return;
+    }
     setIsOpen(false);
   }
 
@@ -448,23 +474,54 @@ export function PaletteRecommender({
     return guidePanel;
   }
 
+  const savedRecommendation = savedAnswers
+    ? recommendPalette({
+        ...savedAnswers,
+        colorAppetite: activeColorAppetite,
+      })
+    : null;
+
   return (
     <div className="space-y-3">
-      <button
-        type="button"
-        aria-expanded={isOpen}
-        aria-controls={panelId}
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
-      >
-        <Compass
-          className="h-4 w-4 shrink-0 text-ink-muted"
-          aria-hidden="true"
-        />
-        <span>
-          {isOpen ? "Hide palette guide" : "Not sure? Find your palette"}
-        </span>
-      </button>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={panelId}
+          onClick={handleToggleOpen}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+        >
+          <Compass
+            className="h-4 w-4 shrink-0 text-ink-muted"
+            aria-hidden="true"
+          />
+          <span>
+            {isOpen
+              ? "Hide palette guide"
+              : savedAnswers
+                ? "Edit palette guide"
+                : "Not sure? Find your palette"}
+          </span>
+        </button>
+
+        {!isOpen && savedRecommendation ? (
+          <p className="text-xs text-ink-muted">
+            Guide match:{" "}
+            <span className="font-medium text-ink">
+              {savedRecommendation.primary.palette.name}
+            </span>
+            {savedRecommendation.isRunnerUpClose ? (
+              <>
+                {" "}
+                · Also close:{" "}
+                <span className="font-medium text-ink">
+                  {savedRecommendation.runnerUp.palette.name}
+                </span>
+              </>
+            ) : null}
+          </p>
+        ) : null}
+      </div>
 
       {isOpen ? guidePanel : null}
     </div>
