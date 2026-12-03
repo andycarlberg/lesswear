@@ -1,10 +1,37 @@
-# Lesswear
+<div align="center">
+  <a href="https://lesswear.app">
+    <img src="public/favicon.svg" alt="Lesswear logo" width="88" height="88" />
+  </a>
 
-**[lesswear.app](https://lesswear.app)** — a free, open-source, offline-first visual wardrobe roadmap.
+  <h1>Lesswear</h1>
 
-Lesswear helps you build a cohesive wardrobe that works together on autopilot: see what you already own, spot what is missing, and check which colors actually belong when you are standing in front of a store rack—without accounts, cloud sync, clothing photos, or affiliate links.
+  <p>
+    <strong>A free, open-source, offline-first visual wardrobe roadmap.</strong><br />
+    Build a cohesive wardrobe that works together on autopilot—grounded in color science, sized to your actual week, and ready at the store rack.
+  </p>
 
-Most closet apps turn into daily maintenance chores (photographing clothes on hangers, logging outfits, tracking laundry). Lesswear solves the harder, higher-leverage problem up front: **deciding what belongs in your closet before you buy**. Everything lives locally in your browser (`localStorage`), installs to your phone home screen as an offline PWA, and exports cleanly to plain-English Markdown or JSON backups whenever you want it.
+  <p>
+    <a href="https://lesswear.app"><strong>Open lesswear.app →</strong></a>
+    &nbsp;&nbsp;·&nbsp;&nbsp;
+    <a href="#how-it-works">How It Works</a>
+    &nbsp;&nbsp;·&nbsp;&nbsp;
+    <a href="#what-lesswear-intentionally-doesnt-do">Philosophy</a>
+    &nbsp;&nbsp;·&nbsp;&nbsp;
+    <a href="#local-development--testing">Local Dev</a>
+  </p>
+
+  <p>
+    <sub>100% Offline PWA &nbsp;·&nbsp; No Accounts or Cloud &nbsp;·&nbsp; No Photos or Tracking &nbsp;·&nbsp; <a href="LICENSE">GPL-3.0</a></sub>
+  </p>
+</div>
+
+---
+
+Most closet apps turn into daily maintenance chores—photographing clothes on hangers, logging outfits, tracking laundry. Lesswear solves the harder, higher-leverage problem up front: **deciding what belongs in your closet before you buy**. Everything lives locally in your browser (`localStorage`), installs to your phone home screen as an offline PWA, and exports cleanly to plain-English Markdown or JSON backups whenever you want it.
+
+| Color Science, Not Guesswork                                                                                                                   | Sized to Your Week                                                                                                                              | Built for the Store Rack                                                                                                                            |
+| :--------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6-question offline Munsell guide mapping to 8 biological palettes, large in-store swatches, and store-tag color names—no selfies or hex codes. | Starter counts derived from your weekly routine and climate, pooling crossover staples automatically and syncing without touching owned pieces. | 29 minimalist garment silhouettes, one-tap `Need → Owned → Upgrade` tracking, and plain-English Markdown or JSON export—100% local in your browser. |
 
 ## How It Works
 
