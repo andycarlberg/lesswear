@@ -840,9 +840,13 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
         Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     fireEvent.click(reseedTrigger);
-    fireEvent.click(
-      screen.getByRole("button", { name: "Re-seed starter capsule" }),
-    );
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    const confirmNeedReseed = screen.getByRole("button", {
+      name: "Re-seed starter capsule",
+    }) as HTMLButtonElement;
+    expect(confirmNeedReseed.disabled).toBe(false);
+    expect(confirmNeedReseed.className).toContain("bg-danger");
+    fireEvent.click(confirmNeedReseed);
     expect(onResetAndReseed).toHaveBeenCalledTimes(1);
     expect(onResetAndReseed).toHaveBeenCalledWith("mid-warm");
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -919,6 +923,111 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     }) as HTMLButtonElement;
     expect(syncButton.disabled).toBe(true);
     expect(syncButton.className).not.toContain("bg-ink");
+  });
+
+  it("guards Re-seed with danger styling, exact Owned/Upgrade blast radius, inline JSON backup, and acknowledgment checkbox when Owned or Upgrade items exist", () => {
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool").map((item, index) => {
+      if (index === 0 || index === 1) {
+        return { ...item, status: "Owned" as const };
+      }
+      if (index === 2) {
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
+    const state = {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        starterRoutine: DEFAULT_STARTER_ROUTINE,
+      },
+    };
+    const onResetAndReseed = vi.fn();
+    const onExportJson = vi.fn(() => '{"schemaVersion":1}');
+    const createObjectUrlSpy = vi
+      .spyOn(URL, "createObjectURL")
+      .mockReturnValue("blob:backup");
+    const revokeObjectUrlSpy = vi
+      .spyOn(URL, "revokeObjectURL")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: () => {},
+          onResetAndReseed,
+          onSyncRoutine: () => {},
+          onExportJson,
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Re-seed starter capsule in Classic Cool",
+        }),
+      );
+
+      const dialog = screen.getByRole("alertdialog");
+      expect(dialog.textContent).toContain("2 Owned and 1 Upgrade");
+      const confirmButton = within(dialog).getByRole("button", {
+        name: "Re-seed starter capsule",
+      }) as HTMLButtonElement;
+      expect(confirmButton.className).toContain("bg-danger");
+      expect(confirmButton.disabled).toBe(true);
+
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: /Download backup JSON/i }),
+      );
+      expect(onExportJson).toHaveBeenCalledTimes(1);
+      expect(
+        within(dialog).getByRole("button", { name: /Backup downloaded/i }),
+      ).toBeTruthy();
+      expect(onResetAndReseed).not.toHaveBeenCalled();
+
+      const ackCheckbox = within(dialog).getByRole("checkbox", {
+        name: /2 Owned and 1 Upgrade/i,
+      }) as HTMLInputElement;
+      expect(ackCheckbox.checked).toBe(false);
+      fireEvent.click(ackCheckbox);
+      expect(confirmButton.disabled).toBe(false);
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: "Re-seed starter capsule in Classic Cool",
+        }),
+      );
+
+      const reopenedDialog = screen.getByRole("alertdialog");
+      const reopenedConfirm = within(reopenedDialog).getByRole("button", {
+        name: "Re-seed starter capsule",
+      }) as HTMLButtonElement;
+      const reopenedCheckbox = within(reopenedDialog).getByRole("checkbox", {
+        name: /2 Owned and 1 Upgrade/i,
+      }) as HTMLInputElement;
+      expect(reopenedCheckbox.checked).toBe(false);
+      expect(reopenedConfirm.disabled).toBe(true);
+      expect(
+        within(reopenedDialog).getByRole("button", {
+          name: /Download backup JSON/i,
+        }),
+      ).toBeTruthy();
+
+      fireEvent.click(reopenedCheckbox);
+      expect(reopenedConfirm.disabled).toBe(false);
+      fireEvent.click(reopenedConfirm);
+      expect(onResetAndReseed).toHaveBeenCalledTimes(1);
+      expect(onResetAndReseed).toHaveBeenCalledWith("mid-cool");
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    } finally {
+      createObjectUrlSpy.mockRestore();
+      revokeObjectUrlSpy.mockRestore();
+    }
   });
 });
 
