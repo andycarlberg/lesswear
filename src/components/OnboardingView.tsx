@@ -121,7 +121,11 @@ export function OnboardingView({
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
   const [selectedColorAppetite, setSelectedColorAppetite] =
-    useState<ColorAppetite>(initialColorAppetite ?? DEFAULT_COLOR_APPETITE);
+    useState<ColorAppetite>(
+      initialColorAppetite ??
+        initialGuideAnswers?.colorAppetite ??
+        DEFAULT_COLOR_APPETITE,
+    );
   const [recommenderDraft, setRecommenderDraft] =
     useState<PaletteRecommenderDraft>(() =>
       initialGuideAnswers

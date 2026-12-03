@@ -134,7 +134,7 @@ export function ReferenceView({
   );
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
   const [reseedConfirmed, setReseedConfirmed] = useState(false);
-  const [reseedBackupSaved, setReseedBackupSaved] = useState(false);
+  const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
 
   const totalItemCount = state.items.length;
   const ownedItemCount = state.items.filter(
@@ -261,12 +261,12 @@ export function ReferenceView({
   function handleReseedOpenChange(open: boolean) {
     setReseedDialogOpen(open);
     setReseedConfirmed(false);
-    setReseedBackupSaved(false);
+    setReseedBackupRequested(false);
   }
 
   function handleReseedBackup() {
     handleExportJson();
-    setReseedBackupSaved(true);
+    setReseedBackupRequested(true);
   }
 
   function handleImportClick() {
@@ -390,8 +390,8 @@ export function ReferenceView({
               {totalItemCount > 0 ? (
                 <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
                   <p className="text-xs text-ink-muted">
-                    {reseedBackupSaved
-                      ? "JSON backup downloaded—safe to proceed."
+                    {reseedBackupRequested
+                      ? "Backup download requested—verify the saved file before re-seeding."
                       : "Save a copy before replacing your wardrobe?"}
                   </p>
                   <button
@@ -399,7 +399,7 @@ export function ReferenceView({
                     onClick={handleReseedBackup}
                     className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
                   >
-                    {reseedBackupSaved ? (
+                    {reseedBackupRequested ? (
                       <Check
                         className="h-3.5 w-3.5 shrink-0"
                         aria-hidden="true"
@@ -411,8 +411,8 @@ export function ReferenceView({
                       />
                     )}
                     <span>
-                      {reseedBackupSaved
-                        ? "Backup downloaded"
+                      {reseedBackupRequested
+                        ? "Backup download requested"
                         : "Download backup JSON"}
                     </span>
                   </button>

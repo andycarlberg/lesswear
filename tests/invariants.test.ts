@@ -1005,8 +1005,13 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       );
       expect(onExportJson).toHaveBeenCalledTimes(1);
       expect(
-        within(dialog).getByRole("button", { name: /Backup downloaded/i }),
+        within(dialog).getByRole("button", {
+          name: /Backup download requested/i,
+        }),
       ).toBeTruthy();
+      expect(dialog.textContent).toContain(
+        "verify the saved file before re-seeding",
+      );
       expect(onResetAndReseed).not.toHaveBeenCalled();
 
       const ackCheckbox = within(dialog).getByRole("checkbox", {
@@ -1501,6 +1506,39 @@ describe("expanded palette UI invariants", () => {
     // Explicit Reset still clears all draft answers
     fireEvent.click(screen.getByRole("button", { name: /^Reset$/i }));
     expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+  });
+
+  it("initializes onboarding color appetite from saved guide answers when no explicit initialColorAppetite is provided", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const initialGuideAnswers = {
+      skinDepth: "fair" as const,
+      hairColor: "red-auburn" as const,
+      eyeColor: "bright-light" as const,
+      undertone: "warm" as const,
+      blackWhiteTest: "sharp" as const,
+      colorAppetite: "rich" as const,
+    };
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "light-warm",
+        initialGuideAnswers,
+        onLoadStarterCapsule,
+        onStartEmpty: () => {},
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+    );
+
+    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+      "light-warm",
+      expect.anything(),
+      "rich",
+      initialGuideAnswers,
+    );
   });
 
   it("propagates Q6 appetite changes immediately in live mode even before all 6 questions are answered", () => {
