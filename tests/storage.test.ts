@@ -790,4 +790,97 @@ describe("useWardrobeStore", () => {
       storageError: null,
     });
   });
+
+  it("round-trips and validates profile.paletteGuideAnswers and persists across loadStarterCapsule and startEmpty", () => {
+    const sampleAnswers = {
+      skinDepth: "deep",
+      hairColor: "dark-black",
+      eyeColor: "dark-brown",
+      undertone: "warm",
+      blackWhiteTest: "sharp",
+      colorAppetite: "rich",
+    } as const;
+
+    const withAnswers: AppState = {
+      ...makeSampleState(),
+      profile: {
+        ...makeSampleState().profile,
+        paletteGuideAnswers: sampleAnswers,
+      },
+    };
+    const exported = exportStateJson(withAnswers);
+    const imported = importStateJson(exported);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state.profile.paletteGuideAnswers).toEqual(sampleAnswers);
+    }
+
+    // Backwards-compatible: omitting paletteGuideAnswers remains valid
+    const withoutAnswers = validateAppState(makeSampleState());
+    expect(withoutAnswers.ok).toBe(true);
+    if (withoutAnswers.ok) {
+      expect(withoutAnswers.state.profile.paletteGuideAnswers).toBeUndefined();
+    }
+
+    // Invalid shapes or enum values fail loudly
+    expect(
+      validateAppState({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          paletteGuideAnswers: "bad",
+        },
+      }).ok,
+    ).toBe(false);
+
+    expect(
+      validateAppState({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          paletteGuideAnswers: {
+            ...sampleAnswers,
+            undertone: "bad",
+          },
+        },
+      }).ok,
+    ).toBe(false);
+
+    window.localStorage.clear();
+    const { result } = renderHook(() => useWardrobeStore());
+    act(() => {
+      result.current.loadStarterCapsule(
+        "deep-warm",
+        undefined,
+        "rich",
+        sampleAnswers,
+      );
+    });
+    expect(result.current.state.profile.paletteGuideAnswers).toEqual(
+      sampleAnswers,
+    );
+    expect(loadAppState().state.profile.paletteGuideAnswers).toEqual(
+      sampleAnswers,
+    );
+
+    const emptyAnswers = {
+      ...sampleAnswers,
+      undertone: "cool",
+      colorAppetite: "minimal",
+    } as const;
+    act(() => {
+      result.current.startEmpty(
+        "crisp-cool",
+        undefined,
+        "minimal",
+        emptyAnswers,
+      );
+    });
+    expect(result.current.state.profile.paletteGuideAnswers).toEqual(
+      emptyAnswers,
+    );
+    expect(loadAppState().state.profile.paletteGuideAnswers).toEqual(
+      emptyAnswers,
+    );
+  });
 });

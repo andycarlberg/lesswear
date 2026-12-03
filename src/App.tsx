@@ -155,6 +155,7 @@ function WardrobeApp() {
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
           initialColorAppetite={state.profile.colorAppetite}
+          initialGuideAnswers={state.profile.paletteGuideAnswers}
           initialRoutine={state.profile.starterRoutine}
           onLoadStarterCapsule={loadStarterCapsule}
           onStartEmpty={startEmpty}

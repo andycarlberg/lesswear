@@ -27,7 +27,10 @@ import {
 } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
-import { COLOR_APPETITE_OPTIONS } from "@/lib/paletteRecommender";
+import {
+  COLOR_APPETITE_OPTIONS,
+  recommendPalette,
+} from "@/lib/paletteRecommender";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -135,6 +138,13 @@ export function ReferenceView({
     state.profile.activePaletteId,
     activeColorAppetite,
   );
+  const savedGuideAnswers = state.profile.paletteGuideAnswers;
+  const savedRecommendation = savedGuideAnswers
+    ? recommendPalette({
+        ...savedGuideAnswers,
+        colorAppetite: activeColorAppetite,
+      })
+    : null;
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
   const syncPlan = planRoutineSync(
@@ -329,8 +339,13 @@ export function ReferenceView({
             mode="collapsible"
             activePaletteId={activePalette.id}
             activeColorAppetite={activeColorAppetite}
-            onSelectPalette={(paletteId, colorAppetite) =>
-              onUpdateProfile({ activePaletteId: paletteId, colorAppetite })
+            savedAnswers={savedGuideAnswers}
+            onSelectPalette={(paletteId, colorAppetite, answers) =>
+              onUpdateProfile({
+                activePaletteId: paletteId,
+                colorAppetite,
+                ...(answers ? { paletteGuideAnswers: answers } : {}),
+              })
             }
           />
         </div>
@@ -340,6 +355,13 @@ export function ReferenceView({
           {PALETTES.map((basePalette) => {
             const palette = resolvePalette(basePalette.id, activeColorAppetite);
             const isSelected = palette.id === activePalette.id;
+            const guideMatchLabel =
+              savedRecommendation?.primary.palette.id === palette.id
+                ? "Best match"
+                : savedRecommendation?.isRunnerUpClose &&
+                    savedRecommendation.runnerUp.palette.id === palette.id
+                  ? "Also close"
+                  : null;
             return (
               <button
                 key={palette.id}
@@ -353,9 +375,16 @@ export function ReferenceView({
                 }
               >
                 <div className="flex w-full items-baseline justify-between gap-2">
-                  <span className="text-sm font-medium text-ink">
-                    {palette.name}
-                  </span>
+                  <span className="inline-flex flex-wrap items-center gap-1.5">
+                    <span className="text-sm font-medium text-ink">
+                      {palette.name}
+                    </span>{" "}
+                    {guideMatchLabel ? (
+                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium tracking-[0.06em] text-ink-muted uppercase">
+                        {guideMatchLabel}
+                      </span>
+                    ) : null}
+                  </span>{" "}
                   <span className="text-xs text-ink-muted">
                     {palette.subtitle}
                   </span>

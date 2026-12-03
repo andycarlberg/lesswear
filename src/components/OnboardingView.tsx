@@ -4,6 +4,7 @@ import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   PaletteRecommender,
   type PaletteRecommenderDraft,
+  toCompleteAnswers,
 } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import {
@@ -27,22 +28,26 @@ import {
   GARMENT_LABEL_BY_TYPE,
   type GarmentType,
   type PaletteId,
+  type RecommenderAnswers,
   type StarterRoutine,
 } from "@/types/wardrobe";
 
 export interface OnboardingViewProps {
   initialPaletteId: PaletteId;
   initialColorAppetite?: ColorAppetite | undefined;
+  initialGuideAnswers?: RecommenderAnswers | undefined;
   initialRoutine?: StarterRoutine | undefined;
   onLoadStarterCapsule: (
     paletteId: PaletteId,
     routine: StarterRoutine,
     colorAppetite?: ColorAppetite,
+    paletteGuideAnswers?: RecommenderAnswers,
   ) => void;
   onStartEmpty: (
     paletteId: PaletteId,
     routine?: StarterRoutine,
     colorAppetite?: ColorAppetite,
+    paletteGuideAnswers?: RecommenderAnswers,
   ) => void;
 }
 
@@ -99,6 +104,7 @@ function getPalettePreviewSamples(
 export function OnboardingView({
   initialPaletteId,
   initialColorAppetite,
+  initialGuideAnswers,
   initialRoutine,
   onLoadStarterCapsule,
   onStartEmpty,
@@ -111,7 +117,15 @@ export function OnboardingView({
   const [selectedColorAppetite, setSelectedColorAppetite] =
     useState<ColorAppetite>(initialColorAppetite ?? DEFAULT_COLOR_APPETITE);
   const [recommenderDraft, setRecommenderDraft] =
-    useState<PaletteRecommenderDraft>({});
+    useState<PaletteRecommenderDraft>(() =>
+      initialGuideAnswers
+        ? {
+            ...initialGuideAnswers,
+            colorAppetite:
+              initialColorAppetite ?? initialGuideAnswers.colorAppetite,
+          }
+        : {},
+    );
   const [hoveredSwatchName, setHoveredSwatchName] = useState<string | null>(
     null,
   );
@@ -132,6 +146,33 @@ export function OnboardingView({
   const previewSamples = getPalettePreviewSamples(selectedPalette);
   const summary = summarizeStarterCapsule(routine);
   const canLoadCapsule = hasActiveRoutineTier(routine);
+  const completeGuideAnswers = toCompleteAnswers(recommenderDraft);
+
+  function handleLoadStarterCapsule() {
+    if (completeGuideAnswers !== null) {
+      onLoadStarterCapsule(
+        selectedPaletteId,
+        routine,
+        selectedColorAppetite,
+        completeGuideAnswers,
+      );
+      return;
+    }
+    onLoadStarterCapsule(selectedPaletteId, routine, selectedColorAppetite);
+  }
+
+  function handleStartEmpty() {
+    if (completeGuideAnswers !== null) {
+      onStartEmpty(
+        selectedPaletteId,
+        routine,
+        selectedColorAppetite,
+        completeGuideAnswers,
+      );
+      return;
+    }
+    onStartEmpty(selectedPaletteId, routine, selectedColorAppetite);
+  }
 
   if (step === "routine") {
     return (
@@ -207,22 +248,14 @@ export function OnboardingView({
             <button
               type="button"
               disabled={!canLoadCapsule}
-              onClick={() =>
-                onLoadStarterCapsule(
-                  selectedPaletteId,
-                  routine,
-                  selectedColorAppetite,
-                )
-              }
+              onClick={handleLoadStarterCapsule}
               className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink disabled:cursor-not-allowed disabled:opacity-45"
             >
               Load Starter Capsule
             </button>
             <button
               type="button"
-              onClick={() =>
-                onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
-              }
+              onClick={handleStartEmpty}
               className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
             >
               Start Empty
@@ -539,9 +572,7 @@ export function OnboardingView({
           </button>
           <button
             type="button"
-            onClick={() =>
-              onStartEmpty(selectedPaletteId, routine, selectedColorAppetite)
-            }
+            onClick={handleStartEmpty}
             className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
           >
             Start Empty

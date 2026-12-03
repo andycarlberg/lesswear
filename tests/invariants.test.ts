@@ -1513,7 +1513,166 @@ describe("expanded palette UI invariants", () => {
     expect(onUpdateProfile).toHaveBeenCalledWith({
       activePaletteId: "crisp-warm",
       colorAppetite: "rich",
+      paletteGuideAnswers: {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "rich",
+      },
     });
     expect(state.items).toEqual(itemsSnapshot);
+  });
+
+  it("persists completed guide answers from OnboardingView and surfaces saved answers and original matches in ReferenceView", () => {
+    const onStartEmpty = vi.fn();
+    const { unmount } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Deep \/ Dark/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Dark brown \/ Black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Medium to dark brown \/ black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Gold & earthy tones/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Sharp & effortless/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Mostly neutrals/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "deep-warm",
+      DEFAULT_STARTER_ROUTINE,
+      "minimal",
+      {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "minimal",
+      },
+    );
+    unmount();
+
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const savedState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+      profile: {
+        ...baseState.profile,
+        activePaletteId: "mid-cool" as const,
+        colorAppetite: "balanced" as const,
+        paletteGuideAnswers: {
+          skinDepth: "deep" as const,
+          hairColor: "dark-black" as const,
+          eyeColor: "dark-brown" as const,
+          undertone: "warm" as const,
+          blackWhiteTest: "sharp" as const,
+          colorAppetite: "minimal" as const,
+        },
+      },
+    };
+
+    render(
+      createElement(ReferenceView, {
+        state: savedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: savedState }),
+      }),
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /Edit palette guide/i,
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      screen.queryByRole("button", { name: /Not sure\? Find your palette/i }),
+    ).toBeNull();
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Deep Warm",
+    );
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Crisp Warm",
+    );
+
+    const deepWarmOption = screen.getByRole("button", {
+      name: /^Deep Warm\b/i,
+    });
+    const crispWarmOption = screen.getByRole("button", {
+      name: /^Crisp Warm\b/i,
+    });
+    const classicCoolOption = screen.getByRole("button", {
+      name: /^Classic Cool\b/i,
+    });
+    expect(deepWarmOption.textContent).toContain("Best match");
+    expect(crispWarmOption.textContent).toContain("Also close");
+    expect(classicCoolOption.textContent).not.toContain("Best match");
+    expect(classicCoolOption.textContent).not.toContain("Also close");
+
+    fireEvent.click(trigger);
+    const guidePanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(guidePanel).not.toBeNull();
+    if (!guidePanel) {
+      return;
+    }
+
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^Subtle, muted accents/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel).getByRole("group", { name: "Recommended palettes" }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Reset$/i }),
+    );
+    expect(within(guidePanel).getByText(/0 of 6 answered/i)).toBeTruthy();
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    // Closing and reopening restores saved answers cleanly
+    fireEvent.click(
+      screen.getByRole("button", { name: /Hide palette guide/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Edit palette guide/i }),
+    );
+    const reopenedPanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(reopenedPanel).not.toBeNull();
+    if (!reopenedPanel) {
+      return;
+    }
+    expect(
+      within(reopenedPanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
   });
 });

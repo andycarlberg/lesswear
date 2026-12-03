@@ -1,26 +1,37 @@
 import {
   type AppState,
+  BLACK_WHITE_RESULTS,
+  type BlackWhiteResult,
   type Category,
   CLIMATES,
   type Climate,
   COLOR_APPETITES,
   type ColorAppetite,
   DRESS_TIERS,
+  EYE_COLORS,
+  type EyeColor,
   GARMENT_CATEGORIES,
   GARMENT_TYPES,
   type GarmentType,
+  HAIR_COLORS,
+  type HairColor,
   ITEM_STATUSES,
   type ItemStatus,
   PALETTE_IDS,
   type PaletteId,
+  type RecommenderAnswers,
   type ReferenceProfile,
   type RoutineCoverage,
   SCHEMA_VERSION,
   SEASONS,
   type Season,
+  SKIN_DEPTHS,
+  type SkinDepth,
   type StarterRoutine,
   TIER_COVERAGES,
   type TierCoverage,
+  UNDERTONES,
+  type Undertone,
   type WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -33,6 +44,11 @@ const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
 const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
+const VALID_SKIN_DEPTHS = new Set<string>(SKIN_DEPTHS);
+const VALID_HAIR_COLORS = new Set<string>(HAIR_COLORS);
+const VALID_EYE_COLORS = new Set<string>(EYE_COLORS);
+const VALID_UNDERTONES = new Set<string>(UNDERTONES);
+const VALID_BLACK_WHITE_RESULTS = new Set<string>(BLACK_WHITE_RESULTS);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 
@@ -215,6 +231,71 @@ function validateStarterRoutine(
   };
 }
 
+function validatePaletteGuideAnswers(
+  input: unknown,
+): { ok: true; answers: RecommenderAnswers } | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return {
+      ok: false,
+      error: "profile.paletteGuideAnswers must be an object",
+    };
+  }
+
+  const skinDepth = validateEnum<SkinDepth>(
+    input.skinDepth,
+    VALID_SKIN_DEPTHS,
+    "profile.paletteGuideAnswers.skinDepth",
+  );
+  if (!skinDepth.ok) return skinDepth;
+
+  const hairColor = validateEnum<HairColor>(
+    input.hairColor,
+    VALID_HAIR_COLORS,
+    "profile.paletteGuideAnswers.hairColor",
+  );
+  if (!hairColor.ok) return hairColor;
+
+  const eyeColor = validateEnum<EyeColor>(
+    input.eyeColor,
+    VALID_EYE_COLORS,
+    "profile.paletteGuideAnswers.eyeColor",
+  );
+  if (!eyeColor.ok) return eyeColor;
+
+  const undertone = validateEnum<Undertone>(
+    input.undertone,
+    VALID_UNDERTONES,
+    "profile.paletteGuideAnswers.undertone",
+  );
+  if (!undertone.ok) return undertone;
+
+  const blackWhiteTest = validateEnum<BlackWhiteResult>(
+    input.blackWhiteTest,
+    VALID_BLACK_WHITE_RESULTS,
+    "profile.paletteGuideAnswers.blackWhiteTest",
+  );
+  if (!blackWhiteTest.ok) return blackWhiteTest;
+
+  const colorAppetite = validateEnum<ColorAppetite>(
+    input.colorAppetite,
+    VALID_COLOR_APPETITES,
+    "profile.paletteGuideAnswers.colorAppetite",
+  );
+  if (!colorAppetite.ok) return colorAppetite;
+
+  return {
+    ok: true,
+    answers: {
+      skinDepth: skinDepth.value,
+      hairColor: hairColor.value,
+      eyeColor: eyeColor.value,
+      undertone: undertone.value,
+      blackWhiteTest: blackWhiteTest.value,
+      colorAppetite: colorAppetite.value,
+    },
+  };
+}
+
 function validateProfile(
   input: unknown,
 ): { ok: true; profile: ReferenceProfile } | { ok: false; error: string } {
@@ -272,6 +353,14 @@ function validateProfile(
       return routineResult;
     }
     profile.starterRoutine = routineResult.routine;
+  }
+
+  if (input.paletteGuideAnswers !== undefined) {
+    const guideResult = validatePaletteGuideAnswers(input.paletteGuideAnswers);
+    if (!guideResult.ok) {
+      return guideResult;
+    }
+    profile.paletteGuideAnswers = guideResult.answers;
   }
 
   return {

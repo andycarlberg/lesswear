@@ -228,9 +228,50 @@ export interface StarterRoutine {
   climate: Climate;
 }
 
+export const SKIN_DEPTHS = [
+  "fair",
+  "light-medium",
+  "medium-tan",
+  "deep",
+] as const;
+
+export type SkinDepth = (typeof SKIN_DEPTHS)[number];
+
+export const HAIR_COLORS = [
+  "blonde-light",
+  "red-auburn",
+  "medium-brown",
+  "dark-black",
+  "gray-silver",
+] as const;
+
+export type HairColor = (typeof HAIR_COLORS)[number];
+
+export const EYE_COLORS = ["bright-light", "soft-muted", "dark-brown"] as const;
+
+export type EyeColor = (typeof EYE_COLORS)[number];
+
+export const UNDERTONES = ["cool", "warm", "olive", "neutral"] as const;
+
+export type Undertone = (typeof UNDERTONES)[number];
+
+export const BLACK_WHITE_RESULTS = ["sharp", "harsh", "unsure"] as const;
+
+export type BlackWhiteResult = (typeof BLACK_WHITE_RESULTS)[number];
+
+export interface RecommenderAnswers {
+  readonly skinDepth: SkinDepth;
+  readonly hairColor: HairColor;
+  readonly eyeColor: EyeColor;
+  readonly undertone: Undertone;
+  readonly blackWhiteTest: BlackWhiteResult;
+  readonly colorAppetite: ColorAppetite;
+}
+
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
   colorAppetite?: ColorAppetite | undefined;
+  paletteGuideAnswers?: RecommenderAnswers | undefined;
   sizingNotes: string;
   sockRules: string;
   customRules: string;
