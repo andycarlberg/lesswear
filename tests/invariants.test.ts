@@ -1344,6 +1344,43 @@ describe("expanded palette UI invariants", () => {
     expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
   });
 
+  it("propagates Q6 appetite changes immediately in live mode even before all 6 questions are answered", () => {
+    const onStartEmpty = vi.fn();
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Clear, confident accents/i,
+      }),
+    );
+
+    expect(screen.getByText(/1 of 6 answered/i)).toBeTruthy();
+    const richMidCool = resolvePalette("mid-cool", "rich");
+    const thirdAccent = richMidCool.accents[2];
+    expect(thirdAccent).toBeDefined();
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    if (thirdAccent) {
+      expect(within(previewRegion).getByText(thirdAccent)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "rich",
+    );
+  });
+
   it("lets ReferenceView users preview Best match or Also close 6-question cards before confirming activePaletteId and colorAppetite without mutating items", () => {
     const onUpdateProfile = vi.fn();
     const baseState = createDefaultState("mid-cool");

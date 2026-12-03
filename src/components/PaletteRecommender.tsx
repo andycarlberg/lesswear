@@ -210,6 +210,9 @@ export function PaletteRecommender({
     updateDraft(nextDraft);
     const nextComplete = toCompleteAnswers(nextDraft);
     if (!nextComplete) {
+      if (mode === "live" && updates.colorAppetite !== undefined) {
+        onSelectPalette(activePaletteId, updates.colorAppetite);
+      }
       return;
     }
 
