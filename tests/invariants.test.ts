@@ -635,103 +635,123 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
   it("walks through palette -> routine steps, updates piece summary live, passes routine, and disables empty loading", () => {
     const onLoadStarterCapsule = vi.fn();
     const onStartEmpty = vi.fn();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
 
-    const { container } = render(
-      createElement(OnboardingView, {
-        initialPaletteId: "mid-cool",
-        onLoadStarterCapsule,
-        onStartEmpty,
-      }),
-    );
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule,
+          onStartEmpty,
+        }),
+      );
 
-    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
-    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
-    expect(screen.queryByText("Days to cover per dress level")).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+      expect(screen.queryByText("Days to cover per dress level")).toBeNull();
 
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
 
-    expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
-    expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
-    expect(screen.getByText("Climate")).toBeTruthy();
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+      expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
+      expect(screen.getByText("Climate")).toBeTruthy();
 
-    const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
-    const summaryStatus = screen.getByRole("status");
-    expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
-    expect(summaryStatus.textContent).toContain(
-      `${defaultSummary.total} starting pieces`,
-    );
+      const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
+      const summaryStatus = screen.getByRole("status");
+      expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
+      expect(summaryStatus.textContent).toContain(
+        `${defaultSummary.total} starting pieces`,
+      );
 
-    fireEvent.click(screen.getByRole("button", { name: "Lounge: 7–10 days" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Business Casual: Never" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Lounge: 7–10 days" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Business Casual: Never" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
 
-    const updatedRoutine = {
-      coverage: {
-        ...DEFAULT_STARTER_ROUTINE.coverage,
-        lounge: "7-10-days",
-        "business-casual": "never",
-      },
-      climate: "mostly-warm",
-    } as const;
-    const updatedSummary = summarizeStarterCapsule(updatedRoutine);
-    expect(summaryStatus.textContent).toContain(
-      `${updatedSummary.total} starting pieces`,
-    );
-    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      const updatedRoutine = {
+        coverage: {
+          ...DEFAULT_STARTER_ROUTINE.coverage,
+          lounge: "7-10-days",
+          "business-casual": "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      const updatedSummary = summarizeStarterCapsule(updatedRoutine);
+      expect(summaryStatus.textContent).toContain(
+        `${updatedSummary.total} starting pieces`,
+      );
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Load Starter Capsule" }),
-    );
-    expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
-    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
-      "mid-cool",
-      updatedRoutine,
-      "balanced",
-    );
+      scrollToSpy.mockClear();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load Starter Capsule" }),
+      );
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
+      expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+        "mid-cool",
+        updatedRoutine,
+        "balanced",
+      );
 
-    // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
-    fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
-    fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
-    fireEvent.click(
-      screen.getByRole("button", { name: "Smart Casual: Never" }),
-    );
-    expect(summaryStatus.textContent).toContain(
-      "Select at least one style above",
-    );
-    const loadButton = screen.getByRole("button", {
-      name: "Load Starter Capsule",
-    }) as HTMLButtonElement;
-    expect(loadButton.disabled).toBe(true);
+      // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
+      fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+      fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Smart Casual: Never" }),
+      );
+      expect(summaryStatus.textContent).toContain(
+        "Select at least one style above",
+      );
+      const loadButton = screen.getByRole("button", {
+        name: "Load Starter Capsule",
+      }) as HTMLButtonElement;
+      expect(loadButton.disabled).toBe(true);
 
-    // Going Back to Step 1 and choosing Start Empty preserves the edited routine
-    const emptyRoutine = {
-      coverage: {
-        lounge: "never",
-        everyday: "never",
-        "smart-casual": "never",
-        "business-casual": "never",
-      },
-      climate: "mostly-warm",
-    } as const;
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith(
-      "mid-cool",
-      emptyRoutine,
-      "balanced",
-    );
+      // Going Back to Step 1 and choosing Start Empty preserves the edited routine
+      const emptyRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
 
-    // Return to Step 2 and verify Start Empty also preserves the edited routine there
-    fireEvent.click(screen.getByRole("button", { name: "Continue" }));
-    fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
-    expect(onStartEmpty).toHaveBeenLastCalledWith(
-      "mid-cool",
-      emptyRoutine,
-      "balanced",
-    );
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+      );
+
+      // Return to Step 2 and verify Start Empty also preserves the edited routine there
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });
 

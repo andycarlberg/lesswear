@@ -140,12 +140,17 @@ function WardrobeApp() {
     }
   }
 
-  function handleBrandClick() {
-    if (activeTab === "wardrobe") {
+  function handleSelectTab(nextTab: AppTab) {
+    if (nextTab === activeTab) {
       window.scrollTo({ top: 0, behavior: "smooth" });
       return;
     }
-    setActiveTab("wardrobe");
+    setActiveTab(nextTab);
+    window.scrollTo(0, 0);
+  }
+
+  function handleBrandClick() {
+    handleSelectTab("wardrobe");
   }
 
   if (showOnboarding) {
@@ -212,7 +217,7 @@ function WardrobeApp() {
                   key={tab.id}
                   type="button"
                   aria-current={isActive ? "page" : undefined}
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => handleSelectTab(tab.id)}
                   className={cn(
                     "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm",
                     isActive

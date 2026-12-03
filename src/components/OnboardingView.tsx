@@ -100,6 +100,12 @@ function getPalettePreviewSamples(
   ];
 }
 
+function scrollToTop() {
+  if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
+    window.scrollTo(0, 0);
+  }
+}
+
 /** Two-step editorial welcome flow: color palette direction, then schedule & climate sizing. */
 export function OnboardingView({
   initialPaletteId,
@@ -148,7 +154,13 @@ export function OnboardingView({
   const canLoadCapsule = hasActiveRoutineTier(routine);
   const completeGuideAnswers = toCompleteAnswers(recommenderDraft);
 
+  function handleStepChange(nextStep: OnboardingStep) {
+    setStep(nextStep);
+    scrollToTop();
+  }
+
   function handleLoadStarterCapsule() {
+    scrollToTop();
     if (completeGuideAnswers !== null) {
       onLoadStarterCapsule(
         selectedPaletteId,
@@ -162,6 +174,7 @@ export function OnboardingView({
   }
 
   function handleStartEmpty() {
+    scrollToTop();
     if (completeGuideAnswers !== null) {
       onStartEmpty(
         selectedPaletteId,
@@ -185,7 +198,7 @@ export function OnboardingView({
               </p>
               <button
                 type="button"
-                onClick={() => setStep("palette")}
+                onClick={() => handleStepChange("palette")}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-ink-muted transition-colors hover:bg-surface hover:text-ink"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -565,7 +578,7 @@ export function OnboardingView({
         <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center">
           <button
             type="button"
-            onClick={() => setStep("routine")}
+            onClick={() => handleStepChange("routine")}
             className="min-h-11 rounded-lg bg-accent px-5 py-2.5 text-sm font-medium text-surface transition-colors hover:bg-ink"
           >
             Continue
