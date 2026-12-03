@@ -94,7 +94,7 @@ const LIGHT_COOL = createPalette({
     chroma: "muted",
     leatherTone: "dark-brown",
   },
-  anchors: ["slate-blue", "charcoal", "taupe"],
+  anchors: ["slate-blue", "charcoal", "taupe", "dark-brown"],
   topsAndLayers: ["soft-white", "light-gray", "dusty-blue", "sage"],
   accents: ["dusty-teal", "plum", "pine-green"],
   compatibleAccents: ["dusty-teal", "plum", "pine-green", "burgundy"],
