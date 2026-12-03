@@ -173,7 +173,7 @@ function WardrobeApp() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-canvas">
+    <div className="flex min-h-svh flex-col bg-canvas">
       {storageError !== null ? (
         <StorageErrorBanner
           message={storageError}
@@ -184,12 +184,12 @@ function WardrobeApp() {
         />
       ) : null}
 
-      <header className="sticky top-0 z-30 hidden border-b border-hairline bg-surface/95 backdrop-blur-xs md:flex">
-        <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-2.5">
+      <header className="sticky top-0 z-30 border-b border-hairline bg-surface">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-2 px-4 py-2 sm:px-6 sm:py-2.5">
           <button
             type="button"
             onClick={handleBrandClick}
-            className="inline-flex min-h-11 items-center gap-2 rounded-lg px-1.5 text-xs font-medium tracking-[0.16em] text-ink-muted uppercase transition-colors hover:text-ink"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-1.5 text-xs font-medium tracking-[0.16em] text-ink-muted uppercase transition-colors hover:text-ink"
           >
             <img
               src="./favicon.svg"
@@ -214,7 +214,7 @@ function WardrobeApp() {
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setActiveTab(tab.id)}
                   className={cn(
-                    "inline-flex min-h-11 items-center gap-2 rounded-lg px-4 text-sm font-medium transition-colors",
+                    "inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-xs font-medium transition-colors sm:gap-2 sm:px-4 sm:text-sm",
                     isActive
                       ? "bg-surface-muted text-ink"
                       : "text-ink-muted hover:bg-canvas hover:text-ink",
@@ -229,7 +229,7 @@ function WardrobeApp() {
         </div>
       </header>
 
-      <main className="flex-1 pb-[calc(4.75rem+env(safe-area-inset-bottom))] md:pb-10">
+      <main className="flex-1 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pb-10">
         {activeTab === "wardrobe" ? (
           <WardrobeView
             items={state.items}
@@ -251,33 +251,6 @@ function WardrobeApp() {
           </div>
         )}
       </main>
-
-      <nav
-        aria-label="Primary navigation"
-        className="fixed inset-x-0 bottom-0 z-30 border-t border-hairline bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xs md:hidden"
-      >
-        <div className="grid grid-cols-2">
-          {NAV_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-current={isActive ? "page" : undefined}
-                onClick={() => setActiveTab(tab.id)}
-                className={cn(
-                  "flex min-h-12 flex-col items-center justify-center gap-0.5 px-3 py-2 text-xs font-medium transition-colors",
-                  isActive ? "text-ink" : "text-ink-muted hover:text-ink",
-                )}
-              >
-                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       <ItemDetailSheet
         open={isSheetOpen}
