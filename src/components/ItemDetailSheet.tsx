@@ -22,9 +22,11 @@ import type {
   NewWardrobeItem,
   WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
+import { getCategorySize } from "@/lib/categorySizing";
 import { cn } from "@/lib/utils";
 import {
   type Category,
+  type CategorySizes,
   type ColorPalette,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -43,6 +45,7 @@ export interface ItemDetailSheetProps {
   onOpenChange: (open: boolean) => void;
   item: WardrobeItem | null;
   activePalette: ColorPalette;
+  categorySizes?: CategorySizes | undefined;
   onSaveNew: (item: NewWardrobeItem) => void;
   onUpdateItem: (id: string, updates: WardrobeItemPatch) => void;
   onSetStatus: (id: string, status: ItemStatus) => void;
@@ -130,6 +133,7 @@ export function ItemDetailSheet({
   onOpenChange,
   item,
   activePalette,
+  categorySizes,
   onSaveNew,
   onUpdateItem,
   onSetStatus,
@@ -170,6 +174,7 @@ export function ItemDetailSheet({
   const isEditMode = item !== null;
   const silhouettesInCategory = GARMENT_TYPES_BY_CATEGORY[draft.category];
   const trimmedColorLabel = draft.colorName.trim();
+  const savedCategorySize = getCategorySize(categorySizes, draft.category);
 
   function handleStatusSelect(nextStatus: ItemStatus) {
     setDraft((prev) => ({ ...prev, status: nextStatus }));
@@ -325,6 +330,14 @@ export function ItemDetailSheet({
                 {GARMENT_LABEL_BY_TYPE[draft.garmentType]}
                 {trimmedColorLabel ? ` · ${trimmedColorLabel}` : ""}
               </p>
+              {savedCategorySize !== null ? (
+                <p className="mt-1 text-center text-xs text-ink-muted">
+                  <span>{draft.category} size: </span>
+                  <span className="font-medium text-ink">
+                    {savedCategorySize}
+                  </span>
+                </p>
+              ) : null}
             </div>
 
             <div className="space-y-1.5">

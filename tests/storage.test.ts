@@ -301,6 +301,122 @@ describe("storage", () => {
     }
   });
 
+  it("preserves backwards compatibility without categorySizes and omits categorySizes on createDefaultState", () => {
+    const defaultState = createDefaultState();
+    expect("categorySizes" in defaultState.profile).toBe(false);
+
+    const withoutCategorySizes = makeSampleState();
+    expect(validateAppState(withoutCategorySizes)).toEqual({
+      ok: true,
+      state: withoutCategorySizes,
+    });
+
+    const exported = exportStateJson(withoutCategorySizes);
+    const imported = importStateJson(exported);
+    expect(imported).toEqual({ ok: true, state: withoutCategorySizes });
+    if (imported.ok) {
+      expect("categorySizes" in imported.state.profile).toBe(false);
+    }
+
+    expect(saveAppState(withoutCategorySizes)).toEqual({ ok: true });
+    const loaded = loadAppState();
+    expect(loaded).toEqual({ state: withoutCategorySizes, storageError: null });
+    expect("categorySizes" in loaded.state.profile).toBe(false);
+  });
+
+  it("round-trips valid full and partial profile.categorySizes including empty strings and dimension cues", () => {
+    const base = makeSampleState();
+
+    const fullSizes = makeSampleState({
+      profile: {
+        ...base.profile,
+        categorySizes: {
+          "Base Tops": 'L · 22.5" pit-to-pit',
+          Bottoms: '32×30, L · 11" rise',
+          "Layers & Outerwear": 'L, 44R · 23" chest',
+          Shoes: "10.5D · EU 43.5",
+        },
+      },
+    });
+    expect(validateAppState(fullSizes)).toEqual({ ok: true, state: fullSizes });
+    expect(importStateJson(exportStateJson(fullSizes))).toEqual({
+      ok: true,
+      state: fullSizes,
+    });
+    expect(saveAppState(fullSizes)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({ state: fullSizes, storageError: null });
+
+    const partialSizes = makeSampleState({
+      profile: {
+        ...base.profile,
+        categorySizes: {
+          "Base Tops": "M",
+          Bottoms: "",
+        },
+      },
+    });
+    expect(validateAppState(partialSizes)).toEqual({
+      ok: true,
+      state: partialSizes,
+    });
+    expect(importStateJson(exportStateJson(partialSizes))).toEqual({
+      ok: true,
+      state: partialSizes,
+    });
+    expect(saveAppState(partialSizes)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({ state: partialSizes, storageError: null });
+  });
+
+  it("rejects invalid profile.categorySizes values and prototype keys without throwing", () => {
+    const base = makeSampleState();
+
+    for (const badSizes of [
+      null,
+      "L",
+      [],
+      { Accessories: "One size" },
+      { Unknown: "M" },
+      { Bottoms: 32 },
+      { Shoes: null },
+      { "Base Tops": { toString: null } },
+    ]) {
+      const result = validateAppState({
+        ...base,
+        profile: {
+          ...base.profile,
+          categorySizes: badSizes,
+        },
+      });
+      expect(result.ok).toBe(false);
+    }
+
+    const baseJsonWithEmptySizes = JSON.stringify({
+      ...base,
+      profile: {
+        ...base.profile,
+        categorySizes: {},
+      },
+    });
+    const protoPayload: unknown = JSON.parse(
+      baseJsonWithEmptySizes.replace(
+        '"categorySizes":{}',
+        '"categorySizes":{"__proto__":"M"}',
+      ),
+    );
+    expect(validateAppState(protoPayload).ok).toBe(false);
+
+    const constructorPayload: unknown = JSON.parse(
+      JSON.stringify({
+        ...base,
+        profile: {
+          ...base.profile,
+          categorySizes: { constructor: "M" },
+        },
+      }),
+    );
+    expect(validateAppState(constructorPayload).ok).toBe(false);
+  });
+
   it("validateAppState rejects duplicate item IDs while accepting distinct IDs with the same garmentType", () => {
     const base = makeSampleState();
 

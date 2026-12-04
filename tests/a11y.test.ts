@@ -20,7 +20,11 @@ import {
   createDefaultState,
   STORAGE_KEY,
 } from "../src/lib/storage";
-import type { WardrobeItem } from "../src/types/wardrobe";
+import {
+  type CategorySizes,
+  SIZABLE_CATEGORIES,
+  type WardrobeItem,
+} from "../src/types/wardrobe";
 
 async function expectNoA11yViolations(root: Element): Promise<void> {
   const results = await axe.run(root, {
@@ -204,6 +208,12 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     if (!sampleItem) {
       throw new Error("Expected starter capsule item");
     }
+    const categorySizes: CategorySizes = {
+      "Base Tops": 'L · 22.5" pit-to-pit',
+      Bottoms: '32×30, L · 11" rise',
+      "Layers & Outerwear": "L, 44R",
+      Shoes: "10.5D",
+    };
 
     render(
       createElement(ItemDetailSheet, {
@@ -211,12 +221,26 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         onOpenChange: vi.fn(),
         item: sampleItem,
         activePalette,
+        categorySizes,
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
+
+    expect(sampleItem.category).not.toBe("Accessories");
+    if (sampleItem.category !== "Accessories") {
+      const expectedSize = categorySizes[sampleItem.category];
+      expect(
+        screen.getByText(
+          (_content, element) =>
+            element?.tagName === "P" &&
+            element.textContent ===
+              `${sampleItem.category} size: ${expectedSize}`,
+        ),
+      ).toBeTruthy();
+    }
 
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
     await expectNoA11yViolations(document.body);
@@ -227,10 +251,20 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
 
   it("passes axe-core in ReferenceView with Palette Guide expanded and Re-seed AlertDialog open", async () => {
     const defaultState = createDefaultState("mid-cool");
+    const categorySizes: CategorySizes = {
+      "Base Tops": 'L · 22.5" pit-to-pit',
+      Bottoms: '32×30, L · 11" rise',
+      "Layers & Outerwear": "L, 44R",
+      Shoes: "10.5D",
+    };
     const state = {
       ...defaultState,
       seeded: true,
       items: seedWardrobeItems(),
+      profile: {
+        ...defaultState.profile,
+        categorySizes,
+      },
     };
 
     render(
@@ -251,6 +285,15 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Not sure\? Find your palette/i }),
     );
+
+    for (const category of SIZABLE_CATEGORIES) {
+      const input = screen.getByRole("textbox", {
+        name: category,
+      }) as HTMLInputElement;
+      expect(input.tagName).toBe("INPUT");
+      expect(input.className).toContain("min-h-11");
+      expect(input.value).toBe(categorySizes[category]);
+    }
 
     for (const label of [
       "Sizing Notes",

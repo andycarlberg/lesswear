@@ -8,6 +8,7 @@ import {
   BLACK_WHITE_RESULTS,
   type BlackWhiteResult,
   type Category,
+  type CategorySizes,
   CLIMATES,
   type Climate,
   COLOR_APPETITES,
@@ -30,6 +31,7 @@ import {
   SCHEMA_VERSION,
   SEASONS,
   type Season,
+  SIZABLE_CATEGORIES,
   SKIN_DEPTHS,
   type SkinDepth,
   type StarterRoutine,
@@ -58,6 +60,7 @@ const VALID_UNDERTONES = new Set<string>(UNDERTONES);
 const VALID_BLACK_WHITE_RESULTS = new Set<string>(BLACK_WHITE_RESULTS);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
+const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -276,6 +279,41 @@ function validatePaletteGuideAnswers(
   };
 }
 
+function validateCategorySizes(
+  input: unknown,
+): { ok: true; categorySizes: CategorySizes } | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: "profile.categorySizes must be an object" };
+  }
+
+  for (const key of Object.keys(input)) {
+    if (!VALID_SIZABLE_CATEGORIES.has(key)) {
+      return {
+        ok: false,
+        error: `Unknown profile.categorySizes key: ${key}`,
+      };
+    }
+  }
+
+  const categorySizes: CategorySizes = {};
+  for (const category of SIZABLE_CATEGORIES) {
+    if (Object.hasOwn(input, category)) {
+      const value = input[category];
+      if (value !== undefined) {
+        if (typeof value !== "string") {
+          return {
+            ok: false,
+            error: `profile.categorySizes.${category} must be a string (got ${formatInvalidValue(value)})`,
+          };
+        }
+        categorySizes[category] = value;
+      }
+    }
+  }
+
+  return { ok: true, categorySizes };
+}
+
 function validateProfile(
   input: unknown,
 ): { ok: true; profile: ReferenceProfile } | { ok: false; error: string } {
@@ -333,6 +371,14 @@ function validateProfile(
       return guideResult;
     }
     profile.paletteGuideAnswers = guideResult.answers;
+  }
+
+  if (input.categorySizes !== undefined) {
+    const sizesResult = validateCategorySizes(input.categorySizes);
+    if (!sizesResult.ok) {
+      return sizesResult;
+    }
+    profile.categorySizes = sizesResult.categorySizes;
   }
 
   return {

@@ -39,13 +39,15 @@ import {
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
 import { cn } from "@/lib/utils";
-import type {
-  AppState,
-  ColorSwatch,
-  PaletteId,
-  ReferenceProfile,
-  StarterRoutine,
-  SwatchRole,
+import {
+  type AppState,
+  type ColorSwatch,
+  type PaletteId,
+  type ReferenceProfile,
+  SIZABLE_CATEGORIES,
+  type SizableCategory,
+  type StarterRoutine,
+  type SwatchRole,
 } from "@/types/wardrobe";
 
 export interface ReferenceViewProps {
@@ -62,7 +64,7 @@ interface FeedbackMessage {
   text: string;
 }
 
-type RuleField = "sizingNotes" | "sockRules" | "customRules";
+type RuleField = "sockRules" | "customRules";
 
 interface RuleSectionConfig {
   field: RuleField;
@@ -71,6 +73,13 @@ interface RuleSectionConfig {
   placeholder: string;
 }
 
+const CATEGORY_SIZE_PLACEHOLDERS: Record<SizableCategory, string> = {
+  "Base Tops": 'e.g., L, 16 / 34–35 · 22.5" pit-to-pit',
+  Bottoms: 'e.g., 32×30, L · 11" rise',
+  "Layers & Outerwear": 'e.g., L, 44R · 23" chest',
+  Shoes: "e.g., 10.5D · EU 43.5",
+};
+
 const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
   { role: "anchor", label: "Anchors" },
   { role: "top", label: "Tops & Layers" },
@@ -78,13 +87,6 @@ const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
 ];
 
 const RULE_SECTIONS: readonly RuleSectionConfig[] = [
-  {
-    field: "sizingNotes",
-    label: "Sizing Notes",
-    description:
-      "Record waist, inseam, shoe, jacket, and fit notes across brands.",
-    placeholder: "e.g., Waist 32x30, 10D boots, Medium relaxed oxford...",
-  },
   {
     field: "sockRules",
     label: "Sock Rules",
@@ -258,6 +260,19 @@ export function ReferenceView({
     }
   }
 
+  const sizingHeadingId = `${fieldIdPrefix}-sizing-heading`;
+  const sizingNotesId = `${fieldIdPrefix}-sizingNotes`;
+  const sizingNotesDescId = `${fieldIdPrefix}-sizingNotes-desc`;
+
+  function handleCategorySizeChange(category: SizableCategory, value: string) {
+    onUpdateProfile({
+      categorySizes: {
+        ...state.profile.categorySizes,
+        [category]: value,
+      },
+    });
+  }
+
   function handleReseedOpenChange(open: boolean) {
     setReseedDialogOpen(open);
     setReseedConfirmed(false);
@@ -360,8 +375,8 @@ export function ReferenceView({
                   Replaces all {totalItemCount}{" "}
                   {totalItemCount === 1 ? "item" : "items"} with a fresh starter
                   capsule in {activePalette.name}, starting every piece at Need.
-                  Your sizing notes, sock rules, personal style rules, and
-                  Palette Guide answers stay intact.
+                  Your saved sizes, sizing notes, sock rules, personal style
+                  rules, and Palette Guide answers stay intact.
                 </AlertDialogDescription>
               </AlertDialogHeader>
 
@@ -693,6 +708,73 @@ export function ReferenceView({
       </section>
 
       <div className="grid gap-6">
+        <section
+          aria-labelledby={sizingHeadingId}
+          className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+        >
+          <div className="border-b border-hairline pb-4">
+            <h2
+              id={sizingHeadingId}
+              className="text-base font-semibold tracking-tight text-ink"
+            >
+              Sizing
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Save your usual sizes by category so they appear when inspecting
+              items, plus general body or brand fit notes.
+            </p>
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+            {SIZABLE_CATEGORIES.map((category) => {
+              const catInputId = `${fieldIdPrefix}-size-${category.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+              return (
+                <div key={category} className="space-y-1.5">
+                  <label
+                    htmlFor={catInputId}
+                    className="block text-xs font-medium tracking-label text-ink-muted uppercase"
+                  >
+                    {category}
+                  </label>
+                  <input
+                    id={catInputId}
+                    type="text"
+                    value={state.profile.categorySizes?.[category] ?? ""}
+                    onChange={(event) =>
+                      handleCategorySizeChange(category, event.target.value)
+                    }
+                    placeholder={CATEGORY_SIZE_PLACEHOLDERS[category]}
+                    className="min-h-11 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted"
+                  />
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="mt-5 border-t border-hairline pt-4">
+            <label
+              htmlFor={sizingNotesId}
+              className="block text-xs font-medium tracking-label text-ink-muted uppercase"
+            >
+              Sizing Notes
+            </label>
+            <p id={sizingNotesDescId} className="mt-1 text-sm text-ink-muted">
+              Record body measurements, brand quirks, and general fit notes.
+            </p>
+            <textarea
+              id={sizingNotesId}
+              rows={3}
+              aria-describedby={sizingNotesDescId}
+              value={state.profile.sizingNotes}
+              onChange={(event) =>
+                onUpdateProfile({ sizingNotes: event.target.value })
+              }
+              placeholder="e.g., Athletic thighs, prefer mid-rise; size up in Italian knitwear..."
+              className="mt-2.5 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
+            />
+          </div>
+        </section>
+
         {RULE_SECTIONS.map((section) => {
           const inputId = `${fieldIdPrefix}-${section.field}`;
           const headingId = `${fieldIdPrefix}-${section.field}-heading`;

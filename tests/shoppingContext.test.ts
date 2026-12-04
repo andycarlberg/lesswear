@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { getCategorySize, isSizableCategory } from "@/lib/categorySizing";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import {
   type AppState,
@@ -221,5 +222,144 @@ describe("buildShoppingContextMarkdown", () => {
     expect(deepWarmRichMd).toContain(
       "- **Accents:** Burgundy, Deep Teal, Amber\n",
     );
+  });
+
+  it("emits populated categorySizes in SIZABLE_CATEGORIES order alongside rules and hides hex codes", () => {
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          categorySizes: {
+            Shoes: "  10.5D · EU 43.5  ",
+            Bottoms: '32×30, L · 11" rise',
+            "Layers & Outerwear": "   ",
+            "Base Tops": 'L · 22.5" pit-to-pit',
+          },
+          sizingNotes: "Athletic thighs, mid-rise",
+          sockRules: "Charcoal merino crew",
+          customRules: "Natural fibers only",
+        },
+        items: [
+          makeItem({
+            id: "need-size-1",
+            title: "Navy Trousers",
+            colorHex: "#1E2A38",
+            status: "Need",
+          }),
+        ],
+      }),
+    );
+
+    expect(md).toContain("## Sizing & Rules");
+    expect(md).toContain('- **Base Tops Size:** L · 22.5" pit-to-pit');
+    expect(md).toContain('- **Bottoms Size:** 32×30, L · 11" rise');
+    expect(md).not.toContain("**Layers & Outerwear Size:**");
+    expect(md).toContain("- **Shoes Size:** 10.5D · EU 43.5");
+    expect(md).toContain("- **Sizing:** Athletic thighs, mid-rise");
+    expect(md).toContain("- **Socks:** Charcoal merino crew");
+    expect(md).toContain("- **Custom Rules:** Natural fibers only");
+
+    const baseTopsIdx = md.indexOf("- **Base Tops Size:**");
+    const bottomsIdx = md.indexOf("- **Bottoms Size:**");
+    const shoesIdx = md.indexOf("- **Shoes Size:**");
+    expect(baseTopsIdx).toBeGreaterThan(-1);
+    expect(bottomsIdx).toBeGreaterThan(baseTopsIdx);
+    expect(shoesIdx).toBeGreaterThan(bottomsIdx);
+
+    const fullMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          categorySizes: {
+            "Base Tops": "L",
+            Bottoms: "32x30",
+            "Layers & Outerwear": "42R",
+            Shoes: "10.5D",
+          },
+          sizingNotes: "Standard fit",
+          sockRules: "Crew",
+          customRules: "No logos",
+        },
+      }),
+    );
+    const fullBaseIdx = fullMd.indexOf("- **Base Tops Size:** L");
+    const fullBottomsIdx = fullMd.indexOf("- **Bottoms Size:** 32x30");
+    const fullLayersIdx = fullMd.indexOf("- **Layers & Outerwear Size:** 42R");
+    const fullShoesIdx = fullMd.indexOf("- **Shoes Size:** 10.5D");
+    expect(fullBaseIdx).toBeGreaterThan(-1);
+    expect(fullBottomsIdx).toBeGreaterThan(fullBaseIdx);
+    expect(fullLayersIdx).toBeGreaterThan(fullBottomsIdx);
+    expect(fullShoesIdx).toBeGreaterThan(fullLayersIdx);
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(fullMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("includes Sizing & Rules when only categorySizes has populated entries and omits it when all are blank", () => {
+    const onlyCategorySizesMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          categorySizes: {
+            "Base Tops": "L",
+            Bottoms: "   ",
+          },
+          sizingNotes: "  ",
+          sockRules: "",
+          customRules: "\n",
+        },
+      }),
+    );
+
+    expect(onlyCategorySizesMd).toContain("## Sizing & Rules");
+    expect(onlyCategorySizesMd).toContain("- **Base Tops Size:** L");
+    expect(onlyCategorySizesMd).not.toContain("**Bottoms Size:**");
+    expect(onlyCategorySizesMd).not.toContain("**Sizing:**");
+    expect(onlyCategorySizesMd).not.toContain("**Socks:**");
+    expect(onlyCategorySizesMd).not.toContain("**Custom Rules:**");
+
+    const allBlankMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          categorySizes: {
+            "Base Tops": "",
+            Bottoms: "   ",
+            "Layers & Outerwear": "\t",
+            Shoes: " \n ",
+          },
+          sizingNotes: "",
+          sockRules: "   ",
+          customRules: "",
+        },
+      }),
+    );
+
+    expect(allBlankMd).not.toContain("## Sizing & Rules");
+  });
+});
+
+describe("categorySizing", () => {
+  it("isSizableCategory returns true for sizable categories and false for Accessories", () => {
+    expect(isSizableCategory("Base Tops")).toBe(true);
+    expect(isSizableCategory("Bottoms")).toBe(true);
+    expect(isSizableCategory("Layers & Outerwear")).toBe(true);
+    expect(isSizableCategory("Shoes")).toBe(true);
+    expect(isSizableCategory("Accessories")).toBe(false);
+  });
+
+  it("getCategorySize returns trimmed string when populated and null when missing, blank, undefined, or Accessories", () => {
+    const sizes = {
+      "Base Tops": '  L · 22.5" pit-to-pit  ',
+      Bottoms: "   \t\n ",
+      "Layers & Outerwear": "",
+    };
+
+    expect(getCategorySize(sizes, "Base Tops")).toBe('L · 22.5" pit-to-pit');
+    expect(getCategorySize(sizes, "Bottoms")).toBeNull();
+    expect(getCategorySize(sizes, "Layers & Outerwear")).toBeNull();
+    expect(getCategorySize(sizes, "Shoes")).toBeNull();
+    expect(getCategorySize(sizes, "Accessories")).toBeNull();
+    expect(getCategorySize(undefined, "Base Tops")).toBeNull();
+    expect(getCategorySize(undefined, "Accessories")).toBeNull();
   });
 });
