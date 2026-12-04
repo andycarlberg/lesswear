@@ -212,7 +212,7 @@ export function OnboardingView({
         <div className="space-y-8">
           <header className="space-y-3 border-t border-hairline pt-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-xs font-medium tracking-[0.16em] text-ink-muted uppercase">
+              <p className="text-xs font-medium tracking-eyebrow text-ink-muted uppercase">
                 Lesswear · Step 2 of 2 · Your routine
               </p>
               <button
@@ -306,7 +306,7 @@ export function OnboardingView({
     <main className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
       <div className="space-y-8">
         <header className="space-y-3 border-t border-hairline pt-6">
-          <p className="text-xs font-medium tracking-[0.16em] text-ink-muted uppercase">
+          <p className="text-xs font-medium tracking-eyebrow text-ink-muted uppercase">
             Lesswear · Step 1 of 2 · Color direction
           </p>
           <h1 className="text-2xl font-medium tracking-tight text-ink sm:text-3xl">
@@ -322,7 +322,7 @@ export function OnboardingView({
         <section aria-label="Color palette" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-baseline gap-2.5">
-              <h2 className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
+              <h2 className="text-xs font-medium tracking-label text-ink-muted uppercase">
                 {paletteMode === "recommend"
                   ? "Find your palette"
                   : "Choose a palette"}
@@ -426,7 +426,7 @@ export function OnboardingView({
               </fieldset>
 
               <fieldset className="space-y-2 border-0 border-t border-hairline p-0 pt-4">
-                <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+                <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
                   Color appetite
                 </legend>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -576,7 +576,7 @@ export function OnboardingView({
                   <span className="mt-2 text-xs font-medium text-ink">
                     {GARMENT_LABEL_BY_TYPE[garmentType]}
                   </span>
-                  <span className="mt-0.5 text-[11px] text-ink-muted">
+                  <span className="mt-0.5 text-2xs text-ink-muted">
                     {swatch.name}
                   </span>
                 </div>

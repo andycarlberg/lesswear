@@ -45,7 +45,7 @@ export function RoutineSelector({
     <div className="space-y-6">
       <div className="space-y-4">
         <div>
-          <HeadingTag className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
+          <HeadingTag className="text-xs font-medium tracking-label text-ink-muted uppercase">
             Days to cover per dress level
           </HeadingTag>
           <p className="mt-1 text-xs text-ink-muted">
@@ -103,7 +103,7 @@ export function RoutineSelector({
       </div>
 
       <fieldset className="space-y-2.5 border-0 border-t border-hairline p-0 pt-5">
-        <legend className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
+        <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
           Climate
         </legend>
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">

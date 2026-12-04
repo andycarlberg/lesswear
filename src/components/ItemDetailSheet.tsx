@@ -303,11 +303,11 @@ export function ItemDetailSheet({
               )}
             >
               {draft.status === "Upgrade" ? (
-                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] leading-none font-medium text-ink">
+                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs leading-none font-medium text-ink">
                   Upgrade
                 </span>
               ) : draft.status === "Need" ? (
-                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-[11px] leading-none font-medium text-ink-muted">
+                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs leading-none font-medium text-ink-muted">
                   Need
                 </span>
               ) : null}
@@ -434,7 +434,7 @@ export function ItemDetailSheet({
                           title={GARMENT_LABEL_BY_TYPE[garmentType]}
                         />
                       </div>
-                      <span className="text-[11px] leading-tight text-ink">
+                      <span className="text-2xs leading-tight text-ink">
                         {GARMENT_LABEL_BY_TYPE[garmentType]}
                       </span>
                     </button>
@@ -592,7 +592,7 @@ export function ItemDetailSheet({
             ) : null}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:pb-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline bg-surface px-5 pt-4 pb-safe-4 sm:pb-4">
             {isEditMode ? (
               <button
                 type="button"

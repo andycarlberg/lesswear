@@ -207,7 +207,7 @@ function WardrobeApp() {
           <button
             type="button"
             onClick={handleBrandClick}
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-1.5 text-xs font-medium tracking-[0.16em] text-ink-muted uppercase transition-colors hover:text-ink"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg px-1.5 text-xs font-medium tracking-eyebrow text-ink-muted uppercase transition-colors hover:text-ink"
           >
             <img
               src="./favicon.svg"
@@ -250,7 +250,7 @@ function WardrobeApp() {
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 pb-[calc(2.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-10"
+        className="flex-1 pb-safe-10 focus:outline-none md:pb-10"
       >
         {activeTab === "wardrobe" ? (
           <WardrobeView

@@ -502,7 +502,7 @@ export function ReferenceView({
                       {palette.name}
                     </span>{" "}
                     {guideMatchLabel ? (
-                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium tracking-[0.06em] text-ink-muted uppercase">
+                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs font-medium tracking-wider text-ink-muted uppercase">
                         {guideMatchLabel}
                       </span>
                     ) : null}
@@ -530,7 +530,7 @@ export function ReferenceView({
         </fieldset>
 
         <fieldset className="mt-5 space-y-2 border-0 border-t border-hairline p-0 pt-4">
-          <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+          <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
             Color appetite
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -571,7 +571,7 @@ export function ReferenceView({
             );
             return (
               <div key={group.role} className="space-y-2.5">
-                <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+                <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
                   {group.label}
                 </h3>
                 <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
@@ -596,7 +596,7 @@ export function ReferenceView({
           })}
 
           <div className="space-y-2 border-t border-hairline pt-4">
-            <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+            <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
               Avoid
             </h3>
             <ul className="flex flex-wrap gap-2">
@@ -618,7 +618,7 @@ export function ReferenceView({
                         style={{ backgroundColor: hex }}
                       />
                     ))}
-                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-[2px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
+                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-0.5 w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
                   </span>
                   <span>{entry.label}</span>
                 </li>

@@ -71,7 +71,7 @@ function QuestionGroup<T extends string>({
 }: QuestionGroupProps<T>) {
   return (
     <fieldset className="space-y-2 border-0 border-t border-hairline p-0 pt-4 first:border-t-0 first:pt-0">
-      <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+      <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
         {legend}
       </legend>
       <p className="text-xs leading-snug text-ink-muted">{description}</p>
@@ -401,11 +401,11 @@ export function PaletteRecommender({
                     )}
                   >
                     <div className="flex w-full items-center justify-between gap-2">
-                      <span className="text-[11px] font-medium tracking-[0.12em] text-ink-muted uppercase">
+                      <span className="text-2xs font-medium tracking-label text-ink-muted uppercase">
                         {candidate.badge}
                       </span>
                       {isSelected ? (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-[11px] font-medium text-ink">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-surface-muted px-2 py-0.5 text-2xs font-medium text-ink">
                           <Check className="h-3 w-3" aria-hidden="true" />
                           <span>Selected</span>
                         </span>
