@@ -1,5 +1,10 @@
 import { resolvePalette } from "@/data/palettes";
-import type { AppState, WardrobeItem } from "@/types/wardrobe";
+import { getCategorySize } from "@/lib/categorySizing";
+import {
+  type AppState,
+  SIZABLE_CATEGORIES,
+  type WardrobeItem,
+} from "@/types/wardrobe";
 
 function formatRuleBullet(label: string, rawValue: string): string | null {
   const trimmed = rawValue.trim();
@@ -40,7 +45,15 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     ].join("\n"),
   ];
 
+  const categorySizeBullets = SIZABLE_CATEGORIES.map((category) => {
+    const savedSize = getCategorySize(state.profile.categorySizes, category);
+    return savedSize === null
+      ? null
+      : formatRuleBullet(`${category} Size`, savedSize);
+  });
+
   const ruleBullets = [
+    ...categorySizeBullets,
     formatRuleBullet("Sizing", state.profile.sizingNotes),
     formatRuleBullet("Socks", state.profile.sockRules),
     formatRuleBullet("Custom Rules", state.profile.customRules),

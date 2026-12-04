@@ -8,6 +8,17 @@ export const GARMENT_CATEGORIES = [
 
 export type Category = (typeof GARMENT_CATEGORIES)[number];
 
+export const SIZABLE_CATEGORIES = [
+  "Base Tops",
+  "Bottoms",
+  "Layers & Outerwear",
+  "Shoes",
+] as const satisfies readonly Exclude<Category, "Accessories">[];
+
+export type SizableCategory = (typeof SIZABLE_CATEGORIES)[number];
+
+export type CategorySizes = Partial<Record<SizableCategory, string>>;
+
 export const SEASONS = ["Year-Round", "Warm", "Cold"] as const;
 
 export type Season = (typeof SEASONS)[number];
@@ -272,6 +283,7 @@ export interface ReferenceProfile {
   activePaletteId: PaletteId;
   colorAppetite?: ColorAppetite | undefined;
   paletteGuideAnswers?: RecommenderAnswers | undefined;
+  categorySizes?: CategorySizes | undefined;
   sizingNotes: string;
   sockRules: string;
   customRules: string;

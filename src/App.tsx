@@ -279,6 +279,7 @@ function WardrobeApp() {
         onOpenChange={handleSheetOpenChange}
         item={selectedItem}
         activePalette={activePalette}
+        categorySizes={state.profile.categorySizes}
         onSaveNew={addItem}
         onUpdateItem={updateItem}
         onSetStatus={setItemStatus}

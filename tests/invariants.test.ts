@@ -9,7 +9,9 @@ import {
 } from "@testing-library/react";
 import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
+import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
@@ -31,6 +33,7 @@ import {
   validateAppState,
 } from "../src/lib/storage";
 import {
+  type CategorySizes,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
@@ -38,6 +41,7 @@ import {
   type ItemStatus,
   PALETTE_IDS,
   SCHEMA_VERSION,
+  SIZABLE_CATEGORIES,
   type WardrobeItem,
 } from "../src/types/wardrobe";
 
@@ -2479,3 +2483,193 @@ function validateTailwindOutlineTokens(
 
   return null;
 }
+
+describe("category sizing UI invariants (#13)", () => {
+  const sampleCategorySizes: CategorySizes = {
+    "Base Tops": "L",
+    Bottoms: "32×30",
+    "Layers & Outerwear": "L, 44R",
+    Shoes: "10.5D",
+  };
+
+  it("renders all 4 category sizing inputs in ReferenceView, merges updates without clobbering, keeps Sizing Notes functional, and exposes no hex codes", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const state = {
+      ...baseState,
+      seeded: true,
+      profile: {
+        ...baseState.profile,
+        categorySizes: sampleCategorySizes,
+        sizingNotes: "Athletic thighs",
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+
+    for (const category of SIZABLE_CATEGORIES) {
+      const input = screen.getByRole("textbox", {
+        name: category,
+      }) as HTMLInputElement;
+      expect(input.tagName).toBe("INPUT");
+      expect(input.className).toContain("min-h-11");
+      expect(input.value).toBe(sampleCategorySizes[category]);
+    }
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Bottoms" }), {
+      target: { value: '32×30, L · 11" rise' },
+    });
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      categorySizes: {
+        ...sampleCategorySizes,
+        Bottoms: '32×30, L · 11" rise',
+      },
+    });
+
+    const sizingNotesTextarea = screen.getByRole("textbox", {
+      name: "Sizing Notes",
+    }) as HTMLTextAreaElement;
+    expect(sizingNotesTextarea.tagName).toBe("TEXTAREA");
+    expect(sizingNotesTextarea.value).toBe("Athletic thighs");
+
+    fireEvent.change(sizingNotesTextarea, {
+      target: { value: "Prefer mid-rise" },
+    });
+    expect(onUpdateProfile).toHaveBeenLastCalledWith({
+      sizingNotes: "Prefer mid-rise",
+    });
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  const bottomsItem: WardrobeItem = {
+    id: "sizing-item-bottoms",
+    title: "Navy Chinos",
+    category: "Bottoms",
+    garmentType: "chinos",
+    colorName: "Navy",
+    colorHex: "#1E2A3A",
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+  };
+
+  it("shows read-only category size in ItemDetailSheet Edit mode and updates live on Category change", () => {
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: bottomsItem,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        categorySizes: {
+          Bottoms: '32×30, L · 11" rise',
+          "Base Tops": "L",
+        },
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const bottomsLine = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" &&
+        element.textContent === 'Bottoms size: 32×30, L · 11" rise',
+    );
+    expect(bottomsLine).toBeTruthy();
+    expect(bottomsLine.querySelector("input, textarea, select")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /size/i })).toBeNull();
+
+    const categorySelect = screen.getByLabelText("Category");
+    fireEvent.change(categorySelect, { target: { value: "Base Tops" } });
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.tagName === "P" &&
+          element.textContent === "Base Tops size: L",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Bottoms size:/)).toBeNull();
+
+    fireEvent.change(categorySelect, { target: { value: "Accessories" } });
+    expect(screen.queryByText(/size:/i)).toBeNull();
+  });
+
+  it.each<{ label: string; categorySizes: CategorySizes | undefined }>([
+    { label: "omitted categorySizes", categorySizes: undefined },
+    { label: "missing matching category", categorySizes: { "Base Tops": "L" } },
+    { label: "empty string", categorySizes: { Bottoms: "" } },
+    { label: "whitespace only", categorySizes: { Bottoms: "   " } },
+  ])(
+    "omits the category size line in ItemDetailSheet when $label",
+    ({ categorySizes }) => {
+      render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: bottomsItem,
+          activePalette: resolvePalette("mid-cool", "balanced"),
+          categorySizes,
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      expect(screen.queryByText(/size:/i)).toBeNull();
+    },
+  );
+
+  it("never displays saved categorySizes on WardrobeView grid cards", () => {
+    const detailedSizes: CategorySizes = {
+      "Base Tops": 'L · 22.5" pit-to-pit',
+      Bottoms: '32×30, L · 11" rise',
+      "Layers & Outerwear": "L, 44R",
+      Shoes: "10.5D",
+    };
+    const baseState = createDefaultState("mid-cool");
+    const seededItems = buildStarterCapsule("mid-cool");
+    const populatedState = {
+      ...baseState,
+      seeded: true,
+      items: seededItems,
+      profile: {
+        ...baseState.profile,
+        categorySizes: detailedSizes,
+        sizingNotes: "Prefer mid-rise",
+      },
+    };
+
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(populatedState));
+    try {
+      const { container } = render(createElement(App));
+      const cards = Array.from(container.querySelectorAll("article"));
+      expect(cards.length).toBe(seededItems.length);
+
+      const sizeValues = Object.values(detailedSizes).filter(
+        (value): value is string => typeof value === "string",
+      );
+      for (const card of cards) {
+        const text = card.textContent ?? "";
+        for (const sizeValue of sizeValues) {
+          expect(text).not.toContain(sizeValue);
+        }
+        expect(text).not.toMatch(/\bsize:/i);
+        expect(text).not.toContain("Prefer mid-rise");
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+});
