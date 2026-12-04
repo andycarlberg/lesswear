@@ -34,11 +34,32 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Typecheck, lint, and test
-        run: pnpm check
+      - name: Lint
+        run: pnpm lint
 
-      - name: Build production bundle
+      - name: Typecheck and build production bundle
         run: pnpm build
 
-      - name: Verify built dist portability
+      - name: Run unit, a11y, and built dist tests
         run: pnpm test
+
+      - name: Read Playwright version
+        id: playwright-version
+        run: echo "version=$(node -p "require('./node_modules/playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright headless shell
+        id: playwright-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-shell-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      - name: Install Playwright Chromium headless shell
+        if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --only-shell chromium
+
+      - name: Ensure Playwright OS dependencies
+        run: pnpm exec playwright install-deps --dry-run chromium-headless-shell || pnpm exec playwright install-deps chromium-headless-shell
+
+      - name: Run browser accessibility audit
+        run: pnpm a11y:browser

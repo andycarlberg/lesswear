@@ -15,7 +15,7 @@ import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
 import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
-import { isDarkHex } from "../src/lib/color";
+import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   DEFAULT_STARTER_ROUTINE,
@@ -1219,6 +1219,10 @@ describe("expanded palette UI invariants", () => {
     const terracottaBtn = within(previewRegion).getByRole("button", {
       name: "Terracotta (Accent)",
     });
+    expect(terracottaBtn.className).toContain("min-h-11");
+    expect(within(previewRegion).getAllByRole("button")).toHaveLength(
+      resolvePalette("light-warm", "balanced").swatches.length,
+    );
     fireEvent.mouseEnter(terracottaBtn);
     expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
     fireEvent.click(terracottaBtn);
@@ -1233,8 +1237,9 @@ describe("expanded palette UI invariants", () => {
     ).toBeTruthy();
 
     const tealChipBtn = within(previewRegion).getByRole("button", {
-      name: "Teal",
+      name: "Teal (Accent)",
     });
+    expect(tealChipBtn.className).toContain("min-h-11");
     fireEvent.click(tealChipBtn);
     expect(tealChipBtn.getAttribute("aria-pressed")).toBe("true");
     expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
@@ -2010,3 +2015,467 @@ describe("schema migration invariants", () => {
     }
   });
 });
+
+function parseCssToken(css: string, tokenName: string): string {
+  const escaped = tokenName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = css.match(new RegExp(`${escaped}:\\s*(#[0-9a-fA-F]{6})\\b`));
+  if (!match?.[1]) {
+    throw new Error(`Missing CSS token ${tokenName} in src/index.css`);
+  }
+  return match[1];
+}
+
+function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+describe("accessibility token and motion invariants", () => {
+  const indexCss = readFileSync(join(SRC_DIR, "index.css"), "utf8");
+
+  it("enforces WCAG 2.1 AA contrast ratios across design tokens", () => {
+    const canvas = parseCssToken(indexCss, "--color-canvas");
+    const surface = parseCssToken(indexCss, "--color-surface");
+    const surfaceMuted = parseCssToken(indexCss, "--color-surface-muted");
+    const ink = parseCssToken(indexCss, "--color-ink");
+    const inkMuted = parseCssToken(indexCss, "--color-ink-muted");
+    const accent = parseCssToken(indexCss, "--color-accent");
+    const danger = parseCssToken(indexCss, "--color-danger");
+    const borderControl = parseCssToken(indexCss, "--color-border-control");
+
+    for (const [fgName, fg] of [
+      ["--color-ink", ink],
+      ["--color-ink-muted", inkMuted],
+      ["--color-danger", danger],
+    ] as const) {
+      for (const [bgName, bg] of [
+        ["--color-surface", surface],
+        ["--color-canvas", canvas],
+        ["--color-surface-muted", surfaceMuted],
+      ] as const) {
+        expect(
+          getContrastRatio(fg, bg),
+          `${fgName} on ${bgName}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    for (const [bgName, bg] of [
+      ["--color-ink", ink],
+      ["--color-accent", accent],
+      ["--color-danger", danger],
+    ] as const) {
+      expect(
+        getContrastRatio(surface, bg),
+        `--color-surface on ${bgName}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    for (const [bgName, bg] of [
+      ["--color-surface", surface],
+      ["--color-canvas", canvas],
+    ] as const) {
+      expect(
+        getContrastRatio(borderControl, bg),
+        `--color-border-control on ${bgName}`,
+      ).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it("defines global prefers-reduced-motion CSS and avoids diluted placeholder opacity", () => {
+    expect(indexCss).toContain("@media (prefers-reduced-motion: reduce)");
+
+    const sourceFiles = collectSourceFiles(SRC_DIR);
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `diluted placeholder opacity found in ${file}`,
+      ).not.toContain("placeholder:text-ink-muted/");
+      expect(
+        content,
+        `diluted ink-muted text opacity found in ${file}`,
+      ).not.toMatch(/(?:^|[\s"'`:])text-ink-muted\/\d+/);
+      expect(
+        content,
+        `diluted placeholder ink opacity found in ${file}`,
+      ).not.toMatch(/(?:^|[\s"'`:])placeholder:text-ink\/\d+/);
+      expect(
+        content,
+        `unconditional smooth scroll without prefers-reduced-motion check in ${file}`,
+      ).not.toMatch(/\bbehavior\s*:\s*["']smooth["']/);
+    }
+  });
+
+  it("pairs Tailwind v4 outline suppression with focus-visible/focus outline-solid when styling focus outlines", () => {
+    expect(
+      validateTailwindOutlineTokens([
+        "outline-none",
+        "focus-visible:outline-2",
+        "focus-visible:outline-accent",
+      ]),
+    ).not.toBeNull();
+    expect(
+      validateTailwindOutlineTokens([
+        "outline-none",
+        "focus-visible:outline-2",
+        "focus-visible:outline-solid",
+      ]),
+    ).toBeNull();
+    expect(validateTailwindOutlineTokens(["focus:outline-none"])).toBeNull();
+
+    const sourceFiles = collectSourceFiles(SRC_DIR);
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+
+      for (const { line, tokens } of collectClassNameTokenLists(content)) {
+        const failure = validateTailwindOutlineTokens(tokens);
+        expect(failure, `${file}:${line}: ${failure}`).toBeNull();
+      }
+
+      for (const match of content.matchAll(/"([^"\n]*)"/g)) {
+        const raw = match[1];
+        if (!raw?.includes("outline-")) {
+          continue;
+        }
+        const tokens = raw.trim().split(/\s+/).filter(Boolean);
+        const failure = validateTailwindOutlineTokens(tokens);
+        const line = content.slice(0, match.index ?? 0).split("\n").length;
+        expect(failure, `${file}:${line}: ${failure}`).toBeNull();
+      }
+    }
+  });
+
+  it("avoids low-contrast border-hairline on visible text inputs, selects, and textareas", () => {
+    const tsxFiles = collectSourceFiles(SRC_DIR).filter((file) =>
+      file.endsWith(".tsx"),
+    );
+    for (const file of tsxFiles) {
+      const content = readFileSync(file, "utf8");
+      for (const { tag, line, attributes } of collectOpeningTags(content, [
+        "input",
+        "select",
+        "textarea",
+      ])) {
+        if (
+          tag === "input" &&
+          /\btype\s*=\s*["'](?:checkbox|radio|file|hidden)["']/.test(attributes)
+        ) {
+          continue;
+        }
+        const tokenLists = collectClassNameTokenLists(attributes);
+        const allTokens = tokenLists.flatMap((entry) => entry.tokens);
+        if (allTokens.includes("sr-only")) {
+          continue;
+        }
+        expect(
+          allTokens,
+          `${file}:${line} <${tag}> uses low-contrast border-hairline instead of border-border-control`,
+        ).not.toContain("border-hairline");
+      }
+    }
+  });
+});
+
+describe("repository portability invariants", () => {
+  it("contains no hardcoded user home directory paths in source, scripts, CI, or docs", () => {
+    const files = [
+      ...collectFilesRecursive(SRC_DIR),
+      ...collectFilesRecursive(join(ROOT_DIR, "scripts")),
+      ...collectFilesRecursive(join(ROOT_DIR, ".github")),
+      join(ROOT_DIR, "index.html"),
+      join(ROOT_DIR, "package.json"),
+      join(ROOT_DIR, "AGENTS.md"),
+      join(ROOT_DIR, "README.md"),
+      join(ROOT_DIR, ".workflow", "brain.md"),
+    ].filter((file) => existsSync(file));
+
+    for (const file of files) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `hardcoded machine home path found in ${file}`,
+      ).not.toMatch(/\/(?:home|Users)\/[A-Za-z0-9._-]+\//);
+    }
+  });
+});
+
+function collectFilesRecursive(dir: string): string[] {
+  if (!existsSync(dir)) {
+    return [];
+  }
+  const entries = readdirSync(dir);
+  const files: string[] = [];
+  for (const entry of entries) {
+    const fullPath = join(dir, entry);
+    if (statSync(fullPath).isDirectory()) {
+      files.push(...collectFilesRecursive(fullPath));
+    } else {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function skipCommentEnd(code: string, startIndex: number): number | null {
+  const ch = code[startIndex];
+  const next = code[startIndex + 1];
+
+  if (ch === "/" && next === "/") {
+    let i = startIndex + 2;
+    while (i < code.length && code[i] !== "\n") {
+      i += 1;
+    }
+    return i;
+  }
+
+  if (ch === "/" && next === "*") {
+    let i = startIndex + 2;
+    while (i < code.length && !(code[i] === "*" && code[i + 1] === "/")) {
+      i += 1;
+    }
+    return i + 2;
+  }
+
+  return null;
+}
+
+function findQuotedStringEnd(code: string, quoteIndex: number): number {
+  const quote = code[quoteIndex];
+  let i = quoteIndex + 1;
+  while (i < code.length && code[i] !== quote) {
+    i += code[i] === "\\" ? 2 : 1;
+  }
+  return i;
+}
+
+function findMatchingBrace(code: string, startIndex: number): number {
+  let depth = 1;
+  let i = startIndex;
+
+  while (i < code.length) {
+    const commentEnd = skipCommentEnd(code, i);
+    if (commentEnd !== null) {
+      i = commentEnd;
+      continue;
+    }
+
+    const ch = code[i];
+    if (ch === '"' || ch === "'") {
+      i = findQuotedStringEnd(code, i) + 1;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      while (i < code.length) {
+        const tch = code[i];
+        if (tch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (tch === "`") {
+          i += 1;
+          break;
+        }
+        if (tch === "$" && code[i + 1] === "{") {
+          i = findMatchingBrace(code, i + 2) + 1;
+          continue;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return i;
+      }
+    }
+
+    i += 1;
+  }
+
+  return code.length;
+}
+
+function extractStringSegments(code: string): string[] {
+  const segments: string[] = [];
+  let i = 0;
+
+  while (i < code.length) {
+    const commentEnd = skipCommentEnd(code, i);
+    if (commentEnd !== null) {
+      i = commentEnd;
+      continue;
+    }
+
+    const ch = code[i];
+    if (ch === '"' || ch === "'") {
+      const end = findQuotedStringEnd(code, i);
+      segments.push(code.slice(i + 1, end));
+      i = end + 1;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      let chunkStart = i;
+      while (i < code.length) {
+        const tch = code[i];
+        if (tch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (tch === "`") {
+          segments.push(code.slice(chunkStart, i));
+          i += 1;
+          break;
+        }
+        if (tch === "$" && code[i + 1] === "{") {
+          segments.push(code.slice(chunkStart, i));
+          i += 2;
+          const exprEnd = findMatchingBrace(code, i);
+          segments.push(...extractStringSegments(code.slice(i, exprEnd)));
+          i = exprEnd + 1;
+          chunkStart = i;
+          continue;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    i += 1;
+  }
+
+  return segments;
+}
+
+function collectClassNameTokenLists(
+  source: string,
+): Array<{ line: number; tokens: string[] }> {
+  const results: Array<{ line: number; tokens: string[] }> = [];
+
+  for (const match of source.matchAll(/\bclassName\s*=\s*/g)) {
+    if (match.index === undefined) {
+      continue;
+    }
+    const start = match.index + match[0].length;
+    const ch = source[start];
+    const line = source.slice(0, match.index).split("\n").length;
+
+    if (ch === '"' || ch === "'") {
+      const end = findQuotedStringEnd(source, start);
+      const tokens = source
+        .slice(start + 1, end)
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (tokens.length > 0) {
+        results.push({ line, tokens });
+      }
+    } else if (ch === "{") {
+      const end = findMatchingBrace(source, start + 1);
+      const expr = source.slice(start + 1, end);
+      const tokens = extractStringSegments(expr)
+        .flatMap((segment) => segment.trim().split(/\s+/))
+        .filter(Boolean);
+      if (tokens.length > 0) {
+        results.push({ line, tokens });
+      }
+    }
+  }
+
+  return results;
+}
+
+function collectOpeningTags(
+  tsx: string,
+  tagNames: readonly string[],
+): Array<{ tag: string; line: number; attributes: string }> {
+  const results: Array<{ tag: string; line: number; attributes: string }> = [];
+  const tagPattern = new RegExp(`<(${tagNames.join("|")})(?=[\\s/>])`, "g");
+
+  for (const match of tsx.matchAll(tagPattern)) {
+    const tag = match[1];
+    if (!tag || match.index === undefined) {
+      continue;
+    }
+    let i = match.index + match[0].length;
+    const attrStart = i;
+
+    while (i < tsx.length) {
+      const ch = tsx[i];
+      if (ch === '"' || ch === "'") {
+        i = findQuotedStringEnd(tsx, i) + 1;
+        continue;
+      }
+      if (ch === "{") {
+        i = findMatchingBrace(tsx, i + 1) + 1;
+        continue;
+      }
+      if (ch === ">") {
+        const attributes = tsx.slice(attrStart, i);
+        const line = tsx.slice(0, match.index).split("\n").length;
+        results.push({ tag, line, attributes });
+        break;
+      }
+      i += 1;
+    }
+  }
+
+  return results;
+}
+
+function validateTailwindOutlineTokens(
+  tokens: readonly string[],
+): string | null {
+  const hasOutlineSuppression = tokens.some((token) =>
+    /^(?:focus:|focus-visible:)?outline-(?:none|hidden)$/.test(token),
+  );
+  if (!hasOutlineSuppression) {
+    return null;
+  }
+
+  for (const variant of ["focus-visible", "focus"] as const) {
+    const prefix = `${variant}:outline`;
+    const hasFocusRingUtility = tokens.some((token) => {
+      if (token === prefix) {
+        return true;
+      }
+      if (!token.startsWith(`${prefix}-`)) {
+        return false;
+      }
+      const suffix = token.slice(`${prefix}-`.length);
+      return !(
+        suffix === "none" ||
+        suffix === "hidden" ||
+        suffix === "0" ||
+        suffix === "solid" ||
+        suffix === "dashed" ||
+        suffix === "dotted" ||
+        suffix === "double"
+      );
+    });
+
+    if (hasFocusRingUtility) {
+      const hasOutlineStyleRestore = tokens.some((token) =>
+        new RegExp(`^${variant}:outline-(?:solid|dashed|dotted|double)$`).test(
+          token,
+        ),
+      );
+      if (!hasOutlineStyleRestore) {
+        return `Tailwind v4 outline suppression paired with ${variant}:outline-* without ${variant}:outline-solid`;
+      }
+    }
+  }
+
+  return null;
+}

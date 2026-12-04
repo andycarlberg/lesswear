@@ -307,6 +307,7 @@ export function ReferenceView({
 
   return (
     <div className="space-y-6">
+      <h1 className="sr-only">Profile</h1>
       <section
         aria-labelledby={`${fieldIdPrefix}-palette-heading`}
         className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
@@ -389,7 +390,7 @@ export function ReferenceView({
 
               {totalItemCount > 0 ? (
                 <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-ink-muted">
+                  <p aria-live="polite" className="text-xs text-ink-muted">
                     {reseedBackupRequested
                       ? "Backup download requested—verify the saved file before re-seeding."
                       : "Save a copy before replacing your wardrobe?"}
@@ -501,7 +502,7 @@ export function ReferenceView({
                       {palette.name}
                     </span>{" "}
                     {guideMatchLabel ? (
-                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-[10px] font-medium tracking-[0.06em] text-ink-muted uppercase">
+                      <span className="rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs font-medium tracking-wider text-ink-muted uppercase">
                         {guideMatchLabel}
                       </span>
                     ) : null}
@@ -529,7 +530,7 @@ export function ReferenceView({
         </fieldset>
 
         <fieldset className="mt-5 space-y-2 border-0 border-t border-hairline p-0 pt-4">
-          <legend className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+          <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
             Color appetite
           </legend>
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
@@ -570,7 +571,7 @@ export function ReferenceView({
             );
             return (
               <div key={group.role} className="space-y-2.5">
-                <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+                <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
                   {group.label}
                 </h3>
                 <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
@@ -595,7 +596,7 @@ export function ReferenceView({
           })}
 
           <div className="space-y-2 border-t border-hairline pt-4">
-            <h3 className="text-xs font-medium tracking-[0.12em] text-ink-muted uppercase">
+            <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
               Avoid
             </h3>
             <ul className="flex flex-wrap gap-2">
@@ -617,7 +618,7 @@ export function ReferenceView({
                         style={{ backgroundColor: hex }}
                       />
                     ))}
-                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-[2px] w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
+                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-0.5 w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
                   </span>
                   <span>{entry.label}</span>
                 </li>
@@ -694,29 +695,33 @@ export function ReferenceView({
       <div className="grid gap-6">
         {RULE_SECTIONS.map((section) => {
           const inputId = `${fieldIdPrefix}-${section.field}`;
+          const headingId = `${fieldIdPrefix}-${section.field}-heading`;
+          const descId = `${fieldIdPrefix}-${section.field}-desc`;
           return (
             <section
               key={section.field}
+              aria-labelledby={headingId}
               className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
             >
-              <label
-                htmlFor={inputId}
-                className="block text-base font-semibold tracking-tight text-ink"
+              <h2
+                id={headingId}
+                className="text-base font-semibold tracking-tight text-ink"
               >
-                {section.label}
-              </label>
-              <p className="mt-1 text-sm text-ink-muted">
+                <label htmlFor={inputId}>{section.label}</label>
+              </h2>
+              <p id={descId} className="mt-1 text-sm text-ink-muted">
                 {section.description}
               </p>
               <textarea
                 id={inputId}
                 rows={3}
+                aria-describedby={descId}
                 value={state.profile[section.field]}
                 onChange={(event) =>
                   onUpdateProfile({ [section.field]: event.target.value })
                 }
                 placeholder={section.placeholder}
-                className="mt-3 w-full rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70"
+                className="mt-3 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
               />
             </section>
           );
@@ -791,33 +796,35 @@ export function ReferenceView({
           />
         </div>
 
-        {copyFeedback ? (
-          <p
-            role={copyFeedback.kind === "error" ? "alert" : "status"}
-            aria-live="polite"
-            className={
-              copyFeedback.kind === "error"
-                ? "mt-3 text-sm text-danger"
-                : "mt-3 text-sm text-ink-muted"
-            }
-          >
-            {copyFeedback.text}
-          </p>
-        ) : null}
+        <div aria-live="polite" aria-atomic="true">
+          {copyFeedback ? (
+            <p
+              role={copyFeedback.kind === "error" ? "alert" : "status"}
+              className={
+                copyFeedback.kind === "error"
+                  ? "mt-3 text-sm text-danger"
+                  : "mt-3 text-sm text-ink-muted"
+              }
+            >
+              {copyFeedback.text}
+            </p>
+          ) : null}
+        </div>
 
-        {importFeedback ? (
-          <p
-            role={importFeedback.kind === "error" ? "alert" : "status"}
-            aria-live="polite"
-            className={
-              importFeedback.kind === "error"
-                ? "mt-3 text-sm text-danger"
-                : "mt-3 text-sm text-ink-muted"
-            }
-          >
-            {importFeedback.text}
-          </p>
-        ) : null}
+        <div aria-live="polite" aria-atomic="true">
+          {importFeedback ? (
+            <p
+              role={importFeedback.kind === "error" ? "alert" : "status"}
+              className={
+                importFeedback.kind === "error"
+                  ? "mt-3 text-sm text-danger"
+                  : "mt-3 text-sm text-ink-muted"
+              }
+            >
+              {importFeedback.text}
+            </p>
+          ) : null}
+        </div>
       </section>
     </div>
   );

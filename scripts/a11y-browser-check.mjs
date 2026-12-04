@@ -1,0 +1,356 @@
+import { existsSync, readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { extname, join, normalize, resolve } from "node:path";
+import { chromium } from "playwright";
+
+const ROOT_DIR = resolve(".");
+const DIST_DIR = join(ROOT_DIR, "dist");
+const AXE_PATH = join(ROOT_DIR, "node_modules", "axe-core", "axe.min.js");
+
+const MIME_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "application/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+};
+
+function startDistServer() {
+  return new Promise((resolvePromise, reject) => {
+    const server = createServer((req, res) => {
+      try {
+        const rawUrl = req.url ?? "/";
+        const urlPath = rawUrl.split("?")[0] || "/";
+        const relPath =
+          urlPath === "/" ? "index.html" : urlPath.replace(/^\/+/, "");
+        const safePath = normalize(relPath).replace(/^(\.\.[/\\])+/, "");
+        let filePath = join(DIST_DIR, safePath);
+        if (!existsSync(filePath)) {
+          filePath = join(DIST_DIR, "index.html");
+        }
+        const ext = extname(filePath);
+        const contentType = MIME_TYPES[ext] ?? "application/octet-stream";
+        const body = readFileSync(filePath);
+        res.writeHead(200, { "Content-Type": contentType });
+        res.end(body);
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Failed to serve file";
+        res.writeHead(500, { "Content-Type": "text/plain; charset=utf-8" });
+        res.end(message);
+      }
+    });
+
+    server.on("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      if (!address || typeof address === "string") {
+        reject(new Error("Could not resolve local server address"));
+        return;
+      }
+      resolvePromise({
+        server,
+        baseUrl: `http://127.0.0.1:${address.port}`,
+      });
+    });
+  });
+}
+
+async function gotoAndInjectAxe(page, url) {
+  await page.goto(url, { waitUntil: "networkidle" });
+  await page.addScriptTag({ path: AXE_PATH });
+}
+
+async function assertNoAxeViolations(page, label) {
+  const results = await page.evaluate(async () => {
+    return window.axe.run(document, {
+      runOnly: {
+        type: "tag",
+        values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+      },
+    });
+  });
+
+  if (results.violations.length > 0) {
+    const details = results.violations
+      .map(
+        (v) =>
+          `  - ${v.id} (${v.impact ?? "unknown"}): ${v.help}\n    targets: ${v.nodes
+            .map((n) => n.target.join(" "))
+            .join(", ")}`,
+      )
+      .join("\n");
+    throw new Error(`Axe violations in "${label}":\n${details}`);
+  }
+}
+
+async function assertMobileTouchTargets(page, label) {
+  const failures = await page.evaluate(() => {
+    const selector =
+      'button, a[href], select, input:not([type="file"]):not([type="hidden"]), textarea';
+    const elements = Array.from(document.querySelectorAll(selector));
+    const small = [];
+
+    for (const el of elements) {
+      if (el.closest('[aria-hidden="true"]')) {
+        continue;
+      }
+      if (el.classList.contains("sr-only")) {
+        continue;
+      }
+
+      const target =
+        el instanceof HTMLInputElement && el.type === "checkbox"
+          ? (el.closest("label") ?? el)
+          : el;
+
+      const style = window.getComputedStyle(target);
+      if (
+        style.display === "none" ||
+        style.visibility === "hidden" ||
+        style.opacity === "0"
+      ) {
+        continue;
+      }
+
+      const rect = target.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) {
+        continue;
+      }
+
+      if (rect.height < 43.5) {
+        const name =
+          target.getAttribute("aria-label") ||
+          target.textContent?.trim().slice(0, 40) ||
+          target.tagName.toLowerCase();
+        small.push({
+          tag: target.tagName.toLowerCase(),
+          name,
+          height: Math.round(rect.height * 10) / 10,
+        });
+      }
+    }
+
+    return small;
+  });
+
+  if (failures.length > 0) {
+    const lines = failures
+      .map((item) => `  - <${item.tag}> "${item.name}": ${item.height}px`)
+      .join("\n");
+    throw new Error(`Mobile touch targets < 43.5px in "${label}":\n${lines}`);
+  }
+}
+
+async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
+  const label = isMobile ? "mobile" : "desktop";
+  const context = await browser.newContext({ viewport });
+  const page = await context.newPage();
+
+  try {
+    // 1. Onboarding Step 1 (Recommend -> Pick directly -> swatch chip)
+    await gotoAndInjectAxe(page, baseUrl);
+    await page
+      .getByRole("heading", { name: "Build a deliberate wardrobe" })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: onboarding step 1 recommend`);
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: onboarding step 1 recommend`,
+      );
+    }
+
+    await page.getByRole("button", { name: /^Pick directly$/i }).click();
+    const previewRegion = page.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    await previewRegion.getByRole("button").first().click();
+    await assertNoAxeViolations(page, `${label}: onboarding step 1 browse`);
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: onboarding step 1 browse`,
+      );
+    }
+
+    // 2. Onboarding Step 2
+    await page.getByRole("button", { name: /^Continue$/i }).click();
+    await page
+      .getByRole("heading", { name: "Size your starting rotation" })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: onboarding step 2`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: onboarding step 2`);
+    }
+
+    // 3. Load Starter Capsule -> Wardrobe view + skip link
+    await page
+      .getByRole("button", { name: "Load Starter Capsule", exact: true })
+      .click();
+    await page
+      .getByRole("heading", { name: "Wardrobe", level: 1, exact: true })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: wardrobe`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: wardrobe`);
+    }
+
+    await page.evaluate(() => {
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
+    });
+    await page.keyboard.press("Tab");
+    const focusedLinkText = await page.evaluate(
+      () => document.activeElement?.textContent?.trim() ?? "",
+    );
+    if (focusedLinkText !== "Skip to main content") {
+      throw new Error(
+        `[${label}] Expected first Tab to focus "Skip to main content", got "${focusedLinkText}"`,
+      );
+    }
+    await page.keyboard.press("Enter");
+    const mainFocusedId = await page.evaluate(
+      () => document.activeElement?.id ?? "",
+    );
+    if (mainFocusedId !== "main-content") {
+      throw new Error(
+        `[${label}] Expected Enter on skip link to focus #main-content, got "${mainFocusedId}"`,
+      );
+    }
+
+    // 4. Open first item -> Edit mode (color picker expanded) -> Delete AlertDialog -> Escape twice
+    await page.locator("article button").first().click();
+    await page
+      .getByRole("heading", { name: "Edit Item", exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "Change", exact: true }).click();
+    await assertNoAxeViolations(page, `${label}: item detail edit`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: item detail edit`);
+    }
+
+    await page.getByRole("button", { name: "Delete", exact: true }).click();
+    await page.getByRole("alertdialog").waitFor();
+    await assertNoAxeViolations(page, `${label}: delete alertdialog`);
+
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("heading", { name: "Edit Item", exact: true })
+      .waitFor({ state: "detached" });
+
+    // 5. Add -> Create mode -> empty submit focuses Title with aria-invalid -> close
+    await page.getByRole("button", { name: /^Add$/ }).click();
+    await page
+      .getByRole("heading", { name: "Add Item", exact: true })
+      .waitFor();
+    await page.getByRole("button", { name: "Add item", exact: true }).click();
+
+    const titleFocusValid = await page.evaluate(() => {
+      const el = document.activeElement;
+      return (
+        el instanceof HTMLInputElement &&
+        el.getAttribute("aria-invalid") === "true" &&
+        Boolean(el.getAttribute("aria-describedby"))
+      );
+    });
+    if (!titleFocusValid) {
+      throw new Error(
+        `[${label}] Expected empty Add item submit to focus Title input with aria-invalid="true"`,
+      );
+    }
+    await assertNoAxeViolations(page, `${label}: item detail create invalid`);
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("heading", { name: "Add Item", exact: true })
+      .waitFor({ state: "detached" });
+
+    // Mark first wardrobe item Owned so Profile Re-seed exercises the protected-item confirmation dialog
+    await page.locator("article button").nth(1).click();
+    await page.getByText(/^1 of \d+ owned$/).waitFor();
+
+    // 6. Switch to Profile tab -> Palette Guide -> Re-seed AlertDialog -> close
+    await page.getByRole("button", { name: "Profile", exact: true }).click();
+    await page
+      .getByRole("heading", { name: "Profile", level: 1, exact: true })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: profile`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: profile`);
+    }
+
+    await page
+      .getByRole("button", { name: /Not sure\? Find your palette/i })
+      .click();
+    await page.getByRole("heading", { name: "Palette Guide" }).waitFor();
+    await assertNoAxeViolations(page, `${label}: profile palette guide`);
+
+    await page
+      .getByRole("button", { name: /Re-seed starter capsule/i })
+      .click();
+    const reseedDialog = page.getByRole("alertdialog");
+    await reseedDialog.waitFor();
+    await reseedDialog.getByRole("checkbox").waitFor();
+    await assertNoAxeViolations(page, `${label}: profile re-seed alertdialog`);
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile re-seed alertdialog`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+
+    // 7. Garment contact sheet
+    await gotoAndInjectAxe(page, `${baseUrl}/?preview=garments`);
+    await page.getByRole("heading", { level: 1 }).waitFor();
+    await assertNoAxeViolations(page, `${label}: garment contact sheet`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function main() {
+  if (!existsSync(join(DIST_DIR, "index.html"))) {
+    throw new Error(
+      "Missing dist/index.html. Run `pnpm build` before running `pnpm a11y:browser`.",
+    );
+  }
+  if (!existsSync(AXE_PATH)) {
+    throw new Error(
+      "Missing node_modules/axe-core/axe.min.js. Run `pnpm install`.",
+    );
+  }
+
+  const { server, baseUrl } = await startDistServer();
+  let browser;
+  try {
+    browser = await chromium.launch();
+    await Promise.all([
+      runFlowForViewport(browser, baseUrl, { width: 1280, height: 800 }, false),
+      runFlowForViewport(browser, baseUrl, { width: 390, height: 844 }, true),
+    ]);
+    process.stdout.write(
+      "Browser accessibility audit passed (desktop 1280x800 + mobile 390x844).\n",
+    );
+  } finally {
+    if (browser) {
+      await browser.close();
+    }
+    await new Promise((resolveClose) => {
+      server.close(() => resolveClose());
+    });
+  }
+}
+
+main().catch((error) => {
+  const message =
+    error instanceof Error ? (error.stack ?? error.message) : String(error);
+  process.stderr.write(`${message}\n`);
+  process.exit(1);
+});

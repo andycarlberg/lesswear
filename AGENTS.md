@@ -38,13 +38,21 @@ Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, S
 The repo includes a lightweight DAG runner inspired by [Noodle](https://github.com/poteto/noodle):
 
 - `.workflow/orders.json` — Declarative task DAG (`id`, `issue`, `deps`, `model`, `status`, `owned_paths`, `acceptance`, `details`).
-- `.workflow/run.py` — Executes a target slice (`Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`), runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / `tests/invariants.test.ts` if `pnpm check` breaks), and stops uncommitted for human diff review.
+- `.workflow/run.py` — Invoked via `run_workflow` (resolve `.workflow/run.py` from the current checkout and pass its absolute path as `ScriptPath: "<repo-root>/.workflow/run.py"` with `Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`). Executes the target slice, runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / `tests/invariants.test.ts` if `pnpm check` breaks), and stops uncommitted for human diff review.
 - `.workflow/brain.md` — Injected into every worker prompt for non-automatable domain/aesthetic judgment.
 
 ### When to Use `.workflow/` vs. Direct Edits
 
 - **Use `.workflow/`** for multi-file issues or features where parallel execution, independent test authorship, or the `pnpm check` + CodeRabbit + Reflect loop earns its coordination cost.
 - **Edit directly** for small 1–2 file fixes, docs updates, or config tweaks.
+
+### Reflect & Self-Improvement Loop (Do Not Skip)
+
+- **Always execute `.workflow/` orders through `.workflow/run.py`** (via `run_workflow`). Never hand-implement orders from `.workflow/orders.json` or stop after `pnpm check` passes—doing so bypasses the CodeRabbit review gate and skips the mandatory `pro` Reflect pass.
+- **Three-phase lifecycle:** `.workflow/run.py` runs **Execute DAG → Quality & Bounded Repair** (`pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, up to 2 `flash` repair passes) **→ Additive Reflect** (`pro`).
+- **What Reflect does:** Reviews the run's execution history and failure signals, promotes repeatable bug classes or missed conventions into deterministic checks in `biome.json` or `tests/invariants.test.ts` (additive-only: never weakens or deletes existing rules or tests), and updates `.workflow/brain.md` only for genuinely non-automatable aesthetic/domain judgment.
+- **Auto-revert safety net & post-run review:** `.workflow/run.py` re-runs `pnpm check` after Reflect. If a newly added rule breaks passing code, it auto-reverts `biome.json` and `tests/invariants.test.ts` and appends a `## <run_label> Deferred Rule Proposal` section to `.workflow/brain.md`. Always review Reflect's summary and any deferred rule proposals before handing the diff to the human.
+- **Direct edits (1–2 files):** When bypassing `.workflow/run.py` for a small change, still promote any repeatable bug class or convention that surfaces into `biome.json` or `tests/invariants.test.ts` (or `.workflow/brain.md` if non-automatable) before finishing.
 
 ### Order Authoring Rules
 

@@ -19,9 +19,9 @@ const CONTACT_STATUSES: readonly ItemStatus[] = ["Owned", "Need", "Upgrade"];
 /** Developer contact sheet rendering all garment types across Light/Mid/Dark swatches and all 3 statuses. */
 export function GarmentContactSheet() {
   return (
-    <section className="mx-auto max-w-6xl bg-canvas px-6 py-10 text-ink">
+    <main className="mx-auto max-w-6xl bg-canvas px-6 py-10 text-ink">
       <header className="border-b border-hairline pb-4">
-        <p className="text-xs font-medium tracking-[0.16em] text-ink-muted uppercase">
+        <p className="text-xs font-medium tracking-eyebrow text-ink-muted uppercase">
           Garment Contact Sheet
         </p>
         <h1 className="mt-1 text-xl font-medium tracking-tight">
@@ -87,11 +87,11 @@ export function GarmentContactSheet() {
                                 )}
                               >
                                 {status === "Upgrade" ? (
-                                  <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-[10px] leading-none font-medium text-ink">
+                                  <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-2xs leading-none font-medium text-ink">
                                     Upgrade
                                   </span>
                                 ) : status === "Need" ? (
-                                  <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-[10px] leading-none font-medium text-ink-muted">
+                                  <span className="absolute top-1.5 right-1.5 rounded-full border border-hairline bg-surface px-1.5 py-0.5 text-2xs leading-none font-medium text-ink-muted">
                                     Need
                                   </span>
                                 ) : null}
@@ -102,7 +102,7 @@ export function GarmentContactSheet() {
                                     title={`${GARMENT_LABEL_BY_TYPE[garmentType]} — ${swatch.label} (${status})`}
                                   />
                                 </div>
-                                <span className="mt-1 text-[11px] text-ink-muted">
+                                <span className="mt-1 text-2xs text-ink-muted">
                                   {status}
                                 </span>
                               </div>
@@ -118,6 +118,6 @@ export function GarmentContactSheet() {
           );
         })}
       </div>
-    </section>
+    </main>
   );
 }

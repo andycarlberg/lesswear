@@ -33,7 +33,7 @@ function SheetContent({
       <SheetOverlay />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 flex flex-col bg-surface text-ink shadow-xl outline-none border-hairline",
+          "fixed z-50 flex flex-col border-hairline bg-surface text-ink shadow-xl",
           "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl border-t",
           "sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:max-h-none sm:w-full sm:max-w-lg sm:rounded-none sm:border-t-0 sm:border-l",
           className,

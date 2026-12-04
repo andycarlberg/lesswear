@@ -31,10 +31,28 @@
         "useImportType": "error"
       },
       "a11y": {
+        "preset": "all",
+        "noAriaHiddenOnFocusable": "error",
+        "noAutofocus": "error",
+        "noLabelWithoutControl": "error",
+        "noNoninteractiveElementInteractions": "error",
+        "noPositiveTabindex": "error",
+        "noRedundantRoles": "error",
+        "noStaticElementInteractions": "error",
         "noSvgWithoutTitle": "error",
+        "useAltText": "error",
+        "useAriaPropsForRole": "error",
+        "useAriaPropsSupportedByRole": "error",
         "useButtonType": "error",
+        "useFocusableInteractive": "error",
+        "useHeadingContent": "error",
+        "useHtmlLang": "error",
         "useKeyWithClickEvents": "error",
-        "useAriaPropsSupportedByRole": "error"
+        "useKeyWithMouseEvents": "error",
+        "useSemanticElements": "error",
+        "useValidAriaProps": "error",
+        "useValidAriaRole": "error",
+        "useValidAriaValues": "error"
       }
     }
   },

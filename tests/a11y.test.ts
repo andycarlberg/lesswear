@@ -1,0 +1,281 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import axe from "axe-core";
+import { createElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { GarmentContactSheet } from "../src/components/GarmentContactSheet";
+import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
+import { OnboardingView } from "../src/components/OnboardingView";
+import { ReferenceView } from "../src/components/ReferenceView";
+import { resolvePalette } from "../src/data/palettes";
+import { buildStarterCapsule } from "../src/data/starterCapsule";
+import {
+  clearSavedAppState,
+  createDefaultState,
+  STORAGE_KEY,
+} from "../src/lib/storage";
+import type { WardrobeItem } from "../src/types/wardrobe";
+
+async function expectNoA11yViolations(root: Element): Promise<void> {
+  const results = await axe.run(root, {
+    runOnly: {
+      type: "tag",
+      values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"],
+    },
+    rules: {
+      "color-contrast": { enabled: false },
+    },
+  });
+
+  const message = results.violations
+    .map(
+      (violation) =>
+        `${violation.id}: ${violation.help} [${violation.nodes
+          .map((node) => node.target.join(" "))
+          .join(", ")}]`,
+    )
+    .join("\n");
+
+  expect(results.violations, message).toEqual([]);
+}
+
+function seedWardrobeItems(): WardrobeItem[] {
+  const items = buildStarterCapsule("mid-cool");
+  return items.map((item, index) => {
+    if (index === 0) {
+      return { ...item, status: "Owned" };
+    }
+    if (index === 1) {
+      return { ...item, status: "Upgrade" };
+    }
+    return item;
+  });
+}
+
+describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
+  beforeEach(() => {
+    document.documentElement.lang = "en";
+    window.scrollTo = vi.fn();
+  });
+
+  afterEach(() => {
+    cleanup();
+    clearSavedAppState();
+  });
+
+  it("passes axe-core and single-control swatch invariants in OnboardingView Step 1 (Recommend and Browse)", async () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: vi.fn(),
+        onStartEmpty: vi.fn(),
+      }),
+    );
+
+    await expectNoA11yViolations(container);
+
+    const expectedSwatches = resolvePalette("mid-cool", "balanced").swatches;
+    const recommendPreview = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    const recommendButtons = within(recommendPreview).getAllByRole("button");
+    expect(recommendButtons).toHaveLength(expectedSwatches.length);
+    for (const button of recommendButtons) {
+      expect(button.className).toContain("min-h-11");
+    }
+    const recommendColorBar = recommendPreview.querySelector("div.flex.h-7");
+    expect(recommendColorBar?.getAttribute("aria-hidden")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+    await expectNoA11yViolations(container);
+
+    const browsePreview = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    const browseButtons = within(browsePreview).getAllByRole("button");
+    expect(browseButtons).toHaveLength(expectedSwatches.length);
+    for (const button of browseButtons) {
+      expect(button.className).toContain("min-h-11");
+    }
+    const browseColorBar = browsePreview.querySelector("div.flex.h-7");
+    expect(browseColorBar?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("passes axe-core and heading hierarchy checks in OnboardingView Step 2 (Routine)", async () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: vi.fn(),
+        onStartEmpty: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    await expectNoA11yViolations(container);
+
+    const headings = Array.from(container.querySelectorAll("h1, h2, h3"));
+    expect(headings.length).toBeGreaterThanOrEqual(2);
+    expect(headings[0]?.tagName).toBe("H1");
+    expect(headings[1]?.tagName).toBe("H2");
+    for (let i = 1; i < headings.length; i += 1) {
+      const prevLevel = Number(headings[i - 1]?.tagName.slice(1));
+      const currLevel = Number(headings[i]?.tagName.slice(1));
+      expect(currLevel - prevLevel).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it("passes axe-core on App shell Wardrobe tab with skip link and h1", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const seededState = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+
+    const { container } = render(createElement(App));
+    await expectNoA11yViolations(container);
+
+    const skipLink = screen.getByRole("link", { name: "Skip to main content" });
+    expect(skipLink.getAttribute("href")).toBe("#main-content");
+    expect(container.querySelector("#main-content")).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 1 })).toBeTruthy();
+  });
+
+  it("passes axe-core on App shell with StorageErrorBanner", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+
+    const { container } = render(createElement(App));
+    expect(screen.getByRole("alert")).toBeTruthy();
+    await expectNoA11yViolations(container);
+  });
+
+  it("passes axe-core and focus/aria validation in ItemDetailSheet Create mode", async () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: null,
+        activePalette,
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+    await expectNoA11yViolations(document.body);
+
+    const titleInput = screen.getByLabelText("Title");
+    const titleError = screen.getByRole("alert");
+    expect(titleInput.getAttribute("aria-invalid")).toBe("true");
+    expect(titleInput.getAttribute("aria-describedby")).toBe(titleError.id);
+    expect(document.activeElement).toBe(titleInput);
+
+    const doneButton = screen.getByRole("button", { name: "Done" });
+    expect(doneButton.getAttribute("aria-controls")).toBeTruthy();
+    fireEvent.click(doneButton);
+    const changeButton = screen.getByRole("button", { name: "Change" });
+    expect(changeButton.getAttribute("aria-controls")).toBeTruthy();
+    fireEvent.click(changeButton);
+
+    fireEvent.change(titleInput, { target: { value: "Navy Chinos" } });
+    const colorInput = screen.getByLabelText("Color label");
+    fireEvent.change(colorInput, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+
+    const colorError = screen.getByRole("alert");
+    expect(colorInput.getAttribute("aria-invalid")).toBe("true");
+    expect(colorInput.getAttribute("aria-describedby")).toBe(colorError.id);
+    expect(document.activeElement).toBe(colorInput);
+  });
+
+  it("passes axe-core in ItemDetailSheet Edit mode with color picker and Delete AlertDialog", async () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const sampleItem = seedWardrobeItems()[0];
+    if (!sampleItem) {
+      throw new Error("Expected starter capsule item");
+    }
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: sampleItem,
+        activePalette,
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    await expectNoA11yViolations(document.body);
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core in ReferenceView with Palette Guide expanded and Re-seed AlertDialog open", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const state = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      ),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Not sure\? Find your palette/i }),
+    );
+
+    for (const label of [
+      "Sizing Notes",
+      "Sock Rules",
+      "Personal Style Rules",
+    ]) {
+      const textarea = screen.getByRole("textbox", { name: label });
+      const describedBy = textarea.getAttribute("aria-describedby");
+      expect(describedBy).toBeTruthy();
+      expect(
+        describedBy ? document.getElementById(describedBy) : null,
+      ).toBeTruthy();
+    }
+
+    await expectNoA11yViolations(document.body);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Re-seed starter capsule/i }),
+    );
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core on GarmentContactSheet and contains <main>", async () => {
+    const { container } = render(createElement(GarmentContactSheet));
+    expect(container.querySelector("main")).toBeTruthy();
+    await expectNoA11yViolations(container);
+  });
+});

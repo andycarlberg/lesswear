@@ -31,7 +31,8 @@ function AlertDialogContent({
       <AlertDialogPrimitive.Content
         className={cn(
           "fixed top-1/2 left-1/2 z-50 max-h-[90dvh] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto",
-          "rounded-xl border border-hairline bg-surface p-6 text-ink shadow-xl outline-none",
+          "rounded-xl border border-hairline bg-surface text-ink shadow-xl",
+          "p-6 pb-safe-6 sm:pb-6",
           className,
         )}
         {...props}

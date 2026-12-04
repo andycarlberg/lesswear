@@ -24,4 +24,8 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Plain portability framing:** Keep export/backup wording grounded (`Export & Portability`, `Copy Shopping List`) rather than framing it around AI.
 - **Offline Palette Guide & Option A Cores:** The palette library comprises 8 symmetric biological color cores (4 Cool × 4 Warm) resolved by `resolvePalette(paletteId, colorAppetite)` (`1` / `2` / `3` active accents), matched via the 6-question Munsell/PCA intake (`src/lib/paletteRecommender.ts`, `src/components/PaletteRecommender.tsx`) while keeping Climate strictly in `RoutineSelector`. Constrained per-swatch accent customization from `compatibleAccents` remains a separate follow-up.
 
+## Issue #27 Notes (Accessibility & Workflow)
+- **Audit conditional UI branches in a11y flows:** DOM and browser accessibility checks (`tests/a11y.test.ts`, `scripts/a11y-browser-check.mjs`) must set up state so protected/conditional controls render before `axe-core` and touch-target assertions run (e.g., marking an item `Owned` before opening the Profile Re-seed dialog so its acknowledgment checkbox is audited).
+- **CodeRabbit lockfile triage:** `coderabbit review --uncommitted` may ignore local `pnpm-lock.yaml` diffs and raise a false-positive `major` question when `package.json` changes; verify lockfile sync deterministically via `pnpm install --frozen-lockfile`.
+
 
