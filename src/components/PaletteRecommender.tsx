@@ -365,14 +365,17 @@ export function PaletteRecommender({
       </div>
 
       <div className="space-y-3 border-t border-hairline pt-4">
+        <p aria-live="polite" aria-atomic="true" className="sr-only">
+          {recommendation && completeAnswers
+            ? `Best match: ${recommendation.primary.palette.name}.${
+                recommendation.isRunnerUpClose
+                  ? ` Also close: ${recommendation.runnerUp.palette.name}.`
+                  : ""
+              }`
+            : ""}
+        </p>
         {recommendation && completeAnswers ? (
           <>
-            <p aria-live="polite" aria-atomic="true" className="sr-only">
-              Best match: {recommendation.primary.palette.name}.
-              {recommendation.isRunnerUpClose
-                ? ` Also close: ${recommendation.runnerUp.palette.name}.`
-                : ""}
-            </p>
             <fieldset
               className={cn(
                 "grid gap-3 border-0 p-0",

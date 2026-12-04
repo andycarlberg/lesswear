@@ -207,6 +207,7 @@ export function WardrobeView({
   return (
     <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="space-y-4 border-b border-hairline pb-5">
+        <h1 className="sr-only">Wardrobe</h1>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
@@ -383,7 +384,7 @@ export function WardrobeView({
                             : "hover:bg-canvas/40",
                         )}
                       >
-                        <div className="h-24 w-24 shrink-0">
+                        <div className="h-24 w-24 shrink-0" aria-hidden="true">
                           <GarmentIllustration
                             garmentType={item.garmentType}
                             fillHex={item.colorHex}
@@ -405,7 +406,6 @@ export function WardrobeView({
                         type="button"
                         onClick={() => handleCycleStatus(item)}
                         aria-label={`Change ${item.title} status from ${item.status} to ${nextStatus}`}
-                        title={`Status: ${item.status} (click to mark ${nextStatus})`}
                         className={cn(
                           "inline-flex min-h-11 w-full items-center justify-center gap-1.5 border-t px-3 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent",
                           item.status === "Need"

@@ -5,8 +5,9 @@
   --color-surface: #ffffff;
   --color-surface-muted: #efece6;
   --color-ink: #1f2428;
-  --color-ink-muted: #626a70;
+  --color-ink-muted: #596066;
   --color-hairline: #e2dfd7;
+  --color-border-control: #858b90;
   --color-accent: #2d3a45;
   --color-danger: #9b3b3b;
   --animate-palette-preview: palette-preview-enter 220ms
@@ -46,5 +47,20 @@
   select:not(:disabled),
   input[type="checkbox"]:not(:disabled) {
     cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: global prefers-reduced-motion override */
+    animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: global prefers-reduced-motion override */
+    animation-iteration-count: 1 !important;
+    /* biome-ignore lint/complexity/noImportantStyles: global prefers-reduced-motion override */
+    transition-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: global prefers-reduced-motion override */
+    scroll-behavior: auto !important;
   }
 }

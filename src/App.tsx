@@ -142,7 +142,14 @@ function WardrobeApp() {
 
   function handleSelectTab(nextTab: AppTab) {
     if (nextTab === activeTab) {
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      const prefersReducedMotion =
+        typeof window !== "undefined" &&
+        typeof window.matchMedia === "function" &&
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      window.scrollTo({
+        top: 0,
+        behavior: prefersReducedMotion ? "auto" : "smooth",
+      });
       return;
     }
     setActiveTab(nextTab);
@@ -179,6 +186,12 @@ function WardrobeApp() {
 
   return (
     <div className="flex min-h-svh flex-col bg-canvas">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:inline-flex focus:min-h-11 focus:items-center focus:rounded-lg focus:bg-ink focus:px-4 focus:text-sm focus:font-medium focus:text-surface"
+      >
+        Skip to main content
+      </a>
       {storageError !== null ? (
         <StorageErrorBanner
           message={storageError}
@@ -234,7 +247,11 @@ function WardrobeApp() {
         </div>
       </header>
 
-      <main className="flex-1 pb-[calc(2.5rem+env(safe-area-inset-bottom))] md:pb-10">
+      <main
+        id="main-content"
+        tabIndex={-1}
+        className="flex-1 pb-[calc(2.5rem+env(safe-area-inset-bottom))] focus:outline-none md:pb-10"
+      >
         {activeTab === "wardrobe" ? (
           <WardrobeView
             items={state.items}

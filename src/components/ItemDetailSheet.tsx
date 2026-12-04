@@ -1,5 +1,5 @@
 import { Check } from "lucide-react";
-import { type FormEvent, useId, useState } from "react";
+import { type FormEvent, useId, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -58,6 +58,11 @@ interface ItemDraft {
   season: Season;
   status: ItemStatus;
   notes: string;
+}
+
+interface ValidationError {
+  field: "title" | "colorName";
+  message: string;
 }
 
 const FALLBACK_SWATCH = {
@@ -135,9 +140,12 @@ export function ItemDetailSheet({
   const [draft, setDraft] = useState<ItemDraft>(() =>
     createDraft(item, activePalette),
   );
-  const [validationError, setValidationError] = useState<string | null>(null);
+  const [validationError, setValidationError] =
+    useState<ValidationError | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
+  const titleInputRef = useRef<HTMLInputElement>(null);
+  const colorNameInputRef = useRef<HTMLInputElement>(null);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
@@ -154,8 +162,10 @@ export function ItemDetailSheet({
   const titleId = `${fieldIdPrefix}-title`;
   const categoryId = `${fieldIdPrefix}-category`;
   const seasonId = `${fieldIdPrefix}-season`;
+  const colorPickerId = `${fieldIdPrefix}-color-picker`;
   const colorNameId = `${fieldIdPrefix}-color-name`;
   const notesId = `${fieldIdPrefix}-notes`;
+  const errorId = `${fieldIdPrefix}-error`;
 
   const isEditMode = item !== null;
   const silhouettesInCategory = GARMENT_TYPES_BY_CATEGORY[draft.category];
@@ -189,12 +199,27 @@ export function ItemDetailSheet({
     const trimmedColorName = draft.colorName.trim();
 
     if (trimmedTitle.length === 0) {
-      setValidationError("Enter a title for this item.");
+      setValidationError({
+        field: "title",
+        message: "Enter a title for this item.",
+      });
+      titleInputRef.current?.focus();
       return;
     }
 
     if (trimmedColorName.length === 0) {
-      setValidationError("Enter a color label.");
+      setValidationError({
+        field: "colorName",
+        message: "Enter a color label.",
+      });
+      if (colorPickerOpen) {
+        colorNameInputRef.current?.focus();
+      } else {
+        setColorPickerOpen(true);
+        queueMicrotask(() => {
+          colorNameInputRef.current?.focus();
+        });
+      }
       return;
     }
 
@@ -310,6 +335,7 @@ export function ItemDetailSheet({
                 Title
               </label>
               <input
+                ref={titleInputRef}
                 id={titleId}
                 type="text"
                 value={draft.title}
@@ -317,8 +343,14 @@ export function ItemDetailSheet({
                   setDraft((prev) => ({ ...prev, title: event.target.value }));
                   setValidationError(null);
                 }}
+                aria-invalid={
+                  validationError?.field === "title" ? true : undefined
+                }
+                aria-describedby={
+                  validationError?.field === "title" ? errorId : undefined
+                }
                 placeholder={`e.g. ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
-                className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70"
+                className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted"
               />
             </div>
 
@@ -336,7 +368,7 @@ export function ItemDetailSheet({
                   onChange={(event) =>
                     handleCategoryChange(event.target.value as Category)
                   }
-                  className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink"
+                  className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
                 >
                   {GARMENT_CATEGORIES.map((category) => (
                     <option key={category} value={category}>
@@ -362,7 +394,7 @@ export function ItemDetailSheet({
                       season: event.target.value as Season,
                     }))
                   }
-                  className="min-h-11 w-full rounded-md border border-hairline bg-surface px-3 py-2 text-sm text-ink"
+                  className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
                 >
                   {SEASONS.map((season) => (
                     <option key={season} value={season}>
@@ -395,7 +427,7 @@ export function ItemDetailSheet({
                           : "border-hairline bg-canvas hover:bg-surface",
                       )}
                     >
-                      <div className="h-10 w-10">
+                      <div aria-hidden="true" className="h-10 w-10">
                         <GarmentIllustration
                           garmentType={garmentType}
                           fillHex={draft.colorHex}
@@ -436,6 +468,7 @@ export function ItemDetailSheet({
                 <button
                   type="button"
                   aria-expanded={colorPickerOpen}
+                  aria-controls={colorPickerId}
                   onClick={() => setColorPickerOpen((prev) => !prev)}
                   className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
                 >
@@ -444,7 +477,10 @@ export function ItemDetailSheet({
               </div>
 
               {colorPickerOpen ? (
-                <div className="space-y-3 rounded-lg border border-hairline bg-surface p-3">
+                <div
+                  id={colorPickerId}
+                  className="space-y-3 rounded-lg border border-hairline bg-surface p-3"
+                >
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                     {activePalette.swatches.map((swatch) => {
                       const isSelected =
@@ -501,6 +537,7 @@ export function ItemDetailSheet({
                       Color label
                     </label>
                     <input
+                      ref={colorNameInputRef}
                       id={colorNameId}
                       type="text"
                       value={draft.colorName}
@@ -511,8 +548,18 @@ export function ItemDetailSheet({
                         }));
                         setValidationError(null);
                       }}
+                      aria-invalid={
+                        validationError?.field === "colorName"
+                          ? true
+                          : undefined
+                      }
+                      aria-describedby={
+                        validationError?.field === "colorName"
+                          ? errorId
+                          : undefined
+                      }
                       placeholder="e.g. Washed Olive"
-                      className="min-h-11 w-full rounded-md border border-hairline bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted/70"
+                      className="min-h-11 w-full rounded-md border border-border-control bg-canvas px-3 py-2 text-sm text-ink placeholder:text-ink-muted"
                     />
                   </div>
                 </div>
@@ -534,13 +581,13 @@ export function ItemDetailSheet({
                   setDraft((prev) => ({ ...prev, notes: event.target.value }))
                 }
                 placeholder="Fit, fabric, brand, or replacement notes…"
-                className="w-full rounded-md border border-hairline bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70"
+                className="w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
               />
             </div>
 
             {validationError !== null ? (
-              <p role="alert" className="text-sm text-danger">
-                {validationError}
+              <p id={errorId} role="alert" className="text-sm text-danger">
+                {validationError.message}
               </p>
             ) : null}
           </div>

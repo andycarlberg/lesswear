@@ -19,7 +19,7 @@ const CONTACT_STATUSES: readonly ItemStatus[] = ["Owned", "Need", "Upgrade"];
 /** Developer contact sheet rendering all garment types across Light/Mid/Dark swatches and all 3 statuses. */
 export function GarmentContactSheet() {
   return (
-    <section className="mx-auto max-w-6xl bg-canvas px-6 py-10 text-ink">
+    <main className="mx-auto max-w-6xl bg-canvas px-6 py-10 text-ink">
       <header className="border-b border-hairline pb-4">
         <p className="text-xs font-medium tracking-[0.16em] text-ink-muted uppercase">
           Garment Contact Sheet
@@ -118,6 +118,6 @@ export function GarmentContactSheet() {
           );
         })}
       </div>
-    </section>
+    </main>
   );
 }

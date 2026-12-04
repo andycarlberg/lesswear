@@ -33,7 +33,7 @@ function SheetContent({
       <SheetOverlay />
       <DialogPrimitive.Content
         className={cn(
-          "fixed z-50 flex flex-col bg-surface text-ink shadow-xl outline-none border-hairline",
+          "fixed z-50 flex flex-col bg-surface text-ink shadow-xl outline-none border-hairline focus-visible:outline-2 focus-visible:outline-solid focus-visible:outline-accent",
           "inset-x-0 bottom-0 max-h-[92dvh] rounded-t-2xl border-t",
           "sm:inset-y-0 sm:right-0 sm:left-auto sm:h-full sm:max-h-none sm:w-full sm:max-w-lg sm:rounded-none sm:border-t-0 sm:border-l",
           className,
@@ -43,7 +43,7 @@ function SheetContent({
         {children}
         <DialogPrimitive.Close
           aria-label="Close"
-          className="absolute top-3 right-3 inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink"
+          className="absolute top-3 right-3 inline-flex h-11 w-11 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
         >
           <X className="h-5 w-5" aria-hidden="true" />
         </DialogPrimitive.Close>

@@ -14,10 +14,16 @@ import type {
 export interface RoutineSelectorProps {
   value: StarterRoutine;
   onChange: (next: StarterRoutine) => void;
+  headingLevel?: 2 | 3 | undefined;
 }
 
 /** 4-tier days-to-cover + climate selector for starter sizing and routine syncing. */
-export function RoutineSelector({ value, onChange }: RoutineSelectorProps) {
+export function RoutineSelector({
+  value,
+  onChange,
+  headingLevel = 3,
+}: RoutineSelectorProps) {
+  const HeadingTag = headingLevel === 2 ? "h2" : "h3";
   function handleCoverageChange(tier: DressTier, nextCoverage: TierCoverage) {
     onChange({
       ...value,
@@ -39,9 +45,9 @@ export function RoutineSelector({ value, onChange }: RoutineSelectorProps) {
     <div className="space-y-6">
       <div className="space-y-4">
         <div>
-          <h3 className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
+          <HeadingTag className="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
             Days to cover per dress level
-          </h3>
+          </HeadingTag>
           <p className="mt-1 text-xs text-ink-muted">
             Pick your longest stretch between washes for each style—shared tees,
             denim, and chinos are pooled automatically.

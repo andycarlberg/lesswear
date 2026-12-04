@@ -307,6 +307,7 @@ export function ReferenceView({
 
   return (
     <div className="space-y-6">
+      <h1 className="sr-only">Profile</h1>
       <section
         aria-labelledby={`${fieldIdPrefix}-palette-heading`}
         className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
@@ -389,7 +390,7 @@ export function ReferenceView({
 
               {totalItemCount > 0 ? (
                 <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p className="text-xs text-ink-muted">
+                  <p aria-live="polite" className="text-xs text-ink-muted">
                     {reseedBackupRequested
                       ? "Backup download requested—verify the saved file before re-seeding."
                       : "Save a copy before replacing your wardrobe?"}
@@ -694,29 +695,33 @@ export function ReferenceView({
       <div className="grid gap-6">
         {RULE_SECTIONS.map((section) => {
           const inputId = `${fieldIdPrefix}-${section.field}`;
+          const headingId = `${fieldIdPrefix}-${section.field}-heading`;
+          const descId = `${fieldIdPrefix}-${section.field}-desc`;
           return (
             <section
               key={section.field}
+              aria-labelledby={headingId}
               className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
             >
-              <label
-                htmlFor={inputId}
-                className="block text-base font-semibold tracking-tight text-ink"
+              <h2
+                id={headingId}
+                className="text-base font-semibold tracking-tight text-ink"
               >
-                {section.label}
-              </label>
-              <p className="mt-1 text-sm text-ink-muted">
+                <label htmlFor={inputId}>{section.label}</label>
+              </h2>
+              <p id={descId} className="mt-1 text-sm text-ink-muted">
                 {section.description}
               </p>
               <textarea
                 id={inputId}
                 rows={3}
+                aria-describedby={descId}
                 value={state.profile[section.field]}
                 onChange={(event) =>
                   onUpdateProfile({ [section.field]: event.target.value })
                 }
                 placeholder={section.placeholder}
-                className="mt-3 w-full rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted/70"
+                className="mt-3 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
               />
             </section>
           );
@@ -791,33 +796,35 @@ export function ReferenceView({
           />
         </div>
 
-        {copyFeedback ? (
-          <p
-            role={copyFeedback.kind === "error" ? "alert" : "status"}
-            aria-live="polite"
-            className={
-              copyFeedback.kind === "error"
-                ? "mt-3 text-sm text-danger"
-                : "mt-3 text-sm text-ink-muted"
-            }
-          >
-            {copyFeedback.text}
-          </p>
-        ) : null}
+        <div aria-live="polite" aria-atomic="true">
+          {copyFeedback ? (
+            <p
+              role={copyFeedback.kind === "error" ? "alert" : "status"}
+              className={
+                copyFeedback.kind === "error"
+                  ? "mt-3 text-sm text-danger"
+                  : "mt-3 text-sm text-ink-muted"
+              }
+            >
+              {copyFeedback.text}
+            </p>
+          ) : null}
+        </div>
 
-        {importFeedback ? (
-          <p
-            role={importFeedback.kind === "error" ? "alert" : "status"}
-            aria-live="polite"
-            className={
-              importFeedback.kind === "error"
-                ? "mt-3 text-sm text-danger"
-                : "mt-3 text-sm text-ink-muted"
-            }
-          >
-            {importFeedback.text}
-          </p>
-        ) : null}
+        <div aria-live="polite" aria-atomic="true">
+          {importFeedback ? (
+            <p
+              role={importFeedback.kind === "error" ? "alert" : "status"}
+              className={
+                importFeedback.kind === "error"
+                  ? "mt-3 text-sm text-danger"
+                  : "mt-3 text-sm text-ink-muted"
+              }
+            >
+              {importFeedback.text}
+            </p>
+          ) : null}
+        </div>
       </section>
     </div>
   );

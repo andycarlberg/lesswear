@@ -238,7 +238,11 @@ export function OnboardingView({
             aria-label="Routine and climate"
             className="rounded-xl border border-hairline bg-surface p-4 sm:p-6"
           >
-            <RoutineSelector value={routine} onChange={setRoutine} />
+            <RoutineSelector
+              value={routine}
+              onChange={setRoutine}
+              headingLevel={2}
+            />
           </section>
 
           <section
@@ -505,23 +509,20 @@ export function OnboardingView({
                 </span>
               </div>
 
-              <div className="flex h-7 w-full overflow-hidden rounded-md border border-ink/10">
+              <div
+                aria-hidden="true"
+                className="flex h-7 w-full overflow-hidden rounded-md border border-ink/10"
+              >
                 {selectedPalette.swatches.map((swatch) => {
-                  const isPinned = pinnedSwatchName === swatch.name;
                   const isInspected = inspectedSwatch?.name === swatch.name;
                   return (
-                    <button
+                    <span
                       key={`${selectedPalette.id}-preview-${swatch.name}`}
-                      type="button"
-                      aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
-                      aria-pressed={isPinned}
-                      title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
-                      {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
-                        "h-full flex-1 transition-all duration-150 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ink",
+                        "h-full flex-1 transition-all duration-150",
                         isInspected
                           ? "flex-[1.6] ring-2 ring-inset ring-surface/90"
-                          : "hover:flex-[1.6]",
+                          : "",
                       )}
                       style={{ backgroundColor: swatch.hex }}
                     />
@@ -538,10 +539,11 @@ export function OnboardingView({
                       key={`${selectedPalette.id}-chip-${swatch.name}`}
                       type="button"
                       aria-pressed={isPinned}
+                      aria-label={`${swatch.name} (${SWATCH_ROLE_LABEL[swatch.role]})`}
                       title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
                       {...getSwatchInteractionProps(swatch.name)}
                       className={cn(
-                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors",
+                        "inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs transition-colors",
                         isInspected
                           ? "border-ink bg-surface-muted font-medium text-ink"
                           : "border-hairline bg-canvas text-ink-muted hover:border-ink/35 hover:text-ink",
@@ -565,7 +567,7 @@ export function OnboardingView({
                   key={garmentType}
                   className="flex flex-col items-center rounded-lg border border-hairline bg-canvas px-3 py-4 text-center"
                 >
-                  <div className="h-20 w-20">
+                  <div aria-hidden="true" className="h-20 w-20">
                     <GarmentIllustration
                       garmentType={garmentType}
                       fillHex={swatch.hex}
