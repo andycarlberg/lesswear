@@ -1,6 +1,33 @@
-node_modules
-dist
-.vite
-coverage
+# Dependencies & package manager
+node_modules/
+.pnpm-store/
+pnpm-debug.log*
+
+# Build, cache & PWA output
+dist/
+dev-dist/
+.vite/
+*.tsbuildinfo
+
+# Tests & browser checks (Vitest / Playwright)
+coverage/
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Workflow orchestrator (local runtime state & Python cache)
+.workflow/orders.json
+.workflow/__pycache__/
+*.py[cod]
+
+# Local environment & hosting
+.env
+.env.*.local
 *.local
+.vercel
+
+# OS & editors
 .DS_Store
+Thumbs.db
+.vscode/
+.idea/
