@@ -23,6 +23,11 @@ def run_cmd(cmd: list[str]) -> tuple[int, str]:
 
 
 def load_orders() -> dict:
+    if not ORDERS_PATH.exists():
+        raise FileNotFoundError(
+            f"Missing {ORDERS_PATH}. .workflow/orders.json is gitignored local runtime state; "
+            "author the current issue's orders there before running .workflow/run.py."
+        )
     return json.loads(ORDERS_PATH.read_text(encoding="utf-8"))
 
 

@@ -37,7 +37,7 @@ Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, S
 
 The repo includes a lightweight DAG runner inspired by [Noodle](https://github.com/poteto/noodle):
 
-- `.workflow/orders.json` — Declarative task DAG (`id`, `issue`, `deps`, `model`, `status`, `owned_paths`, `acceptance`, `details`).
+- `.workflow/orders.json` — Gitignored local runtime state holding the active issue's declarative task DAG (`id`, `issue`, `wave`, `title`, `deps`, `model`, `status`, `owned_paths`, `acceptance`, `details`). Replaced per issue rather than committed.
 - `.workflow/run.py` — Invoked via `run_workflow` (resolve `.workflow/run.py` from the current checkout and pass its absolute path as `ScriptPath: "<repo-root>/.workflow/run.py"` with `Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`). Executes the target slice, runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / `tests/invariants.test.ts` if `pnpm check` breaks), and stops uncommitted for human diff review.
 - `.workflow/brain.md` — Injected into every worker prompt for non-automatable domain/aesthetic judgment.
 
@@ -56,9 +56,31 @@ The repo includes a lightweight DAG runner inspired by [Noodle](https://github.c
 
 ### Order Authoring Rules
 
+- **Replace `.workflow/orders.json` per issue:** Write only the current issue's orders (never append across merged issues), and start root orders with `"deps": []` (no cross-issue `deps` chaining).
 - Keep `owned_paths` **strictly disjoint** across any orders that can run in parallel.
 - Write **self-contained** `details` with exact file paths, exported symbols, types, and error contracts—workflow agents do not see the parent conversation.
 - Set `"model": "flash"` or `"model": "pro"` explicitly on every order; never use `"inherit"` under dual-model plan/execute sessions (see `.workflow/brain.md`).
+
+Minimal `.workflow/orders.json` shape:
+
+```json
+{
+  "orders": [
+    {
+      "id": "issue-42-tests",
+      "issue": 42,
+      "wave": 1,
+      "title": "Add regression tests for ...",
+      "deps": [],
+      "model": "flash",
+      "status": "pending",
+      "owned_paths": ["tests/example.test.ts"],
+      "acceptance": "Tests fail before fix and pass after.",
+      "details": "..."
+    }
+  ]
+}
+```
 
 ### Recommended DAG Shapes
 

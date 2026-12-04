@@ -95,7 +95,7 @@ Bug reports, UX refinements, and pull requests are welcome via [GitHub Issues](h
 
 ## Built With
 
-Lesswear stands on open-source tools including [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Radix UI](https://www.radix-ui.com/), [Lucide Icons](https://lucide.dev/), [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) / Workbox, [Biome](https://biomejs.dev/), [Vitest](https://vitest.dev/), and [Testing Library](https://testing-library.com/). The repository also includes a lightweight 4-wave `.workflow/` orchestrator ([.workflow/orders.json](.workflow/orders.json), [.workflow/brain.md](.workflow/brain.md), [.workflow/run.py](.workflow/run.py)) inspired by [Noodle](https://github.com/poteto/noodle).
+Lesswear stands on open-source tools including [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Radix UI](https://www.radix-ui.com/), [Lucide Icons](https://lucide.dev/), [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) / Workbox, [Biome](https://biomejs.dev/), [Vitest](https://vitest.dev/), and [Testing Library](https://testing-library.com/). The repository also includes a lightweight 4-wave `.workflow/` orchestrator ([.workflow/brain.md](.workflow/brain.md), [.workflow/run.py](.workflow/run.py), with gitignored `.workflow/orders.json` runtime state) inspired by [Noodle](https://github.com/poteto/noodle).
 
 ## License
 
