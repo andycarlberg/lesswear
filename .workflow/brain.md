@@ -12,8 +12,9 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 
 ## Domain & UX Guardrails
 - **Flexible capsule size:** Never anchor copy or UI around "30 pieces" — the starter capsule is a starting template users customize to their schedule and needs, and every seeded item starts at `Need`.
+- **Destructive remote restore needs explicit acknowledgment:** Loading the remote copy over local state (StorageSyncSection "open") is gated behind an explicit acknowledgment, mirroring the Re-seed dialog's backup-ack pattern — any future sync action that can silently replace local data must keep this gating rather than adding an undo path.
 - **Option A+ palette model:** `WardrobeItem` stores literal `colorName` and `colorHex`. Switching `activePaletteId` in Reference updates guardrails and the swatch picker without silently mutating existing items; offer an explicit confirmed re-seed action instead.
-- **Anti-goals:** Never add photo uploads, camera capture, IndexedDB, outfit/weather pickers, wear-count/laundry tracking, or network backends.
+- **Anti-goals:** Offline-first by default: wardrobe data lives in localStorage and the app is fully usable offline. The only permitted network is user-opt-in BYO storage providers, confined to `src/lib/storageProviders/` and reachable only through the `src/hooks/useStorageSync.ts` seam (statically enforced in `tests/invariants.test.ts`). Never add photo uploads/camera capture, IndexedDB, outfit/weather pickers, or wear-count/laundry tracking.
 
 ## Wave 2 Notes
 - Use explicit `"flash"` / `"pro"` tiers inside `.workflow/run.py` (never `"inherit"` under dual-model plan/execute sessions, where child agents inherit the `[plan review due]` hook).

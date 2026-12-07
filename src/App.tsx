@@ -12,6 +12,7 @@ import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
 import { WardrobeView } from "@/components/WardrobeView";
 import { resolvePalette } from "@/data/palettes";
+import { useStorageSync } from "@/hooks/useStorageSync";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
 import type { WardrobeItem } from "@/types/wardrobe";
@@ -104,6 +105,8 @@ function WardrobeApp() {
     resetAndReseed,
     syncRoutine,
   } = useWardrobeStore();
+
+  const storageSync = useStorageSync({ exportJson, importJson });
 
   const [activeTab, setActiveTab] = useState<AppTab>("wardrobe");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
@@ -269,6 +272,7 @@ function WardrobeApp() {
               onSyncRoutine={syncRoutine}
               onExportJson={exportJson}
               onImportJson={importJson}
+              storageSync={storageSync}
             />
           </div>
         )}

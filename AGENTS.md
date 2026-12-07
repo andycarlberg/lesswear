@@ -29,9 +29,10 @@ Repo-specific guide for coding agents working in Lesswear (offline-first capsule
 
 Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, SVGs, or persistence. Whenever a bug or convention is deterministically checkable, promote it into `biome.json` or `tests/invariants.test.ts` rather than adding prose.
 
-- **Hard anti-goals:** 100% offline/client-side. Never add photo uploads/camera capture (`accept="image..."`, `getUserMedia`), `indexedDB`, outfit/weather pickers, wear-count/laundry tracking, or external network `fetch`/backends (statically guarded in `tests/invariants.test.ts`).
+- **Hard anti-goals:** Offline-first by default: wardrobe data lives in localStorage and the app is fully usable offline. The only permitted network is user-opt-in BYO storage providers, confined to `src/lib/storageProviders/` and reachable only through the `src/hooks/useStorageSync.ts` seam (statically enforced in `tests/invariants.test.ts`). Never add photo uploads/camera capture (`accept="image..."`, `getUserMedia`), `indexedDB`, outfit/weather pickers, or wear-count/laundry tracking.
 - **UI & domain:** Never expose `#RRGGBB` hex codes in user-facing UI or Markdown exports. Keep interactive touch targets `min-h-11` (`44px+`). Keep palette switches non-destructive (Option A+) and capsule sizing flexible (never anchor copy to "30 pieces").
 - **Storage & schema changes:** Keep `STORAGE_KEY = "lesswear:state"` versionless. Any `AppState` or `ReferenceProfile` schema change that affects backwards compatibility must bump `SCHEMA_VERSION`, add a pure sequential step in `src/lib/migrations.ts`, and add a frozen `v{N}-*.json` fixture under `tests/fixtures/storage/`. Keep `loadAppState()` read-only on migration and preserve `localStorage` (`persistenceBlocked`) on load/validation errors.
+- **BYO storage:** The Google Drive provider reads a per-deployment OAuth client ID from gitignored `.env.local` (`VITE_GOOGLE_DRIVE_CLIENT_ID` — never in the repo). No Terms of Service is published — privacy policy only; revisit if accounts, payments, or a sync server ever ship.
 
 ## `.workflow/` Orchestration (Noodle-Inspired DAG)
 

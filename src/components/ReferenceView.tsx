@@ -10,6 +10,7 @@ import {
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { RoutineSelector } from "@/components/RoutineSelector";
+import { StorageSyncSection } from "@/components/StorageSyncSection";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,6 +28,7 @@ import {
   resolvePalette,
 } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
+import type { StorageSyncController } from "@/hooks/useStorageSync";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
   COLOR_APPETITE_OPTIONS,
@@ -57,6 +59,8 @@ export interface ReferenceViewProps {
   onSyncRoutine: (routine: StarterRoutine) => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => ValidationResult;
+  /** Present in the app shell; optional so isolated renders (tests) omit it. */
+  storageSync?: StorageSyncController;
 }
 
 interface FeedbackMessage {
@@ -125,6 +129,7 @@ export function ReferenceView({
   onSyncRoutine,
   onExportJson,
   onImportJson,
+  storageSync,
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -908,6 +913,10 @@ export function ReferenceView({
           ) : null}
         </div>
       </section>
+
+      {storageSync ? (
+        <StorageSyncSection sync={storageSync} onExportJson={onExportJson} />
+      ) : null}
     </div>
   );
 }

@@ -15,6 +15,7 @@ import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
+import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -60,6 +61,46 @@ function seedWardrobeItems(): WardrobeItem[] {
     }
     return item;
   });
+}
+
+const DRIVE_FILE: {
+  id: string;
+  name: string;
+  modifiedTime: string;
+} = {
+  id: "drive-file-1",
+  name: "Lesswear wardrobe.json",
+  modifiedTime: "2026-12-01T10:00:00.000Z",
+};
+
+function createStorageSyncController(
+  overrides: Partial<StorageSyncController> = {},
+): StorageSyncController {
+  return {
+    providerLabel: "Google Drive",
+    isConfigured: true,
+    connection: "connected",
+    busyAction: "none",
+    error: null,
+    syncStatus: "synced",
+    online: true,
+    localDirty: false,
+    metadata: {
+      syncSchemaVersion: 1,
+      providerId: "google-drive",
+      fileRef: DRIVE_FILE,
+    },
+    remoteFiles: [DRIVE_FILE],
+    conflict: null,
+    connect: async () => {},
+    disconnect: () => {},
+    saveToProvider: async () => {},
+    openFromProvider: async () => {},
+    refreshStatus: async () => {},
+    clearError: () => {},
+    dismissConflict: () => {},
+    ...overrides,
+  };
 }
 
 describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
@@ -313,6 +354,72 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Re-seed starter capsule/i }),
     );
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core on the Profile Drive storage section across connected, open-dialog, and conflict states", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const state = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+    const baseProps = {
+      state,
+      onUpdateProfile: vi.fn(),
+      onResetAndReseed: vi.fn(),
+      onSyncRoutine: vi.fn(),
+      onExportJson: () => "{}",
+      onImportJson: () => ({ ok: true as const, state }),
+    };
+
+    const { rerender } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          ...baseProps,
+          storageSync: createStorageSyncController({
+            syncStatus: "local-ahead",
+            localDirty: true,
+          }),
+        }),
+      ),
+    );
+
+    await expectNoA11yViolations(document.body);
+
+    fireEvent.click(screen.getByRole("button", { name: "Open from Drive" }));
+    await expectNoA11yViolations(document.body);
+
+    const ackCheckbox = screen.getByRole("checkbox", {
+      name: /opening replaces the wardrobe/i,
+    }) as HTMLInputElement;
+    expect(ackCheckbox.checked).toBe(false);
+
+    const fileButton = screen.getByRole("button", {
+      name: /Lesswear wardrobe\.json/,
+    }) as HTMLButtonElement;
+    expect(fileButton.className).toContain("min-h-11");
+    expect(fileButton.disabled).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    rerender(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          ...baseProps,
+          storageSync: createStorageSyncController({
+            syncStatus: "remote-ahead",
+            conflict: { remoteModifiedTime: "2026-12-06T08:00:00.000Z" },
+          }),
+        }),
+      ),
+    );
+
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
     await expectNoA11yViolations(document.body);
   });
 

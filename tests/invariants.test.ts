@@ -33,6 +33,14 @@ import {
   validateAppState,
 } from "../src/lib/storage";
 import {
+  getStorageProvider,
+  STORAGE_PROVIDERS,
+} from "../src/lib/storageProviders";
+import {
+  STORAGE_PROVIDER_IDS,
+  type StorageProviderId,
+} from "../src/types/storage";
+import {
   type CategorySizes,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -51,6 +59,7 @@ const ROOT_DIR = resolve(".");
 const SRC_DIR = join(ROOT_DIR, "src");
 const DIST_DIR = join(ROOT_DIR, "dist");
 const STORAGE_FIXTURES_DIR = join(ROOT_DIR, "tests", "fixtures", "storage");
+const LEGAL_DIR = join(ROOT_DIR, "legal");
 
 function collectSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir);
@@ -81,8 +90,18 @@ describe("domain invariants", () => {
 
 describe("anti-goal static guards", () => {
   const sourceFiles = collectSourceFiles(SRC_DIR);
+  const PROVIDER_DIR = join(SRC_DIR, "lib", "storageProviders");
+  const SYNC_SEAM_FILES = [
+    join(SRC_DIR, "lib", "storageProviders", "index.ts"),
+    join(SRC_DIR, "hooks", "useStorageSync.ts"),
+  ];
 
-  it("never uses IndexedDB, image capture/upload, or external network fetch", () => {
+  // Trailing separator: only descendants of storageProviders/ are exempt —
+  // a sibling like storageProvidersExtra.ts stays in the scanned set.
+  const isProviderFile = (file: string): boolean =>
+    file.startsWith(`${PROVIDER_DIR}/`) || file.startsWith(`${PROVIDER_DIR}\\`);
+
+  it("never uses IndexedDB, image capture/upload, or camera capture", () => {
     for (const file of sourceFiles) {
       const content = readFileSync(file, "utf8");
       expect(content, `indexedDB found in ${file}`).not.toMatch(
@@ -94,10 +113,120 @@ describe("anti-goal static guards", () => {
       expect(content, `camera capture found in ${file}`).not.toMatch(
         /\bgetUserMedia\b/,
       );
-      expect(content, `external fetch found in ${file}`).not.toMatch(
-        /\bfetch\s*\(/,
-      );
     }
+  });
+
+  it("never uses external network APIs outside storageProviders", () => {
+    for (const file of sourceFiles) {
+      if (isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      // Any fetch reference (not just a call) may only appear inside the
+      // provider dir — passing fetch around is as much a network escape
+      // hatch as calling it.
+      expect(content, `external fetch found in ${file}`).not.toMatch(
+        /\bfetch\b/,
+      );
+      expect(
+        content,
+        `XMLHttpRequest, WebSocket, EventSource, or sendBeacon found in ${file}`,
+      ).not.toMatch(/\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/);
+      // OAuth-style script injection (GIS) is a network channel too; only
+      // providers may create script/iframe elements.
+      expect(
+        content,
+        `script/iframe element injection found in ${file}`,
+      ).not.toMatch(/\bcreateElement\(\s*["'](?:script|iframe)["']/);
+    }
+  });
+
+  it("restricts storageProviders imports to the sync seam", () => {
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      if (
+        !/from\s+["'].*storageProviders/.test(content) &&
+        !/\bimport\(\s*["'][^"']*storageProviders/.test(content)
+      ) {
+        continue;
+      }
+      expect(
+        SYNC_SEAM_FILES.includes(file),
+        `storageProviders import found in ${file}; only storageProviders/index.ts and useStorageSync.ts may import it`,
+      ).toBe(true);
+    }
+  });
+
+  it("restricts VITE_ env reads to provider modules", () => {
+    for (const file of sourceFiles) {
+      if (isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `import.meta.env.VITE_ read found in ${file}`,
+      ).not.toMatch(/import\.meta\.env(?:\.\s*VITE_|\[\s*["']VITE_)/);
+    }
+  });
+
+  it("keeps provider tokens in memory: storageProviders never touch browser storage or cookies", () => {
+    for (const file of sourceFiles) {
+      if (!isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `browser storage or cookie access found in ${file}; provider tokens must stay in memory only`,
+      ).not.toMatch(/\b(localStorage|sessionStorage)\b|\bdocument\.cookie\b/);
+    }
+  });
+});
+
+describe("provider registry integrity", () => {
+  it("registers every StorageProviderId exactly once and resolves them via getStorageProvider", () => {
+    const registeredIds = STORAGE_PROVIDERS.map((provider) => provider.id);
+    expect(new Set(registeredIds).size).toBe(registeredIds.length);
+    expect([...registeredIds].sort()).toEqual([...STORAGE_PROVIDER_IDS].sort());
+
+    for (const id of STORAGE_PROVIDER_IDS) {
+      expect(getStorageProvider(id)?.id).toBe(id);
+    }
+    expect(getStorageProvider("no-such-provider" as StorageProviderId)).toBe(
+      null,
+    );
+  });
+});
+
+describe("repo hygiene guards", () => {
+  // Static-only check: TypeScript 7's builtin node subset (fs/path only, no
+  // child_process) can't run `git ls-files`, so this guards the .gitignore
+  // convention rather than the actual index. Secret files that are already
+  // tracked still need a manual `git ls-files` audit when touching env files.
+  it("keeps local env secret files (.env, .env.local) ignored by git", () => {
+    const gitignoreLines = readFileSync(join(ROOT_DIR, ".gitignore"), "utf8")
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith("#"));
+
+    const isIgnored = (target: string): boolean =>
+      gitignoreLines.some((pattern) => {
+        if (pattern === target) {
+          return true;
+        }
+        // `*.local` — any dotfile/file ending .local
+        if (pattern.startsWith("*") && target.endsWith(pattern.slice(1))) {
+          return true;
+        }
+        // `.env*` — any dotfile starting .env
+        return pattern.endsWith("*") && target.startsWith(pattern.slice(0, -1));
+      });
+
+    expect(
+      isIgnored(".env") && isIgnored(".env.local"),
+      `.gitignore must ignore bare .env and .env.local secret files; saw: ${gitignoreLines.join(", ")}`,
+    ).toBe(true);
   });
 });
 
@@ -167,6 +296,50 @@ describe("static build portability", () => {
 });
 
 const HEX_SWATCH_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+describe("legal pages", () => {
+  it("scopes the privacy policy to the official instance and carries CC BY 4.0 attribution without embedded resources", () => {
+    const content = readFileSync(join(LEGAL_DIR, "privacy.html"), "utf8");
+    expect(
+      content,
+      "privacy.html must scope itself to the official instance",
+    ).toContain("official Lesswear instance");
+    expect(content, "privacy.html must carry CC BY 4.0 attribution").toContain(
+      "CC BY 4.0",
+    );
+    expect(
+      content,
+      "privacy.html must not embed resources via src attributes",
+    ).not.toMatch(/\ssrc\s*=/i);
+    expect(
+      content,
+      "privacy.html must not use root-relative resource hrefs",
+    ).not.toMatch(/\b(?:src|href)=["']\/(?!\/)/i);
+  });
+
+  it("matches the build mode: privacy.html excluded from default builds, shipped by build:site", () => {
+    if (!existsSync(join(DIST_DIR, "index.html"))) {
+      return;
+    }
+    // build:site writes a build-mode marker so a production artifact is never
+    // mistaken for a default one; the default build leaves no marker behind.
+    const markerPath = join(DIST_DIR, ".build-mode");
+    const buildMode = existsSync(markerPath)
+      ? readFileSync(markerPath, "utf8").trim()
+      : "default";
+    const expectsLegal = buildMode === "site";
+    expect(
+      existsSync(join(DIST_DIR, "privacy.html")),
+      `privacy.html must ${expectsLegal ? "ship" : "not ship"} in a ${buildMode} build`,
+    ).toBe(expectsLegal);
+    // The generated service worker must never route navigations to the
+    // policy page through the SPA's index.html fallback.
+    const swPath = join(DIST_DIR, "sw.js");
+    if (existsSync(swPath)) {
+      expect(readFileSync(swPath, "utf8")).toMatch(/privacy\\?\.html/);
+    }
+  });
+});
 
 describe("garment 29 SVG contract", () => {
   it.each(GARMENT_TYPES)(
