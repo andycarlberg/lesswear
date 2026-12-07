@@ -332,11 +332,15 @@ describe("legal pages", () => {
       existsSync(join(DIST_DIR, "privacy.html")),
       `privacy.html must ${expectsLegal ? "ship" : "not ship"} in a ${buildMode} build`,
     ).toBe(expectsLegal);
-    // The generated service worker must never route navigations to the
-    // policy page through the SPA's index.html fallback.
+    // The SPA's navigation fallback must be root-only: any other path — the
+    // privacy policy page included — must hit the network so unknown routes
+    // 404 instead of blindly returning the app.
     const swPath = join(DIST_DIR, "sw.js");
     if (existsSync(swPath)) {
-      expect(readFileSync(swPath, "utf8")).toMatch(/privacy\\?\.html/);
+      expect(
+        readFileSync(swPath, "utf8"),
+        "navigation fallback must be restricted to the app root",
+      ).toMatch(/allowlist:\[\/\^\\\/\$\/\]/);
     }
   });
 });
