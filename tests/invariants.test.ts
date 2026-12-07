@@ -59,6 +59,7 @@ const ROOT_DIR = resolve(".");
 const SRC_DIR = join(ROOT_DIR, "src");
 const DIST_DIR = join(ROOT_DIR, "dist");
 const STORAGE_FIXTURES_DIR = join(ROOT_DIR, "tests", "fixtures", "storage");
+const LEGAL_DIR = join(ROOT_DIR, "legal");
 
 function collectSourceFiles(dir: string): string[] {
   const entries = readdirSync(dir);
@@ -295,6 +296,50 @@ describe("static build portability", () => {
 });
 
 const HEX_SWATCH_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+describe("legal pages", () => {
+  it("scopes the privacy policy to the official instance and carries CC BY 4.0 attribution without embedded resources", () => {
+    const content = readFileSync(join(LEGAL_DIR, "privacy.html"), "utf8");
+    expect(
+      content,
+      "privacy.html must scope itself to the official instance",
+    ).toContain("official Lesswear instance");
+    expect(content, "privacy.html must carry CC BY 4.0 attribution").toContain(
+      "CC BY 4.0",
+    );
+    expect(
+      content,
+      "privacy.html must not embed resources via src attributes",
+    ).not.toMatch(/\ssrc\s*=/i);
+    expect(
+      content,
+      "privacy.html must not use root-relative resource hrefs",
+    ).not.toMatch(/\b(?:src|href)=["']\/(?!\/)/i);
+  });
+
+  it("matches the build mode: privacy.html excluded from default builds, shipped by build:site", () => {
+    if (!existsSync(join(DIST_DIR, "index.html"))) {
+      return;
+    }
+    // build:site writes a build-mode marker so a production artifact is never
+    // mistaken for a default one; the default build leaves no marker behind.
+    const markerPath = join(DIST_DIR, ".build-mode");
+    const buildMode = existsSync(markerPath)
+      ? readFileSync(markerPath, "utf8").trim()
+      : "default";
+    const expectsLegal = buildMode === "site";
+    expect(
+      existsSync(join(DIST_DIR, "privacy.html")),
+      `privacy.html must ${expectsLegal ? "ship" : "not ship"} in a ${buildMode} build`,
+    ).toBe(expectsLegal);
+    // The generated service worker must never route navigations to the
+    // policy page through the SPA's index.html fallback.
+    const swPath = join(DIST_DIR, "sw.js");
+    if (existsSync(swPath)) {
+      expect(readFileSync(swPath, "utf8")).toMatch(/privacy\\?\.html/);
+    }
+  });
+});
 
 describe("garment 29 SVG contract", () => {
   it.each(GARMENT_TYPES)(

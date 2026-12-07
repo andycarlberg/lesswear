@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "build:site": "tsc --noEmit && vite build && pnpm test && printf 'site\\n' > dist/.build-mode && cp legal/privacy.html dist/",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",

@@ -35,6 +35,11 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
+        // The privacy policy is copied into dist after the service worker is
+        // generated (production-only, via build:site) and must never be
+        // replaced by the SPA's navigation fallback — Google fetches it at
+        // its real URL.
+        navigateFallbackDenylist: [/^\/privacy\.html$/],
       },
     }),
   ],
