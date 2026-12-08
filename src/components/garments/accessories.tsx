@@ -54,6 +54,24 @@ const BAG_BODY_PATH =
 const BAG_HANDLE_BAND_PATH =
   "M 39 42 C 39 17 81 17 81 42 L 76 42 C 76 23 44 23 44 42 Z";
 
+const TOTE_BODY_PATH =
+  "M 30 43 L 90 43 Q 92.5 43 92.2 46 L 85.5 101 Q 85 105 81 105 L 39 105 Q 35 105 34.5 101 L 27.8 46 Q 27.5 43 30 43 Z";
+
+const TOTE_HANDLE_BAND_PATH =
+  "M 43 43 C 43 15 77 15 77 43 L 72.5 43 C 72.5 20.5 47.5 20.5 47.5 43 Z";
+
+const CROSSBODY_BODY_PATH =
+  "M 34 60 L 86 60 Q 88 60 88 62 L 88 94 Q 88 100 82 100 L 38 100 Q 32 100 32 94 L 32 62 Q 32 60 34 60 Z";
+
+const CROSSBODY_STRAP_BAND_PATH =
+  "M 32 60 C 32 14 88 14 88 60 L 84.5 60 C 84.5 18.5 35.5 18.5 35.5 60 Z";
+
+const CLUTCH_SILHOUETTE_PATH =
+  "M 19 41 L 101 41 Q 104 41 104 44 L 104 77 Q 104 80 101 80 L 19 80 Q 16 80 16 77 L 16 44 Q 16 41 19 41 Z";
+
+const SCARF_SILHOUETTE_PATH =
+  "M 42 18 Q 60 15 78 18 C 85 20 86 31 80 41 L 80 92 L 62 92 L 62 102 L 40 102 L 40 41 C 34 31 35 20 42 18 Z";
+
 const TIE_SILHOUETTE_PATH =
   "M 52 17 Q 52.5 15 55 15 L 65 15 Q 67.5 15 68 17 C 67.2 21.5 65.5 25.5 64 29 C 66 47 69 72 71 91 L 60 106 L 49 91 C 51 72 54 47 56 29 C 54.5 25.5 52.8 21.5 52 17 Z";
 
@@ -61,7 +79,16 @@ const POCKET_SQUARE_SILHOUETTE_PATH =
   "M 26 92 L 26 58 L 42.5 27.5 L 58 45.5 L 74.5 31 L 94 58 L 94 92 Q 94 94 92 94 L 28 94 Q 26 94 26 92 Z";
 
 export const ACCESSORIES_GEOMETRY: Record<
-  "belt" | "watch" | "sunglasses" | "bag" | "tie" | "pocket-square",
+  | "belt"
+  | "watch"
+  | "sunglasses"
+  | "bag"
+  | "tote"
+  | "crossbody"
+  | "clutch"
+  | "scarf"
+  | "tie"
+  | "pocket-square",
   GarmentGeometry
 > = {
   belt: {
@@ -208,6 +235,128 @@ export const ACCESSORIES_GEOMETRY: Record<
             d="M 97.7 50 L 101.5 50 Q 103 50 103 52 L 103 54 Q 103 56 101.5 56 L 98 56"
             {...detail}
           />
+        </>
+      );
+    },
+  },
+  tote: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={`${TOTE_BODY_PATH} ${TOTE_HANDLE_BAND_PATH}`}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        fillRule="evenodd"
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => {
+      const outline = getOutlineProps(props);
+      return (
+        <>
+          <path d={TOTE_BODY_PATH} {...outline} />
+          <path d="M 43 43 C 43 15 77 15 77 43" {...outline} />
+          <path d="M 47.5 43 C 47.5 20.5 72.5 20.5 72.5 43" {...outline} />
+        </>
+      );
+    },
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path d="M 28.6 50 L 91.4 50" {...detail} />
+          <path
+            d="M 43 43 L 43 56 L 47.5 56 L 47.5 43 M 72.5 43 L 72.5 56 L 77 56 L 77 43"
+            {...detail}
+          />
+          <path d="M 35.5 98 L 84.5 98" {...detail} />
+        </>
+      );
+    },
+  },
+  crossbody: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={`${CROSSBODY_BODY_PATH} ${CROSSBODY_STRAP_BAND_PATH}`}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        fillRule="evenodd"
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => {
+      const outline = getOutlineProps(props);
+      return (
+        <>
+          <path d={CROSSBODY_BODY_PATH} {...outline} />
+          <path d="M 32 60 C 32 14 88 14 88 60" {...outline} />
+          <path d="M 35.5 60 C 35.5 18.5 84.5 18.5 84.5 60" {...outline} />
+        </>
+      );
+    },
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path
+            d="M 32.5 76 Q 33 81 38 81 L 82 81 Q 87 81 87.5 76"
+            {...detail}
+          />
+          <rect x="57.5" y="78" width="5" height="6" rx="1.2" {...detail} />
+          <path
+            d="M 32.5 63.5 L 35.5 63.5 M 84.5 63.5 L 87.5 63.5"
+            {...detail}
+          />
+          <path d="M 36.2 38 L 39.5 39.2" {...detail} />
+        </>
+      );
+    },
+  },
+  clutch: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={CLUTCH_SILHOUETTE_PATH}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => (
+      <path d={CLUTCH_SILHOUETTE_PATH} {...getOutlineProps(props)} />
+    ),
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path
+            d="M 17 42 L 56.5 63.5 Q 60 65.5 63.5 63.5 L 103 42"
+            {...detail}
+          />
+          <circle cx="60" cy="60" r="1.5" {...detail} />
+          <path d="M 20 76 L 100 76" {...detail} />
+        </>
+      );
+    },
+  },
+  scarf: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={SCARF_SILHOUETTE_PATH}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => (
+      <path d={SCARF_SILHOUETTE_PATH} {...getOutlineProps(props)} />
+    ),
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path d="M 41 34 Q 60 43 79 34" {...detail} />
+          <path d="M 62 39 L 62 92" {...detail} />
+          <path d="M 40 95 L 62 95" {...detail} />
+          <path d="M 62 85 L 80 85" {...detail} />
         </>
       );
     },

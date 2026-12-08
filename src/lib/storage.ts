@@ -43,7 +43,9 @@ import {
   type TierCoverage,
   UNDERTONES,
   type Undertone,
+  WARDROBE_TRACKS,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 // Versioning lives inside payload `schemaVersion`, not the storage key.
@@ -67,6 +69,7 @@ const VALID_BLACK_WHITE_RESULTS = new Set<string>(BLACK_WHITE_RESULTS);
 const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
+const VALID_WARDROBE_TRACKS = new Set<string>(WARDROBE_TRACKS);
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -350,6 +353,18 @@ function validateProfile(
     sockRules: input.sockRules,
     customRules: input.customRules,
   };
+
+  if (input.wardrobeTrack !== undefined) {
+    const trackResult = validateEnum<WardrobeTrack>(
+      input.wardrobeTrack,
+      VALID_WARDROBE_TRACKS,
+      "profile.wardrobeTrack",
+    );
+    if (!trackResult.ok) {
+      return trackResult;
+    }
+    profile.wardrobeTrack = trackResult.value;
+  }
 
   if (input.colorAppetite !== undefined) {
     const appetiteResult = validateEnum<ColorAppetite>(

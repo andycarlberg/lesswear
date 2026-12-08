@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 5,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v5-track-work-dress",
+      "title": "Navy Wrap Work Dress",
+      "category": "Dresses & One-Pieces",
+      "garmentType": "work-dress",
+      "colorName": "Navy",
+      "colorHex": "#1E2A3A",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Knee-length ponte knit"
+    },
+    {
+      "id": "v5-track-blouse",
+      "title": "Soft White Silk Blouse",
+      "category": "Base Tops",
+      "garmentType": "blouse",
+      "colorName": "Soft White",
+      "colorHex": "#EFEDE8",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Relaxed drape, washable silk"
+    },
+    {
+      "id": "v5-track-midi-skirt",
+      "title": "Charcoal Midi Skirt",
+      "category": "Bottoms",
+      "garmentType": "midi-skirt",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Bias-cut wool blend"
+    },
+    {
+      "id": "v5-track-flats",
+      "title": "Dark Brown Ballet Flats",
+      "category": "Shoes",
+      "garmentType": "flats",
+      "colorName": "Dark Brown",
+      "colorHex": "#4A372D",
+      "season": "Year-Round",
+      "status": "Upgrade",
+      "notes": "Almond-toe leather"
+    },
+    {
+      "id": "v5-track-tote",
+      "title": "Dark Brown Leather Tote",
+      "category": "Accessories",
+      "garmentType": "tote",
+      "colorName": "Dark Brown",
+      "colorHex": "#4A372D",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Fits 14-inch laptop"
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "womenswear",
+    "colorAppetite": "balanced",
+    "categorySizes": {
+      "Base Tops": "S / 4-6",
+      "Bottoms": "27 / S",
+      "Dresses & One-Pieces": "S / 4-6",
+      "Layers & Outerwear": "S",
+      "Shoes": "US 8"
+    },
+    "sizingNotes": "S / US 4-6, 28 inseam",
+    "sockRules": "No-show liners for flats, sheer black tights in winter",
+    "customRules": "Natural fibers; tailored waistlines"
+  }
+}

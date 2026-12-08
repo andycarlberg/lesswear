@@ -9,17 +9,19 @@ import {
   saveAppState,
   type ValidationResult,
 } from "@/lib/storage";
-import type {
-  AppState,
-  ColorAppetite,
-  ItemStatus,
-  PaletteHarmony,
-  PaletteId,
-  PaletteVibrancy,
-  RecommenderAnswers,
-  ReferenceProfile,
-  StarterRoutine,
-  WardrobeItem,
+import {
+  type AppState,
+  type ColorAppetite,
+  DEFAULT_WARDROBE_TRACK,
+  type ItemStatus,
+  type PaletteHarmony,
+  type PaletteId,
+  type PaletteVibrancy,
+  type RecommenderAnswers,
+  type ReferenceProfile,
+  type StarterRoutine,
+  type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export type NewWardrobeItem = Omit<WardrobeItem, "id">;
@@ -42,6 +44,7 @@ type StoreAction =
       paletteGuideAnswers?: RecommenderAnswers | undefined;
       paletteVibrancy?: PaletteVibrancy | undefined;
       paletteHarmony?: PaletteHarmony | undefined;
+      wardrobeTrack?: WardrobeTrack | undefined;
     }
   | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
   | {
@@ -52,6 +55,7 @@ type StoreAction =
       paletteGuideAnswers?: RecommenderAnswers | undefined;
       paletteVibrancy?: PaletteVibrancy | undefined;
       paletteHarmony?: PaletteHarmony | undefined;
+      wardrobeTrack?: WardrobeTrack | undefined;
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
@@ -122,11 +126,18 @@ function storeReducer(
         action.paletteVibrancy ?? current.state.profile.paletteVibrancy;
       const targetHarmony =
         action.paletteHarmony ?? current.state.profile.paletteHarmony;
+      const targetTrack =
+        action.wardrobeTrack ??
+        current.state.profile.wardrobeTrack ??
+        DEFAULT_WARDROBE_TRACK;
       const nextProfile: ReferenceProfile = {
         ...current.state.profile,
         activePaletteId: targetPaletteId,
         starterRoutine: targetRoutine,
       };
+      if (action.wardrobeTrack !== undefined) {
+        nextProfile.wardrobeTrack = action.wardrobeTrack;
+      }
       if (targetColorAppetite !== undefined) {
         nextProfile.colorAppetite = targetColorAppetite;
       }
@@ -147,6 +158,7 @@ function storeReducer(
           targetRoutine,
           targetColorAppetite,
           { vibrancy: targetVibrancy, harmony: targetHarmony },
+          targetTrack,
         ),
         profile: nextProfile,
       });
@@ -162,6 +174,7 @@ function storeReducer(
           vibrancy: current.state.profile.paletteVibrancy,
           harmony: current.state.profile.paletteHarmony,
         },
+        current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
       );
       return applyMutation(current, {
         ...current.state,
@@ -181,6 +194,9 @@ function storeReducer(
         ...current.state.profile,
         activePaletteId: targetPaletteId,
       };
+      if (action.wardrobeTrack !== undefined) {
+        nextProfile.wardrobeTrack = action.wardrobeTrack;
+      }
       if (action.routine !== undefined) {
         nextProfile.starterRoutine = action.routine;
       }
@@ -320,6 +336,7 @@ export function useWardrobeStore() {
       paletteGuideAnswers?: RecommenderAnswers,
       paletteVibrancy?: PaletteVibrancy,
       paletteHarmony?: PaletteHarmony,
+      wardrobeTrack?: WardrobeTrack,
     ) => {
       dispatch({
         type: "SEED_CAPSULE",
@@ -329,6 +346,7 @@ export function useWardrobeStore() {
         paletteGuideAnswers,
         paletteVibrancy,
         paletteHarmony,
+        wardrobeTrack,
       });
     },
     [],
@@ -342,6 +360,7 @@ export function useWardrobeStore() {
       paletteGuideAnswers?: RecommenderAnswers,
       paletteVibrancy?: PaletteVibrancy,
       paletteHarmony?: PaletteHarmony,
+      wardrobeTrack?: WardrobeTrack,
     ) => {
       dispatch({
         type: "START_EMPTY",
@@ -351,6 +370,7 @@ export function useWardrobeStore() {
         paletteGuideAnswers,
         paletteVibrancy,
         paletteHarmony,
+        wardrobeTrack,
       });
     },
     [],
@@ -407,6 +427,7 @@ export function useWardrobeStore() {
       paletteGuideAnswers?: RecommenderAnswers,
       paletteVibrancy?: PaletteVibrancy,
       paletteHarmony?: PaletteHarmony,
+      wardrobeTrack?: WardrobeTrack,
     ): void => {
       dispatch({
         type: "SEED_CAPSULE",
@@ -416,6 +437,7 @@ export function useWardrobeStore() {
         paletteGuideAnswers,
         paletteVibrancy,
         paletteHarmony,
+        wardrobeTrack,
       });
     },
     [],

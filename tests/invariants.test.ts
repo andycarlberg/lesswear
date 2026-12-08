@@ -1,9 +1,11 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import {
+  act,
   cleanup,
   fireEvent,
   render,
+  renderHook,
   screen,
   within,
 } from "@testing-library/react";
@@ -18,14 +20,20 @@ import { WardrobeView } from "../src/components/WardrobeView";
 import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
 import {
   buildStarterCapsule,
+  getStarterTemplates,
+  MAX_VIVID_ITEMS,
   planRoutineSync,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
+import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
+  computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
   DRESS_TIER_OPTIONS,
+  getDressTierOptions,
+  getGarmentPools,
   summarizeStarterCapsule,
 } from "../src/lib/scheduleSizing";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
@@ -43,24 +51,41 @@ import {
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
 import {
+  getCategorySizePlaceholders,
+  getMetalToneGuidance,
+  getPreviewGarmentTypes,
+  getWardrobeTrackLabel,
+} from "../src/lib/wardrobeTracks";
+import {
   STORAGE_PROVIDER_IDS,
   type StorageProviderId,
 } from "../src/types/storage";
 import {
+  type AppState,
   type CategorySizes,
+  CLIMATES,
+  type Climate,
   COLOR_APPETITES,
+  DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
+  GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
+  type GarmentType,
   type ItemStatus,
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
+  type ReferenceProfile,
   SCHEMA_VERSION,
+  type Season,
   SIZABLE_CATEGORIES,
+  type StarterRoutine,
+  WARDROBE_TRACKS,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "../src/types/wardrobe";
 
 afterEach(cleanup);
@@ -86,14 +111,22 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 describe("domain invariants", () => {
-  it("defines 34 unique garment types mapped to valid categories and labels", () => {
-    expect(GARMENT_TYPES).toHaveLength(34);
-    expect(new Set(GARMENT_TYPES).size).toBe(34);
+  it("defines 52 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
+    expect(GARMENT_TYPES).toHaveLength(52);
+    expect(new Set(GARMENT_TYPES).size).toBe(52);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
+    const validTracks = new Set<string>(WARDROBE_TRACKS);
     for (const type of GARMENT_TYPES) {
       expect(validCategories.has(GARMENT_CATEGORY_BY_TYPE[type])).toBe(true);
       expect(GARMENT_LABEL_BY_TYPE[type].trim().length).toBeGreaterThan(0);
+
+      const tracks = GARMENT_TRACKS_BY_TYPE[type];
+      expect(tracks.length).toBeGreaterThan(0);
+      expect(new Set(tracks).size).toBe(tracks.length);
+      for (const track of tracks) {
+        expect(validTracks.has(track)).toBe(true);
+      }
     }
   });
 
@@ -113,8 +146,52 @@ describe("domain invariants", () => {
       "oxfords",
       "tie",
       "pocket-square",
+      "formal-dress",
+      "work-dress",
+      "heels",
+      "clutch",
     ] as const) {
       expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(formalType)).toBe(false);
+    }
+  });
+
+  it("aligns dress tier options, starter templates, and garment pools cleanly across all 3 wardrobe tracks", () => {
+    for (const track of WARDROBE_TRACKS) {
+      const tierOptions = getDressTierOptions(track);
+      expect(tierOptions.map((option) => option.value)).toEqual([
+        ...DRESS_TIERS,
+      ]);
+      for (const option of tierOptions) {
+        expect(option.label.trim().length).toBeGreaterThan(0);
+        expect(option.hint.trim().length).toBeGreaterThan(0);
+      }
+
+      const templates = getStarterTemplates(track);
+      expect(templates.length).toBeGreaterThan(0);
+      const templateTypes = new Set<GarmentType>();
+      const slotKeys = new Set<string>();
+      for (const template of templates) {
+        expect(GARMENT_TRACKS_BY_TYPE[template.garmentType]).toContain(track);
+        expect(templateTypes.has(template.garmentType)).toBe(false);
+        templateTypes.add(template.garmentType);
+        expect(slotKeys.has(template.slotKey)).toBe(false);
+        slotKeys.add(template.slotKey);
+      }
+
+      const pools = getGarmentPools(track);
+      const poolIds = new Set<string>();
+      const pooledTypes = new Set<GarmentType>();
+      for (const pool of pools) {
+        expect(poolIds.has(pool.id)).toBe(false);
+        poolIds.add(pool.id);
+        expect(pool.types.length).toBeGreaterThan(0);
+        for (const garmentType of pool.types) {
+          expect(GARMENT_TRACKS_BY_TYPE[garmentType]).toContain(track);
+          expect(templateTypes.has(garmentType)).toBe(true);
+          expect(pooledTypes.has(garmentType)).toBe(false);
+          pooledTypes.add(garmentType);
+        }
+      }
     }
   });
 });
@@ -384,7 +461,7 @@ describe("legal pages", () => {
   });
 });
 
-describe("garment 34 SVG contract", () => {
+describe("garment 52 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -838,6 +915,298 @@ describe("palette & starter-capsule integrity", () => {
       tinyVividItems[0] &&
         VIVID_ELIGIBLE_GARMENT_TYPES.has(tinyVividItems[0].garmentType),
     ).toBe(true);
+  });
+
+  it("satisfies palette, swatch, status, vivid, and no-hex invariants across all 3 wardrobe tracks", () => {
+    const formalRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        "business-casual": "3-5-days" as const,
+        formal: "rarely" as const,
+      },
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const paletteId of PALETTE_IDS) {
+        for (const vibrancy of ["muted", "vivid"] as const) {
+          const tuning = { vibrancy, harmony: "balanced" as const };
+          const palette = resolvePalette(paletteId, "balanced", tuning);
+          const swatchHexByName = new Map(
+            palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+          );
+          const statementNames = new Set(
+            palette.swatches
+              .filter((swatch) => swatch.isStatement === true)
+              .map((swatch) => swatch.name),
+          );
+
+          for (const routine of [DEFAULT_STARTER_ROUTINE, formalRoutine]) {
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              "balanced",
+              tuning,
+              track,
+            );
+            expect(items.length).toBeGreaterThan(0);
+
+            const ids = new Set<string>();
+            for (const item of items) {
+              expect(item.id.trim().length).toBeGreaterThan(0);
+              expect(ids.has(item.id)).toBe(false);
+              ids.add(item.id);
+              expect(item.status).toBe("Need");
+              expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(track);
+              expect(item.category).toBe(
+                GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+              );
+              expect(item.colorHex).toMatch(HEX_SWATCH_PATTERN);
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
+              expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
+            }
+
+            const shoppingMarkdown = buildShoppingContextMarkdown({
+              schemaVersion: SCHEMA_VERSION,
+              seeded: true,
+              items,
+              profile: {
+                activePaletteId: paletteId,
+                wardrobeTrack: track,
+                colorAppetite: "balanced",
+                paletteVibrancy: vibrancy,
+                paletteHarmony: "balanced",
+                sizingNotes: "",
+                sockRules: "",
+                customRules: "",
+              },
+            });
+            expect(shoppingMarkdown).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+            const statementItems = items.filter((item) =>
+              statementNames.has(item.colorName),
+            );
+            if (vibrancy === "vivid") {
+              expect(statementItems.length).toBeLessThanOrEqual(
+                MAX_VIVID_ITEMS,
+              );
+              expect(
+                statementItems.filter((item) => item.category === "Bottoms"),
+              ).toHaveLength(0);
+              expect(
+                statementItems.filter((item) => item.category === "Base Tops")
+                  .length,
+              ).toBeLessThanOrEqual(1);
+              for (const item of statementItems) {
+                expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(
+                  true,
+                );
+              }
+            } else {
+              expect(statementItems).toHaveLength(0);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps climate-ineligible Need garments out of interchangeable pools across all tracks and climate transitions while preserving Owned/Upgrade pieces", () => {
+    const isSeasonCompatible = (season: Season, climate: Climate): boolean => {
+      if (climate === "mostly-warm") return season !== "Cold";
+      if (climate === "mostly-cold") return season !== "Warm";
+      return true;
+    };
+
+    const classifyPoolByClimate = (
+      poolTypes: readonly GarmentType[],
+      climate: Climate,
+      targetCounts: Readonly<Record<GarmentType, number>>,
+      templateByType: ReadonlyMap<GarmentType, { season: Season }>,
+    ) => {
+      let poolTarget = 0;
+      let hasCompatibleType = false;
+      for (const type of poolTypes) {
+        poolTarget += targetCounts[type];
+        const template = templateByType.get(type);
+        if (template && isSeasonCompatible(template.season, climate)) {
+          hasCompatibleType = true;
+        }
+      }
+
+      const eligibleTypes = new Set<GarmentType>();
+      const ineligibleTypes = new Set<GarmentType>();
+      for (const type of poolTypes) {
+        const template = templateByType.get(type);
+        const isIneligible =
+          poolTarget === 0 ||
+          (hasCompatibleType &&
+            (!template || !isSeasonCompatible(template.season, climate)));
+        if (isIneligible) {
+          ineligibleTypes.add(type);
+        } else {
+          eligibleTypes.add(type);
+        }
+      }
+
+      return { poolTarget, hasCompatibleType, eligibleTypes, ineligibleTypes };
+    };
+
+    const activePoolRoutineBase: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      const templates = getStarterTemplates(track);
+      const templateByType = new Map(
+        templates.map((template) => [template.garmentType, template]),
+      );
+      const pools = getGarmentPools(track);
+
+      for (const routineTemplate of [
+        DEFAULT_STARTER_ROUTINE,
+        activePoolRoutineBase,
+      ]) {
+        for (const sourceClimate of CLIMATES) {
+          const sourceRoutine: StarterRoutine = {
+            ...routineTemplate,
+            climate: sourceClimate,
+          };
+          const seededItems = buildStarterCapsule(
+            "mid-cool",
+            sourceRoutine,
+            "balanced",
+            undefined,
+            track,
+          );
+
+          for (const targetClimate of CLIMATES) {
+            const targetRoutine: StarterRoutine = {
+              ...routineTemplate,
+              climate: targetClimate,
+            };
+            const synced = planRoutineSync(
+              seededItems,
+              "mid-cool",
+              targetRoutine,
+              "balanced",
+              undefined,
+              track,
+            );
+            const targetCounts = computeStarterCounts(targetRoutine, track);
+
+            for (const item of synced.nextItems) {
+              expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(track);
+            }
+
+            for (const pool of pools) {
+              const { poolTarget, eligibleTypes, ineligibleTypes } =
+                classifyPoolByClimate(
+                  pool.types,
+                  targetClimate,
+                  targetCounts,
+                  templateByType,
+                );
+
+              expect(
+                synced.nextItems.filter(
+                  (item) =>
+                    item.status === "Need" &&
+                    ineligibleTypes.has(item.garmentType),
+                ),
+                `${track} ${sourceClimate}->${targetClimate} pool=${pool.id} retained climate-ineligible Need items`,
+              ).toHaveLength(0);
+
+              expect(
+                synced.nextItems.filter((item) =>
+                  eligibleTypes.has(item.garmentType),
+                ),
+                `${track} ${sourceClimate}->${targetClimate} pool=${pool.id} eligible count`,
+              ).toHaveLength(poolTarget);
+            }
+          }
+        }
+      }
+
+      // Mixed-season pool protection: Owned/Upgrade climate-ineligible items never block eligible pool replacements
+      const fourSeasonItems = buildStarterCapsule(
+        "mid-cool",
+        activePoolRoutineBase,
+        "balanced",
+        undefined,
+        track,
+      );
+      for (const targetClimate of ["mostly-warm", "mostly-cold"] as const) {
+        const targetRoutine: StarterRoutine = {
+          ...activePoolRoutineBase,
+          climate: targetClimate,
+        };
+        const targetCounts = computeStarterCounts(targetRoutine, track);
+
+        for (const pool of pools) {
+          const {
+            poolTarget,
+            hasCompatibleType,
+            eligibleTypes: eligibleInPool,
+            ineligibleTypes: ineligibleInPool,
+          } = classifyPoolByClimate(
+            pool.types,
+            targetClimate,
+            targetCounts,
+            templateByType,
+          );
+          if (
+            poolTarget === 0 ||
+            !hasCompatibleType ||
+            ineligibleInPool.size === 0
+          ) {
+            continue;
+          }
+
+          for (const protectedStatus of ["Owned", "Upgrade"] as const) {
+            const seedWithProtectedIneligible = fourSeasonItems
+              .filter((item) => !eligibleInPool.has(item.garmentType))
+              .map((item) =>
+                ineligibleInPool.has(item.garmentType)
+                  ? { ...item, status: protectedStatus }
+                  : item,
+              );
+
+            const synced = planRoutineSync(
+              seedWithProtectedIneligible,
+              "mid-cool",
+              targetRoutine,
+              "balanced",
+              undefined,
+              track,
+            );
+
+            expect(
+              synced.nextItems.some(
+                (item) =>
+                  ineligibleInPool.has(item.garmentType) &&
+                  item.status === protectedStatus,
+              ),
+              `${track} ${targetClimate} pool=${pool.id} dropped ${protectedStatus} ineligible item`,
+            ).toBe(true);
+            expect(
+              synced.nextItems.filter((item) =>
+                eligibleInPool.has(item.garmentType),
+              ),
+              `${track} ${targetClimate} pool=${pool.id} masked eligible deficit`,
+            ).toHaveLength(poolTarget);
+          }
+        }
+      }
+    }
   });
 });
 
@@ -1294,6 +1663,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         undefined,
         "muted",
         "balanced",
+        DEFAULT_WARDROBE_TRACK,
       );
 
       // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
@@ -1336,6 +1706,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         undefined,
         "muted",
         "balanced",
+        DEFAULT_WARDROBE_TRACK,
       );
 
       // Return to Step 2 and verify Start Empty also preserves the edited routine there
@@ -1350,6 +1721,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         undefined,
         "muted",
         "balanced",
+        DEFAULT_WARDROBE_TRACK,
       );
     } finally {
       scrollToSpy.mockRestore();
@@ -1428,6 +1800,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         undefined,
         "muted",
         "balanced",
+        DEFAULT_WARDROBE_TRACK,
       );
     } finally {
       scrollToSpy.mockRestore();
@@ -2230,6 +2603,7 @@ describe("expanded palette UI invariants", () => {
       initialGuideAnswers,
       "muted",
       "balanced",
+      DEFAULT_WARDROBE_TRACK,
     );
   });
 
@@ -2270,6 +2644,7 @@ describe("expanded palette UI invariants", () => {
       undefined,
       "muted",
       "balanced",
+      DEFAULT_WARDROBE_TRACK,
     );
   });
 
@@ -2439,6 +2814,7 @@ describe("expanded palette UI invariants", () => {
       },
       "muted",
       "balanced",
+      DEFAULT_WARDROBE_TRACK,
     );
     unmount();
 
@@ -3064,6 +3440,91 @@ describe("schema migration invariants", () => {
       window.localStorage.clear();
     }
   });
+
+  it("normalizes ignored or invalid legacy wardrobeTrack values across pre-v5 fixtures while keeping v5 validation strict", () => {
+    const preV5Fixtures = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v[1-4]-.*\.json$/.test(file))
+      .sort();
+    expect(preV5Fixtures.length).toBeGreaterThan(0);
+
+    const invalidTracks = [
+      null,
+      "unisex",
+      123,
+      { toString: null },
+      "__proto__",
+    ] as const;
+
+    try {
+      for (const file of preV5Fixtures) {
+        const parsed = JSON.parse(
+          readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8"),
+        ) as Record<string, unknown> & { profile: Record<string, unknown> };
+
+        for (const badTrack of invalidTracks) {
+          window.localStorage.clear();
+          const legacyWithBadTrack = {
+            ...parsed,
+            profile: {
+              ...parsed.profile,
+              wardrobeTrack: badTrack,
+            },
+          };
+
+          const migrated = migrateAppState(legacyWithBadTrack);
+          expect(
+            migrated.ok,
+            `${file} (${JSON.stringify(badTrack)}) migrateAppState`,
+          ).toBe(true);
+          if (migrated.ok) {
+            expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+            expect(validateAppState(migrated.data).ok).toBe(true);
+          }
+
+          const raw = JSON.stringify(legacyWithBadTrack);
+          const imported = importStateJson(raw);
+          expect(imported.ok, `${file} importStateJson`).toBe(true);
+          if (imported.ok) {
+            expect(imported.state.profile.wardrobeTrack).toBe(
+              DEFAULT_WARDROBE_TRACK,
+            );
+          }
+
+          window.localStorage.setItem(STORAGE_KEY, raw);
+          const loaded = loadAppState();
+          expect(loaded.storageError, `${file} loadAppState`).toBeNull();
+          expect(loaded.state.profile.wardrobeTrack).toBe(
+            DEFAULT_WARDROBE_TRACK,
+          );
+          expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+        }
+      }
+
+      for (const badTrack of invalidTracks) {
+        window.localStorage.clear();
+        const defaultState = createDefaultState("mid-cool");
+        const v5InvalidTrack = {
+          ...defaultState,
+          profile: {
+            ...defaultState.profile,
+            wardrobeTrack: badTrack,
+          },
+        };
+        expect(validateAppState(v5InvalidTrack).ok).toBe(false);
+
+        const rawV5 = JSON.stringify(v5InvalidTrack);
+        const importedV5 = importStateJson(rawV5);
+        expect(importedV5.ok).toBe(false);
+
+        window.localStorage.setItem(STORAGE_KEY, rawV5);
+        const loadedV5 = loadAppState();
+        expect(loadedV5.storageError).not.toBeNull();
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV5);
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
 });
 
 function parseCssToken(css: string, tokenName: string): string {
@@ -3534,11 +3995,12 @@ describe("category sizing UI invariants (#13)", () => {
   const sampleCategorySizes: CategorySizes = {
     "Base Tops": "L",
     Bottoms: "32×30",
+    "Dresses & One-Pieces": 'S, 4–6 · 38" length',
     "Layers & Outerwear": "L, 44R",
     Shoes: "10.5D",
   };
 
-  it("renders all 4 category sizing inputs in ReferenceView, merges updates without clobbering, keeps Sizing Notes functional, and exposes no hex codes", () => {
+  it("renders all 5 category sizing inputs in ReferenceView, merges updates without clobbering, keeps Sizing Notes functional, and exposes no hex codes", () => {
     const onUpdateProfile = vi.fn();
     const baseState = createDefaultState("mid-cool");
     const state = {
@@ -3715,6 +4177,708 @@ describe("category sizing UI invariants (#13)", () => {
         expect(text).not.toContain("Prefer mid-rise");
       }
     } finally {
+      window.localStorage.clear();
+    }
+  });
+});
+
+function StatefulReferenceTrackHarness({
+  initialState,
+  onProfileUpdate,
+  onResetAndReseed,
+  onSyncRoutine,
+}: {
+  initialState: AppState;
+  onProfileUpdate: (updates: Partial<ReferenceProfile>) => void;
+  onResetAndReseed: () => void;
+  onSyncRoutine: () => void;
+}) {
+  const [state, setState] = useState<AppState>(initialState);
+  return createElement(ReferenceView, {
+    state,
+    onUpdateProfile: (updates) => {
+      onProfileUpdate(updates);
+      setState((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, ...updates },
+      }));
+    },
+    onResetAndReseed,
+    onSyncRoutine,
+    onExportJson: () => "{}",
+    onImportJson: () => ({ ok: true as const, state }),
+  });
+}
+
+describe("3-track UI & silhouette filtering invariants", () => {
+  it.each<{ track: WardrobeTrack; label: string }>([
+    { track: "womenswear", label: "Womenswear" },
+    { track: "gender-neutral", label: "Gender-Neutral" },
+  ])(
+    "updates preview garment labels in OnboardingView and passes $track to onLoadStarterCapsule",
+    ({ track, label }) => {
+      const onLoadStarterCapsule = vi.fn();
+      const scrollToSpy = vi
+        .spyOn(window, "scrollTo")
+        .mockImplementation(() => {});
+
+      try {
+        const { container } = render(
+          createElement(OnboardingView, {
+            initialPaletteId: "mid-cool",
+            onLoadStarterCapsule,
+            onStartEmpty: () => {},
+          }),
+        );
+
+        const previewRegion = screen.getByRole("region", {
+          name: "Palette silhouette preview",
+        });
+        for (const menswearType of getPreviewGarmentTypes("menswear")) {
+          expect(
+            within(previewRegion).getByText(
+              GARMENT_LABEL_BY_TYPE[menswearType],
+              { selector: "span" },
+            ),
+          ).toBeTruthy();
+        }
+
+        const trackGroup = screen.getByRole("group", {
+          name: "Starting wardrobe",
+        });
+        const trackButton = within(trackGroup).getByRole("button", {
+          name: new RegExp(`^${label}`, "i"),
+        });
+        fireEvent.click(trackButton);
+        expect(trackButton.getAttribute("aria-pressed")).toBe("true");
+
+        for (const garmentType of getPreviewGarmentTypes(track)) {
+          expect(
+            within(previewRegion).getByText(
+              GARMENT_LABEL_BY_TYPE[garmentType],
+              { selector: "span" },
+            ),
+          ).toBeTruthy();
+        }
+        expect(within(previewRegion).queryByText("OCBD Shirt")).toBeNull();
+        expect(within(previewRegion).queryByText("Chinos")).toBeNull();
+        expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+        fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+        expect(screen.getByRole("status").textContent).toContain(
+          `${summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE, track).total} starting pieces`,
+        );
+
+        fireEvent.click(
+          screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+        );
+        expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
+        expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          "muted",
+          "balanced",
+          track,
+        );
+      } finally {
+        scrollToSpy.mockRestore();
+      }
+    },
+  );
+
+  it("switches Starting wardrobe in ReferenceView non-destructively, updates category size placeholders, and renders Metal tone without hex codes", () => {
+    const baseState = createDefaultState("mid-cool");
+    const seededItems = buildStarterCapsule("mid-cool");
+    const itemsSnapshot = structuredClone(seededItems);
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: seededItems,
+    };
+    const updateCalls: Array<Partial<ReferenceProfile>> = [];
+    const onResetAndReseed = vi.fn();
+    const onSyncRoutine = vi.fn();
+
+    const { container } = render(
+      createElement(StatefulReferenceTrackHarness, {
+        initialState,
+        onProfileUpdate: (updates) => {
+          updateCalls.push(updates);
+        },
+        onResetAndReseed,
+        onSyncRoutine,
+      }),
+    );
+
+    expect(screen.getByText("Metal tone")).toBeTruthy();
+    expect(screen.getByText(getMetalToneGuidance("cool"))).toBeTruthy();
+    expect(
+      screen.getByRole("textbox", { name: "Socks & Hosiery" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("textbox", { name: "Sock Rules" })).toBeNull();
+
+    const trackGroup = screen.getByRole("group", {
+      name: "Starting wardrobe",
+    });
+
+    for (const [track, label] of [
+      ["womenswear", "Womenswear"],
+      ["gender-neutral", "Gender-Neutral"],
+    ] as const) {
+      fireEvent.click(
+        within(trackGroup).getByRole("button", {
+          name: new RegExp(`^${label}`, "i"),
+        }),
+      );
+      expect(updateCalls.at(-1)).toEqual({ wardrobeTrack: track });
+
+      const expectedPlaceholders = getCategorySizePlaceholders(track);
+      for (const category of SIZABLE_CATEGORIES) {
+        const input = screen.getByRole("textbox", {
+          name: category,
+        }) as HTMLInputElement;
+        expect(input.placeholder).toBe(expectedPlaceholders[category]);
+      }
+    }
+
+    // Switching palette updates Metal tone guidance to warm without exposing hex codes
+    fireEvent.click(screen.getByRole("button", { name: /^Warm Earth/ }));
+    expect(screen.getByText(getMetalToneGuidance("warm"))).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    expect(initialState.items).toEqual(itemsSnapshot);
+    expect(onResetAndReseed).not.toHaveBeenCalled();
+    expect(onSyncRoutine).not.toHaveBeenCalled();
+  });
+
+  it.each<{
+    track: WardrobeTrack;
+    expectedIncluded: GarmentType;
+    expectedHidden: GarmentType;
+  }>([
+    {
+      track: "menswear",
+      expectedIncluded: "ocbd",
+      expectedHidden: "blouse",
+    },
+    {
+      track: "womenswear",
+      expectedIncluded: "blouse",
+      expectedHidden: "ocbd",
+    },
+    {
+      track: "gender-neutral",
+      expectedIncluded: "button-down",
+      expectedHidden: "blouse",
+    },
+  ])(
+    "filters ItemDetailSheet silhouettes for $track by default and shows all Base Tops when Show all styles is toggled",
+    ({ track, expectedIncluded, expectedHidden }) => {
+      const activePalette = resolvePalette("mid-cool", "balanced");
+      render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: null,
+          activePalette,
+          wardrobeTrack: track,
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      const silhouetteGroup = screen.getByRole("group", { name: "Silhouette" });
+      const allBaseTops = GARMENT_TYPES.filter(
+        (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Base Tops",
+      );
+      const trackBaseTops = allBaseTops.filter((type) =>
+        GARMENT_TRACKS_BY_TYPE[type].includes(track),
+      );
+
+      expect(
+        within(silhouetteGroup).getByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[expectedIncluded],
+        }),
+      ).toBeTruthy();
+      expect(
+        within(silhouetteGroup).queryByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[expectedHidden],
+        }),
+      ).toBeNull();
+      for (const type of trackBaseTops) {
+        expect(
+          within(silhouetteGroup).getByRole("button", {
+            name: GARMENT_LABEL_BY_TYPE[type],
+          }),
+        ).toBeTruthy();
+      }
+
+      const showAllButton = within(silhouetteGroup).getByRole("button", {
+        name: "Show all styles",
+      });
+      expect(showAllButton.getAttribute("aria-pressed")).toBe("false");
+      fireEvent.click(showAllButton);
+
+      const trackResetButton = within(silhouetteGroup).getByRole("button", {
+        name: `Show ${getWardrobeTrackLabel(track)} styles`,
+      });
+      expect(trackResetButton.getAttribute("aria-pressed")).toBe("true");
+      for (const type of allBaseTops) {
+        expect(
+          within(silhouetteGroup).getByRole("button", {
+            name: GARMENT_LABEL_BY_TYPE[type],
+          }),
+        ).toBeTruthy();
+      }
+
+      fireEvent.click(trackResetButton);
+      expect(
+        within(silhouetteGroup).queryByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[expectedHidden],
+        }),
+      ).toBeNull();
+    },
+  );
+
+  it("persists Womenswear track through App onboarding (Load Starter Capsule & Start Empty) and across reload", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      // 1. Load Starter Capsule with Womenswear selected
+      window.localStorage.clear();
+      const firstMount = render(createElement(App));
+      const trackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      fireEvent.click(
+        within(trackGroup).getByRole("button", { name: /^Womenswear/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+      );
+
+      const seededLoaded = loadAppState();
+      expect(seededLoaded.storageError).toBeNull();
+      expect(seededLoaded.state.seeded).toBe(true);
+      expect(seededLoaded.state.profile.wardrobeTrack).toBe("womenswear");
+      const expectedWomenswearTypes = buildStarterCapsule(
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        undefined,
+        "womenswear",
+      )
+        .map((item) => item.garmentType)
+        .sort();
+      expect(
+        seededLoaded.state.items.map((item) => item.garmentType).sort(),
+      ).toEqual(expectedWomenswearTypes);
+
+      firstMount.unmount();
+
+      // Reload into a fresh App instance and verify Womenswear stays selected in Profile
+      const reloadedMount = render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+      const profileTrackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      expect(
+        within(profileTrackGroup)
+          .getByRole("button", { name: /^Womenswear/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      reloadedMount.unmount();
+
+      // 2. Start Empty with Womenswear selected
+      window.localStorage.clear();
+      const emptyMount = render(createElement(App));
+      const emptyTrackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      fireEvent.click(
+        within(emptyTrackGroup).getByRole("button", { name: /^Womenswear/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Start empty$/i }));
+
+      const emptyLoaded = loadAppState();
+      expect(emptyLoaded.storageError).toBeNull();
+      expect(emptyLoaded.state.seeded).toBe(true);
+      expect(emptyLoaded.state.items).toEqual([]);
+      expect(emptyLoaded.state.profile.wardrobeTrack).toBe("womenswear");
+      emptyMount.unmount();
+
+      // Reload empty Womenswear state and verify track persists
+      render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+      expect(
+        within(screen.getByRole("group", { name: "Starting wardrobe" }))
+          .getByRole("button", { name: /^Womenswear/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("applies the displayed Womenswear sync plan when switching from Menswear and syncing in App Profile", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const baseMenswearItems = buildStarterCapsule(
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        undefined,
+        "menswear",
+      );
+      let markedOcbd = false;
+      let markedUpgrade = false;
+      const menswearItems: WardrobeItem[] = baseMenswearItems.map((item) => {
+        if (!markedOcbd && item.garmentType === "ocbd") {
+          markedOcbd = true;
+          return { ...item, status: "Owned" };
+        }
+        if (!markedUpgrade && item.garmentType === "chinos") {
+          markedUpgrade = true;
+          return { ...item, status: "Upgrade" };
+        }
+        return item;
+      });
+      const ownedOcbd = menswearItems.find(
+        (item) => item.garmentType === "ocbd" && item.status === "Owned",
+      );
+      const upgradeChinos = menswearItems.find(
+        (item) => item.garmentType === "chinos" && item.status === "Upgrade",
+      );
+      expect(ownedOcbd).toBeDefined();
+      expect(upgradeChinos).toBeDefined();
+
+      const initialState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: menswearItems,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "menswear",
+          starterRoutine: DEFAULT_STARTER_ROUTINE,
+        },
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initialState));
+
+      const expectedPlan = planRoutineSync(
+        menswearItems,
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        { vibrancy: "muted", harmony: "balanced" },
+        "womenswear",
+      );
+      expect(expectedPlan.toAdd.length).toBeGreaterThan(0);
+      expect(expectedPlan.toRemoveIds.length).toBeGreaterThan(0);
+      expect(expectedPlan.toRemoveIds).not.toContain(ownedOcbd?.id);
+      expect(expectedPlan.toRemoveIds).not.toContain(upgradeChinos?.id);
+
+      const firstRender = render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+
+      const trackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      fireEvent.click(
+        within(trackGroup).getByRole("button", { name: /^Womenswear/i }),
+      );
+
+      // Switching track persists immediately without syncing and preserves Owned/Upgrade Menswear items
+      const switchedWithoutSync = loadAppState();
+      expect(switchedWithoutSync.storageError).toBeNull();
+      expect(switchedWithoutSync.state.profile.wardrobeTrack).toBe(
+        "womenswear",
+      );
+      expect(
+        switchedWithoutSync.state.items.find(
+          (item) => item.id === ownedOcbd?.id,
+        ),
+      ).toEqual(ownedOcbd);
+      expect(
+        switchedWithoutSync.state.items.find(
+          (item) => item.id === upgradeChinos?.id,
+        ),
+      ).toEqual(upgradeChinos);
+
+      firstRender.unmount();
+
+      // Reload App without syncing and verify Womenswear and Owned ocbd remain intact
+      render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+      expect(
+        within(screen.getByRole("group", { name: "Starting wardrobe" }))
+          .getByRole("button", { name: /^Womenswear/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+
+      expect(screen.getByText(/Adds \d+ Need piece/i).textContent).toContain(
+        `Adds ${expectedPlan.toAdd.length} Need`,
+      );
+      expect(screen.getByText(/Adds \d+ Need piece/i).textContent).toContain(
+        `Removes ${expectedPlan.toRemoveIds.length} unbought Need`,
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Sync roadmap to routine" }),
+      );
+
+      const synced = loadAppState();
+      expect(synced.storageError).toBeNull();
+      expect(synced.state.profile.wardrobeTrack).toBe("womenswear");
+      expect(
+        synced.state.items.find((item) => item.id === ownedOcbd?.id),
+      ).toEqual(ownedOcbd);
+      expect(
+        synced.state.items.find((item) => item.id === upgradeChinos?.id),
+      ).toEqual(upgradeChinos);
+
+      const initialIds = new Set(menswearItems.map((item) => item.id));
+      const expectedKeptIds = menswearItems
+        .filter((item) => !expectedPlan.toRemoveIds.includes(item.id))
+        .map((item) => item.id)
+        .sort();
+      const actualKeptIds = synced.state.items
+        .filter((item) => initialIds.has(item.id))
+        .map((item) => item.id)
+        .sort();
+      expect(actualKeptIds).toEqual(expectedKeptIds);
+
+      const actualAddedItems = synced.state.items
+        .filter((item) => !initialIds.has(item.id))
+        .map((item) => ({
+          garmentType: item.garmentType,
+          colorName: item.colorName,
+          status: item.status,
+        }))
+        .sort((a, b) => a.garmentType.localeCompare(b.garmentType));
+      const expectedAddedItems = expectedPlan.toAdd
+        .map((item) => ({
+          garmentType: item.garmentType,
+          colorName: item.colorName,
+          status: item.status,
+        }))
+        .sort((a, b) => a.garmentType.localeCompare(b.garmentType));
+      expect(actualAddedItems).toEqual(expectedAddedItems);
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("preserves rejected v5 localStorage bytes when Start Empty runs while persistenceBlocked is active", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const invalidV5Raw = JSON.stringify({
+        ...baseState,
+        schemaVersion: 5,
+        seeded: true,
+        items: buildStarterCapsule("mid-cool"),
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "unisex",
+        },
+      });
+      window.localStorage.setItem(STORAGE_KEY, invalidV5Raw);
+
+      render(createElement(App));
+      expect(screen.getByRole("alert").textContent).toContain("wardrobeTrack");
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(invalidV5Raw);
+
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Start empty$/i }));
+
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(invalidV5Raw);
+      expect(screen.getByRole("alert").textContent).toContain("wardrobeTrack");
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("maps every positive starter count to a track template across climates including cold formal-only womenswear", () => {
+    const coldFormalOnlyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "1-2-days",
+      },
+      climate: "mostly-cold",
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      const templates = getStarterTemplates(track);
+      const templateTypes = new Set(
+        templates.map((template) => template.garmentType),
+      );
+      for (const routine of [DEFAULT_STARTER_ROUTINE, coldFormalOnlyRoutine]) {
+        const counts = computeStarterCounts(routine, track);
+        for (const garmentType of GARMENT_TYPES) {
+          if (counts[garmentType] > 0) {
+            expect(
+              templateTypes.has(garmentType),
+              `${track} missing template for ${garmentType}`,
+            ).toBe(true);
+          }
+        }
+        const capsule = buildStarterCapsule(
+          "mid-cool",
+          routine,
+          "balanced",
+          undefined,
+          track,
+        );
+        expect(capsule).toHaveLength(
+          summarizeStarterCapsule(routine, track).total,
+        );
+      }
+    }
+  });
+
+  it("preserves cross-track category and garmentType when editing only notes on Owned items", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const cases: Array<{
+      track: WardrobeTrack;
+      item: WardrobeItem;
+    }> = [
+      {
+        track: "womenswear",
+        item: {
+          id: "owned-ocbd",
+          title: "Soft White Oxford Button-Down",
+          category: "Base Tops",
+          garmentType: "ocbd",
+          colorName: "Soft White",
+          colorHex: "#EFEDE8",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "Original notes",
+        },
+      },
+      {
+        track: "menswear",
+        item: {
+          id: "owned-work-dress",
+          title: "Navy Work Dress",
+          category: "Dresses & One-Pieces",
+          garmentType: "work-dress",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "Original dress notes",
+        },
+      },
+    ];
+
+    for (const { track, item } of cases) {
+      const onUpdateItem = vi.fn();
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item,
+          activePalette,
+          wardrobeTrack: track,
+          onSaveNew: () => {},
+          onUpdateItem,
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      try {
+        const notesInput = screen.getByLabelText("Notes");
+        fireEvent.change(notesInput, { target: { value: "Updated fit note" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+        expect(onUpdateItem).toHaveBeenCalledTimes(1);
+        expect(onUpdateItem).toHaveBeenCalledWith(
+          item.id,
+          expect.objectContaining({
+            category: item.category,
+            garmentType: item.garmentType,
+            notes: "Updated fit note",
+          }),
+        );
+      } finally {
+        unmount();
+      }
+    }
+  });
+
+  it("persists wardrobeTrack across useWardrobeStore loadStarterCapsule, startEmpty, and syncRoutine", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          undefined,
+          undefined,
+          "womenswear",
+        );
+      });
+      expect(result.current.state.profile.wardrobeTrack).toBe("womenswear");
+      expect(result.current.state.items).toHaveLength(0);
+
+      act(() => {
+        result.current.loadStarterCapsule(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          undefined,
+          undefined,
+          "womenswear",
+        );
+      });
+      expect(result.current.state.profile.wardrobeTrack).toBe("womenswear");
+      expect(
+        result.current.state.items.some(
+          (item) => item.category === "Dresses & One-Pieces",
+        ),
+      ).toBe(true);
+
+      act(() => {
+        result.current.updateProfile({ wardrobeTrack: "gender-neutral" });
+        result.current.syncRoutine(DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.wardrobeTrack).toBe("gender-neutral");
+      expect(
+        result.current.state.items.some(
+          (item) => item.garmentType === "button-down",
+        ),
+      ).toBe(true);
+    } finally {
+      unmount();
       window.localStorage.clear();
     }
   });

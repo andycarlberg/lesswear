@@ -1,20 +1,23 @@
 import {
   CLIMATE_OPTIONS,
-  DRESS_TIER_OPTIONS,
+  getDressTierOptions,
   TIER_COVERAGE_OPTIONS,
 } from "@/lib/scheduleSizing";
 import { cn } from "@/lib/utils";
-import type {
-  Climate,
-  DressTier,
-  StarterRoutine,
-  TierCoverage,
+import {
+  type Climate,
+  DEFAULT_WARDROBE_TRACK,
+  type DressTier,
+  type StarterRoutine,
+  type TierCoverage,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export interface RoutineSelectorProps {
   value: StarterRoutine;
   onChange: (next: StarterRoutine) => void;
   headingLevel?: 2 | 3 | undefined;
+  wardrobeTrack?: WardrobeTrack | undefined;
 }
 
 /** 5-tier days-to-cover + climate selector for starter sizing and routine syncing. */
@@ -22,8 +25,10 @@ export function RoutineSelector({
   value,
   onChange,
   headingLevel = 3,
+  wardrobeTrack = DEFAULT_WARDROBE_TRACK,
 }: RoutineSelectorProps) {
   const HeadingTag = headingLevel === 2 ? "h2" : "h3";
+  const dressTierOptions = getDressTierOptions(wardrobeTrack);
   function handleCoverageChange(tier: DressTier, nextCoverage: TierCoverage) {
     onChange({
       ...value,
@@ -49,13 +54,13 @@ export function RoutineSelector({
             Days to cover per dress level
           </HeadingTag>
           <p className="mt-1 text-xs text-ink-muted">
-            Pick your longest stretch between washes for each style—shared tees,
-            denim, and chinos are pooled automatically.
+            Pick your longest stretch between washes for each style—shared
+            staples pool automatically across dress levels.
           </p>
         </div>
 
         <div className="space-y-4">
-          {DRESS_TIER_OPTIONS.map((tier) => {
+          {dressTierOptions.map((tier) => {
             const currentCoverage = value.coverage[tier.value];
             return (
               <div

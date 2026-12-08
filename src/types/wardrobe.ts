@@ -1,6 +1,7 @@
 export const GARMENT_CATEGORIES = [
   "Base Tops",
   "Bottoms",
+  "Dresses & One-Pieces",
   "Layers & Outerwear",
   "Shoes",
   "Accessories",
@@ -11,6 +12,7 @@ export type Category = (typeof GARMENT_CATEGORIES)[number];
 export const SIZABLE_CATEGORIES = [
   "Base Tops",
   "Bottoms",
+  "Dresses & One-Pieces",
   "Layers & Outerwear",
   "Shoes",
 ] as const satisfies readonly Exclude<Category, "Accessories">[];
@@ -27,6 +29,16 @@ export const ITEM_STATUSES = ["Need", "Owned", "Upgrade"] as const;
 
 export type ItemStatus = (typeof ITEM_STATUSES)[number];
 
+export const WARDROBE_TRACKS = [
+  "menswear",
+  "womenswear",
+  "gender-neutral",
+] as const;
+
+export type WardrobeTrack = (typeof WARDROBE_TRACKS)[number];
+
+export const DEFAULT_WARDROBE_TRACK: WardrobeTrack = "menswear";
+
 export const GARMENT_TYPES = [
   "jeans",
   "chinos",
@@ -34,19 +46,32 @@ export const GARMENT_TYPES = [
   "shorts",
   "lounge-shorts",
   "joggers",
+  "leggings",
+  "midi-skirt",
+  "day-dress",
+  "work-dress",
+  "formal-dress",
   "sneakers",
   "boots",
   "loafers",
   "dress-shoes",
   "oxfords",
+  "flats",
+  "sandals",
+  "heels",
   "crewneck-tee",
   "long-sleeve-tee",
+  "tank-top",
+  "knit-top",
   "henley",
   "ocbd",
+  "button-down",
+  "blouse",
   "flannel",
   "short-sleeve-shirt",
   "polo",
   "dress-shirt",
+  "turtleneck",
   "hoodie",
   "sweater",
   "quarter-zip",
@@ -56,10 +81,15 @@ export const GARMENT_TYPES = [
   "suit",
   "jacket",
   "coat",
+  "trench-coat",
   "belt",
   "watch",
   "sunglasses",
   "bag",
+  "tote",
+  "crossbody",
+  "clutch",
+  "scarf",
   "tie",
   "pocket-square",
 ] as const;
@@ -73,19 +103,32 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   shorts: "Bottoms",
   "lounge-shorts": "Bottoms",
   joggers: "Bottoms",
+  leggings: "Bottoms",
+  "midi-skirt": "Bottoms",
+  "day-dress": "Dresses & One-Pieces",
+  "work-dress": "Dresses & One-Pieces",
+  "formal-dress": "Dresses & One-Pieces",
   sneakers: "Shoes",
   boots: "Shoes",
   loafers: "Shoes",
   "dress-shoes": "Shoes",
   oxfords: "Shoes",
+  flats: "Shoes",
+  sandals: "Shoes",
+  heels: "Shoes",
   "crewneck-tee": "Base Tops",
   "long-sleeve-tee": "Base Tops",
+  "tank-top": "Base Tops",
+  "knit-top": "Base Tops",
   henley: "Base Tops",
   ocbd: "Base Tops",
+  "button-down": "Base Tops",
+  blouse: "Base Tops",
   flannel: "Base Tops",
   "short-sleeve-shirt": "Base Tops",
   polo: "Base Tops",
   "dress-shirt": "Base Tops",
+  turtleneck: "Base Tops",
   hoodie: "Layers & Outerwear",
   sweater: "Layers & Outerwear",
   "quarter-zip": "Layers & Outerwear",
@@ -95,10 +138,15 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   suit: "Layers & Outerwear",
   jacket: "Layers & Outerwear",
   coat: "Layers & Outerwear",
+  "trench-coat": "Layers & Outerwear",
   belt: "Accessories",
   watch: "Accessories",
   sunglasses: "Accessories",
   bag: "Accessories",
+  tote: "Accessories",
+  crossbody: "Accessories",
+  clutch: "Accessories",
+  scarf: "Accessories",
   tie: "Accessories",
   "pocket-square": "Accessories",
 };
@@ -110,19 +158,32 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   shorts: "Shorts",
   "lounge-shorts": "Lounge Shorts",
   joggers: "Joggers",
+  leggings: "Leggings",
+  "midi-skirt": "Midi Skirt",
+  "day-dress": "Day Dress",
+  "work-dress": "Work Dress",
+  "formal-dress": "Formal Dress",
   sneakers: "Sneakers",
   boots: "Boots",
   loafers: "Loafers",
   "dress-shoes": "Dress Shoes",
   oxfords: "Oxfords",
+  flats: "Flats",
+  sandals: "Sandals",
+  heels: "Heels",
   "crewneck-tee": "Crewneck Tee",
   "long-sleeve-tee": "Long-Sleeve Tee",
+  "tank-top": "Tank Top",
+  "knit-top": "Knit Top",
   henley: "Henley",
   ocbd: "OCBD Shirt",
+  "button-down": "Button-Down Shirt",
+  blouse: "Blouse",
   flannel: "Flannel Shirt",
   "short-sleeve-shirt": "Short-Sleeve Shirt",
   polo: "Polo",
   "dress-shirt": "Dress Shirt",
+  turtleneck: "Turtleneck",
   hoodie: "Hoodie",
   sweater: "Sweater",
   "quarter-zip": "Quarter-Zip",
@@ -132,12 +193,87 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   suit: "Suit",
   jacket: "Jacket",
   coat: "Coat",
+  "trench-coat": "Trench Coat",
   belt: "Belt",
   watch: "Watch",
   sunglasses: "Sunglasses",
   bag: "Bag",
+  tote: "Tote",
+  crossbody: "Crossbody Bag",
+  clutch: "Clutch",
+  scarf: "Scarf",
   tie: "Tie",
   "pocket-square": "Pocket Square",
+};
+
+const ALL_WARDROBE_TRACKS: readonly WardrobeTrack[] = [
+  "menswear",
+  "womenswear",
+  "gender-neutral",
+];
+const MENSWEAR_ONLY_TRACKS: readonly WardrobeTrack[] = ["menswear"];
+const WOMENS_AND_NEUTRAL_TRACKS: readonly WardrobeTrack[] = [
+  "womenswear",
+  "gender-neutral",
+];
+const WOMENSWEAR_ONLY_TRACKS: readonly WardrobeTrack[] = ["womenswear"];
+
+export const GARMENT_TRACKS_BY_TYPE: Record<
+  GarmentType,
+  readonly WardrobeTrack[]
+> = {
+  "crewneck-tee": ALL_WARDROBE_TRACKS,
+  "long-sleeve-tee": ALL_WARDROBE_TRACKS,
+  "lounge-shorts": ALL_WARDROBE_TRACKS,
+  joggers: ALL_WARDROBE_TRACKS,
+  jeans: ALL_WARDROBE_TRACKS,
+  trousers: ALL_WARDROBE_TRACKS,
+  shorts: ALL_WARDROBE_TRACKS,
+  hoodie: ALL_WARDROBE_TRACKS,
+  sweater: ALL_WARDROBE_TRACKS,
+  cardigan: ALL_WARDROBE_TRACKS,
+  blazer: ALL_WARDROBE_TRACKS,
+  suit: ALL_WARDROBE_TRACKS,
+  jacket: ALL_WARDROBE_TRACKS,
+  coat: ALL_WARDROBE_TRACKS,
+  sneakers: ALL_WARDROBE_TRACKS,
+  loafers: ALL_WARDROBE_TRACKS,
+  boots: ALL_WARDROBE_TRACKS,
+  belt: ALL_WARDROBE_TRACKS,
+  sunglasses: ALL_WARDROBE_TRACKS,
+  watch: ALL_WARDROBE_TRACKS,
+  chinos: MENSWEAR_ONLY_TRACKS,
+  "dress-shoes": MENSWEAR_ONLY_TRACKS,
+  oxfords: MENSWEAR_ONLY_TRACKS,
+  henley: MENSWEAR_ONLY_TRACKS,
+  ocbd: MENSWEAR_ONLY_TRACKS,
+  flannel: MENSWEAR_ONLY_TRACKS,
+  "short-sleeve-shirt": MENSWEAR_ONLY_TRACKS,
+  polo: MENSWEAR_ONLY_TRACKS,
+  "dress-shirt": MENSWEAR_ONLY_TRACKS,
+  "quarter-zip": MENSWEAR_ONLY_TRACKS,
+  overshirt: MENSWEAR_ONLY_TRACKS,
+  bag: MENSWEAR_ONLY_TRACKS,
+  tie: MENSWEAR_ONLY_TRACKS,
+  "pocket-square": MENSWEAR_ONLY_TRACKS,
+  "tank-top": WOMENS_AND_NEUTRAL_TRACKS,
+  "knit-top": WOMENS_AND_NEUTRAL_TRACKS,
+  "button-down": WOMENS_AND_NEUTRAL_TRACKS,
+  turtleneck: WOMENS_AND_NEUTRAL_TRACKS,
+  leggings: WOMENS_AND_NEUTRAL_TRACKS,
+  "trench-coat": WOMENS_AND_NEUTRAL_TRACKS,
+  sandals: WOMENS_AND_NEUTRAL_TRACKS,
+  tote: WOMENS_AND_NEUTRAL_TRACKS,
+  crossbody: WOMENS_AND_NEUTRAL_TRACKS,
+  scarf: WOMENS_AND_NEUTRAL_TRACKS,
+  blouse: WOMENSWEAR_ONLY_TRACKS,
+  "midi-skirt": WOMENSWEAR_ONLY_TRACKS,
+  "day-dress": WOMENSWEAR_ONLY_TRACKS,
+  "work-dress": WOMENSWEAR_ONLY_TRACKS,
+  "formal-dress": WOMENSWEAR_ONLY_TRACKS,
+  flats: WOMENSWEAR_ONLY_TRACKS,
+  heels: WOMENSWEAR_ONLY_TRACKS,
+  clutch: WOMENSWEAR_ONLY_TRACKS,
 };
 
 export interface WardrobeItem {
@@ -315,6 +451,7 @@ export interface RecommenderAnswers {
 
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
+  wardrobeTrack?: WardrobeTrack | undefined;
   colorAppetite?: ColorAppetite | undefined;
   paletteVibrancy?: PaletteVibrancy | undefined;
   paletteHarmony?: PaletteHarmony | undefined;
@@ -326,7 +463,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 4 as const;
+export const SCHEMA_VERSION = 5 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

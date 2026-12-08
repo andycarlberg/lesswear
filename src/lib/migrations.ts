@@ -1,8 +1,17 @@
 import {
   type ColorAppetite,
+  DEFAULT_WARDROBE_TRACK,
   type PaletteId,
   SCHEMA_VERSION,
+  WARDROBE_TRACKS,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
+
+const VALID_WARDROBE_TRACKS: ReadonlySet<string> = new Set(WARDROBE_TRACKS);
+
+function isWardrobeTrack(value: unknown): value is WardrobeTrack {
+  return typeof value === "string" && VALID_WARDROBE_TRACKS.has(value);
+}
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -127,10 +136,37 @@ export function migrateV3ToV4(
   };
 }
 
+export function migrateV4ToV5(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (
+    isRecord(state.profile) &&
+    !isWardrobeTrack(state.profile.wardrobeTrack)
+  ) {
+    return {
+      ok: true,
+      state: {
+        ...state,
+        profile: {
+          ...state.profile,
+          wardrobeTrack: DEFAULT_WARDROBE_TRACK,
+        },
+        schemaVersion: 5,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    state: { ...state, schemaVersion: 5 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
   3: migrateV3ToV4,
+  4: migrateV4ToV5,
 };
 
 export function runMigrationPipeline(

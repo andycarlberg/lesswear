@@ -14,7 +14,8 @@ export type OuterwearGarmentType =
   | "blazer"
   | "suit"
   | "jacket"
-  | "coat";
+  | "coat"
+  | "trench-coat";
 
 const HOODIE_OUTLINE =
   "M 46 22 Q 44 13.5 60 12.5 Q 76 13.5 74 22 L 84 26 L 104 82 L 93 85.5 L 82 47 L 82 90 L 81 97 L 39 97 L 38 90 L 38 47 L 27 85.5 L 16 82 L 36 26 Z";
@@ -39,6 +40,9 @@ const JACKET_OUTLINE =
 
 const COAT_OUTLINE =
   "M 49 14 Q 60 16.5 71 14 L 85 20 L 103 74 L 92.5 77 L 83 42 L 86 106 L 34 106 L 37 42 L 27.5 77 L 17 74 L 35 20 Z";
+
+const TRENCH_COAT_OUTLINE =
+  "M 49 13 Q 60 15.5 71 13 L 85 19 L 103 71 L 92.5 74 L 82.5 39 L 80.5 54 L 89 107 L 31 107 L 39.5 54 L 37.5 39 L 27.5 74 L 17 71 L 35 19 Z";
 
 function detailStrokeProps({ stroke, strokeWidth }: GarmentDetailProps) {
   return {
@@ -382,6 +386,44 @@ const COAT_GEOMETRY = createGarmentGeometry(COAT_OUTLINE, (detail) => {
   );
 });
 
+const TRENCH_COAT_GEOMETRY = createGarmentGeometry(
+  TRENCH_COAT_OUTLINE,
+  (detail) => {
+    const attrs = detailStrokeProps(detail);
+    const buttonYs = [45.5, 65, 76.5] as const;
+
+    return (
+      <>
+        <path d="M 49 13 L 42 19 L 46 22 L 41 25.5 L 60 40.5" {...attrs} />
+        <path d="M 71 13 L 78 19 L 74 22 L 79 25.5 L 60 40.5" {...attrs} />
+        <path d="M 49 13 Q 53 26 60 40.5" {...attrs} />
+        <path d="M 71 13 Q 67 26 60 40.5" {...attrs} />
+        <path d="M 36.5 19.5 L 43 22" {...attrs} />
+        <path d="M 83.5 19.5 L 77 22" {...attrs} />
+        <path d="M 77.5 25 L 82.5 36.5 Q 74.5 39.5 67.5 34.5" {...attrs} />
+        <path d="M 60 40.5 L 67 43.5 L 67 52" {...attrs} />
+        <path d="M 67 57 L 67 107" {...attrs} />
+        {buttonYs.map((cy) => (
+          <circle key={`l-${cy}`} cx={55.5} cy={cy} r={1.3} {...attrs} />
+        ))}
+        {buttonYs.map((cy) => (
+          <circle key={`r-${cy}`} cx={64.5} cy={cy} r={1.3} {...attrs} />
+        ))}
+        <path d="M 39.2 52 L 80.8 52" {...attrs} />
+        <path d="M 39 57 L 81 57" {...attrs} />
+        <rect x={57} y={51.5} width={6} height={6} rx={1} {...attrs} />
+        <line x1={60} y1={51.5} x2={60} y2={57.5} {...attrs} />
+        <path d="M 47.5 57 L 45.5 67.5 L 49 68.5 L 51 57" {...attrs} />
+        <path d="M 39.5 83 L 44.5 71 L 47 72 L 42 84 Z" {...attrs} />
+        <path d="M 80.5 83 L 75.5 71 L 73 72 L 78 84 Z" {...attrs} />
+        <path d="M 18.8 65 L 29.2 68" {...attrs} />
+        <path d="M 101.2 65 L 90.8 68" {...attrs} />
+        {renderArmholes(35, 19, 38, 29, 37.5, 39, detail)}
+      </>
+    );
+  },
+);
+
 export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
   {
     hoodie: HOODIE_GEOMETRY,
@@ -393,4 +435,5 @@ export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
     suit: SUIT_GEOMETRY,
     jacket: JACKET_GEOMETRY,
     coat: COAT_GEOMETRY,
+    "trench-coat": TRENCH_COAT_GEOMETRY,
   };

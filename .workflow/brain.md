@@ -7,7 +7,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
-- All 34 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
+- All 52 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
 - All statuses (`Owned`, `Upgrade`, and `Need`) render full target color (`fillOpacity: 1`) with luminance-aware interior detail strokes (`rgba(255,255,255,0.45)` on dark fabrics, `rgba(31,36,40,0.42)` on light/mid fabrics). Status distinction lives outside `<svg>` via dashed recessed card framing and clean solid-hairline `Need` / `Upgrade` pills.
 
 ## Domain & UX Guardrails
@@ -37,5 +37,9 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 ## Issue #8 Notes (Formalwear Tier)
 - **Opt-in formalwear default:** Keep `formal: "never"` in `DEFAULT_STARTER_ROUTINE` so casual starter capsules stay uncluttered until users opt into formal occasions, and keep formalwear excluded from `Bright pop` vivid statement accents (`VIVID_ELIGIBLE_GARMENT_TYPES`).
 - **Tailored silhouette distinction:** Keep formal silhouettes distinct from adjacent smart/business-casual pieces at small card sizes (closed-lacing cap-toe `oxfords` vs derby `dress-shoes`, spread-collar pocketless `dress-shirt` vs `ocbd`, and unified 2-piece `suit` vs `blazer`).
+
+## Issue #101 Notes (Wardrobe Tracks & 52 Silhouettes)
+- **Track curation & manual flexibility:** `menswear`, `womenswear`, and `gender-neutral` define curated starter tracks (`DEFAULT_WARDROBE_TRACK = "menswear"` for legacy backups; `gender-neutral` stays a deliberate pants-and-tailoring capsule without skirts, dresses, or heels), while `ItemDetailSheet` leaves all 52 silhouettes across all 6 categories manually addable.
+- **Tolerant migration for prior ignored fields:** Because older validators ignored unknown profile fields, future schema migrations that add validated optional fields must normalize `null` and unknown legacy values (not just `undefined`) before stamping the new `schemaVersion`, while keeping `SCHEMA_VERSION` validation strict.
 
 
