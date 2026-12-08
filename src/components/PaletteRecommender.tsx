@@ -21,7 +21,11 @@ import {
   type Undertone,
 } from "@/lib/paletteRecommender";
 import { cn } from "@/lib/utils";
-import type { ColorPalette, PaletteId } from "@/types/wardrobe";
+import type {
+  ColorPalette,
+  PaletteId,
+  PaletteMoodTuning,
+} from "@/types/wardrobe";
 
 export interface PaletteRecommenderDraft {
   skinDepth?: SkinDepth | undefined;
@@ -35,6 +39,7 @@ export interface PaletteRecommenderDraft {
 export interface PaletteRecommenderProps {
   activePaletteId: PaletteId;
   activeColorAppetite: ColorAppetite;
+  tuning?: PaletteMoodTuning | undefined;
   mode: "live" | "collapsible";
   draft?: PaletteRecommenderDraft | undefined;
   savedAnswers?: RecommenderAnswers | undefined;
@@ -148,6 +153,7 @@ function countAnswered(draft: PaletteRecommenderDraft): number {
 export function PaletteRecommender({
   activePaletteId,
   activeColorAppetite,
+  tuning,
   mode,
   draft: controlledDraft,
   savedAnswers,
@@ -166,7 +172,7 @@ export function PaletteRecommender({
   const answeredCount = countAnswered(draft);
   const completeAnswers = toCompleteAnswers(draft);
   const recommendation: PaletteRecommendation | null = completeAnswers
-    ? recommendPalette(completeAnswers)
+    ? recommendPalette(completeAnswers, tuning)
     : null;
 
   const candidates: readonly CandidateCard[] = recommendation
@@ -201,6 +207,7 @@ export function PaletteRecommender({
   const selectedPreviewPalette = resolvePalette(
     validPreviewId,
     completeAnswers?.colorAppetite ?? activeColorAppetite,
+    tuning,
   );
 
   function updateDraft(nextDraft: PaletteRecommenderDraft) {
@@ -231,7 +238,7 @@ export function PaletteRecommender({
     const isAppetiteOnlyChange =
       !isBioChange && updates.colorAppetite !== undefined;
 
-    const nextRec = recommendPalette(nextComplete);
+    const nextRec = recommendPalette(nextComplete, tuning);
     const nextCandidateIds: readonly PaletteId[] = nextRec.isRunnerUpClose
       ? [nextRec.primary.palette.id, nextRec.runnerUp.palette.id]
       : [nextRec.primary.palette.id];
@@ -356,8 +363,8 @@ export function PaletteRecommender({
           onSelect={(blackWhiteTest) => handleUpdateDraft({ blackWhiteTest })}
         />
         <QuestionGroup
-          legend="6. Color appetite"
-          description="Personal preference—controls whether your matched palette carries 1 quiet accent, 2 subtle accents, or 3 clearer accents."
+          legend="6. How much color"
+          description="Decide how quiet or varied you want your everyday rotation to feel."
           options={COLOR_APPETITE_OPTIONS}
           selectedValue={draft.colorAppetite}
           onSelect={(colorAppetite) => handleUpdateDraft({ colorAppetite })}
@@ -478,10 +485,13 @@ export function PaletteRecommender({
   }
 
   const savedRecommendation = savedAnswers
-    ? recommendPalette({
-        ...savedAnswers,
-        colorAppetite: activeColorAppetite,
-      })
+    ? recommendPalette(
+        {
+          ...savedAnswers,
+          colorAppetite: activeColorAppetite,
+        },
+        tuning,
+      )
     : null;
 
   return (

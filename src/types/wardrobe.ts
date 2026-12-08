@@ -143,6 +143,7 @@ export interface ColorSwatch {
   name: string;
   hex: string;
   role: SwatchRole;
+  isStatement?: boolean | undefined;
 }
 
 export const COLOR_TEMPERATURES = ["cool", "neutral", "warm"] as const;
@@ -156,6 +157,23 @@ export type ColorValue = (typeof COLOR_VALUES)[number];
 export const COLOR_CHROMAS = ["muted", "balanced", "clear"] as const;
 
 export type ColorChroma = (typeof COLOR_CHROMAS)[number];
+
+export const SWATCH_CHROMAS = ["muted", "balanced", "clear", "vivid"] as const;
+
+export type SwatchChroma = (typeof SWATCH_CHROMAS)[number];
+
+export const PALETTE_VIBRANCIES = ["pastel", "muted", "rich", "vivid"] as const;
+
+export type PaletteVibrancy = (typeof PALETTE_VIBRANCIES)[number];
+
+export const PALETTE_HARMONIES = ["tonal", "balanced", "contrast"] as const;
+
+export type PaletteHarmony = (typeof PALETTE_HARMONIES)[number];
+
+export interface PaletteMoodTuning {
+  readonly vibrancy?: PaletteVibrancy | undefined;
+  readonly harmony?: PaletteHarmony | undefined;
+}
 
 export const CONTRAST_LEVELS = ["low", "medium", "high"] as const;
 
@@ -282,6 +300,8 @@ export interface RecommenderAnswers {
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
   colorAppetite?: ColorAppetite | undefined;
+  paletteVibrancy?: PaletteVibrancy | undefined;
+  paletteHarmony?: PaletteHarmony | undefined;
   paletteGuideAnswers?: RecommenderAnswers | undefined;
   categorySizes?: CategorySizes | undefined;
   sizingNotes: string;
@@ -290,7 +310,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 2 as const;
+export const SCHEMA_VERSION = 3 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

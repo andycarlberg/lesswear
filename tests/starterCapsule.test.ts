@@ -9,8 +9,10 @@ import {
 } from "../src/data/palettes";
 import {
   buildStarterCapsule,
+  MAX_VIVID_ITEMS,
   PALETTE_SEEDING_SLOTS,
   planRoutineSync,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
@@ -22,7 +24,6 @@ import {
 import {
   CLIMATES,
   COLOR_APPETITES,
-  COLOR_CHROMAS,
   COLOR_TEMPERATURES,
   COLOR_VALUES,
   CONTRAST_LEVELS,
@@ -32,9 +33,12 @@ import {
   GARMENT_TYPES,
   type GarmentType,
   LEATHER_TONES,
+  PALETTE_HARMONIES,
   PALETTE_IDS,
+  PALETTE_VIBRANCIES,
   SEASONS,
   type StarterRoutine,
+  SWATCH_CHROMAS,
   TIER_COVERAGES,
 } from "../src/types/wardrobe";
 
@@ -128,7 +132,7 @@ describe("palettes", () => {
   it("validates Munsell swatch catalog, palette characteristics, compatibleAccents, and semantic seeding slots", () => {
     const validTemps = new Set<string>(COLOR_TEMPERATURES);
     const validValues = new Set<string>(COLOR_VALUES);
-    const validChromas = new Set<string>(COLOR_CHROMAS);
+    const validChromas = new Set<string>(SWATCH_CHROMAS);
     const validContrasts = new Set<string>(CONTRAST_LEVELS);
     const validLeathers = new Set<string>(LEATHER_TONES);
     const catalogNames = new Set(
@@ -139,7 +143,7 @@ describe("palettes", () => {
     );
 
     expect(Object.keys(SWATCH_CATALOG).length).toBeGreaterThanOrEqual(35);
-    expect(catalogNames.has("Cobalt")).toBe(false);
+    expect(catalogNames.has("Cobalt")).toBe(true);
     expect(catalogNames.has("Royal Blue")).toBe(true);
     expect(getPalette("crisp-cool").accents).toContain("Royal Blue");
     for (const swatch of SWATCH_CATALOG_LIST) {
@@ -196,26 +200,49 @@ describe("palettes", () => {
     }
   });
 
-  it("maintains unique swatch hexes and perceptual separation (CIELAB deltaE >= 10) within every palette", () => {
-    for (const palette of PALETTES) {
-      const hexes = palette.swatches.map((swatch) => swatch.hex);
-      expect(new Set(hexes).size).toBe(hexes.length);
+  it("maintains unique swatch hexes and perceptual separation (CIELAB deltaE >= 10) across all 216 resolved palettes", () => {
+    for (const paletteId of PALETTE_IDS) {
+      for (const colorAppetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const palette = resolvePalette(paletteId, colorAppetite, {
+              vibrancy,
+              harmony,
+            });
+            const hexes = palette.swatches.map((swatch) => swatch.hex);
+            expect(new Set(hexes).size).toBe(hexes.length);
 
-      let minDeltaE = Number.POSITIVE_INFINITY;
-      for (let i = 0; i < palette.swatches.length; i += 1) {
-        for (let j = i + 1; j < palette.swatches.length; j += 1) {
-          const swatchA = palette.swatches[i];
-          const swatchB = palette.swatches[j];
-          if (!swatchA || !swatchB) continue;
-          const distance = deltaE76(swatchA.hex, swatchB.hex);
-          if (distance < minDeltaE) {
-            minDeltaE = distance;
+            let minDeltaE = Number.POSITIVE_INFINITY;
+            for (let i = 0; i < palette.swatches.length; i += 1) {
+              for (let j = i + 1; j < palette.swatches.length; j += 1) {
+                const swatchA = palette.swatches[i];
+                const swatchB = palette.swatches[j];
+                if (!swatchA || !swatchB) continue;
+                const distance = deltaE76(swatchA.hex, swatchB.hex);
+                if (distance < minDeltaE) {
+                  minDeltaE = distance;
+                }
+              }
+            }
+
+            expect(
+              minDeltaE,
+              `${paletteId} (${colorAppetite}, ${vibrancy}, ${harmony}) minDeltaE=${minDeltaE.toFixed(2)}`,
+            ).toBeGreaterThanOrEqual(10);
           }
         }
       }
-
-      expect(minDeltaE).toBeGreaterThanOrEqual(10);
     }
+
+    const crispTonalRich = resolvePalette("crisp-cool", "rich", {
+      vibrancy: "rich",
+      harmony: "tonal",
+    });
+    expect(crispTonalRich.accents).toEqual([
+      "Cobalt",
+      "Deep Teal",
+      "Dusty Blue",
+    ]);
   });
 
   it("slices active accents via resolvePalette for minimal (1), balanced (2), and rich (3)", () => {
@@ -1325,6 +1352,279 @@ describe("schedule-driven starter sizing", () => {
       .map((entry) => entry.colorName);
     expect(new Set(lightWarmFirstEightTees).size).toBe(
       lightWarmFirstEightTees.length,
+    );
+  });
+
+  it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
+    for (const paletteId of PALETTE_IDS) {
+      for (const colorAppetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const tuning = { vibrancy, harmony };
+            const resolved = resolvePalette(paletteId, colorAppetite, tuning);
+            const swatchHexByName = new Map(
+              resolved.swatches.map((swatch) => [swatch.name, swatch.hex]),
+            );
+
+            const items = buildStarterCapsule(
+              paletteId,
+              DEFAULT_STARTER_ROUTINE,
+              colorAppetite,
+              tuning,
+            );
+            expect(items.length).toBeGreaterThan(0);
+            for (const item of items) {
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+            }
+
+            const synced = planRoutineSync(
+              items.slice(0, 5),
+              paletteId,
+              DEFAULT_STARTER_ROUTINE,
+              colorAppetite,
+              tuning,
+            );
+            for (const item of synced.nextItems) {
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("caps vivid statement items at <= 2 total, 0 on Bottoms, and <= 1 on Base Tops while preserving category variety", () => {
+    for (const paletteId of PALETTE_IDS) {
+      for (const colorAppetite of COLOR_APPETITES) {
+        for (const harmony of PALETTE_HARMONIES) {
+          const tuning = { vibrancy: "vivid" as const, harmony };
+          const resolved = resolvePalette(paletteId, colorAppetite, tuning);
+          const statementNames = new Set(
+            resolved.swatches
+              .filter((swatch) => swatch.isStatement)
+              .map((swatch) => swatch.name),
+          );
+
+          for (const routine of TEST_ROUTINES) {
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              colorAppetite,
+              tuning,
+            );
+            const statementItems = items.filter((item) =>
+              statementNames.has(item.colorName),
+            );
+            const bottomStatements = statementItems.filter(
+              (item) => item.category === "Bottoms",
+            );
+            const baseTopStatements = statementItems.filter(
+              (item) => item.category === "Base Tops",
+            );
+
+            expect(statementItems.length).toBeLessThanOrEqual(MAX_VIVID_ITEMS);
+            expect(bottomStatements).toHaveLength(0);
+            expect(baseTopStatements.length).toBeLessThanOrEqual(1);
+          }
+        }
+      }
+    }
+
+    const wfhCasual: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+      },
+      climate: "four-season",
+    };
+    const vividRichItems = buildStarterCapsule("mid-cool", wfhCasual, "rich", {
+      vibrancy: "vivid",
+      harmony: "balanced",
+    });
+    const tees = vividRichItems.filter(
+      (item) => item.garmentType === "crewneck-tee",
+    );
+    expect(tees.length).toBe(11);
+    expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
+      8,
+    );
+
+    const bottoms = vividRichItems.filter(
+      (item) => item.category === "Bottoms",
+    );
+    expect(
+      new Set(bottoms.map((item) => item.colorName)).size,
+    ).toBeGreaterThanOrEqual(3);
+
+    // Vivid items split across distinct vivid swatches and stay on casual/sport/shell garments
+    const balancedVivid = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const balancedVividPalette = resolvePalette("mid-cool", "balanced", {
+      vibrancy: "vivid",
+      harmony: "balanced",
+    });
+    const vividNames = new Set(
+      balancedVividPalette.swatches
+        .filter((swatch) => swatch.isStatement)
+        .map((swatch) => swatch.name),
+    );
+    const balancedStatementItems = balancedVivid.filter((item) =>
+      vividNames.has(item.colorName),
+    );
+    expect(balancedStatementItems.length).toBe(2);
+    expect(
+      new Set(balancedStatementItems.map((item) => item.colorName)).size,
+    ).toBe(2);
+    for (const item of balancedStatementItems) {
+      expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(true);
+    }
+
+    // Pastel vibrancy generates valid capsules with 0 statement items across all 8 cores
+    for (const paletteId of PALETTE_IDS) {
+      const pastelItems = buildStarterCapsule(
+        paletteId,
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        { vibrancy: "pastel", harmony: "balanced" },
+      );
+      expect(pastelItems.length).toBeGreaterThan(0);
+      expect(
+        pastelItems.filter((item) => vividNames.has(item.colorName)),
+      ).toHaveLength(0);
+    }
+
+    // Light Warm retains Tan leather belt and Light Cool retains Dark Brown under Bright pop
+    const lightWarmVivid = buildStarterCapsule(
+      "light-warm",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    expect(
+      lightWarmVivid.find((item) => item.garmentType === "belt")?.colorName,
+    ).toBe("Tan");
+    const lightCoolVivid = buildStarterCapsule(
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    expect(
+      lightCoolVivid.find((item) => item.garmentType === "belt")?.colorName,
+    ).toBe("Dark Brown");
+
+    // Default-dial (muted + balanced) minimal OCBD fallback matches legacy 2-arg output
+    expect(
+      buildStarterCapsule("mid-cool", wfhCasual, "minimal", {
+        vibrancy: "muted",
+        harmony: "balanced",
+      }),
+    ).toEqual(buildStarterCapsule("mid-cool", wfhCasual, "minimal"));
+  });
+
+  it("respects existing statement items during planRoutineSync across categories", () => {
+    const baseRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    };
+    const expandedRoutine: StarterRoutine = {
+      ...baseRoutine,
+      coverage: {
+        ...baseRoutine.coverage,
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+      },
+    };
+    const tuning = { vibrancy: "vivid" as const, harmony: "balanced" as const };
+    const resolved = resolvePalette("mid-cool", "rich", tuning);
+    const statementNames = new Set(
+      resolved.swatches
+        .filter((swatch) => swatch.isStatement)
+        .map((swatch) => swatch.name),
+    );
+
+    const seeded = buildStarterCapsule("mid-cool", baseRoutine, "rich", tuning);
+    const ownedWithExistingStatements = seeded.map((item) => ({
+      ...item,
+      status: "Owned" as const,
+    }));
+    const existingStatementCount = ownedWithExistingStatements.filter((item) =>
+      statementNames.has(item.colorName),
+    ).length;
+    expect(existingStatementCount).toBeLessThanOrEqual(MAX_VIVID_ITEMS);
+
+    const synced = planRoutineSync(
+      ownedWithExistingStatements,
+      "mid-cool",
+      expandedRoutine,
+      "rich",
+      tuning,
+    );
+    const nextStatements = synced.nextItems.filter((item) =>
+      statementNames.has(item.colorName),
+    );
+    expect(nextStatements.length).toBeLessThanOrEqual(MAX_VIVID_ITEMS);
+    expect(
+      nextStatements.filter((item) => item.category === "Bottoms"),
+    ).toHaveLength(0);
+    expect(
+      nextStatements.filter((item) => item.category === "Base Tops").length,
+    ).toBeLessThanOrEqual(1);
+
+    // When 2 vivid items are already Owned, syncing adds 0 new vivid items and preserves flannel color variety
+    const twoVividOwned = [
+      ...ownedWithExistingStatements.filter(
+        (item) => !statementNames.has(item.colorName),
+      ),
+      {
+        id: "custom-vivid-tee",
+        title: "Electric Blue Crewneck Tee",
+        category: "Base Tops" as const,
+        garmentType: "crewneck-tee" as const,
+        colorName: "Electric Blue",
+        colorHex: "#1F5EFF",
+        season: "Year-Round" as const,
+        status: "Owned" as const,
+        notes: "Statement tee",
+      },
+      {
+        id: "custom-vivid-sweater",
+        title: "Hyper Magenta Sweater",
+        category: "Layers & Outerwear" as const,
+        garmentType: "sweater" as const,
+        colorName: "Hyper Magenta",
+        colorHex: "#D91E75",
+        season: "Cold" as const,
+        status: "Owned" as const,
+        notes: "Statement knit",
+      },
+    ];
+    const cappedSync = planRoutineSync(
+      twoVividOwned,
+      "mid-cool",
+      expandedRoutine,
+      "balanced",
+      tuning,
+    );
+    expect(
+      cappedSync.toAdd.some((item) => statementNames.has(item.colorName)),
+    ).toBe(false);
+    const addedFlannels = cappedSync.toAdd.filter(
+      (item) => item.garmentType === "flannel",
+    );
+    expect(new Set(addedFlannels.map((item) => item.colorName)).size).toBe(
+      addedFlannels.length,
     );
   });
 });

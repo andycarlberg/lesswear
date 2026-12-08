@@ -1,19 +1,16 @@
-import { ArrowLeft } from "lucide-react";
-import { useState } from "react";
+import { ArrowLeft, SlidersHorizontal } from "lucide-react";
+import { useId, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   PaletteRecommender,
   type PaletteRecommenderDraft,
   toCompleteAnswers,
 } from "@/components/PaletteRecommender";
+import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
-import {
-  DEFAULT_COLOR_APPETITE,
-  PALETTES,
-  resolvePalette,
-} from "@/data/palettes";
+import { PALETTES, resolvePalette } from "@/data/palettes";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
-import { COLOR_APPETITE_OPTIONS } from "@/lib/paletteRecommender";
+import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -27,7 +24,10 @@ import {
   GARMENT_CATEGORIES,
   GARMENT_LABEL_BY_TYPE,
   type GarmentType,
+  type PaletteHarmony,
   type PaletteId,
+  type PaletteMoodTuning,
+  type PaletteVibrancy,
   type RecommenderAnswers,
   type StarterRoutine,
 } from "@/types/wardrobe";
@@ -35,6 +35,8 @@ import {
 export interface OnboardingViewProps {
   initialPaletteId: PaletteId;
   initialColorAppetite?: ColorAppetite | undefined;
+  initialVibrancy?: PaletteVibrancy | undefined;
+  initialHarmony?: PaletteHarmony | undefined;
   initialGuideAnswers?: RecommenderAnswers | undefined;
   initialRoutine?: StarterRoutine | undefined;
   onLoadStarterCapsule: (
@@ -42,12 +44,16 @@ export interface OnboardingViewProps {
     routine: StarterRoutine,
     colorAppetite?: ColorAppetite,
     paletteGuideAnswers?: RecommenderAnswers,
+    paletteVibrancy?: PaletteVibrancy,
+    paletteHarmony?: PaletteHarmony,
   ) => void;
   onStartEmpty: (
     paletteId: PaletteId,
     routine?: StarterRoutine,
     colorAppetite?: ColorAppetite,
     paletteGuideAnswers?: RecommenderAnswers,
+    paletteVibrancy?: PaletteVibrancy,
+    paletteHarmony?: PaletteHarmony,
   ) => void;
 }
 
@@ -110,22 +116,33 @@ function scrollToTop() {
 export function OnboardingView({
   initialPaletteId,
   initialColorAppetite,
+  initialVibrancy,
+  initialHarmony,
   initialGuideAnswers,
   initialRoutine,
   onLoadStarterCapsule,
   onStartEmpty,
 }: OnboardingViewProps) {
+  const feelPanelId = useId();
   const [step, setStep] = useState<OnboardingStep>("palette");
   const [paletteMode, setPaletteMode] =
     useState<PaletteSelectionMode>("recommend");
+  const [isFeelOpen, setIsFeelOpen] = useState(false);
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
+  const initialTuning = resolvePaletteTuning({
+    colorAppetite: initialColorAppetite ?? initialGuideAnswers?.colorAppetite,
+    paletteVibrancy: initialVibrancy,
+    paletteHarmony: initialHarmony,
+  });
   const [selectedColorAppetite, setSelectedColorAppetite] =
-    useState<ColorAppetite>(
-      initialColorAppetite ??
-        initialGuideAnswers?.colorAppetite ??
-        DEFAULT_COLOR_APPETITE,
-    );
+    useState<ColorAppetite>(initialTuning.colorAppetite);
+  const [selectedVibrancy, setSelectedVibrancy] = useState<PaletteVibrancy>(
+    initialTuning.vibrancy,
+  );
+  const [selectedHarmony, setSelectedHarmony] = useState<PaletteHarmony>(
+    initialTuning.harmony,
+  );
   const [recommenderDraft, setRecommenderDraft] =
     useState<PaletteRecommenderDraft>(() =>
       initialGuideAnswers
@@ -144,9 +161,14 @@ export function OnboardingView({
     initialRoutine ?? DEFAULT_STARTER_ROUTINE,
   );
 
+  const activeTuning: PaletteMoodTuning = {
+    vibrancy: selectedVibrancy,
+    harmony: selectedHarmony,
+  };
   const selectedPalette = resolvePalette(
     selectedPaletteId,
     selectedColorAppetite,
+    activeTuning,
   );
   const inspectedSwatchName = hoveredSwatchName ?? pinnedSwatchName;
   const inspectedSwatch =
@@ -180,30 +202,26 @@ export function OnboardingView({
 
   function handleLoadStarterCapsule() {
     scrollToTop();
-    if (completeGuideAnswers !== null) {
-      onLoadStarterCapsule(
-        selectedPaletteId,
-        routine,
-        selectedColorAppetite,
-        completeGuideAnswers,
-      );
-      return;
-    }
-    onLoadStarterCapsule(selectedPaletteId, routine, selectedColorAppetite);
+    onLoadStarterCapsule(
+      selectedPaletteId,
+      routine,
+      selectedColorAppetite,
+      completeGuideAnswers ?? undefined,
+      selectedVibrancy,
+      selectedHarmony,
+    );
   }
 
   function handleStartEmpty() {
     scrollToTop();
-    if (completeGuideAnswers !== null) {
-      onStartEmpty(
-        selectedPaletteId,
-        routine,
-        selectedColorAppetite,
-        completeGuideAnswers,
-      );
-      return;
-    }
-    onStartEmpty(selectedPaletteId, routine, selectedColorAppetite);
+    onStartEmpty(
+      selectedPaletteId,
+      routine,
+      selectedColorAppetite,
+      completeGuideAnswers ?? undefined,
+      selectedVibrancy,
+      selectedHarmony,
+    );
   }
 
   if (step === "routine") {
@@ -364,17 +382,53 @@ export function OnboardingView({
           </div>
 
           {paletteMode === "recommend" ? (
-            <PaletteRecommender
-              mode="live"
-              activePaletteId={selectedPaletteId}
-              activeColorAppetite={selectedColorAppetite}
-              draft={recommenderDraft}
-              onDraftChange={setRecommenderDraft}
-              onSelectPalette={(paletteId, colorAppetite) => {
-                setSelectedPaletteId(paletteId);
-                setSelectedColorAppetite(colorAppetite);
-              }}
-            />
+            <div className="space-y-4">
+              <PaletteRecommender
+                mode="live"
+                activePaletteId={selectedPaletteId}
+                activeColorAppetite={selectedColorAppetite}
+                tuning={activeTuning}
+                draft={recommenderDraft}
+                onDraftChange={setRecommenderDraft}
+                onSelectPalette={(paletteId, colorAppetite) => {
+                  setSelectedPaletteId(paletteId);
+                  setSelectedColorAppetite(colorAppetite);
+                }}
+              />
+
+              <div className="space-y-3">
+                <button
+                  type="button"
+                  aria-expanded={isFeelOpen}
+                  aria-controls={feelPanelId}
+                  onClick={() => setIsFeelOpen((prev) => !prev)}
+                  className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+                >
+                  <SlidersHorizontal
+                    className="h-4 w-4 shrink-0 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <span>Fine-tune color boldness &amp; mix (optional)</span>
+                </button>
+
+                {isFeelOpen ? (
+                  <div
+                    id={feelPanelId}
+                    className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
+                  >
+                    <PaletteTuningControls
+                      hideAppetite
+                      colorAppetite={selectedColorAppetite}
+                      vibrancy={selectedVibrancy}
+                      harmony={selectedHarmony}
+                      onVibrancyChange={setSelectedVibrancy}
+                      onHarmonyChange={setSelectedHarmony}
+                      surface="canvas"
+                    />
+                  </div>
+                ) : null}
+              </div>
+            </div>
           ) : (
             <div className="space-y-4">
               <fieldset className="grid gap-3 border-0 p-0 sm:grid-cols-2">
@@ -383,6 +437,7 @@ export function OnboardingView({
                   const palette = resolvePalette(
                     basePalette.id,
                     selectedColorAppetite,
+                    activeTuning,
                   );
                   const isSelected = palette.id === selectedPaletteId;
                   return (
@@ -425,44 +480,23 @@ export function OnboardingView({
                 })}
               </fieldset>
 
-              <fieldset className="space-y-2 border-0 border-t border-hairline p-0 pt-4">
-                <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
-                  Color appetite
-                </legend>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  {COLOR_APPETITE_OPTIONS.map((option) => {
-                    const isSelected = selectedColorAppetite === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => {
-                          setSelectedColorAppetite(option.value);
-                          setRecommenderDraft((prev) =>
-                            prev.colorAppetite !== undefined
-                              ? { ...prev, colorAppetite: option.value }
-                              : prev,
-                          );
-                        }}
-                        className={cn(
-                          "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
-                          isSelected
-                            ? "border-ink bg-surface shadow-xs"
-                            : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
-                        )}
-                      >
-                        <span className="text-sm font-medium text-ink">
-                          {option.label}
-                        </span>{" "}
-                        <span className="text-xs leading-snug text-ink-muted">
-                          {option.hint}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
+              <PaletteTuningControls
+                className="border-t border-hairline pt-4"
+                colorAppetite={selectedColorAppetite}
+                vibrancy={selectedVibrancy}
+                harmony={selectedHarmony}
+                onColorAppetiteChange={(nextAppetite) => {
+                  setSelectedColorAppetite(nextAppetite);
+                  setRecommenderDraft((prev) =>
+                    prev.colorAppetite !== undefined
+                      ? { ...prev, colorAppetite: nextAppetite }
+                      : prev,
+                  );
+                }}
+                onVibrancyChange={setSelectedVibrancy}
+                onHarmonyChange={setSelectedHarmony}
+                surface="surface"
+              />
             </div>
           )}
         </section>
@@ -472,7 +506,7 @@ export function OnboardingView({
           className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
         >
           <div
-            key={`${selectedPalette.id}-${selectedColorAppetite}`}
+            key={`${selectedPalette.id}-${selectedColorAppetite}-${selectedVibrancy}-${selectedHarmony}`}
             className="animate-palette-preview motion-reduce:animate-none"
           >
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline pb-3">

@@ -1,4 +1,5 @@
 import { PALETTES, resolvePalette } from "@/data/palettes";
+import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";
 import {
   BLACK_WHITE_RESULTS,
   type BlackWhiteResult,
@@ -14,6 +15,8 @@ import {
   HAIR_COLORS,
   type HairColor,
   type LeatherTone,
+  type PaletteMoodTuning,
+  type PaletteVibrancy,
   type RecommenderAnswers,
   SKIN_DEPTHS,
   type SkinDepth,
@@ -159,17 +162,17 @@ export const COLOR_APPETITE_OPTIONS: readonly RecommenderOption<ColorAppetite>[]
     {
       value: "minimal",
       label: "Mostly neutrals",
-      hint: "Tonal closet with 1 quiet accent swatch",
+      hint: "Calm, streamlined closet anchored in neutrals",
     },
     {
       value: "balanced",
-      label: "Subtle, muted accents",
-      hint: "Classic neutrals plus 2 understated accent swatches",
+      label: "A few colors",
+      hint: "Easy everyday variety—a neutral base balanced with easygoing color",
     },
     {
       value: "rich",
-      label: "Clear, confident accents",
-      hint: "Crisp neutrals paired with 3 fuller accent swatches",
+      label: "More color",
+      hint: "A fuller color rotation across tops and layers that still mixes cleanly",
     },
   ];
 
@@ -257,11 +260,44 @@ const CONTRAST_PHRASE: Record<ContrastLevel, string> = {
   high: "sharp light-against-dark contrast",
 };
 
-const APPETITE_PHRASE: Record<ColorAppetite, string> = {
+const DEFAULT_APPETITE_PHRASE: Record<ColorAppetite, string> = {
   minimal: "a 1-accent neutral rotation",
   balanced: "2 understated accents",
   rich: "3 fuller accent choices",
 };
+
+function describeResolvedAccents(
+  palette: ColorPalette,
+  colorAppetite: ColorAppetite,
+  vibrancy: PaletteVibrancy,
+): string {
+  if (vibrancy === DEFAULT_PALETTE_VIBRANCY) {
+    return DEFAULT_APPETITE_PHRASE[colorAppetite];
+  }
+
+  const accentSwatches = palette.swatches.filter(
+    (swatch) => swatch.role === "accent",
+  );
+  const totalCount = accentSwatches.length;
+  const statementCount = accentSwatches.filter(
+    (swatch) => swatch.isStatement === true,
+  ).length;
+
+  if (statementCount > 0) {
+    if (statementCount === totalCount) {
+      return statementCount === 1
+        ? "a bright statement accent"
+        : `${statementCount} bright statement accents`;
+    }
+    const statementWord = statementCount === 1 ? "accent" : "accents";
+    return `${totalCount} accents including ${statementCount} bright statement ${statementWord}`;
+  }
+
+  if (totalCount === 1) {
+    return "a 1-accent rotation";
+  }
+  return `${totalCount} accent choices`;
+}
 
 const LEATHER_LABEL: Record<LeatherTone, string> = {
   black: "black",
@@ -474,13 +510,19 @@ function buildExplanation(
   palette: ColorPalette,
   derived: DerivedColorProfile,
   colorAppetite: ColorAppetite,
+  vibrancy: PaletteVibrancy = DEFAULT_PALETTE_VIBRANCY,
 ): string {
   const { characteristics } = palette;
   const tempPhrase = derived.isOlive
     ? "olive-friendly muted tones"
     : TEMPERATURE_PHRASE[characteristics.temperature];
 
-  const firstSentence = `${palette.name} matches ${tempPhrase}, ${DEPTH_PHRASE[characteristics.depth]}, and ${CONTRAST_PHRASE[characteristics.contrast]} with ${APPETITE_PHRASE[colorAppetite]}.`;
+  const appetitePhrase = describeResolvedAccents(
+    palette,
+    colorAppetite,
+    vibrancy,
+  );
+  const firstSentence = `${palette.name} matches ${tempPhrase}, ${DEPTH_PHRASE[characteristics.depth]}, and ${CONTRAST_PHRASE[characteristics.contrast]} with ${appetitePhrase}.`;
 
   const anchorSummary = formatEnglishList(palette.anchors.slice(0, 3));
   const leatherSummary = LEATHER_LABEL[characteristics.leatherTone];
@@ -497,6 +539,7 @@ function buildExplanation(
 /** Deterministically derives personal coloring dimensions and matches them to the 8 biological palettes + accent appetite. */
 export function recommendPalette(
   answers: RecommenderAnswers,
+  tuning?: PaletteMoodTuning,
 ): PaletteRecommendation {
   if (PALETTES.length < 2) {
     throw new Error(
@@ -532,11 +575,18 @@ export function recommendPalette(
     throw new Error("Failed to rank curated palettes.");
   }
 
-  const resolvedPrimary = resolvePalette(top.palette.id, answers.colorAppetite);
+  const resolvedPrimary = resolvePalette(
+    top.palette.id,
+    answers.colorAppetite,
+    tuning,
+  );
   const resolvedRunnerUp = resolvePalette(
     second.palette.id,
     answers.colorAppetite,
+    tuning,
   );
+
+  const resolvedVibrancy = tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY;
 
   return {
     derivedProfile,
@@ -556,11 +606,13 @@ export function recommendPalette(
       resolvedPrimary,
       derivedProfile,
       answers.colorAppetite,
+      resolvedVibrancy,
     ),
     runnerUpExplanation: buildExplanation(
       resolvedRunnerUp,
       derivedProfile,
       answers.colorAppetite,
+      resolvedVibrancy,
     ),
   };
 }

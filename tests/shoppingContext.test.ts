@@ -336,6 +336,66 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(allBlankMd).not.toContain("## Sizing & Rules");
   });
+
+  it("passes paletteVibrancy and paletteHarmony to resolvePalette and renders non-default mood labels without hex codes", () => {
+    const defaultExplicitMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          colorAppetite: "balanced",
+          paletteVibrancy: "muted",
+          paletteHarmony: "balanced",
+          sizingNotes: "",
+          sockRules: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(defaultExplicitMd).not.toContain("Color Feel");
+    expect(defaultExplicitMd).toContain(
+      "- **Accents:** Dusty Teal, Burgundy\n",
+    );
+
+    const vividContrastMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          colorAppetite: "balanced",
+          paletteVibrancy: "vivid",
+          paletteHarmony: "contrast",
+          sizingNotes: "",
+          sockRules: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(vividContrastMd).toContain(
+      "- **Color Feel:** Bright pop · Playful contrast",
+    );
+    expect(vividContrastMd).toContain(
+      "- **Accents:** Electric Blue, Crimson\n",
+    );
+    expect(vividContrastMd).toContain("Multiple brights at once");
+    expect(vividContrastMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const tonalOnlyMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-warm",
+          colorAppetite: "rich",
+          paletteVibrancy: "muted",
+          paletteHarmony: "tonal",
+          sizingNotes: "",
+          sockRules: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(tonalOnlyMd).toContain("- **Color Feel:** Same color family\n");
+    expect(tonalOnlyMd).not.toContain("Soft & muted");
+    expect(tonalOnlyMd).toContain("- **Accents:** Camel, Rust, Ochre\n");
+    expect(tonalOnlyMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
 });
 
 describe("categorySizing", () => {

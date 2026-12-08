@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { migrateAppState, runMigrationPipeline } from "@/lib/migrations";
 import {
@@ -80,13 +81,13 @@ describe("storage", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 2", () => {
+  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 3", () => {
     expect(STORAGE_KEY).toBe("lesswear:state");
     expect(LEGACY_STORAGE_KEY).toBe("lesswear:state:v1");
-    expect(SCHEMA_VERSION).toBe(2);
+    expect(SCHEMA_VERSION).toBe(3);
   });
 
-  it("createDefaultState builds an unseeded v2 state with expected defaults", () => {
+  it("createDefaultState builds an unseeded v3 state with expected defaults", () => {
     const defaultState = createDefaultState();
     expect(defaultState).toEqual({
       schemaVersion: SCHEMA_VERSION,
@@ -99,7 +100,7 @@ describe("storage", () => {
         customRules: "",
       },
     });
-    expect(defaultState.schemaVersion).toBe(2);
+    expect(defaultState.schemaVersion).toBe(3);
 
     const warmState = createDefaultState("mid-warm");
     expect(warmState.profile.activePaletteId).toBe("mid-warm");
@@ -203,6 +204,60 @@ describe("storage", () => {
         profile: { ...base.profile, colorAppetite: "maximal" },
       }).ok,
     ).toBe(false);
+
+    for (const badVibrancy of [
+      "neon",
+      "clear",
+      123,
+      null,
+      { toString: null },
+      "toString",
+      "__proto__",
+    ]) {
+      const result = validateAppState({
+        ...base,
+        profile: { ...base.profile, paletteVibrancy: badVibrancy },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("paletteVibrancy");
+      }
+    }
+
+    for (const badHarmony of [
+      "monochrome",
+      "high-contrast",
+      42,
+      null,
+      { toString: null },
+      "constructor",
+      "__proto__",
+    ]) {
+      const result = validateAppState({
+        ...base,
+        profile: { ...base.profile, paletteHarmony: badHarmony },
+      });
+      expect(result.ok).toBe(false);
+      if (!result.ok) {
+        expect(result.error).toContain("paletteHarmony");
+      }
+    }
+  });
+
+  it("round-trips optional profile.paletteVibrancy and profile.paletteHarmony values cleanly", () => {
+    const base = makeSampleState();
+    const withTuning = makeSampleState({
+      profile: {
+        ...base.profile,
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+      },
+    });
+    const imported = importStateJson(exportStateJson(withTuning));
+    expect(imported).toEqual({ ok: true, state: withTuning });
+
+    expect(saveAppState(withTuning)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({ state: withTuning, storageError: null });
   });
 
   it("round-trips optional profile.colorAppetite values cleanly", () => {
@@ -773,6 +828,130 @@ describe("useWardrobeStore", () => {
     ).toBe(true);
   });
 
+  it("retains non-default paletteVibrancy and paletteHarmony across loadStarterCapsule, startEmpty, syncRoutine, and resetAndReseed", () => {
+    const baseRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+      },
+      climate: "four-season",
+    } as const;
+    const expandedRoutine = {
+      ...baseRoutine,
+      coverage: {
+        ...baseRoutine.coverage,
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+      },
+    } as const;
+    const vividTonal = {
+      vibrancy: "vivid" as const,
+      harmony: "tonal" as const,
+    };
+
+    const { result } = renderHook(() => useWardrobeStore());
+    act(() => {
+      result.current.loadStarterCapsule(
+        "mid-cool",
+        baseRoutine,
+        "rich",
+        undefined,
+        vividTonal.vibrancy,
+        vividTonal.harmony,
+      );
+    });
+
+    const expectedSeeded = buildStarterCapsule(
+      "mid-cool",
+      baseRoutine,
+      "rich",
+      vividTonal,
+    );
+    const defaultSeeded = buildStarterCapsule("mid-cool", baseRoutine, "rich");
+    expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
+    expect(result.current.state.profile.paletteHarmony).toBe("tonal");
+    expect(result.current.state.items).toEqual(expectedSeeded);
+    expect(result.current.state.items).not.toEqual(defaultSeeded);
+    expect(loadAppState().state.profile.paletteVibrancy).toBe("vivid");
+    expect(loadAppState().state.profile.paletteHarmony).toBe("tonal");
+
+    // Mark seeded items Owned so syncRoutine adds only missing items for expanded tiers
+    for (const item of result.current.state.items) {
+      act(() => {
+        result.current.setItemStatus(item.id, "Owned");
+      });
+    }
+    const itemsBeforeSync = structuredClone(result.current.state.items);
+    const expectedSyncPlan = planRoutineSync(
+      itemsBeforeSync,
+      "mid-cool",
+      expandedRoutine,
+      "rich",
+      vividTonal,
+    );
+    const defaultSyncPlan = planRoutineSync(
+      itemsBeforeSync,
+      "mid-cool",
+      expandedRoutine,
+      "rich",
+    );
+    expect(expectedSyncPlan.toAdd.length).toBeGreaterThan(0);
+    expect(expectedSyncPlan.nextItems).not.toEqual(defaultSyncPlan.nextItems);
+
+    act(() => {
+      result.current.syncRoutine(expandedRoutine);
+    });
+    expect(result.current.state.items).toEqual(expectedSyncPlan.nextItems);
+    expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
+    expect(result.current.state.profile.paletteHarmony).toBe("tonal");
+
+    // ReferenceView calls onResetAndReseed(activePalette.id) with only the palette ID
+    act(() => {
+      result.current.resetAndReseed("crisp-cool");
+    });
+    const expectedReseeded = buildStarterCapsule(
+      "crisp-cool",
+      expandedRoutine,
+      "rich",
+      vividTonal,
+    );
+    const defaultReseeded = buildStarterCapsule(
+      "crisp-cool",
+      expandedRoutine,
+      "rich",
+    );
+    expect(result.current.state.profile.activePaletteId).toBe("crisp-cool");
+    expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
+    expect(result.current.state.profile.paletteHarmony).toBe("tonal");
+    expect(result.current.state.items).toEqual(expectedReseeded);
+    expect(result.current.state.items).not.toEqual(defaultReseeded);
+
+    // startEmpty also retains arguments 5 and 6 in state and localStorage
+    const secondHook = renderHook(() => useWardrobeStore());
+    act(() => {
+      secondHook.result.current.startEmpty(
+        "deep-warm",
+        baseRoutine,
+        "minimal",
+        undefined,
+        "rich",
+        "contrast",
+      );
+    });
+    expect(secondHook.result.current.state.seeded).toBe(true);
+    expect(secondHook.result.current.state.items).toEqual([]);
+    expect(secondHook.result.current.state.profile.paletteVibrancy).toBe(
+      "rich",
+    );
+    expect(secondHook.result.current.state.profile.paletteHarmony).toBe(
+      "contrast",
+    );
+    expect(loadAppState().state.profile.paletteVibrancy).toBe("rich");
+    expect(loadAppState().state.profile.paletteHarmony).toBe("contrast");
+  });
+
   it("round-trips all Option A palette IDs and preserves Option A+ non-mutation on switch", () => {
     const optionAPaletteIds = [
       "mid-cool",
@@ -1103,7 +1282,7 @@ describe("storage fixtures", () => {
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(2);
+        expect(validated.state.schemaVersion).toBe(3);
         expect(validated.state.profile.activePaletteId).toBe("mid-cool");
         expect("colorAppetite" in validated.state.profile).toBe(false);
         expect(validated.state.profile.sizingNotes).toBe(
@@ -1280,15 +1459,53 @@ describe("storage fixtures", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("loads v2-current.json with migrated: false and no localStorage rewrite", () => {
+  it("migrates and loads v2-current.json to v3 without overwriting localStorage", () => {
     const raw = readStorageFixture("v2-current.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(2);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+      expect(migrated.migrated).toBe(true);
+      const validated = validateAppState(migrated.data);
+      expect(validated.ok).toBe(true);
+      if (validated.ok) {
+        expect(validated.state.schemaVersion).toBe(3);
+        expect(validated.state.profile.activePaletteId).toBe("mid-cool");
+        expect(validated.state.profile.colorAppetite).toBe("balanced");
+        expect("paletteVibrancy" in validated.state.profile).toBe(false);
+        expect("paletteHarmony" in validated.state.profile).toBe(false);
+      }
+    }
+
+    const expectedV3 = isRecord(parsed)
+      ? { ...parsed, schemaVersion: 3 }
+      : parsed;
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state).toEqual(expectedV3);
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    expect(loaded.state).toEqual(expectedV3);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("loads and round-trips v3-palette-tuning.json with migrated: false and no localStorage rewrite", () => {
+    const raw = readStorageFixture("v3-palette-tuning.json");
     const parsed: unknown = JSON.parse(raw);
 
     const migrated = migrateAppState(parsed);
     expect(migrated).toEqual({
       ok: true,
-      fromVersion: 2,
-      toVersion: 2,
+      fromVersion: 3,
+      toVersion: 3,
       migrated: false,
       data: parsed,
     });
@@ -1297,6 +1514,17 @@ describe("storage fixtures", () => {
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(imported.state).toEqual(parsed);
+      expect(imported.state.profile.paletteVibrancy).toBe("vivid");
+      expect(imported.state.profile.paletteHarmony).toBe("contrast");
+
+      const reImported = importStateJson(exportStateJson(imported.state));
+      expect(reImported).toEqual({ ok: true, state: imported.state });
+
+      expect(saveAppState(imported.state)).toEqual({ ok: true });
+      expect(loadAppState()).toEqual({
+        state: imported.state,
+        storageError: null,
+      });
     }
 
     window.localStorage.setItem(STORAGE_KEY, raw);
@@ -1313,7 +1541,7 @@ describe("migrations", () => {
     vi.restoreAllMocks();
   });
 
-  it("migrateAppState upgrades v1 to v2 without mutating caller input or nested profile", () => {
+  it("migrateAppState upgrades v1 to v3 without mutating caller input or nested profile", () => {
     const sample = makeSampleState();
     const v1Input = {
       schemaVersion: 1,
@@ -1334,12 +1562,12 @@ describe("migrations", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.fromVersion).toBe(1);
-      expect(result.toVersion).toBe(2);
+      expect(result.toVersion).toBe(3);
       expect(result.migrated).toBe(true);
       expect(result.data).not.toBe(v1Input);
       expect(isRecord(result.data)).toBe(true);
       if (isRecord(result.data)) {
-        expect(result.data.schemaVersion).toBe(2);
+        expect(result.data.schemaVersion).toBe(3);
         expect(result.data.profile).not.toBe(v1Input.profile);
         expect(isRecord(result.data.profile)).toBe(true);
         if (isRecord(result.data.profile)) {
@@ -1350,15 +1578,46 @@ describe("migrations", () => {
     }
   });
 
-  it("migrateAppState returns migrated: false for v2 inputs", () => {
-    const v2Input = makeSampleState();
+  it("migrateAppState upgrades v2 to v3 without mutating caller input and preserves existing fields", () => {
+    const sample = makeSampleState();
+    const v2Input = Object.freeze({
+      schemaVersion: 2,
+      seeded: sample.seeded,
+      items: Object.freeze(
+        sample.items.map((item) => Object.freeze({ ...item })),
+      ),
+      profile: Object.freeze({
+        ...sample.profile,
+        colorAppetite: "rich",
+      }),
+    });
+
+    const snapshot = structuredClone(v2Input);
     const result = migrateAppState(v2Input);
+
+    expect(v2Input).toEqual(snapshot);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.fromVersion).toBe(2);
+      expect(result.toVersion).toBe(3);
+      expect(result.migrated).toBe(true);
+      expect(result.data).not.toBe(v2Input);
+      expect(result.data).toEqual({
+        ...snapshot,
+        schemaVersion: 3,
+      });
+    }
+  });
+
+  it("migrateAppState returns migrated: false for v3 inputs", () => {
+    const v3Input = makeSampleState();
+    const result = migrateAppState(v3Input);
     expect(result).toEqual({
       ok: true,
-      fromVersion: 2,
-      toVersion: 2,
+      fromVersion: 3,
+      toVersion: 3,
       migrated: false,
-      data: v2Input,
+      data: v3Input,
     });
   });
 
@@ -1532,8 +1791,8 @@ describe("migrations", () => {
     }
   });
 
-  it("rejects newer schemaVersion values (3, 99) mentioning schemaVersion and preserves localStorage", () => {
-    for (const newerVersion of [3, 99]) {
+  it("rejects newer schemaVersion values (4, 99) mentioning schemaVersion and preserves localStorage", () => {
+    for (const newerVersion of [4, 99]) {
       const payload = { ...makeSampleState(), schemaVersion: newerVersion };
       const raw = JSON.stringify(payload);
 

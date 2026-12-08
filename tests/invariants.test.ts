@@ -16,13 +16,18 @@ import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
 import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
+import {
+  buildStarterCapsule,
+  planRoutineSync,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
+} from "../src/data/starterCapsule";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   DEFAULT_STARTER_ROUTINE,
   summarizeStarterCapsule,
 } from "../src/lib/scheduleSizing";
+import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -42,12 +47,15 @@ import {
 } from "../src/types/storage";
 import {
   type CategorySizes,
+  COLOR_APPETITES,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
   type ItemStatus,
+  PALETTE_HARMONIES,
   PALETTE_IDS,
+  PALETTE_VIBRANCIES,
   SCHEMA_VERSION,
   SIZABLE_CATEGORIES,
   type WardrobeItem,
@@ -417,6 +425,106 @@ describe("garment 29 SVG contract", () => {
   );
 });
 
+function srgbToLab(hex: string): readonly [number, number, number] {
+  const red = Number.parseInt(hex.slice(1, 3), 16) / 255;
+  const green = Number.parseInt(hex.slice(3, 5), 16) / 255;
+  const blue = Number.parseInt(hex.slice(5, 7), 16) / 255;
+  const linearize = (channel: number) =>
+    channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+
+  const lr = linearize(red);
+  const lg = linearize(green);
+  const lb = linearize(blue);
+
+  const x = (0.4124564 * lr + 0.3575761 * lg + 0.1804375 * lb) / 0.95047;
+  const y = (0.2126729 * lr + 0.7151522 * lg + 0.072175 * lb) / 1.0;
+  const z = (0.0193339 * lr + 0.119192 * lg + 0.9503041 * lb) / 1.08883;
+
+  const f = (t: number) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const fx = f(x);
+  const fy = f(y);
+  const fz = f(z);
+
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+}
+
+function deltaE76(hexA: string, hexB: string): number {
+  const [l1, a1, b1] = srgbToLab(hexA);
+  const [l2, a2, b2] = srgbToLab(hexB);
+  return Math.hypot(l1 - l2, a1 - a2, b1 - b2);
+}
+
+function ciede2000(hexA: string, hexB: string): number {
+  const [l1, a1, b1] = srgbToLab(hexA);
+  const [l2, a2, b2] = srgbToLab(hexB);
+  const c1 = Math.hypot(a1, b1);
+  const c2 = Math.hypot(a2, b2);
+  const cBar = (c1 + c2) / 2;
+  const g = 0.5 * (1 - Math.sqrt(cBar ** 7 / (cBar ** 7 + 25 ** 7)));
+  const a1Prime = (1 + g) * a1;
+  const a2Prime = (1 + g) * a2;
+  const c1Prime = Math.hypot(a1Prime, b1);
+  const c2Prime = Math.hypot(a2Prime, b2);
+
+  const hueAngle = (aPrime: number, b: number) =>
+    aPrime === 0 && b === 0
+      ? 0
+      : ((Math.atan2(b, aPrime) * 180) / Math.PI + 360) % 360;
+  const h1Prime = hueAngle(a1Prime, b1);
+  const h2Prime = hueAngle(a2Prime, b2);
+
+  const deltaLPrime = l2 - l1;
+  const deltaCPrime = c2Prime - c1Prime;
+  let deltaHuePrime = 0;
+  if (c1Prime * c2Prime !== 0) {
+    if (Math.abs(h2Prime - h1Prime) <= 180) {
+      deltaHuePrime = h2Prime - h1Prime;
+    } else if (h2Prime - h1Prime > 180) {
+      deltaHuePrime = h2Prime - h1Prime - 360;
+    } else {
+      deltaHuePrime = h2Prime - h1Prime + 360;
+    }
+  }
+  const deltaHPrime =
+    2 *
+    Math.sqrt(c1Prime * c2Prime) *
+    Math.sin((deltaHuePrime * Math.PI) / 360);
+
+  const lBarPrime = (l1 + l2) / 2;
+  const cBarPrime = (c1Prime + c2Prime) / 2;
+  let hBarPrime = h1Prime + h2Prime;
+  if (c1Prime * c2Prime !== 0) {
+    if (Math.abs(h1Prime - h2Prime) <= 180) {
+      hBarPrime = (h1Prime + h2Prime) / 2;
+    } else if (h1Prime + h2Prime < 360) {
+      hBarPrime = (h1Prime + h2Prime + 360) / 2;
+    } else {
+      hBarPrime = (h1Prime + h2Prime - 360) / 2;
+    }
+  }
+
+  const t =
+    1 -
+    0.17 * Math.cos(((hBarPrime - 30) * Math.PI) / 180) +
+    0.24 * Math.cos((2 * hBarPrime * Math.PI) / 180) +
+    0.32 * Math.cos(((3 * hBarPrime + 6) * Math.PI) / 180) -
+    0.2 * Math.cos(((4 * hBarPrime - 63) * Math.PI) / 180);
+  const deltaTheta = 30 * Math.exp(-(((hBarPrime - 275) / 25) ** 2));
+  const rc = 2 * Math.sqrt(cBarPrime ** 7 / (cBarPrime ** 7 + 25 ** 7));
+  const sl =
+    1 + (0.015 * (lBarPrime - 50) ** 2) / Math.sqrt(20 + (lBarPrime - 50) ** 2);
+  const sc = 1 + 0.045 * cBarPrime;
+  const sh = 1 + 0.015 * cBarPrime * t;
+  const rt = -Math.sin((2 * deltaTheta * Math.PI) / 180) * rc;
+
+  return Math.sqrt(
+    (deltaLPrime / sl) ** 2 +
+      (deltaCPrime / sc) ** 2 +
+      (deltaHPrime / sh) ** 2 +
+      rt * (deltaCPrime / sc) * (deltaHPrime / sh),
+  );
+}
+
 describe("palette & starter-capsule integrity", () => {
   it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
     expect(PALETTES).toHaveLength(8);
@@ -446,6 +554,265 @@ describe("palette & starter-capsule integrity", () => {
         expect(item.status).toBe("Need");
       }
     }
+  });
+
+  it("satisfies deterministic palette & capsule invariants across all 288 (8 palettes x 3 appetites x 4 vibrancies x 3 harmonies) combinations", () => {
+    let combinations = 0;
+
+    for (const id of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        const baseline = resolvePalette(id, appetite);
+
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const tuning = { vibrancy, harmony };
+            const palette = resolvePalette(id, appetite, tuning);
+            expect(palette).toEqual(resolvePalette(id, appetite, tuning));
+
+            const swatchNames = palette.swatches.map((swatch) => swatch.name);
+            expect(swatchNames.length).toBeGreaterThan(0);
+            expect(new Set(swatchNames).size).toBe(swatchNames.length);
+
+            const swatchHexes = palette.swatches.map((swatch) => swatch.hex);
+            expect(new Set(swatchHexes).size).toBe(swatchHexes.length);
+
+            for (const swatch of palette.swatches) {
+              expect(swatch.hex).toMatch(HEX_SWATCH_PATTERN);
+            }
+
+            // Enforce both CIELAB deltaE76 and perceptual CIEDE2000 separation so
+            // near-duplicate dark blues/grays cannot hide behind high-chroma Euclidean distance.
+            for (let i = 0; i < palette.swatches.length; i += 1) {
+              for (let j = i + 1; j < palette.swatches.length; j += 1) {
+                const swatchA = palette.swatches[i];
+                const swatchB = palette.swatches[j];
+                if (!swatchA || !swatchB) {
+                  continue;
+                }
+                const pairLabel = `${id} (${appetite}, ${vibrancy}, ${harmony}): ${swatchA.name} (${swatchA.hex}) vs ${swatchB.name} (${swatchB.hex})`;
+                expect(
+                  deltaE76(swatchA.hex, swatchB.hex),
+                  `${pairLabel} deltaE76`,
+                ).toBeGreaterThanOrEqual(10);
+                expect(
+                  ciede2000(swatchA.hex, swatchB.hex),
+                  `${pairLabel} CIEDE2000`,
+                ).toBeGreaterThanOrEqual(6);
+              }
+            }
+
+            if (vibrancy === "muted" && harmony === "balanced") {
+              expect(palette).toEqual(baseline);
+            }
+
+            const swatchHexByName = new Map(
+              palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+            );
+            const items = buildStarterCapsule(
+              id,
+              DEFAULT_STARTER_ROUTINE,
+              appetite,
+              tuning,
+            );
+            expect(items.length).toBeGreaterThan(0);
+            for (const item of items) {
+              expect(item.status).toBe("Need");
+              expect(item.category).toBe(
+                GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+              );
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
+              expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
+            }
+
+            const shoppingMarkdown = buildShoppingContextMarkdown({
+              schemaVersion: SCHEMA_VERSION,
+              seeded: true,
+              items,
+              profile: {
+                activePaletteId: id,
+                colorAppetite: appetite,
+                paletteVibrancy: vibrancy,
+                paletteHarmony: harmony,
+                sizingNotes: "",
+                sockRules: "",
+                customRules: "",
+              },
+            });
+            expect(shoppingMarkdown).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+            const statementSwatches = palette.swatches.filter(
+              (swatch) => swatch.isStatement === true,
+            );
+            if (vibrancy === "vivid") {
+              expect(
+                palette.avoid.some((entry) => /\bneons\b/i.test(entry.label)),
+              ).toBe(false);
+
+              expect(statementSwatches.length).toBeGreaterThanOrEqual(1);
+              expect(statementSwatches.length).toBeLessThanOrEqual(2);
+
+              const statementNames = new Set(
+                statementSwatches.map((swatch) => swatch.name),
+              );
+              const statementItems = items.filter((item) =>
+                statementNames.has(item.colorName),
+              );
+              expect(statementItems.length).toBeLessThanOrEqual(2);
+              expect(
+                statementItems.filter((item) => item.category === "Bottoms"),
+              ).toHaveLength(0);
+              expect(
+                statementItems.filter((item) => item.category === "Base Tops")
+                  .length,
+              ).toBeLessThanOrEqual(1);
+              for (const item of statementItems) {
+                expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(
+                  true,
+                );
+              }
+            } else {
+              expect(statementSwatches).toHaveLength(0);
+              if (vibrancy === "pastel") {
+                expect(
+                  palette.avoid.some((entry) => /pastel/i.test(entry.label)),
+                ).toBe(false);
+              }
+            }
+
+            if (vibrancy !== "vivid" && harmony === "contrast") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(new Set(palette.accents)).not.toEqual(
+                new Set(balancedCounterpart.accents),
+              );
+            }
+
+            if (harmony === "tonal") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
+
+            if (vibrancy === "vivid" && harmony === "contrast") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(288);
+  });
+
+  it("enforces vivid sync regressions: hex-matched renamed Owned items, single-vivid-swatch deduplication, and tiny-routine Bright pop guarantee", () => {
+    // 1. Renamed Owned statement item (colorName edited, colorHex kept) still counts toward caps
+    const twoWeeksEveryday = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        everyday: "2-weeks" as const,
+      },
+    };
+    const renamedOwnedTee = {
+      id: "owned-renamed-vivid-tee",
+      title: "Bright blue Crewneck Tee",
+      category: "Base Tops" as const,
+      garmentType: "crewneck-tee" as const,
+      colorName: "Bright blue",
+      colorHex: "#1F5EFF",
+      season: "Year-Round" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const ownedVividSweater = {
+      id: "owned-vivid-sweater",
+      title: "Hyper Magenta Sweater",
+      category: "Layers & Outerwear" as const,
+      garmentType: "sweater" as const,
+      colorName: "Hyper Magenta",
+      colorHex: "#D91E75",
+      season: "Cold" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const syncedAfterRename = planRoutineSync(
+      [renamedOwnedTee, ownedVividSweater],
+      "mid-cool",
+      twoWeeksEveryday,
+      "minimal",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const syncedStatementItems = syncedAfterRename.nextItems.filter(
+      (item) =>
+        item.colorHex.toUpperCase() === "#1F5EFF" ||
+        item.colorHex.toUpperCase() === "#D91E75",
+    );
+    expect(syncedStatementItems).toHaveLength(2);
+    expect(
+      syncedStatementItems.filter((item) => item.category === "Base Tops"),
+    ).toHaveLength(1);
+
+    // 2. Single-vivid-swatch palette (balanced + vivid + contrast) never repeats the same vivid swatch
+    const singleVividRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        lounge: "7-10-days" as const,
+        everyday: "3-5-days" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+      },
+    };
+    const singleVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      singleVividRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "contrast" },
+    );
+    const electricBlueCount = singleVividCapsule.filter(
+      (item) => item.colorName === "Electric Blue",
+    ).length;
+    expect(electricBlueCount).toBe(1);
+
+    // 3. Tiny routine under Bright pop guarantees 1 statement piece on an eligible garment
+    const tinyRoutine = {
+      coverage: {
+        lounge: "rarely" as const,
+        everyday: "never" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+      },
+      climate: "mostly-warm" as const,
+    };
+    const tinyVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      tinyRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const tinyVividItems = tinyVividCapsule.filter(
+      (item) =>
+        item.colorName === "Electric Blue" ||
+        item.colorName === "Hyper Magenta",
+    );
+    expect(tinyVividItems).toHaveLength(1);
+    expect(
+      tinyVividItems[0] &&
+        VIVID_ELIGIBLE_GARMENT_TYPES.has(tinyVividItems[0].garmentType),
+    ).toBe(true);
   });
 });
 
@@ -899,6 +1266,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         "mid-cool",
         updatedRoutine,
         "balanced",
+        undefined,
+        "muted",
+        "balanced",
       );
 
       // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
@@ -937,6 +1307,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
         "mid-cool",
         emptyRoutine,
         "balanced",
+        undefined,
+        "muted",
+        "balanced",
       );
 
       // Return to Step 2 and verify Start Empty also preserves the edited routine there
@@ -947,6 +1320,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
       expect(onStartEmpty).toHaveBeenLastCalledWith(
         "mid-cool",
         emptyRoutine,
+        "balanced",
+        undefined,
+        "muted",
         "balanced",
       );
     } finally {
@@ -1529,7 +1905,7 @@ describe("expanded palette UI invariants", () => {
     expect(
       screen.getByText("5. The jet-black & bright-white test"),
     ).toBeTruthy();
-    expect(screen.getByText("6. Color appetite")).toBeTruthy();
+    expect(screen.getByText("6. How much color")).toBeTruthy();
     expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
     expect(screen.queryByRole("group", { name: /Climate/i })).toBeNull();
 
@@ -1563,7 +1939,7 @@ describe("expanded palette UI invariants", () => {
     );
     fireEvent.click(
       within(colorSection).getByRole("button", {
-        name: /^Subtle, muted accents/i,
+        name: /^A few colors/i,
       }),
     );
 
@@ -1651,7 +2027,7 @@ describe("expanded palette UI invariants", () => {
     );
     fireEvent.click(
       within(colorSection).getByRole("button", {
-        name: /^Subtle, muted accents/i,
+        name: /^A few colors/i,
       }),
     );
 
@@ -1668,7 +2044,7 @@ describe("expanded palette UI invariants", () => {
     // Changing only Q6 appetite retains the selected Also close candidate (Crisp Warm)
     fireEvent.click(
       within(colorSection).getByRole("button", {
-        name: /^Clear, confident accents/i,
+        name: /^More color/i,
       }),
     );
     expect(
@@ -1745,6 +2121,8 @@ describe("expanded palette UI invariants", () => {
       expect.anything(),
       "rich",
       initialGuideAnswers,
+      "muted",
+      "balanced",
     );
   });
 
@@ -1762,7 +2140,7 @@ describe("expanded palette UI invariants", () => {
     const colorSection = screen.getByRole("region", { name: "Color palette" });
     fireEvent.click(
       within(colorSection).getByRole("button", {
-        name: /^Clear, confident accents/i,
+        name: /^More color/i,
       }),
     );
 
@@ -1782,6 +2160,9 @@ describe("expanded palette UI invariants", () => {
       "mid-cool",
       DEFAULT_STARTER_ROUTINE,
       "rich",
+      undefined,
+      "muted",
+      "balanced",
     );
   });
 
@@ -1880,7 +2261,7 @@ describe("expanded palette UI invariants", () => {
     // Changing only Q6 appetite in collapsible mode keeps Crisp Warm selected
     fireEvent.click(
       within(guidePanel).getByRole("button", {
-        name: /^Clear, confident accents/i,
+        name: /^More color/i,
       }),
     );
     expect(
@@ -1949,6 +2330,8 @@ describe("expanded palette UI invariants", () => {
         blackWhiteTest: "sharp",
         colorAppetite: "minimal",
       },
+      "muted",
+      "balanced",
     );
     unmount();
 
@@ -2028,7 +2411,7 @@ describe("expanded palette UI invariants", () => {
     ).toBe("true");
     expect(
       within(guidePanel)
-        .getByRole("button", { name: /^Subtle, muted accents/i })
+        .getByRole("button", { name: /^A few colors/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
     expect(
@@ -2060,6 +2443,180 @@ describe("expanded palette UI invariants", () => {
         .getByRole("button", { name: /^Deep \/ Dark/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
+  });
+
+  it("preserves non-default vibrancy and harmony through App onboarding, routine sync, and re-seed", () => {
+    window.localStorage.clear();
+    try {
+      const { unmount } = render(createElement(App));
+
+      // Step 1: Select vivid vibrancy ("Bright pop") and tonal harmony ("Same color family")
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Fine-tune color boldness & mix \(optional\)/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Bright pop/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Same color family/i }),
+      );
+
+      // Continue to Step 2 and load starter capsule
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+      );
+
+      const seededLoad = loadAppState();
+      expect(seededLoad.state.profile.paletteVibrancy).toBe("vivid");
+      expect(seededLoad.state.profile.paletteHarmony).toBe("tonal");
+      expect(seededLoad.state.items).toEqual(
+        buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE, "balanced", {
+          vibrancy: "vivid",
+          harmony: "tonal",
+        }),
+      );
+
+      // Navigate to Profile tab and switch to Crisp Cool + expand Smart Casual to trigger sync deficit
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const paletteGroup = screen.getByRole("group", {
+        name: "Color palettes",
+      });
+      fireEvent.click(
+        within(paletteGroup).getByRole("button", { name: /^Crisp Cool/i }),
+      );
+
+      const smartCasualGroup = screen.getByRole("group", {
+        name: /Smart Casual/i,
+      });
+      fireEvent.click(
+        within(smartCasualGroup).getByRole("button", {
+          name: /Smart Casual: 7–10 days/i,
+        }),
+      );
+
+      const beforeSyncIds = new Set(
+        seededLoad.state.items.map((item) => item.id),
+      );
+      const syncButton = screen.getByRole("button", {
+        name: /Sync roadmap to routine/i,
+      }) as HTMLButtonElement;
+      expect(syncButton.disabled).toBe(false);
+      fireEvent.click(syncButton);
+
+      const afterSync = loadAppState();
+      expect(afterSync.state.profile.paletteVibrancy).toBe("vivid");
+      expect(afterSync.state.profile.paletteHarmony).toBe("tonal");
+      expect(
+        afterSync.state.items.some((item) => !beforeSyncIds.has(item.id)),
+      ).toBe(true);
+      // Confirm synced items use Crisp Cool + vivid + tonal swatches (not Easy mix)
+      const crispVividTonalSwatches = new Set(
+        resolvePalette("crisp-cool", "balanced", {
+          vibrancy: "vivid",
+          harmony: "tonal",
+        }).swatches.map((s) => s.name),
+      );
+      expect(crispVividTonalSwatches.has("Electric Blue")).toBe(true);
+      expect(
+        afterSync.state.items.some(
+          (item) => item.colorName === "Electric Blue",
+        ),
+      ).toBe(true);
+
+      // Re-seed in Crisp Cool and verify active vivid + tonal tuning is preserved in re-seeded items
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Re-seed starter capsule in Crisp Cool/i,
+        }),
+      );
+      const dialog = screen.getByRole("alertdialog");
+      fireEvent.click(
+        within(dialog).getByRole("button", {
+          name: /^Re-seed starter capsule$/i,
+        }),
+      );
+
+      const afterReseed = loadAppState();
+      expect(afterReseed.state.profile.activePaletteId).toBe("crisp-cool");
+      expect(afterReseed.state.profile.paletteVibrancy).toBe("vivid");
+      expect(afterReseed.state.profile.paletteHarmony).toBe("tonal");
+      expect(afterReseed.state.items).toEqual(
+        buildStarterCapsule(
+          "crisp-cool",
+          afterSync.state.profile.starterRoutine,
+          "balanced",
+          { vibrancy: "vivid", harmony: "tonal" },
+        ),
+      );
+
+      unmount();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("retains Pick directly tuning through App Start Empty and propagates live Profile tuning changes into ItemDetailSheet swatches", () => {
+    window.localStorage.clear();
+    try {
+      const { container, unmount } = render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Deep & rich/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Playful contrast/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+
+      const emptyLoad = loadAppState();
+      expect(emptyLoad.state.seeded).toBe(true);
+      expect(emptyLoad.state.items).toEqual([]);
+      expect(emptyLoad.state.profile.paletteVibrancy).toBe("rich");
+      expect(emptyLoad.state.profile.paletteHarmony).toBe("contrast");
+
+      // Navigate to Profile, confirm persisted dials, and switch to Bright pop + Same color family
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      expect(
+        screen
+          .getByRole("button", { name: /^Deep & rich/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(
+        screen
+          .getByRole("button", { name: /^Playful contrast/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Bright pop/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Playful contrast/i }),
+      );
+
+      const updatedLoad = loadAppState();
+      expect(updatedLoad.state.profile.paletteVibrancy).toBe("vivid");
+      expect(updatedLoad.state.profile.paletteHarmony).toBe("contrast");
+
+      // Navigate to Wardrobe and verify ItemDetailSheet swatch picker uses updated vivid + contrast palette
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+
+      const dialog = screen.getByRole("dialog");
+      expect(
+        within(dialog).getByRole("button", { name: "Crimson" }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByRole("button", { name: "Electric Blue" }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).queryByRole("button", { name: "Hyper Magenta" }),
+      ).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      unmount();
+    } finally {
+      window.localStorage.clear();
+    }
   });
 });
 

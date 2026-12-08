@@ -1,7 +1,7 @@
 import type {
-  ColorChroma,
   ColorTemperature,
   ColorValue,
+  SwatchChroma,
 } from "../types/wardrobe";
 
 export interface CatalogSwatch {
@@ -9,7 +9,7 @@ export interface CatalogSwatch {
   readonly hex: string;
   readonly temperature: ColorTemperature;
   readonly value: ColorValue;
-  readonly chroma: ColorChroma;
+  readonly chroma: SwatchChroma;
 }
 
 /**
@@ -310,6 +310,167 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "muted",
+  },
+  "electric-blue": {
+    name: "Electric Blue",
+    hex: "#1F5EFF",
+    temperature: "cool",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "hyper-magenta": {
+    name: "Hyper Magenta",
+    hex: "#D91E75",
+    temperature: "cool",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "bright-cyan": {
+    name: "Bright Cyan",
+    hex: "#0099B8",
+    temperature: "cool",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "vivid-cobalt": {
+    name: "Vivid Cobalt",
+    hex: "#1D4ED8",
+    temperature: "cool",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "acid-lime": {
+    name: "Acid Lime",
+    hex: "#84CC16",
+    temperature: "warm",
+    value: "light",
+    chroma: "vivid",
+  },
+  "bright-tangerine": {
+    name: "Bright Tangerine",
+    hex: "#F97316",
+    temperature: "warm",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "kelly-green": {
+    name: "Kelly Green",
+    hex: "#16A34A",
+    temperature: "warm",
+    value: "mid",
+    chroma: "vivid",
+  },
+  "sun-yellow": {
+    name: "Sun Yellow",
+    hex: "#EAB308",
+    temperature: "warm",
+    value: "light",
+    chroma: "vivid",
+  },
+  crimson: {
+    name: "Crimson",
+    hex: "#9E2A3B",
+    temperature: "cool",
+    value: "dark",
+    chroma: "clear",
+  },
+  ochre: {
+    name: "Ochre",
+    hex: "#B67B28",
+    temperature: "warm",
+    value: "mid",
+    chroma: "clear",
+  },
+  cobalt: {
+    name: "Cobalt",
+    hex: "#2B4C8C",
+    temperature: "cool",
+    value: "mid",
+    chroma: "clear",
+  },
+  coral: {
+    name: "Coral",
+    hex: "#D45D48",
+    temperature: "warm",
+    value: "mid",
+    chroma: "clear",
+  },
+  violet: {
+    name: "Violet",
+    hex: "#5B3E7A",
+    temperature: "cool",
+    value: "dark",
+    chroma: "clear",
+  },
+  pewter: {
+    name: "Pewter",
+    hex: "#6E747A",
+    temperature: "neutral",
+    value: "mid",
+    chroma: "muted",
+  },
+  oatmeal: {
+    name: "Oatmeal",
+    hex: "#DDD5C7",
+    temperature: "warm",
+    value: "light",
+    chroma: "muted",
+  },
+  "ice-blue": {
+    name: "Ice Blue",
+    hex: "#C6DDF0",
+    temperature: "cool",
+    value: "light",
+    chroma: "balanced",
+  },
+  "soft-lavender": {
+    name: "Soft Lavender",
+    hex: "#CFC2DE",
+    temperature: "cool",
+    value: "light",
+    chroma: "muted",
+  },
+  "cool-mint": {
+    name: "Cool Mint",
+    hex: "#B5D9CE",
+    temperature: "cool",
+    value: "light",
+    chroma: "muted",
+  },
+  "powder-pink": {
+    name: "Powder Pink",
+    hex: "#E4C3CE",
+    temperature: "cool",
+    value: "light",
+    chroma: "muted",
+  },
+  "butter-yellow": {
+    name: "Butter Yellow",
+    hex: "#EFE0A6",
+    temperature: "warm",
+    value: "light",
+    chroma: "balanced",
+  },
+  "soft-peach": {
+    name: "Soft Peach",
+    hex: "#ECC2AA",
+    temperature: "warm",
+    value: "light",
+    chroma: "balanced",
+  },
+  pistachio: {
+    name: "Pistachio",
+    hex: "#C4D7B2",
+    temperature: "warm",
+    value: "light",
+    chroma: "muted",
+  },
+  "warm-aqua": {
+    name: "Warm Aqua",
+    hex: "#AED6CF",
+    temperature: "warm",
+    value: "light",
+    chroma: "balanced",
   },
 } as const satisfies Record<string, CatalogSwatch>;
 

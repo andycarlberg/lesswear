@@ -29,4 +29,8 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Audit conditional UI branches in a11y flows:** DOM and browser accessibility checks (`tests/a11y.test.ts`, `scripts/a11y-browser-check.mjs`) must set up state so protected/conditional controls render before `axe-core` and touch-target assertions run (e.g., marking an item `Owned` before opening the Profile Re-seed dialog so its acknowledgment checkbox is audited).
 - **CodeRabbit lockfile triage:** `coderabbit review --uncommitted` may ignore local `pnpm-lock.yaml` diffs and raise a false-positive `major` question when `package.json` changes; verify lockfile sync deterministically via `pnpm install --frozen-lockfile`.
 
+## Issue #99 Notes (Parametric Palette Tuning)
+- **Layperson tuning copy & progressive disclosure:** Phrase mood dials in everyday wardrobe language (`How much color`, `Color boldness`: `Light & airy` / `Soft & muted` / `Deep & rich` / `Bright pop`, `How colors mix`: `Same color family` / `Easy mix` / `Playful contrast`) instead of color-theory jargon, and keep `Fine-tune color boldness & mix (optional)` collapsed by default in onboarding recommend mode so the 6-question intake stays calm and scannable.
+- **Restrained statement accents:** Keep `Bright pop` grounded by compressed neutrals (`1–2` vivid accents total, excluded from bottoms, capped at `<= 1` base top, and restricted to casual/sport/shell archetypes in `VIVID_ELIGIBLE_GARMENT_TYPES` so bright pieces never land on heritage tailored/flannel slots).
+
 
