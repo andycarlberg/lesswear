@@ -5,7 +5,7 @@ import type {
   GarmentOutlineProps,
 } from "./types";
 
-type ShoeType = "sneakers" | "boots" | "loafers" | "dress-shoes";
+type ShoeType = "sneakers" | "boots" | "loafers" | "dress-shoes" | "oxfords";
 
 function createShoeGeometry(
   silhouettePath: string,
@@ -50,6 +50,9 @@ const LOAFERS_SILHOUETTE =
 
 const DRESS_SHOES_SILHOUETTE =
   "M 21 46 C 18 55 18 66 19 75 L 19 78 L 37 78 L 39 73 C 46 73 52 74 58 75 L 95 75 Q 102 75 102 70 C 102 64 91 60 75 58 L 52 46 Q 49 45 47 48 C 40 55 29 55 23 46 Q 22 45 21 46 Z";
+
+const OXFORDS_SILHOUETTE =
+  "M 22 47 C 19 56 19 65 20 74 L 20 77 L 38 77 L 39.5 73.5 C 46 73.5 52 74 58 74.5 L 96 74.5 Q 102 74.5 102 70.5 C 102 66 93 61.5 78 58.5 L 53 46.5 Q 50 45.5 48 48 C 41 55 30 55 24 47.5 Q 23 46 22 47 Z";
 
 export const SHOES_GEOMETRY: Record<ShoeType, GarmentGeometry> = {
   sneakers: createShoeGeometry(
@@ -302,6 +305,100 @@ export const SHOES_GEOMETRY: Record<ShoeType, GarmentGeometry> = {
           y1="55"
           x2="67"
           y2="53"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  ),
+  oxfords: createShoeGeometry(
+    OXFORDS_SILHOUETTE,
+    ({ stroke, strokeWidth }: GarmentDetailProps) => (
+      <>
+        <path
+          d="M 20 71.5 L 101 71.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="38"
+          y1="71.5"
+          x2="38"
+          y2="76.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 23.5 50 C 30 57 41.5 57 48.5 50.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 48.5 50.5 L 69.5 59.3 Q 71.5 59.5 72.5 55.8"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 66.5 58 C 61 63 56.5 67.5 52 71.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="54.5"
+          y1="49"
+          x2="58.5"
+          y2="49"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="59.5"
+          y1="51.5"
+          x2="63.5"
+          y2="51.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="64.5"
+          y1="54"
+          x2="68.5"
+          y2="54"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="84.5"
+          y1="60.3"
+          x2="85.5"
+          y2="71.5"
           fill="none"
           stroke={stroke}
           strokeWidth={strokeWidth}

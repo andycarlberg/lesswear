@@ -4,7 +4,11 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
-import { migrateAppState, runMigrationPipeline } from "@/lib/migrations";
+import {
+  migrateAppState,
+  migrateV3ToV4,
+  runMigrationPipeline,
+} from "@/lib/migrations";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -81,13 +85,13 @@ describe("storage", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 3", () => {
+  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 4", () => {
     expect(STORAGE_KEY).toBe("lesswear:state");
     expect(LEGACY_STORAGE_KEY).toBe("lesswear:state:v1");
-    expect(SCHEMA_VERSION).toBe(3);
+    expect(SCHEMA_VERSION).toBe(4);
   });
 
-  it("createDefaultState builds an unseeded v3 state with expected defaults", () => {
+  it("createDefaultState builds an unseeded v4 state with expected defaults", () => {
     const defaultState = createDefaultState();
     expect(defaultState).toEqual({
       schemaVersion: SCHEMA_VERSION,
@@ -100,7 +104,7 @@ describe("storage", () => {
         customRules: "",
       },
     });
-    expect(defaultState.schemaVersion).toBe(3);
+    expect(defaultState.schemaVersion).toBe(4);
 
     const warmState = createDefaultState("mid-warm");
     expect(warmState.profile.activePaletteId).toBe("mid-warm");
@@ -301,6 +305,7 @@ describe("storage", () => {
             everyday: "3-5-days",
             "smart-casual": "1-2-days",
             "business-casual": "never",
+            formal: "rarely",
           },
           climate: "mostly-cold",
         },
@@ -322,6 +327,7 @@ describe("storage", () => {
       everyday: "3-5-days",
       "smart-casual": "1-2-days",
       "business-casual": "rarely",
+      formal: "never",
     };
 
     for (const badRoutine of [
@@ -338,6 +344,23 @@ describe("storage", () => {
       },
       {
         coverage: { ...validCoverage, "business-casual": { toString: null } },
+        climate: "four-season",
+      },
+      {
+        coverage: { ...validCoverage, formal: "weekly" },
+        climate: "four-season",
+      },
+      {
+        coverage: { ...validCoverage, formal: { toString: null } },
+        climate: "four-season",
+      },
+      {
+        coverage: {
+          lounge: "1-2-days",
+          everyday: "3-5-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "rarely",
+        },
         climate: "four-season",
       },
       {
@@ -743,6 +766,7 @@ describe("useWardrobeStore", () => {
         everyday: "1-2-days",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     } as const;
@@ -787,6 +811,7 @@ describe("useWardrobeStore", () => {
         everyday: "1-2-days",
         "smart-casual": "3-5-days",
         "business-casual": "7-10-days",
+        formal: "never",
       },
       climate: "mostly-cold",
     } as const;
@@ -835,6 +860,7 @@ describe("useWardrobeStore", () => {
         everyday: "3-5-days",
         "smart-casual": "rarely",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     } as const;
@@ -1282,7 +1308,7 @@ describe("storage fixtures", () => {
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(3);
+        expect(validated.state.schemaVersion).toBe(4);
         expect(validated.state.profile.activePaletteId).toBe("mid-cool");
         expect("colorAppetite" in validated.state.profile).toBe(false);
         expect(validated.state.profile.sizingNotes).toBe(
@@ -1442,6 +1468,7 @@ describe("storage fixtures", () => {
           everyday: "3-5-days",
           "smart-casual": "1-2-days",
           "business-casual": "never",
+          formal: "never",
         },
         climate: "four-season",
       });
@@ -1459,7 +1486,7 @@ describe("storage fixtures", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates and loads v2-current.json to v3 without overwriting localStorage", () => {
+  it("migrates and loads v2-current.json to v4 without overwriting localStorage", () => {
     const raw = readStorageFixture("v2-current.json");
     const parsed: unknown = JSON.parse(raw);
 
@@ -1472,7 +1499,7 @@ describe("storage fixtures", () => {
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(3);
+        expect(validated.state.schemaVersion).toBe(4);
         expect(validated.state.profile.activePaletteId).toBe("mid-cool");
         expect(validated.state.profile.colorAppetite).toBe("balanced");
         expect("paletteVibrancy" in validated.state.profile).toBe(false);
@@ -1480,32 +1507,72 @@ describe("storage fixtures", () => {
       }
     }
 
-    const expectedV3 = isRecord(parsed)
-      ? { ...parsed, schemaVersion: 3 }
+    const expectedV4 = isRecord(parsed)
+      ? { ...parsed, schemaVersion: 4 }
       : parsed;
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV3);
+      expect(imported.state).toEqual(expectedV4);
     }
 
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV3);
+    expect(loaded.state).toEqual(expectedV4);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("loads and round-trips v3-palette-tuning.json with migrated: false and no localStorage rewrite", () => {
+  it("migrates and loads v3-palette-tuning.json to v4 with migrated: true and no localStorage rewrite", () => {
     const raw = readStorageFixture("v3-palette-tuning.json");
     const parsed: unknown = JSON.parse(raw);
+    const expectedV4 = isRecord(parsed)
+      ? { ...parsed, schemaVersion: 4 }
+      : parsed;
 
     const migrated = migrateAppState(parsed);
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 3,
-      toVersion: 3,
+      toVersion: 4,
+      migrated: true,
+      data: expectedV4,
+    });
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok) {
+      expect(imported.state).toEqual(expectedV4);
+      expect(imported.state.profile.paletteVibrancy).toBe("vivid");
+      expect(imported.state.profile.paletteHarmony).toBe("contrast");
+
+      const reImported = importStateJson(exportStateJson(imported.state));
+      expect(reImported).toEqual({ ok: true, state: imported.state });
+
+      expect(saveAppState(imported.state)).toEqual({ ok: true });
+      expect(loadAppState()).toEqual({
+        state: imported.state,
+        storageError: null,
+      });
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    expect(loaded.state).toEqual(expectedV4);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("loads and round-trips v4-formalwear.json with migrated: false and no localStorage rewrite", () => {
+    const raw = readStorageFixture("v4-formalwear.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated).toEqual({
+      ok: true,
+      fromVersion: 4,
+      toVersion: 4,
       migrated: false,
       data: parsed,
     });
@@ -1514,8 +1581,17 @@ describe("storage fixtures", () => {
     expect(imported.ok).toBe(true);
     if (imported.ok) {
       expect(imported.state).toEqual(parsed);
-      expect(imported.state.profile.paletteVibrancy).toBe("vivid");
-      expect(imported.state.profile.paletteHarmony).toBe("contrast");
+      expect(imported.state.schemaVersion).toBe(4);
+      expect(imported.state.items.map((item) => item.garmentType)).toEqual([
+        "suit",
+        "dress-shirt",
+        "oxfords",
+        "tie",
+        "pocket-square",
+      ]);
+      expect(imported.state.profile.starterRoutine?.coverage.formal).toBe(
+        "rarely",
+      );
 
       const reImported = importStateJson(exportStateJson(imported.state));
       expect(reImported).toEqual({ ok: true, state: imported.state });
@@ -1541,7 +1617,7 @@ describe("migrations", () => {
     vi.restoreAllMocks();
   });
 
-  it("migrateAppState upgrades v1 to v3 without mutating caller input or nested profile", () => {
+  it("migrateAppState upgrades v1 to v4 without mutating caller input or nested profile", () => {
     const sample = makeSampleState();
     const v1Input = {
       schemaVersion: 1,
@@ -1562,12 +1638,12 @@ describe("migrations", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.fromVersion).toBe(1);
-      expect(result.toVersion).toBe(3);
+      expect(result.toVersion).toBe(4);
       expect(result.migrated).toBe(true);
       expect(result.data).not.toBe(v1Input);
       expect(isRecord(result.data)).toBe(true);
       if (isRecord(result.data)) {
-        expect(result.data.schemaVersion).toBe(3);
+        expect(result.data.schemaVersion).toBe(4);
         expect(result.data.profile).not.toBe(v1Input.profile);
         expect(isRecord(result.data.profile)).toBe(true);
         if (isRecord(result.data.profile)) {
@@ -1578,7 +1654,7 @@ describe("migrations", () => {
     }
   });
 
-  it("migrateAppState upgrades v2 to v3 without mutating caller input and preserves existing fields", () => {
+  it("migrateAppState upgrades v2 to v4 without mutating caller input and preserves existing fields", () => {
     const sample = makeSampleState();
     const v2Input = Object.freeze({
       schemaVersion: 2,
@@ -1599,25 +1675,197 @@ describe("migrations", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.fromVersion).toBe(2);
-      expect(result.toVersion).toBe(3);
+      expect(result.toVersion).toBe(4);
       expect(result.migrated).toBe(true);
       expect(result.data).not.toBe(v2Input);
       expect(result.data).toEqual({
         ...snapshot,
-        schemaVersion: 3,
+        schemaVersion: 4,
       });
     }
   });
 
-  it("migrateAppState returns migrated: false for v3 inputs", () => {
-    const v3Input = makeSampleState();
-    const result = migrateAppState(v3Input);
-    expect(result).toEqual({
+  it("migrateV3ToV4 backfills formal: never when missing, preserves explicit formal, does not invent starterRoutine, and leaves invalid formal for validation rejection", () => {
+    const sample = makeSampleState();
+
+    // 1. Backfills formal: "never" when missing from starterRoutine.coverage without mutating input
+    const v3MissingFormal = Object.freeze({
+      schemaVersion: 3,
+      seeded: sample.seeded,
+      items: Object.freeze(
+        sample.items.map((item) => Object.freeze({ ...item })),
+      ),
+      profile: Object.freeze({
+        ...sample.profile,
+        starterRoutine: Object.freeze({
+          coverage: Object.freeze({
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+          }),
+          climate: "four-season",
+        }),
+      }),
+    });
+    const missingSnapshot = structuredClone(v3MissingFormal);
+    const expectedV4FromMissingFormal = {
+      ...missingSnapshot,
+      schemaVersion: 4,
+      profile: {
+        ...missingSnapshot.profile,
+        starterRoutine: {
+          ...missingSnapshot.profile.starterRoutine,
+          coverage: {
+            ...missingSnapshot.profile.starterRoutine.coverage,
+            formal: "never",
+          },
+        },
+      },
+    };
+    const backfilled = migrateV3ToV4(v3MissingFormal);
+    expect(v3MissingFormal).toEqual(missingSnapshot);
+    expect(backfilled).toEqual({
+      ok: true,
+      state: expectedV4FromMissingFormal,
+    });
+    if (backfilled.ok) {
+      expect(validateAppState(backfilled.state).ok).toBe(true);
+    }
+
+    const pipelined = migrateAppState(v3MissingFormal);
+    expect(pipelined).toEqual({
       ok: true,
       fromVersion: 3,
-      toVersion: 3,
+      toVersion: 4,
+      migrated: true,
+      data: expectedV4FromMissingFormal,
+    });
+
+    const rawMissingFormal = JSON.stringify(v3MissingFormal);
+    const importedMissingFormal = importStateJson(rawMissingFormal);
+    expect(importedMissingFormal).toEqual({
+      ok: true,
+      state: expectedV4FromMissingFormal,
+    });
+
+    window.localStorage.setItem(STORAGE_KEY, rawMissingFormal);
+    const loadedMissingFormal = loadAppState();
+    expect(loadedMissingFormal).toEqual({
+      state: expectedV4FromMissingFormal,
+      storageError: null,
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawMissingFormal);
+
+    // 2. Preserves explicit formal value
+    const v3ExplicitFormal = {
+      schemaVersion: 3,
+      seeded: sample.seeded,
+      items: sample.items,
+      profile: {
+        ...sample.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "rarely",
+            formal: "rarely",
+          },
+          climate: "mostly-cold",
+        },
+      },
+    };
+    const preserved = migrateV3ToV4(v3ExplicitFormal);
+    expect(preserved).toEqual({
+      ok: true,
+      state: {
+        ...v3ExplicitFormal,
+        schemaVersion: 4,
+      },
+    });
+    if (preserved.ok) {
+      expect(validateAppState(preserved.state).ok).toBe(true);
+    }
+
+    // 3. Does not invent starterRoutine when absent
+    const v3NoRoutine = {
+      schemaVersion: 3,
+      seeded: sample.seeded,
+      items: sample.items,
+      profile: sample.profile,
+    };
+    const withoutRoutine = migrateV3ToV4(v3NoRoutine);
+    expect(withoutRoutine).toEqual({
+      ok: true,
+      state: {
+        ...v3NoRoutine,
+        schemaVersion: 4,
+      },
+    });
+    if (withoutRoutine.ok) {
+      expect(
+        isRecord(withoutRoutine.state.profile) &&
+          "starterRoutine" in withoutRoutine.state.profile,
+      ).toBe(false);
+      expect(validateAppState(withoutRoutine.state).ok).toBe(true);
+    }
+
+    // 4. Rejects invalid formal value (not overwritten by migrateV3ToV4 and fails validation/import/load)
+    for (const badFormal of ["weekly", null, { toString: null }, "__proto__"]) {
+      const v3InvalidFormal = {
+        schemaVersion: 3,
+        seeded: sample.seeded,
+        items: sample.items,
+        profile: {
+          ...sample.profile,
+          starterRoutine: {
+            coverage: {
+              lounge: "1-2-days",
+              everyday: "3-5-days",
+              "smart-casual": "1-2-days",
+              "business-casual": "never",
+              formal: badFormal,
+            },
+            climate: "four-season",
+          },
+        },
+      };
+
+      const stepResult = migrateV3ToV4(v3InvalidFormal);
+      expect(stepResult.ok).toBe(true);
+      if (stepResult.ok) {
+        const validated = validateAppState(stepResult.state);
+        expect(validated.ok).toBe(false);
+        if (!validated.ok) {
+          expect(validated.error).toContain("formal");
+        }
+      }
+
+      const raw = JSON.stringify(v3InvalidFormal);
+      const imported = importStateJson(raw);
+      expect(imported.ok).toBe(false);
+      if (!imported.ok) {
+        expect(imported.error).toContain("formal");
+      }
+
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).not.toBeNull();
+      expect(loaded.storageError).toContain("formal");
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    }
+  });
+
+  it("migrateAppState returns migrated: false for v4 inputs", () => {
+    const v4Input = makeSampleState();
+    const result = migrateAppState(v4Input);
+    expect(result).toEqual({
+      ok: true,
+      fromVersion: 4,
+      toVersion: 4,
       migrated: false,
-      data: v3Input,
+      data: v4Input,
     });
   });
 
@@ -1791,8 +2039,8 @@ describe("migrations", () => {
     }
   });
 
-  it("rejects newer schemaVersion values (4, 99) mentioning schemaVersion and preserves localStorage", () => {
-    for (const newerVersion of [4, 99]) {
+  it("rejects newer schemaVersion values (5, 99) mentioning schemaVersion and preserves localStorage", () => {
+    for (const newerVersion of [5, 99]) {
       const payload = { ...makeSampleState(), schemaVersion: newerVersion };
       const raw = JSON.stringify(payload);
 

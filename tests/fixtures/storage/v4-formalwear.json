@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 4,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v4-formalwear-suit",
+      "title": "Charcoal Suit",
+      "category": "Layers & Outerwear",
+      "garmentType": "suit",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "40R worsted wool two-piece"
+    },
+    {
+      "id": "v4-formalwear-dress-shirt",
+      "title": "Soft White Dress Shirt",
+      "category": "Base Tops",
+      "garmentType": "dress-shirt",
+      "colorName": "Soft White",
+      "colorHex": "#EFEDE8",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Spread collar poplin"
+    },
+    {
+      "id": "v4-formalwear-oxfords",
+      "title": "Dark Brown Oxfords",
+      "category": "Shoes",
+      "garmentType": "oxfords",
+      "colorName": "Dark Brown",
+      "colorHex": "#4A372D",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Cap-toe calfskin"
+    },
+    {
+      "id": "v4-formalwear-tie",
+      "title": "Burgundy Tie",
+      "category": "Accessories",
+      "garmentType": "tie",
+      "colorName": "Burgundy",
+      "colorHex": "#6B3442",
+      "season": "Year-Round",
+      "status": "Upgrade",
+      "notes": "3-inch silk grenadine"
+    },
+    {
+      "id": "v4-formalwear-pocket-square",
+      "title": "Soft White Pocket Square",
+      "category": "Accessories",
+      "garmentType": "pocket-square",
+      "colorName": "Soft White",
+      "colorHex": "#EFEDE8",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Hand-rolled linen"
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "colorAppetite": "balanced",
+    "starterRoutine": {
+      "coverage": {
+        "lounge": "1-2-days",
+        "everyday": "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        "formal": "rarely"
+      },
+      "climate": "four-season"
+    },
+    "sizingNotes": "40R suit, 15.5/34 dress shirt",
+    "sockRules": "Over-the-calf charcoal merino dress socks",
+    "customRules": "Natural fibers only"
+  }
+}

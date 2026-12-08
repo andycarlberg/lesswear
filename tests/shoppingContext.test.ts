@@ -396,6 +396,111 @@ describe("buildShoppingContextMarkdown", () => {
     expect(tonalOnlyMd).toContain("- **Accents:** Camel, Rust, Ochre\n");
     expect(tonalOnlyMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
+
+  it("renders formalwear items cleanly under Need and Upgrade with zero #RRGGBB hex codes", () => {
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          colorAppetite: "balanced",
+          starterRoutine: {
+            coverage: {
+              lounge: "1-2-days",
+              everyday: "3-5-days",
+              "smart-casual": "1-2-days",
+              "business-casual": "rarely",
+              formal: "rarely",
+            },
+            climate: "four-season",
+          },
+          sizingNotes: "40R suit, 15.5/34 dress shirt",
+          sockRules: "Over-the-calf charcoal merino",
+          customRules: "Natural fibers only",
+        },
+        items: [
+          makeItem({
+            id: "formal-suit",
+            title: "Charcoal Suit",
+            category: "Layers & Outerwear",
+            garmentType: "suit",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Year-Round",
+            status: "Need",
+            notes: "Two-piece worsted wool",
+          }),
+          makeItem({
+            id: "formal-oxfords",
+            title: "Dark Brown Oxfords",
+            category: "Shoes",
+            garmentType: "oxfords",
+            colorName: "Dark Brown",
+            colorHex: "#4A372D",
+            season: "Year-Round",
+            status: "Need",
+            notes: "Cap-toe calfskin",
+          }),
+          makeItem({
+            id: "formal-pocket-square",
+            title: "Soft White Pocket Square",
+            category: "Accessories",
+            garmentType: "pocket-square",
+            colorName: "Soft White",
+            colorHex: "#EFEDE8",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          }),
+          makeItem({
+            id: "formal-dress-shirt",
+            title: "Soft White Dress Shirt",
+            category: "Base Tops",
+            garmentType: "dress-shirt",
+            colorName: "Soft White",
+            colorHex: "#EFEDE8",
+            season: "Year-Round",
+            status: "Upgrade",
+            notes: "Spread collar poplin",
+          }),
+          makeItem({
+            id: "formal-tie",
+            title: "Burgundy Tie",
+            category: "Accessories",
+            garmentType: "tie",
+            colorName: "Burgundy",
+            colorHex: "#6B3442",
+            season: "Year-Round",
+            status: "Upgrade",
+            notes: "3-inch silk grenadine",
+          }),
+        ],
+      }),
+    );
+
+    expect(md).toContain("### Need (3)");
+    expect(md).toContain(
+      "- **Charcoal Suit** (Layers & Outerwear) — Charcoal · Year-Round — Two-piece worsted wool",
+    );
+    expect(md).toContain(
+      "- **Dark Brown Oxfords** (Shoes) — Dark Brown · Year-Round — Cap-toe calfskin",
+    );
+    expect(md).toContain(
+      "- **Soft White Pocket Square** (Accessories) — Soft White · Year-Round",
+    );
+    expect(md).not.toContain(
+      "**Soft White Pocket Square** (Accessories) — Soft White · Year-Round —",
+    );
+
+    expect(md).toContain("### Upgrade (2)");
+    expect(md).toContain(
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+    );
+    expect(md).toContain(
+      "- **Burgundy Tie** (Accessories) — Burgundy · Year-Round — 3-inch silk grenadine",
+    );
+
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
 });
 
 describe("categorySizing", () => {

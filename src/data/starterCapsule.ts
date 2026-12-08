@@ -49,16 +49,17 @@ const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
 );
 
 export type SemanticColorSlot =
-  | "denimAnchor"
+  | "blueAnchor"
   | "darkNeutralAnchor"
-  | "chinoAnchor"
+  | "lightNeutralAnchor"
   | "earthAnchor"
   | "leatherPrimary"
   | "leatherSecondary"
   | "lightBaseTop"
   | "midNeutralTop"
-  | "coolShirtTop"
+  | "lightBlueTop"
   | "layerMid"
+  | "formalAccent"
   | "accentPrimary"
   | "accentSecondary"
   | "accentTertiary";
@@ -67,121 +68,129 @@ type SlotMap = Readonly<Record<SemanticColorSlot, string>>;
 
 export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
   "mid-cool": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Charcoal",
-    chinoAnchor: "Stone",
+    lightNeutralAnchor: "Stone",
     earthAnchor: "Olive",
     leatherPrimary: "Dark Brown",
     leatherSecondary: "Charcoal",
     lightBaseTop: "Soft White",
     midNeutralTop: "Stone",
-    coolShirtTop: "Light Blue",
+    lightBlueTop: "Light Blue",
     layerMid: "Pine Green",
+    formalAccent: "Burgundy",
     accentPrimary: "Dusty Teal",
     accentSecondary: "Burgundy",
     accentTertiary: "Slate Blue",
   },
   "light-cool": {
-    denimAnchor: "Slate Blue",
+    blueAnchor: "Slate Blue",
     darkNeutralAnchor: "Charcoal",
-    chinoAnchor: "Taupe",
+    lightNeutralAnchor: "Taupe",
     earthAnchor: "Sage",
     leatherPrimary: "Dark Brown",
     leatherSecondary: "Taupe",
     lightBaseTop: "Soft White",
     midNeutralTop: "Light Gray",
-    coolShirtTop: "Dusty Blue",
+    lightBlueTop: "Dusty Blue",
     layerMid: "Dusty Blue",
+    formalAccent: "Plum",
     accentPrimary: "Dusty Teal",
     accentSecondary: "Plum",
     accentTertiary: "Pine Green",
   },
   "deep-cool": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Charcoal",
-    chinoAnchor: "Slate Blue",
+    lightNeutralAnchor: "Slate Blue",
     earthAnchor: "Olive",
     leatherPrimary: "Dark Brown",
     leatherSecondary: "Charcoal",
     lightBaseTop: "Soft White",
     midNeutralTop: "Light Gray",
-    coolShirtTop: "Slate Blue",
+    lightBlueTop: "Slate Blue",
     layerMid: "Olive",
+    formalAccent: "Burgundy",
     accentPrimary: "Deep Teal",
     accentSecondary: "Burgundy",
     accentTertiary: "Plum",
   },
   "crisp-cool": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Black",
-    chinoAnchor: "Charcoal",
+    lightNeutralAnchor: "Charcoal",
     earthAnchor: "Charcoal",
     leatherPrimary: "Black",
     leatherSecondary: "Charcoal",
     lightBaseTop: "Crisp White",
     midNeutralTop: "Light Gray",
-    coolShirtTop: "Light Blue",
+    lightBlueTop: "Light Blue",
     layerMid: "Charcoal",
+    formalAccent: "Burgundy",
     accentPrimary: "Burgundy",
     accentSecondary: "Emerald",
     accentTertiary: "Royal Blue",
   },
   "light-warm": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Navy",
-    chinoAnchor: "Sand",
+    lightNeutralAnchor: "Sand",
     earthAnchor: "Tan",
     leatherPrimary: "Tan",
     leatherSecondary: "Sand",
     lightBaseTop: "Off-White",
     midNeutralTop: "Sage",
-    coolShirtTop: "Sky Blue",
+    lightBlueTop: "Sky Blue",
     layerMid: "Sage",
+    formalAccent: "Teal",
     accentPrimary: "Terracotta",
     accentSecondary: "Teal",
     accentTertiary: "Amber",
   },
   "mid-warm": {
-    denimAnchor: "Dark Indigo",
+    blueAnchor: "Dark Indigo",
     darkNeutralAnchor: "Chocolate Brown",
-    chinoAnchor: "Khaki",
+    lightNeutralAnchor: "Khaki",
     earthAnchor: "Olive",
     leatherPrimary: "Chocolate Brown",
     leatherSecondary: "Khaki",
     lightBaseTop: "Cream",
     midNeutralTop: "Taupe",
-    coolShirtTop: "Chambray Blue",
+    lightBlueTop: "Chambray Blue",
     layerMid: "Forest Green",
+    formalAccent: "Forest Green",
     accentPrimary: "Rust",
     accentSecondary: "Mustard",
     accentTertiary: "Deep Teal",
   },
   "deep-warm": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Espresso",
-    chinoAnchor: "Camel",
+    lightNeutralAnchor: "Camel",
     earthAnchor: "Forest Green",
     leatherPrimary: "Espresso",
     leatherSecondary: "Camel",
     lightBaseTop: "Ivory",
     midNeutralTop: "Warm Gray",
-    coolShirtTop: "Chambray Blue",
+    lightBlueTop: "Chambray Blue",
     layerMid: "Forest Green",
+    formalAccent: "Burgundy",
     accentPrimary: "Burgundy",
     accentSecondary: "Deep Teal",
     accentTertiary: "Amber",
   },
   "crisp-warm": {
-    denimAnchor: "Navy",
+    blueAnchor: "Navy",
     darkNeutralAnchor: "Chocolate Brown",
-    chinoAnchor: "Camel",
+    lightNeutralAnchor: "Camel",
     earthAnchor: "Olive",
     leatherPrimary: "Camel",
     leatherSecondary: "Chocolate Brown",
     lightBaseTop: "Ivory",
     midNeutralTop: "Camel",
-    coolShirtTop: "Sky Blue",
+    lightBlueTop: "Sky Blue",
     layerMid: "Olive",
+    formalAccent: "Emerald",
     accentPrimary: "Terracotta",
     accentSecondary: "Emerald",
     accentTertiary: "Amber",
@@ -210,7 +219,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Jeans",
     notes:
       "Mid-weight 12-13oz cotton denim with a clean straight leg and no distressing.",
-    slotSequence: ["denimAnchor", "darkNeutralAnchor", "chinoAnchor"],
+    slotSequence: ["blueAnchor", "darkNeutralAnchor", "lightNeutralAnchor"],
   },
   {
     slotKey: "bottoms-chinos",
@@ -220,8 +229,8 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Brushed cotton twill with light stretch; hemmed with minimal break for casual or smart wear.",
     slotSequence: [
-      "chinoAnchor",
-      "denimAnchor",
+      "lightNeutralAnchor",
+      "blueAnchor",
       "earthAnchor",
       "darkNeutralAnchor",
     ],
@@ -235,9 +244,9 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Four-season worsted wool or wool-blend drape; tailored waist with a gentle taper.",
     slotSequence: [
       "darkNeutralAnchor",
-      "denimAnchor",
+      "blueAnchor",
       "leatherPrimary",
-      "chinoAnchor",
+      "lightNeutralAnchor",
       "earthAnchor",
     ],
   },
@@ -250,8 +259,8 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "7-inch or 8-inch inseam in breathable organic cotton twill sitting cleanly above the knee.",
     slotSequence: [
       "earthAnchor",
-      "chinoAnchor",
-      "denimAnchor",
+      "lightNeutralAnchor",
+      "blueAnchor",
       "darkNeutralAnchor",
     ],
   },
@@ -264,12 +273,12 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Soft French terry or lightweight cotton-blend drawstring shorts with a relaxed 6-to-7-inch inseam.",
     slotSequence: [
       "darkNeutralAnchor",
-      "denimAnchor",
-      "chinoAnchor",
+      "blueAnchor",
+      "lightNeutralAnchor",
       "earthAnchor",
       "midNeutralTop",
       "darkNeutralAnchor",
-      "denimAnchor",
+      "blueAnchor",
     ],
   },
   {
@@ -281,9 +290,9 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Structured heavyweight French terry with a tailored ankle cuff for travel and off-duty days.",
     slotSequence: [
       "darkNeutralAnchor",
-      "denimAnchor",
+      "blueAnchor",
       "earthAnchor",
-      "chinoAnchor",
+      "lightNeutralAnchor",
       "midNeutralTop",
     ],
   },
@@ -294,7 +303,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sneakers",
     notes:
       "Low-profile full-grain leather court sneakers with tonal stitching and minimal branding.",
-    slotSequence: ["lightBaseTop", "chinoAnchor"],
+    slotSequence: ["lightBaseTop", "lightNeutralAnchor"],
   },
   {
     slotKey: "shoes-boots",
@@ -324,6 +333,15 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: ["leatherPrimary", "leatherSecondary"],
   },
   {
+    slotKey: "shoes-oxfords",
+    garmentType: "oxfords",
+    season: "Year-Round",
+    titleSuffix: "Oxfords",
+    notes:
+      "Closed-lacing cap-toe calfskin oxfords with a sleek leather sole for suits and formal events.",
+    slotSequence: ["leatherPrimary", "leatherSecondary"],
+  },
+  {
     slotKey: "base-tops-crewneck-tee",
     garmentType: "crewneck-tee",
     season: "Year-Round",
@@ -333,9 +351,9 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: [
       "lightBaseTop",
       "midNeutralTop",
-      "denimAnchor",
+      "blueAnchor",
       "earthAnchor",
-      "coolShirtTop",
+      "lightBlueTop",
       "accentPrimary",
       "layerMid",
       "darkNeutralAnchor",
@@ -345,9 +363,9 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       minimal: [
         "lightBaseTop",
         "midNeutralTop",
-        "denimAnchor",
+        "blueAnchor",
         "earthAnchor",
-        "coolShirtTop",
+        "lightBlueTop",
         "darkNeutralAnchor",
         "layerMid",
         "accentPrimary",
@@ -355,11 +373,11 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       rich: [
         "lightBaseTop",
         "midNeutralTop",
-        "denimAnchor",
+        "blueAnchor",
         "accentPrimary",
         "layerMid",
         "earthAnchor",
-        "coolShirtTop",
+        "lightBlueTop",
         "accentSecondary",
         "darkNeutralAnchor",
         "accentTertiary",
@@ -377,22 +395,22 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "lightBaseTop",
       "midNeutralTop",
       "accentPrimary",
-      "coolShirtTop",
-      "denimAnchor",
+      "lightBlueTop",
+      "blueAnchor",
     ],
     slotSequenceByAppetite: {
       minimal: [
         "lightBaseTop",
         "midNeutralTop",
-        "coolShirtTop",
-        "denimAnchor",
+        "lightBlueTop",
+        "blueAnchor",
         "earthAnchor",
       ],
       rich: [
         "lightBaseTop",
         "midNeutralTop",
         "accentTertiary",
-        "coolShirtTop",
+        "lightBlueTop",
         "accentPrimary",
       ],
     },
@@ -406,7 +424,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
     slotSequence: ["midNeutralTop", "accentSecondary"],
     slotSequenceByAppetite: {
-      minimal: ["midNeutralTop", "denimAnchor"],
+      minimal: ["midNeutralTop", "blueAnchor"],
       rich: ["accentTertiary", "midNeutralTop"],
     },
   },
@@ -419,12 +437,12 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
     slotSequence: [
       "lightBaseTop",
-      "coolShirtTop",
+      "lightBlueTop",
       "midNeutralTop",
       "layerMid",
       "lightBaseTop",
       "accentSecondary",
-      "coolShirtTop",
+      "lightBlueTop",
     ],
   },
   {
@@ -436,7 +454,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Double-brushed cotton flannel with subtle depth; worn buttoned or open over a tee.",
     slotSequence: ["accentPrimary", "accentSecondary", "layerMid"],
     slotSequenceByAppetite: {
-      minimal: ["accentPrimary", "layerMid", "denimAnchor"],
+      minimal: ["accentPrimary", "layerMid", "blueAnchor"],
       rich: ["accentPrimary", "accentTertiary", "accentSecondary"],
     },
   },
@@ -449,13 +467,13 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Breathable linen-cotton slub weave with a relaxed drape and straight hem.",
     slotSequence: [
       "lightBaseTop",
-      "coolShirtTop",
+      "lightBlueTop",
       "accentPrimary",
       "accentSecondary",
     ],
     slotSequenceByAppetite: {
-      minimal: ["lightBaseTop", "coolShirtTop", "layerMid"],
-      rich: ["coolShirtTop", "accentPrimary", "lightBaseTop", "accentTertiary"],
+      minimal: ["lightBaseTop", "lightBlueTop", "layerMid"],
+      rich: ["lightBlueTop", "accentPrimary", "lightBaseTop", "accentTertiary"],
     },
   },
   {
@@ -467,24 +485,28 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Open-weave cotton piqué or fine-gauge knit with a structured collar that stays crisp.",
     slotSequence: [
       "accentSecondary",
-      "denimAnchor",
+      "blueAnchor",
       "lightBaseTop",
       "midNeutralTop",
     ],
     slotSequenceByAppetite: {
-      minimal: [
-        "denimAnchor",
-        "lightBaseTop",
-        "midNeutralTop",
-        "accentPrimary",
-      ],
-      rich: [
-        "accentSecondary",
-        "accentTertiary",
-        "denimAnchor",
-        "lightBaseTop",
-      ],
+      minimal: ["blueAnchor", "lightBaseTop", "midNeutralTop", "accentPrimary"],
+      rich: ["accentSecondary", "accentTertiary", "blueAnchor", "lightBaseTop"],
     },
+  },
+  {
+    slotKey: "base-tops-dress-shirt",
+    garmentType: "dress-shirt",
+    season: "Year-Round",
+    titleSuffix: "Dress Shirt",
+    notes:
+      "Crisp two-ply cotton poplin or fine twill with a spread collar, clean pocketless front, and tailored cuffs.",
+    slotSequence: [
+      "lightBaseTop",
+      "lightBlueTop",
+      "lightBaseTop",
+      "midNeutralTop",
+    ],
   },
   {
     slotKey: "layers-hoodie",
@@ -496,20 +518,20 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: [
       "darkNeutralAnchor",
       "accentPrimary",
-      "denimAnchor",
+      "blueAnchor",
       "earthAnchor",
     ],
     slotSequenceByAppetite: {
       minimal: [
         "darkNeutralAnchor",
-        "denimAnchor",
+        "blueAnchor",
         "earthAnchor",
         "midNeutralTop",
       ],
       rich: [
         "darkNeutralAnchor",
         "accentPrimary",
-        "denimAnchor",
+        "blueAnchor",
         "accentTertiary",
       ],
     },
@@ -523,16 +545,21 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
       "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
     slotSequence: [
       "accentPrimary",
-      "denimAnchor",
+      "blueAnchor",
       "darkNeutralAnchor",
       "layerMid",
     ],
     slotSequenceByAppetite: {
-      minimal: ["layerMid", "denimAnchor", "darkNeutralAnchor", "chinoAnchor"],
+      minimal: [
+        "layerMid",
+        "blueAnchor",
+        "darkNeutralAnchor",
+        "lightNeutralAnchor",
+      ],
       rich: [
         "accentSecondary",
         "accentTertiary",
-        "denimAnchor",
+        "blueAnchor",
         "darkNeutralAnchor",
       ],
     },
@@ -544,9 +571,9 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Quarter-Zip",
     notes:
       "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
-    slotSequence: ["accentSecondary", "denimAnchor"],
+    slotSequence: ["accentSecondary", "blueAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["darkNeutralAnchor", "denimAnchor"],
+      minimal: ["darkNeutralAnchor", "blueAnchor"],
       rich: ["accentPrimary", "accentTertiary"],
     },
   },
@@ -557,10 +584,10 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Cardigan",
     notes:
       "Substantial lambswool or cotton-merino knit that doubles as indoor outerwear.",
-    slotSequence: ["darkNeutralAnchor", "accentPrimary", "chinoAnchor"],
+    slotSequence: ["darkNeutralAnchor", "accentPrimary", "lightNeutralAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["darkNeutralAnchor", "denimAnchor", "chinoAnchor"],
-      rich: ["accentTertiary", "darkNeutralAnchor", "chinoAnchor"],
+      minimal: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
+      rich: ["accentTertiary", "darkNeutralAnchor", "lightNeutralAnchor"],
     },
   },
   {
@@ -570,10 +597,10 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Overshirt",
     notes:
       "Heavy 9-11oz brushed cotton twill cut slightly boxy to layer cleanly over knitwear.",
-    slotSequence: ["denimAnchor", "layerMid", "accentPrimary"],
+    slotSequence: ["blueAnchor", "layerMid", "accentPrimary"],
     slotSequenceByAppetite: {
-      minimal: ["denimAnchor", "earthAnchor", "chinoAnchor"],
-      rich: ["denimAnchor", "accentTertiary", "earthAnchor"],
+      minimal: ["blueAnchor", "earthAnchor", "lightNeutralAnchor"],
+      rich: ["blueAnchor", "accentTertiary", "earthAnchor"],
     },
   },
   {
@@ -583,7 +610,21 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Blazer",
     notes:
       "Soft-shouldered hopsack wool or cotton-linen blend that dresses up denim or trousers.",
-    slotSequence: ["denimAnchor", "darkNeutralAnchor", "chinoAnchor"],
+    slotSequence: ["blueAnchor", "darkNeutralAnchor", "lightNeutralAnchor"],
+  },
+  {
+    slotKey: "layers-suit",
+    garmentType: "suit",
+    season: "Year-Round",
+    titleSuffix: "Suit",
+    notes:
+      "Two-piece worsted wool suit with structured shoulders, notch lapels, and matching tailored trousers.",
+    slotSequence: [
+      "darkNeutralAnchor",
+      "blueAnchor",
+      "lightNeutralAnchor",
+      "earthAnchor",
+    ],
   },
   {
     slotKey: "layers-jacket",
@@ -592,7 +633,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Jacket",
     notes:
       "Weather-resistant outer layer—cotton canvas, nylon, or technical shell with clean utility pockets.",
-    slotSequence: ["earthAnchor", "denimAnchor"],
+    slotSequence: ["earthAnchor", "blueAnchor"],
   },
   {
     slotKey: "layers-coat",
@@ -601,7 +642,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Mid-thigh tailored melton wool coat sized to skim comfortably over a blazer or knit.",
-    slotSequence: ["darkNeutralAnchor", "denimAnchor", "chinoAnchor"],
+    slotSequence: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
   },
   {
     slotKey: "accessories-belt",
@@ -619,7 +660,7 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
-    slotSequence: ["midNeutralTop"],
+    slotSequence: ["midNeutralTop", "leatherPrimary", "leatherSecondary"],
   },
   {
     slotKey: "accessories-sunglasses",
@@ -637,7 +678,39 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Bag",
     notes:
       "Heavy 18oz waxed canvas with reinforced leather handles for daily carry or overnight trips.",
-    slotSequence: ["denimAnchor"],
+    slotSequence: ["blueAnchor"],
+  },
+  {
+    slotKey: "accessories-tie",
+    garmentType: "tie",
+    season: "Year-Round",
+    titleSuffix: "Tie",
+    notes:
+      "Classic 3-inch silk grenadine or woven twill necktie in a versatile solid tone.",
+    slotSequence: [
+      "blueAnchor",
+      "formalAccent",
+      "darkNeutralAnchor",
+      "accentPrimary",
+      "accentSecondary",
+    ],
+    slotSequenceByAppetite: {
+      minimal: ["blueAnchor", "darkNeutralAnchor", "formalAccent", "layerMid"],
+      rich: ["blueAnchor", "formalAccent", "accentPrimary", "accentTertiary"],
+    },
+  },
+  {
+    slotKey: "accessories-pocket-square",
+    garmentType: "pocket-square",
+    season: "Year-Round",
+    titleSuffix: "Pocket Square",
+    notes:
+      "Hand-rolled linen or silk pocket square folded cleanly for suit breast pockets.",
+    slotSequence: ["lightBaseTop", "formalAccent"],
+    slotSequenceByAppetite: {
+      minimal: ["lightBaseTop", "midNeutralTop"],
+      rich: ["lightBaseTop", "formalAccent"],
+    },
   },
 ];
 
@@ -796,7 +869,7 @@ function resolveSlotColor(
       }
       return activeNames.has(slotMap.layerMid)
         ? slotMap.layerMid
-        : slotMap.denimAnchor;
+        : slotMap.blueAnchor;
     }
     if (slot === "accentPrimary") {
       return palette.accents[0] ?? anyFallback;
@@ -818,11 +891,11 @@ function resolveSlotColor(
   const topFallback = tops[0] ?? anyFallback;
 
   switch (slot) {
-    case "denimAnchor":
+    case "blueAnchor":
       return anchors[0] ?? anchorFallback;
     case "darkNeutralAnchor":
       return anchors[1] ?? anchorFallback;
-    case "chinoAnchor":
+    case "lightNeutralAnchor":
     case "earthAnchor":
       return anchors[2] ?? anchors[1] ?? anchorFallback;
     case "leatherPrimary":
@@ -833,10 +906,19 @@ function resolveSlotColor(
       return tops[0] ?? topFallback;
     case "midNeutralTop":
       return tops[1] ?? topFallback;
-    case "coolShirtTop":
+    case "lightBlueTop":
       return tops[2] ?? tops[1] ?? topFallback;
     case "layerMid":
       return tops[3] ?? tops[2] ?? tops[1] ?? topFallback;
+    case "formalAccent":
+      return (
+        palette.swatches.find(
+          (swatch) => swatch.role === "accent" && swatch.isStatement !== true,
+        )?.name ??
+        tops[3] ??
+        tops[2] ??
+        anchorFallback
+      );
   }
 }
 

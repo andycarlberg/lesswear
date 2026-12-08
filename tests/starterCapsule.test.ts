@@ -350,6 +350,7 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "1-2-days",
       "smart-casual": "rarely",
       "business-casual": "never",
+      formal: "never",
     },
     climate: "four-season",
   },
@@ -359,6 +360,7 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "never",
       "smart-casual": "never",
       "business-casual": "never",
+      formal: "never",
     },
     climate: "mostly-warm",
   },
@@ -368,6 +370,7 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "1-2-days",
       "smart-casual": "3-5-days",
       "business-casual": "7-10-days",
+      formal: "never",
     },
     climate: "mostly-cold",
   },
@@ -377,6 +380,7 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "2-weeks",
       "smart-casual": "2-weeks",
       "business-casual": "2-weeks",
+      formal: "never",
     },
     climate: "four-season",
   },
@@ -386,6 +390,7 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "2-weeks",
       "smart-casual": "2-weeks",
       "business-casual": "2-weeks",
+      formal: "never",
     },
     climate: "mostly-warm",
   },
@@ -395,8 +400,29 @@ const TEST_ROUTINES: readonly StarterRoutine[] = [
       everyday: "2-weeks",
       "smart-casual": "2-weeks",
       "business-casual": "2-weeks",
+      formal: "never",
     },
     climate: "mostly-cold",
+  },
+  {
+    coverage: {
+      lounge: "1-2-days",
+      everyday: "3-5-days",
+      "smart-casual": "1-2-days",
+      "business-casual": "rarely",
+      formal: "rarely",
+    },
+    climate: "four-season",
+  },
+  {
+    coverage: {
+      lounge: "1-2-days",
+      everyday: "1-2-days",
+      "smart-casual": "3-5-days",
+      "business-casual": "3-5-days",
+      formal: "3-5-days",
+    },
+    climate: "four-season",
   },
 ];
 
@@ -409,13 +435,14 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("returns an empty capsule when all four tiers are never", () => {
+  it("returns an empty capsule when all five tiers are never", () => {
     const emptyRoutine: StarterRoutine = {
       coverage: {
         lounge: "never",
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -482,6 +509,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "2-weeks",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -512,6 +540,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -521,6 +550,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "1-2-days",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -585,6 +615,7 @@ describe("schedule-driven starter sizing", () => {
       everyday: "2-weeks",
       "smart-casual": "2-weeks",
       "business-casual": "2-weeks",
+      formal: "never",
     } as const;
 
     const warmCounts = computeStarterCounts({
@@ -657,6 +688,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     });
@@ -669,6 +701,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "2-weeks",
+        formal: "never",
       },
       climate: "mostly-cold",
     });
@@ -681,6 +714,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     });
@@ -695,6 +729,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "1-2-days",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -759,6 +794,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -781,6 +817,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -820,6 +857,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "1-2-days",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     });
@@ -833,6 +871,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "3-5-days",
         "business-casual": "3-5-days",
+        formal: "never",
       },
       climate: "four-season",
     });
@@ -848,6 +887,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "2-weeks",
         "business-casual": "2-weeks",
+        formal: "never",
       },
       climate: "mostly-cold",
     });
@@ -870,6 +910,7 @@ describe("schedule-driven starter sizing", () => {
           everyday: "never",
           "smart-casual": "never",
           "business-casual": "never",
+          formal: "never",
         },
         climate: "mostly-cold",
       });
@@ -888,6 +929,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "3-5-days",
         "business-casual": "3-5-days",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -966,6 +1008,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -1031,6 +1074,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-cold",
     };
@@ -1070,6 +1114,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "never",
         "smart-casual": "never",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -1102,6 +1147,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "rarely",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -1187,6 +1233,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "1-2-days",
         "business-casual": "rarely",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -1266,6 +1313,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "1-2-days",
         "business-casual": "rarely",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -1275,6 +1323,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "1-2-days",
         "smart-casual": "3-5-days",
         "business-casual": "7-10-days",
+        formal: "never",
       },
       climate: "mostly-cold",
     };
@@ -1284,6 +1333,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "7-10-days",
         "smart-casual": "3-5-days",
         "business-casual": "rarely",
+        formal: "never",
       },
       climate: "mostly-warm",
     };
@@ -1436,6 +1486,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "1-2-days",
         "business-casual": "rarely",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -1535,6 +1586,7 @@ describe("schedule-driven starter sizing", () => {
         everyday: "3-5-days",
         "smart-casual": "rarely",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     };
@@ -1626,5 +1678,417 @@ describe("schedule-driven starter sizing", () => {
     expect(new Set(addedFlannels.map((item) => item.colorName)).size).toBe(
       addedFlannels.length,
     );
+  });
+
+  it("seeds 0 formalwear items by default (formal: 'never') and 1 of each formalwear silhouette at formal: 'rarely'", () => {
+    const formalTypes: readonly GarmentType[] = [
+      "suit",
+      "dress-shirt",
+      "oxfords",
+      "tie",
+      "pocket-square",
+    ];
+
+    const defaultCounts = computeStarterCounts(DEFAULT_STARTER_ROUTINE);
+    for (const garmentType of formalTypes) {
+      expect(defaultCounts[garmentType]).toBe(0);
+    }
+    const defaultItems = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+    );
+    expect(
+      defaultItems.filter((item) => formalTypes.includes(item.garmentType)),
+    ).toHaveLength(0);
+
+    const rarelyFormalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "rarely",
+      },
+    };
+    const rarelyCounts = computeStarterCounts(rarelyFormalRoutine);
+    for (const garmentType of formalTypes) {
+      expect(rarelyCounts[garmentType]).toBe(1);
+    }
+
+    for (const paletteId of PALETTE_IDS) {
+      const items = buildStarterCapsule(paletteId, rarelyFormalRoutine);
+      for (const garmentType of formalTypes) {
+        expect(
+          items.filter((item) => item.garmentType === garmentType),
+        ).toHaveLength(1);
+      }
+    }
+
+    const lightCoolRichTie = buildStarterCapsule(
+      "light-cool",
+      rarelyFormalRoutine,
+      "rich",
+    ).find((item) => item.garmentType === "tie");
+    expect(lightCoolRichTie?.colorName).toBe("Slate Blue");
+
+    const midCoolTie = buildStarterCapsule(
+      "mid-cool",
+      rarelyFormalRoutine,
+    ).find((item) => item.garmentType === "tie");
+    expect(midCoolTie?.colorName).toBe("Navy");
+  });
+
+  it("uses blueAnchor for Tie #1 and hand-curated formalAccent for Tie #2 and Pocket Square #2", () => {
+    const regularFormalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "3-5-days",
+      },
+    };
+
+    for (const paletteId of PALETTE_IDS) {
+      const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
+      for (const appetite of ["balanced", "rich"] as const) {
+        const items = buildStarterCapsule(
+          paletteId,
+          regularFormalRoutine,
+          appetite,
+        );
+        const ties = items.filter((item) => item.garmentType === "tie");
+        const pocketSquares = items.filter(
+          (item) => item.garmentType === "pocket-square",
+        );
+
+        expect(ties).toHaveLength(2);
+        expect(ties[0]?.colorName).toBe(slotMap.blueAnchor);
+        expect(ties[1]?.colorName).toBe(slotMap.formalAccent);
+
+        expect(pocketSquares).toHaveLength(2);
+        expect(pocketSquares[1]?.colorName).toBe(slotMap.formalAccent);
+      }
+    }
+
+    const midWarmTies = buildStarterCapsule("mid-warm", regularFormalRoutine)
+      .filter((item) => item.garmentType === "tie")
+      .map((item) => item.colorName);
+    expect(midWarmTies).toEqual(["Dark Indigo", "Forest Green"]);
+
+    const crispCoolTies = buildStarterCapsule(
+      "crisp-cool",
+      regularFormalRoutine,
+    )
+      .filter((item) => item.garmentType === "tie")
+      .map((item) => item.colorName);
+    expect(crispCoolTies).toEqual(["Navy", "Burgundy"]);
+
+    const lightCoolTies = buildStarterCapsule(
+      "light-cool",
+      regularFormalRoutine,
+      "rich",
+    )
+      .filter((item) => item.garmentType === "tie")
+      .map((item) => item.colorName);
+    expect(lightCoolTies).toEqual(["Slate Blue", "Plum"]);
+  });
+
+  it("seeds 2 watches only when formal is 3-5 days+ alongside a non-formal tier", () => {
+    expect(computeStarterCounts(DEFAULT_STARTER_ROUTINE).watch).toBe(1);
+    expect(
+      computeStarterCounts({
+        ...DEFAULT_STARTER_ROUTINE,
+        coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: "rarely" },
+      }).watch,
+    ).toBe(1);
+    expect(
+      computeStarterCounts({
+        ...DEFAULT_STARTER_ROUTINE,
+        coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: "1-2-days" },
+      }).watch,
+    ).toBe(1);
+    expect(
+      computeStarterCounts({
+        climate: "four-season",
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "3-5-days",
+        },
+      }).watch,
+    ).toBe(1);
+
+    const regularFormalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "3-5-days",
+      },
+    };
+    expect(computeStarterCounts(regularFormalRoutine).watch).toBe(2);
+
+    const watches = buildStarterCapsule(
+      "mid-cool",
+      regularFormalRoutine,
+    ).filter((item) => item.garmentType === "watch");
+    expect(watches.map((item) => item.colorName)).toEqual([
+      PALETTE_SEEDING_SLOTS["mid-cool"].midNeutralTop,
+      PALETTE_SEEDING_SLOTS["mid-cool"].leatherPrimary,
+    ]);
+
+    const crispWarmWatches = buildStarterCapsule(
+      "crisp-warm",
+      regularFormalRoutine,
+    ).filter((item) => item.garmentType === "watch");
+    expect(crispWarmWatches.map((item) => item.colorName)).toEqual([
+      "Camel",
+      "Chocolate Brown",
+    ]);
+
+    const twoWeekFormalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "2-weeks",
+      },
+    };
+    const lightWarmSuits = buildStarterCapsule(
+      "light-warm",
+      twoWeekFormalRoutine,
+    ).filter((item) => item.garmentType === "suit");
+    expect(lightWarmSuits.map((item) => item.colorName)).toEqual([
+      "Navy",
+      "Sand",
+      "Tan",
+    ]);
+
+    const crispCoolTies = buildStarterCapsule(
+      "crisp-cool",
+      twoWeekFormalRoutine,
+    ).filter((item) => item.garmentType === "tie");
+    expect(crispCoolTies.map((item) => item.colorName)).toEqual([
+      "Navy",
+      "Burgundy",
+      "Black",
+      "Emerald",
+    ]);
+
+    const deepWarmTies = buildStarterCapsule(
+      "deep-warm",
+      twoWeekFormalRoutine,
+    ).filter((item) => item.garmentType === "tie");
+    expect(deepWarmTies.map((item) => item.colorName)).toEqual([
+      "Navy",
+      "Burgundy",
+      "Espresso",
+      "Deep Teal",
+    ]);
+  });
+
+  it("scales formalwear counts monotonically across all coverage tiers and climates without violating climate exclusions", () => {
+    const formalTypes: readonly GarmentType[] = [
+      "suit",
+      "dress-shirt",
+      "oxfords",
+      "tie",
+      "pocket-square",
+    ];
+    const warmExcluded: readonly GarmentType[] = [
+      "joggers",
+      "coat",
+      "boots",
+      "flannel",
+      "henley",
+      "cardigan",
+      "quarter-zip",
+      "overshirt",
+      "long-sleeve-tee",
+    ];
+    const coldExcluded: readonly GarmentType[] = [
+      "lounge-shorts",
+      "shorts",
+      "short-sleeve-shirt",
+      "loafers",
+      "polo",
+    ];
+
+    for (const climate of CLIMATES) {
+      let prevCounts = computeStarterCounts({
+        coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: "never" },
+        climate,
+      });
+
+      for (let i = 1; i < TIER_COVERAGES.length; i += 1) {
+        const coverage = TIER_COVERAGES[i];
+        if (!coverage) continue;
+        const counts = computeStarterCounts({
+          coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: coverage },
+          climate,
+        });
+
+        for (const garmentType of GARMENT_TYPES) {
+          expect(prevCounts[garmentType]).toBeLessThanOrEqual(
+            counts[garmentType],
+          );
+        }
+        for (const formalType of formalTypes) {
+          expect(counts[formalType]).toBeGreaterThanOrEqual(1);
+        }
+        if (climate === "mostly-warm") {
+          for (const excluded of warmExcluded) {
+            expect(counts[excluded]).toBe(0);
+          }
+        }
+        if (climate === "mostly-cold") {
+          for (const excluded of coldExcluded) {
+            expect(counts[excluded]).toBe(0);
+          }
+        }
+        prevCounts = counts;
+      }
+
+      // 2-weeks formal scales up above rarely counts
+      expect(prevCounts.suit).toBeGreaterThan(1);
+      expect(prevCounts["dress-shirt"]).toBeGreaterThan(1);
+      expect(prevCounts.oxfords).toBeGreaterThan(1);
+      expect(prevCounts.tie).toBeGreaterThan(1);
+      expect(prevCounts["pocket-square"]).toBeGreaterThan(1);
+    }
+  });
+
+  it("never assigns Bright pop vivid statement colors to formalwear items", () => {
+    const formalTypes = new Set<GarmentType>([
+      "suit",
+      "dress-shirt",
+      "oxfords",
+      "tie",
+      "pocket-square",
+    ]);
+    for (const formalType of formalTypes) {
+      expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(formalType)).toBe(false);
+    }
+
+    const formalHeavyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "2-weeks",
+      },
+      climate: "four-season",
+    };
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const colorAppetite of COLOR_APPETITES) {
+        for (const harmony of PALETTE_HARMONIES) {
+          const tuning = { vibrancy: "vivid" as const, harmony };
+          const resolved = resolvePalette(paletteId, colorAppetite, tuning);
+          const statementNames = new Set(
+            resolved.swatches
+              .filter((swatch) => swatch.isStatement)
+              .map((swatch) => swatch.name),
+          );
+
+          const items = buildStarterCapsule(
+            paletteId,
+            formalHeavyRoutine,
+            colorAppetite,
+            tuning,
+          );
+          const formalItems = items.filter((item) =>
+            formalTypes.has(item.garmentType),
+          );
+          expect(formalItems.length).toBeGreaterThan(0);
+          for (const item of formalItems) {
+            expect(statementNames.has(item.colorName)).toBe(false);
+          }
+
+          const statementItems = items.filter((item) =>
+            statementNames.has(item.colorName),
+          );
+          expect(statementItems.length).toBeLessThanOrEqual(MAX_VIVID_ITEMS);
+          for (const item of statementItems) {
+            expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(
+              true,
+            );
+          }
+        }
+      }
+    }
+  });
+
+  it("syncs formalwear non-destructively when toggling formal between never and rarely", () => {
+    const formalTypes: readonly GarmentType[] = [
+      "suit",
+      "dress-shirt",
+      "oxfords",
+      "tie",
+      "pocket-square",
+    ];
+    const baseRoutine = DEFAULT_STARTER_ROUTINE;
+    const formalRoutine: StarterRoutine = {
+      ...baseRoutine,
+      coverage: {
+        ...baseRoutine.coverage,
+        formal: "rarely",
+      },
+    };
+
+    const initialItems = buildStarterCapsule("mid-cool", baseRoutine);
+    expect(
+      initialItems.some((item) => formalTypes.includes(item.garmentType)),
+    ).toBe(false);
+
+    const addPlan = planRoutineSync(initialItems, "mid-cool", formalRoutine);
+    for (const formalType of formalTypes) {
+      expect(
+        addPlan.toAdd.filter((item) => item.garmentType === formalType),
+      ).toHaveLength(1);
+    }
+    expect(addPlan.toAdd.every((item) => item.status === "Need")).toBe(true);
+    expect(addPlan.toRemoveIds).toHaveLength(0);
+
+    // Mark suit Owned and oxfords Upgrade, leave dress-shirt/tie/pocket-square as Need
+    const itemsWithProtectedFormal = addPlan.nextItems.map((item) => {
+      if (item.garmentType === "suit") {
+        return { ...item, status: "Owned" as const };
+      }
+      if (item.garmentType === "oxfords") {
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
+
+    const retirePlan = planRoutineSync(
+      itemsWithProtectedFormal,
+      "mid-cool",
+      baseRoutine,
+    );
+    const removedSet = new Set(retirePlan.toRemoveIds);
+    const removedTypes = new Set(
+      itemsWithProtectedFormal
+        .filter((item) => removedSet.has(item.id))
+        .map((item) => item.garmentType),
+    );
+    expect(removedTypes).toEqual(
+      new Set(["dress-shirt", "tie", "pocket-square"]),
+    );
+
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.garmentType === "suit" && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(
+      retirePlan.nextItems.some(
+        (item) => item.garmentType === "oxfords" && item.status === "Upgrade",
+      ),
+    ).toBe(true);
+    expect(
+      retirePlan.nextItems.some((item) =>
+        ["dress-shirt", "tie", "pocket-square"].includes(item.garmentType),
+      ),
+    ).toBe(false);
+    expect(retirePlan.protectedSurplusCount).toBe(2);
   });
 });
