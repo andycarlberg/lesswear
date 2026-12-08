@@ -566,6 +566,20 @@ def _status_snapshot(cwd: Path) -> dict[str, FileState]:
     }
 
 
+_CLEAN = object()
+
+
+def _cleanup_worktree_path(root: Path, wt_path: Path) -> None:
+    """Remove a worktree directory and its git registration."""
+    wt_node_modules = wt_path / "node_modules"
+    if wt_node_modules.is_symlink():
+        wt_node_modules.unlink()
+    run_cmd(["git", "worktree", "remove", "--force", str(wt_path)], root)
+    if wt_path.exists():
+        shutil.rmtree(wt_path, ignore_errors=True)
+        run_cmd(["git", "worktree", "prune"], root)
+
+
 def create_worktree(paths: WorkflowPaths, label: str) -> Worktree:
     """Create a detached git worktree seeded with root's dirty/untracked state."""
     paths.worktrees_dir.mkdir(parents=True, exist_ok=True)
@@ -577,42 +591,40 @@ def create_worktree(paths: WorkflowPaths, label: str) -> Worktree:
     if code != 0:
         raise RuntimeError(f"git worktree add failed for {label}: {out}")
 
-    root_dirty = _status_snapshot(paths.root)
-    for rel, state in root_dirty.items():
-        src = paths.root / rel
-        dst = wt_path / rel
-        if state is None and not src.exists() and not src.is_symlink():
-            dst.unlink(missing_ok=True)
-        elif isinstance(state, tuple) and state[0] == "link":
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            dst.unlink(missing_ok=True)
-            os.symlink(state[1], dst)
-        elif isinstance(state, tuple) and state[0] == "file":
-            dst.parent.mkdir(parents=True, exist_ok=True)
-            if dst.is_symlink():
-                dst.unlink()
-            dst.write_bytes(state[1])
-            os.chmod(dst, src.stat().st_mode)
+    try:
+        root_dirty = _status_snapshot(paths.root)
+        for rel, state in root_dirty.items():
+            src = paths.root / rel
+            dst = wt_path / rel
+            if state is None and not src.exists() and not src.is_symlink():
+                dst.unlink(missing_ok=True)
+            elif isinstance(state, tuple) and state[0] == "link":
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                dst.unlink(missing_ok=True)
+                os.symlink(state[1], dst)
+            elif isinstance(state, tuple) and state[0] == "file":
+                dst.parent.mkdir(parents=True, exist_ok=True)
+                if dst.is_symlink():
+                    dst.unlink()
+                dst.write_bytes(state[1])
+                os.chmod(dst, src.stat().st_mode)
 
-    pre_status = _status_snapshot(wt_path)
+        pre_status = _status_snapshot(wt_path)
 
-    root_node_modules = paths.root / "node_modules"
-    wt_node_modules = wt_path / "node_modules"
-    if root_node_modules.exists() and not wt_node_modules.exists():
-        os.symlink(root_node_modules, wt_node_modules)
+        root_node_modules = paths.root / "node_modules"
+        wt_node_modules = wt_path / "node_modules"
+        if root_node_modules.exists() and not wt_node_modules.exists():
+            os.symlink(root_node_modules, wt_node_modules)
 
-    return Worktree(path=wt_path, pre_status=pre_status)
+        return Worktree(path=wt_path, pre_status=pre_status)
+    except BaseException:
+        _cleanup_worktree_path(paths.root, wt_path)
+        raise
 
 
 def remove_worktree(paths: WorkflowPaths, wt: Worktree) -> None:
     """Remove a worktree cleanly, including any shared node_modules symlink."""
-    wt_node_modules = wt.path / "node_modules"
-    if wt_node_modules.is_symlink():
-        wt_node_modules.unlink()
-    run_cmd(["git", "worktree", "remove", "--force", str(wt.path)], paths.root)
-    if wt.path.exists():
-        shutil.rmtree(wt.path, ignore_errors=True)
-        run_cmd(["git", "worktree", "prune"], paths.root)
+    _cleanup_worktree_path(paths.root, wt.path)
 
 
 def collect_worktree_changes(
@@ -624,11 +636,51 @@ def collect_worktree_changes(
     changed = sorted(
         p
         for p in set(wt.pre_status) | set(post_status)
-        if wt.pre_status.get(p) != post_status.get(p)
+        if wt.pre_status.get(p, _CLEAN) != post_status.get(p, _CLEAN)
     )
     in_scope = [p for p in changed if p in allowed_norm]
     out_of_scope = [p for p in changed if p not in allowed_norm]
     return in_scope, out_of_scope
+
+
+def _restore_root_escape(
+    root: Path, pre_root: dict[str, FileState], label: str
+) -> list[str]:
+    """Detect and revert any direct writes to `root` made outside a worktree."""
+    del label
+    post_root = _status_snapshot(root)
+    escaped = sorted(
+        p
+        for p in set(pre_root) | set(post_root)
+        if pre_root.get(p, _CLEAN) != post_root.get(p, _CLEAN)
+    )
+    for rel in escaped:
+        target = root / rel
+        orig = pre_root.get(rel, _CLEAN)
+        if target.is_symlink():
+            target.unlink()
+        if orig is _CLEAN:
+            tracked = run_cmd(
+                ["git", "--literal-pathspecs", "cat-file", "-e", f"HEAD:{rel}"],
+                root,
+            )
+            if tracked[0] == 0:
+                run_cmd(
+                    ["git", "--literal-pathspecs", "checkout", "HEAD", "--", rel],
+                    root,
+                )
+            else:
+                target.unlink(missing_ok=True)
+        elif orig is None:
+            target.unlink(missing_ok=True)
+        elif isinstance(orig, tuple) and orig[0] == "link":
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.unlink(missing_ok=True)
+            os.symlink(orig[1], target)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(orig[1])
+    return escaped
 
 
 def apply_worktree_changes(
@@ -653,6 +705,31 @@ def apply_worktree_changes(
 
 
 _SEVERITY_RANK = {"off": 0, "info": 1, "warn": 2, "error": 3}
+
+
+def _check_added_biome_value(value, entry: str, key: str = "") -> str | None:
+    if key == "overrides":
+        return f"biome overrides added: {entry}"
+    if key == "enabled" and value is False:
+        return f"biome feature disabled: {entry}"
+    if value == "off":
+        return f"biome rule added as off: {entry}"
+    if isinstance(value, dict):
+        if value.get("level") == "off":
+            return f"biome rule added as off: {entry}"
+        for k, v in value.items():
+            problem = _check_added_biome_value(v, f"{entry}.{k}", k)
+            if problem:
+                return problem
+    elif isinstance(value, list):
+        if key == "includes" and any(isinstance(x, str) and x.startswith("!") for x in value):
+            return f"biome exclusion added: {entry}"
+        for idx, item in enumerate(value):
+            if isinstance(item, dict):
+                problem = _check_added_biome_value(item, f"{entry}[{idx}]")
+                if problem:
+                    return problem
+    return None
 
 
 def _biome_weakening(pre: dict, post: dict, path: str = "") -> str | None:
@@ -687,6 +764,12 @@ def _biome_weakening(pre: dict, post: dict, path: str = "") -> str | None:
                 return f"biome rule weakened: {entry} ({pre_value} -> {post_level})"
         elif pre_value != post_value:
             return f"biome setting changed: {entry} ({pre_value!r} -> {post_value!r})"
+    for key, post_value in post.items():
+        if key == "$schema" or key in pre:
+            continue
+        problem = _check_added_biome_value(post_value, f"{path}{key}", key)
+        if problem:
+            return problem
     return None
 
 
@@ -787,7 +870,19 @@ async def orchestrate(
                 )
                 for order, wt in zip(ready, worktrees, strict=True)
             ]
-            results = await backend.run_orders(tasks)
+            batch_label = f"{run_label} batch {[o['id'] for o in ready]}"
+            pre_root = _status_snapshot(paths.root)
+            try:
+                results = await backend.run_orders(tasks)
+            except BaseException:
+                _restore_root_escape(paths.root, pre_root, batch_label)
+                raise
+            escaped = _restore_root_escape(paths.root, pre_root, batch_label)
+            if escaped:
+                raise RuntimeError(
+                    f"{batch_label} wrote directly to the root workspace outside its worktree: "
+                    f"{escaped}; root changes were reverted."
+                )
 
             failures: list[Exception] = []
             progressed = False
@@ -865,17 +960,28 @@ async def orchestrate(
         repair_label = f"{run_label} Repair {attempt + 1}"
         wt = create_worktree(paths, repair_label)
         try:
-            repair_summary = await backend.run_one(
-                f"Fix the {run_label} verification failures below.\n"
-                f"Project root: {wt.path}\n"
-                f"ONLY create or edit files in this exact list (nothing else): {', '.join(scoped_paths)}\n"
-                "Do NOT weaken Biome rules, TS flags, or existing invariant tests, and do NOT run git commit/push.\n\n"
-                f"Project judgment notes (.workflow/brain.md):\n{brain_text}\n\n"
-                f"{signal}",
-                tier="flash",
-                title=repair_label,
-                cwd=wt.path,
-            )
+            pre_root = _status_snapshot(paths.root)
+            try:
+                repair_summary = await backend.run_one(
+                    f"Fix the {run_label} verification failures below.\n"
+                    f"Project root: {wt.path}\n"
+                    f"ONLY create or edit files in this exact list (nothing else): {', '.join(scoped_paths)}\n"
+                    "Do NOT weaken Biome rules, TS flags, or existing invariant tests, and do NOT run git commit/push.\n\n"
+                    f"Project judgment notes (.workflow/brain.md):\n{brain_text}\n\n"
+                    f"{signal}",
+                    tier="flash",
+                    title=repair_label,
+                    cwd=wt.path,
+                )
+            except BaseException:
+                _restore_root_escape(paths.root, pre_root, repair_label)
+                raise
+            escaped = _restore_root_escape(paths.root, pre_root, repair_label)
+            if escaped:
+                raise RuntimeError(
+                    f"{repair_label} wrote directly to the root workspace outside its worktree: "
+                    f"{escaped}; root changes were reverted."
+                )
             in_scope, out_of_scope = collect_worktree_changes(wt, set(scoped_paths))
             if out_of_scope:
                 raise RuntimeError(
@@ -900,22 +1006,33 @@ async def orchestrate(
     reflect_scope = {"biome.json", "tests/invariants.test.ts", ".workflow/brain.md"}
     wt = create_worktree(paths, reflect_label)
     try:
-        reflect_out = await backend.run_one(
-            f"Perform an additive-only reflect pass for {run_label}.\n"
-            f"Project root: {wt.path}\n"
-            "Review the execution history and failure signals below.\n"
-            "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to tests/invariants.test.ts.\n"
-            "- NEVER delete or weaken existing rules/tests.\n"
-            "- Only update .workflow/brain.md for genuinely non-automatable aesthetic/domain judgment.\n"
-            "- If nothing needs updating, make no edits.\n"
-            "- IMPORTANT: When finished, you MUST reply with a short summary (or 'No rule changes needed.').\n\n"
-            f"Project judgment notes (.workflow/brain.md):\n{brain_text}\n\n"
-            f"Execution history:\n{chr(10).join(wave_history)}\n\n"
-            f"Failure signals:\n{chr(10).join(failure_signals) if failure_signals else 'None (clean pass).'}",
-            tier="pro",
-            title=reflect_label,
-            cwd=wt.path,
-        )
+        pre_root = _status_snapshot(paths.root)
+        try:
+            reflect_out = await backend.run_one(
+                f"Perform an additive-only reflect pass for {run_label}.\n"
+                f"Project root: {wt.path}\n"
+                "Review the execution history and failure signals below.\n"
+                "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to tests/invariants.test.ts.\n"
+                "- NEVER delete or weaken existing rules/tests.\n"
+                "- Only update .workflow/brain.md for genuinely non-automatable aesthetic/domain judgment.\n"
+                "- If nothing needs updating, make no edits.\n"
+                "- IMPORTANT: When finished, you MUST reply with a short summary (or 'No rule changes needed.').\n\n"
+                f"Project judgment notes (.workflow/brain.md):\n{brain_text}\n\n"
+                f"Execution history:\n{chr(10).join(wave_history)}\n\n"
+                f"Failure signals:\n{chr(10).join(failure_signals) if failure_signals else 'None (clean pass).'}",
+                tier="pro",
+                title=reflect_label,
+                cwd=wt.path,
+            )
+        except BaseException:
+            _restore_root_escape(paths.root, pre_root, reflect_label)
+            raise
+        escaped = _restore_root_escape(paths.root, pre_root, reflect_label)
+        if escaped:
+            raise RuntimeError(
+                f"{reflect_label} wrote directly to the root workspace outside its worktree: "
+                f"{escaped}; root changes were reverted."
+            )
         in_scope, out_of_scope = collect_worktree_changes(wt, reflect_scope)
         if out_of_scope:
             raise RuntimeError(
@@ -940,10 +1057,12 @@ async def orchestrate(
     additivity_problem: str | None = None
     if "biome.json" in in_scope:
         try:
-            additivity_problem = _biome_weakening(
-                json.loads(pre_biome),
-                json.loads(paths.biome.read_text(encoding="utf-8")),
-            )
+            pre_parsed = json.loads(pre_biome)
+            post_parsed = json.loads(paths.biome.read_text(encoding="utf-8"))
+            if not isinstance(pre_parsed, dict) or not isinstance(post_parsed, dict):
+                additivity_problem = "biome.json root must be a JSON object"
+            else:
+                additivity_problem = _biome_weakening(pre_parsed, post_parsed)
         except json.JSONDecodeError as exc:
             additivity_problem = f"biome.json no longer parses: {exc}"
 

@@ -147,6 +147,26 @@ class BiomeWeakeningTests(unittest.TestCase):
         }
         self.assertIn("weakened", run._biome_weakening(pre, obj_weakened))
 
+    def test_added_keys_in_biome(self) -> None:
+        pre = {"linter": {"rules": {"suspicious": {"noConsole": "error"}}}}
+
+        added_error = {"linter": {"rules": {"suspicious": {"noConsole": "error", "noVar": "error"}}}}
+        self.assertIsNone(run._biome_weakening(pre, added_error))
+
+        added_off = {"linter": {"rules": {"suspicious": {"noConsole": "error", "noVar": "off"}}}}
+        self.assertIn("off", run._biome_weakening(pre, added_off))
+
+        added_overrides = {
+            **pre,
+            "overrides": [{"includes": ["**"], "linter": {"enabled": False}}],
+        }
+        self.assertIn("overrides", run._biome_weakening(pre, added_overrides))
+
+        added_disabled = {
+            "linter": {"enabled": False, "rules": {"suspicious": {"noConsole": "error"}}}
+        }
+        self.assertIn("disabled", run._biome_weakening(pre, added_disabled))
+
 
 class CodeRabbitTests(unittest.TestCase):
     def test_missing_binary_skips(self) -> None:
@@ -212,6 +232,43 @@ class WorktreeLifecycleTests(unittest.TestCase):
                 run.remove_worktree(paths, wt)
 
             self.assertFalse(wt.path.exists())
+
+    def test_clean_tracked_deletion_and_head_restoration(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            # Delete to_delete.txt in root before creating worktree so wt starts with it deleted
+            (root / "to_delete.txt").unlink()
+
+            wt = run.create_worktree(paths, "del-restore")
+            try:
+                # Delete a clean tracked file (tracked.txt) and restore a previously deleted file (to_delete.txt)
+                (wt.path / "tracked.txt").unlink()
+                (wt.path / "to_delete.txt").write_text("bye\n", encoding="utf-8")
+
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt, {"tracked.txt", "to_delete.txt"}
+                )
+                self.assertEqual(in_scope, ["to_delete.txt", "tracked.txt"])
+                self.assertEqual(out_of_scope, [])
+
+                run.apply_worktree_changes(wt.path, root, in_scope)
+                self.assertFalse((root / "tracked.txt").exists())
+                self.assertEqual((root / "to_delete.txt").read_text(encoding="utf-8"), "bye\n")
+            finally:
+                run.remove_worktree(paths, wt)
+
+    def test_create_worktree_cleans_up_on_init_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            with mock.patch.object(run, "_status_snapshot", side_effect=RuntimeError("snap fail")):
+                with self.assertRaises(RuntimeError):
+                    run.create_worktree(paths, "init-fail")
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
+            worktree_list = _git(root, "worktree", "list", "--porcelain")
+            self.assertNotIn("init-fail", worktree_list)
 
 
 class OrchestrateTests(unittest.TestCase):
@@ -357,6 +414,93 @@ class OrchestrateTests(unittest.TestCase):
             )
             self.assertFalse(paths.backends.exists())
             run.main(["--issue", "4", "--dry-run", "--root", str(root)])
+
+    def test_reflect_non_object_biome_json_defers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            orig_biome = paths.biome.read_text(encoding="utf-8")
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-reflect",
+                        "issue": 5,
+                        "wave": 1,
+                        "title": "Reflect",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["f.txt"],
+                        "acceptance": "f.txt exists",
+                    }
+                ],
+            )
+
+            async def handler(item):
+                if isinstance(item, tuple) and item[0] == "one":
+                    cwd = item[4]
+                    (cwd / "biome.json").write_text("null\n", encoding="utf-8")
+                    return "wrote null"
+                (item.cwd / "f.txt").write_text("ok\n", encoding="utf-8")
+                return run.OrderResult(order_id="ord-reflect", summary="done")
+
+            real_run_cmd = run.run_cmd
+
+            def fake_run_cmd(cmd: list[str], cwd: Path) -> tuple[int, str]:
+                if cmd[0] == "pnpm":
+                    return (0, "")
+                return real_run_cmd(cmd, cwd)
+
+            with (
+                mock.patch.object(run, "run_cmd", side_effect=fake_run_cmd),
+                mock.patch.object(run, "run_coderabbit", return_value=("ok", "")),
+                mock.patch.object(run, "_invariant_passed_count", return_value=10),
+            ):
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=5), FakeBackend(handler))
+                )
+
+            self.assertEqual(paths.biome.read_text(encoding="utf-8"), orig_biome)
+            self.assertIn("Deferred Rule Proposal", paths.brain.read_text(encoding="utf-8"))
+
+    def test_direct_root_write_reverted_and_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-escape",
+                        "issue": 6,
+                        "wave": 1,
+                        "title": "Escape",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["e.txt"],
+                        "acceptance": "e.txt exists",
+                    }
+                ],
+            )
+
+            async def handler(task):
+                # Simulate an agent writing directly to root instead of task.cwd
+                (root / "tracked.txt").write_text("escaped\n", encoding="utf-8")
+                (root / "rogue.txt").write_text("escaped\n", encoding="utf-8")
+                return run.OrderResult(order_id="ord-escape", summary="escaped")
+
+            with self.assertRaises(RuntimeError) as ctx:
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=6), FakeBackend(handler))
+                )
+            self.assertIn("outside its worktree", str(ctx.exception))
+            self.assertEqual((root / "tracked.txt").read_text(encoding="utf-8"), "initial\n")
+            self.assertFalse((root / "rogue.txt").exists())
+            saved = {o["id"]: o["status"] for o in run.load_orders(paths)["orders"]}
+            self.assertEqual(saved, {"ord-escape": "pending"})
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
 
 
 if __name__ == "__main__":
