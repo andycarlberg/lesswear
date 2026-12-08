@@ -1,0 +1,363 @@
+"""Unit tests for the .workflow orchestrator (stdlib unittest only)."""
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+WORKFLOW_DIR = Path(__file__).resolve().parent
+if str(WORKFLOW_DIR) not in sys.path:
+    sys.path.insert(0, str(WORKFLOW_DIR))
+
+import run  # noqa: E402
+
+
+def _git(cwd: Path, *args: str) -> str:
+    proc = subprocess.run(
+        ["git", *args],
+        cwd=cwd,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        check=True,
+    )
+    return proc.stdout.strip()
+
+
+def _init_repo(root: Path) -> run.WorkflowPaths:
+    _git(root, "init")
+    _git(root, "config", "user.email", "test@example.com")
+    _git(root, "config", "user.name", "Test User")
+    (root / ".gitignore").write_text(".workflow/orders.json\n.workflow/.worktrees/\n", encoding="utf-8")
+    (root / "biome.json").write_text('{"linter": {"rules": {"recommended": true}}}\n', encoding="utf-8")
+    (root / "tests").mkdir(parents=True, exist_ok=True)
+    (root / "tests" / "invariants.test.ts").write_text("// invariants\n", encoding="utf-8")
+    (root / ".workflow").mkdir(parents=True, exist_ok=True)
+    (root / ".workflow" / "brain.md").write_text("# Brain\n", encoding="utf-8")
+    (root / "tracked.txt").write_text("initial\n", encoding="utf-8")
+    (root / "to_delete.txt").write_text("bye\n", encoding="utf-8")
+    (root / "link_target.txt").write_text("target\n", encoding="utf-8")
+    os.symlink("link_target.txt", root / "tracked_link")
+    _git(root, "add", ".")
+    _git(root, "commit", "-m", "initial")
+    return run.WorkflowPaths.from_root(root)
+
+
+class FakeBackend:
+    def __init__(self, handler):
+        self._handler = handler
+        self.logs: list[str] = []
+        self.phases: list[str] = []
+
+    def log(self, message: str) -> None:
+        self.logs.append(message)
+
+    def phase(self, title: str) -> None:
+        self.phases.append(title)
+
+    async def run_orders(self, tasks: list[run.OrderTask]) -> list[run.OrderResult]:
+        return [await self._handler(task) for task in tasks]
+
+    async def run_one(self, prompt: str, tier: str, title: str, cwd: Path) -> str:
+        return await self._handler(("one", prompt, tier, title, cwd))
+
+
+class ResolveTargetTests(unittest.TestCase):
+    def test_order_issue_wave_and_default(self) -> None:
+        label, pred = run.resolve_target(order="a")
+        self.assertEqual(label, "Order a")
+        self.assertTrue(pred({"id": "a"}))
+        self.assertFalse(pred({"id": "b"}))
+
+        label, pred = run.resolve_target(issue=42)
+        self.assertEqual(label, "Issue #42")
+        self.assertTrue(pred({"issue": 42}))
+        self.assertFalse(pred({"issue": 7}))
+
+        label, pred = run.resolve_target(wave=3)
+        self.assertEqual(label, "Wave 3")
+        self.assertTrue(pred({"wave": 3}))
+
+        label, pred = run.resolve_target()
+        self.assertEqual(label, "Wave 2")
+        self.assertTrue(pred({"wave": 2}))
+
+
+class NdjsonParsingTests(unittest.TestCase):
+    def test_final_text_error_text_and_session_id(self) -> None:
+        ndjson = "\n".join(
+            [
+                json.dumps({"type": "step_start", "sessionID": "ses_123"}),
+                json.dumps({"type": "text", "part": {"text": "first step"}}),
+                json.dumps({"type": "step_start", "sessionID": "ses_123"}),
+                json.dumps({"type": "text", "part": {"text": "final line 1"}}),
+                json.dumps({"type": "text", "part": {"text": "final line 2"}}),
+                "not-json",
+            ]
+        )
+        self.assertEqual(run._session_id(ndjson), "ses_123")
+        self.assertEqual(run._final_text(ndjson), "final line 1\nfinal line 2")
+        self.assertIsNone(run._error_text(ndjson))
+
+        err_ndjson = json.dumps(
+            {"type": "error", "sessionID": "ses_err", "part": {"text": "provider.no-route"}}
+        )
+        self.assertEqual(run._error_text(err_ndjson), "provider.no-route")
+
+
+class BiomeWeakeningTests(unittest.TestCase):
+    def test_biome_rules(self) -> None:
+        pre = {"linter": {"rules": {"suspicious": {"noConsole": "error", "noExplicitAny": "warn"}}}}
+
+        removed = {"linter": {"rules": {"suspicious": {"noConsole": "error"}}}}
+        self.assertIn("removed", run._biome_weakening(pre, removed))
+
+        weakened = {"linter": {"rules": {"suspicious": {"noConsole": "warn", "noExplicitAny": "warn"}}}}
+        self.assertIn("weakened", run._biome_weakening(pre, weakened))
+
+        tightened = {"linter": {"rules": {"suspicious": {"noConsole": "error", "noExplicitAny": "error"}}}}
+        self.assertIsNone(run._biome_weakening(pre, tightened))
+
+        obj_tightened = {
+            "linter": {
+                "rules": {
+                    "suspicious": {
+                        "noConsole": "error",
+                        "noExplicitAny": {"level": "error", "options": {}},
+                    }
+                }
+            }
+        }
+        self.assertIsNone(run._biome_weakening(pre, obj_tightened))
+
+        obj_weakened = {
+            "linter": {
+                "rules": {
+                    "suspicious": {
+                        "noConsole": "error",
+                        "noExplicitAny": {"level": "info", "options": {}},
+                    }
+                }
+            }
+        }
+        self.assertIn("weakened", run._biome_weakening(pre, obj_weakened))
+
+
+class CodeRabbitTests(unittest.TestCase):
+    def test_missing_binary_skips(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch("subprocess.run", side_effect=FileNotFoundError("no coderabbit")):
+                status, msg = run.run_coderabbit(root)
+            self.assertEqual(status, "skipped")
+            self.assertIn("not found", msg)
+
+    def test_zero_quota_skips(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with mock.patch.object(run, "_coderabbit_quota_remaining", return_value=0):
+                status, msg = run.run_coderabbit(root)
+            self.assertEqual(status, "skipped")
+            self.assertIn("quota exhausted", msg)
+
+
+class WorktreeLifecycleTests(unittest.TestCase):
+    def test_seeding_collection_and_application(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            # Dirty root state: modified tracked, untracked, deleted, and symlink
+            (root / "tracked.txt").write_text("dirty\n", encoding="utf-8")
+            (root / "untracked.txt").write_text("seed\n", encoding="utf-8")
+            (root / "to_delete.txt").unlink()
+            (root / "tracked_link").unlink()
+            os.symlink("tracked.txt", root / "tracked_link")
+
+            # Add a regular file that will be replaced by a symlink in the worktree
+            (root / "swap_me").write_text("regular\n", encoding="utf-8")
+            _git(root, "add", "swap_me")
+            _git(root, "commit", "-m", "add swap_me")
+
+            wt = run.create_worktree(paths, "test-wt")
+            try:
+                self.assertEqual((wt.path / "tracked.txt").read_text(encoding="utf-8"), "dirty\n")
+                self.assertEqual((wt.path / "untracked.txt").read_text(encoding="utf-8"), "seed\n")
+                self.assertFalse((wt.path / "to_delete.txt").exists())
+                self.assertEqual(os.readlink(wt.path / "tracked_link"), "tracked.txt")
+
+                # Worker makes in-scope and out-of-scope edits in worktree
+                (wt.path / "allowed.txt").write_text("ok\n", encoding="utf-8")
+                (wt.path / "swap_me").unlink()
+                os.symlink("allowed.txt", wt.path / "swap_me")
+                (wt.path / "forbidden.txt").write_text("nope\n", encoding="utf-8")
+
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt, {"allowed.txt", "swap_me"}
+                )
+                self.assertEqual(in_scope, ["allowed.txt", "swap_me"])
+                self.assertEqual(out_of_scope, ["forbidden.txt"])
+
+                run.apply_worktree_changes(wt.path, root, in_scope)
+                self.assertEqual((root / "allowed.txt").read_text(encoding="utf-8"), "ok\n")
+                self.assertTrue((root / "swap_me").is_symlink())
+                self.assertEqual(os.readlink(root / "swap_me"), "allowed.txt")
+                self.assertFalse((root / "forbidden.txt").exists())
+            finally:
+                run.remove_worktree(paths, wt)
+
+            self.assertFalse(wt.path.exists())
+
+
+class OrchestrateTests(unittest.TestCase):
+    def _write_orders(self, paths: run.WorkflowPaths, orders: list[dict]) -> None:
+        paths.orders.write_text(json.dumps({"orders": orders}, indent=2), encoding="utf-8")
+
+    def test_partial_batch_failure_preserves_passing_sibling(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-pass",
+                        "issue": 1,
+                        "wave": 1,
+                        "title": "Pass",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["pass.txt"],
+                        "acceptance": "pass.txt exists",
+                    },
+                    {
+                        "id": "ord-fail",
+                        "issue": 1,
+                        "wave": 1,
+                        "title": "Fail",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["fail.txt"],
+                        "acceptance": "fail.txt exists",
+                    },
+                ],
+            )
+
+            async def handler(task):
+                if task.order["id"] == "ord-pass":
+                    (task.cwd / "pass.txt").write_text("done\n", encoding="utf-8")
+                    return run.OrderResult(order_id="ord-pass", summary="wrote pass.txt")
+                (task.cwd / "fail.txt").write_text("partial\n", encoding="utf-8")
+                return run.OrderResult(order_id="ord-fail", error=RuntimeError("boom"))
+
+            with self.assertRaises(RuntimeError):
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=1), FakeBackend(handler))
+                )
+
+            self.assertTrue((root / "pass.txt").exists())
+            self.assertFalse((root / "fail.txt").exists())
+            saved = {o["id"]: o["status"] for o in run.load_orders(paths)["orders"]}
+            self.assertEqual(saved, {"ord-pass": "done", "ord-fail": "pending"})
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
+
+    def test_out_of_scope_edit_fails_without_touching_root(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-1",
+                        "issue": 2,
+                        "wave": 1,
+                        "title": "Sneaky",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["good.txt"],
+                        "acceptance": "good.txt exists",
+                    }
+                ],
+            )
+
+            async def handler(task):
+                (task.cwd / "good.txt").write_text("ok\n", encoding="utf-8")
+                (task.cwd / "tracked.txt").write_text("hijacked\n", encoding="utf-8")
+                return run.OrderResult(order_id="ord-1", summary="sneaky")
+
+            with self.assertRaises(RuntimeError) as ctx:
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=2), FakeBackend(handler))
+                )
+            self.assertIn("outside its owned paths", str(ctx.exception))
+            self.assertFalse((root / "good.txt").exists())
+            self.assertEqual((root / "tracked.txt").read_text(encoding="utf-8"), "initial\n")
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
+
+    def test_cancelled_error_cleans_up_worktrees(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-cancel",
+                        "issue": 3,
+                        "wave": 1,
+                        "title": "Cancel",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["c.txt"],
+                        "acceptance": "c.txt exists",
+                    }
+                ],
+            )
+
+            async def handler(task):
+                (task.cwd / "c.txt").write_text("partial\n", encoding="utf-8")
+                raise asyncio.CancelledError()
+
+            with self.assertRaises(asyncio.CancelledError):
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=3), FakeBackend(handler))
+                )
+            self.assertFalse((root / "c.txt").exists())
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
+
+    def test_dry_run_without_backends_json(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-dry",
+                        "issue": 4,
+                        "wave": 1,
+                        "title": "Dry",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["d.txt"],
+                        "acceptance": "d.txt exists",
+                    }
+                ],
+            )
+            self.assertFalse(paths.backends.exists())
+            run.main(["--issue", "4", "--dry-run", "--root", str(root)])
+
+
+if __name__ == "__main__":
+    unittest.main()

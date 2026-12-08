@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "bash": {
+      "git commit*": "deny",
+      "git push*": "deny",
+      "git -C * commit*": "deny",
+      "git -C * push*": "deny"
+    }
+  }
+}
