@@ -1,6 +1,7 @@
 import {
   type Category,
   type Climate,
+  DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   type DressTier,
   GARMENT_CATEGORY_BY_TYPE,
@@ -8,6 +9,7 @@ import {
   type GarmentType,
   type StarterRoutine,
   type TierCoverage,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export interface RoutineOption<T extends string> {
@@ -29,12 +31,42 @@ export interface GarmentPool {
 
 const KNITWEAR_POOL_TYPES = ["sweater", "quarter-zip", "cardigan"] as const;
 const COLD_CASUAL_TOP_POOL_TYPES = ["long-sleeve-tee", "henley"] as const;
+const TRACK_KNITWEAR_POOL_TYPES = ["sweater", "cardigan"] as const;
+const WOMENSWEAR_LOUNGE_BOTTOM_POOL_TYPES = ["leggings", "joggers"] as const;
+const GENDER_NEUTRAL_LOUNGE_BOTTOM_POOL_TYPES = [
+  "joggers",
+  "leggings",
+] as const;
 
 /** Interchangeable garment pools ordered from highest to lowest starter priority. */
 export const GARMENT_POOLS: readonly GarmentPool[] = [
   { id: "knitwear", types: KNITWEAR_POOL_TYPES },
   { id: "cold-casual-tops", types: COLD_CASUAL_TOP_POOL_TYPES },
 ];
+
+const WOMENSWEAR_GARMENT_POOLS: readonly GarmentPool[] = [
+  { id: "knitwear", types: TRACK_KNITWEAR_POOL_TYPES },
+  { id: "lounge-bottoms", types: WOMENSWEAR_LOUNGE_BOTTOM_POOL_TYPES },
+];
+
+const GENDER_NEUTRAL_GARMENT_POOLS: readonly GarmentPool[] = [
+  { id: "knitwear", types: TRACK_KNITWEAR_POOL_TYPES },
+  { id: "lounge-bottoms", types: GENDER_NEUTRAL_LOUNGE_BOTTOM_POOL_TYPES },
+];
+
+/** Returns interchangeable garment pools for the selected wardrobe track. */
+export function getGarmentPools(
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): readonly GarmentPool[] {
+  switch (track) {
+    case "womenswear":
+      return WOMENSWEAR_GARMENT_POOLS;
+    case "gender-neutral":
+      return GENDER_NEUTRAL_GARMENT_POOLS;
+    case "menswear":
+      return GARMENT_POOLS;
+  }
+}
 
 export const DEFAULT_STARTER_ROUTINE: StarterRoutine = {
   coverage: {
@@ -74,6 +106,76 @@ export const DRESS_TIER_OPTIONS: readonly DressTierOption[] = [
     hint: "Weddings, interviews & events — suit, dress shirt, oxfords, tie",
   },
 ];
+
+const WOMENSWEAR_DRESS_TIER_OPTIONS: readonly DressTierOption[] = [
+  {
+    value: "lounge",
+    label: "Lounge",
+    hint: "WFH & relaxing — leggings, joggers, lounge shorts, tees, hoodies",
+  },
+  {
+    value: "everyday",
+    label: "Everyday",
+    hint: "Errands & casual outings — jeans, tees, knit tops, day dresses, sneakers",
+  },
+  {
+    value: "smart-casual",
+    label: "Smart Casual",
+    hint: "Date nights & dinners — blouses, midi skirts, knitwear, loafers, trench",
+  },
+  {
+    value: "business-casual",
+    label: "Business Casual",
+    hint: "Office & meetings — trousers, blouses, work dresses, blazers, flats",
+  },
+  {
+    value: "formal",
+    label: "Formal",
+    hint: "Weddings, galas & events — formal dresses, heels, clutch; suit for 5d+",
+  },
+];
+
+const GENDER_NEUTRAL_DRESS_TIER_OPTIONS: readonly DressTierOption[] = [
+  {
+    value: "lounge",
+    label: "Lounge",
+    hint: "WFH & relaxing — joggers, leggings, lounge shorts, tees, hoodies",
+  },
+  {
+    value: "everyday",
+    label: "Everyday",
+    hint: "Errands & casual outings — jeans, tees, tank tops, knit tops, sneakers",
+  },
+  {
+    value: "smart-casual",
+    label: "Smart Casual",
+    hint: "Date nights & dinners — button-downs, knitwear, trousers, loafers, trench",
+  },
+  {
+    value: "business-casual",
+    label: "Business Casual",
+    hint: "Office & meetings — button-downs, trousers, blazers, loafers",
+  },
+  {
+    value: "formal",
+    label: "Formal",
+    hint: "Weddings, interviews & events — suit, button-down, loafers, scarf",
+  },
+];
+
+/** Returns dress-tier options with track-appropriate garment examples. */
+export function getDressTierOptions(
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): readonly DressTierOption[] {
+  switch (track) {
+    case "womenswear":
+      return WOMENSWEAR_DRESS_TIER_OPTIONS;
+    case "gender-neutral":
+      return GENDER_NEUTRAL_DRESS_TIER_OPTIONS;
+    case "menswear":
+      return DRESS_TIER_OPTIONS;
+  }
+}
 
 export const TIER_COVERAGE_OPTIONS: readonly RoutineOption<TierCoverage>[] = [
   { value: "never", label: "Never", hint: "0 days" },
@@ -169,19 +271,32 @@ function createZeroCounts(): Record<GarmentType, number> {
     shorts: 0,
     "lounge-shorts": 0,
     joggers: 0,
+    leggings: 0,
+    "midi-skirt": 0,
+    "day-dress": 0,
+    "work-dress": 0,
+    "formal-dress": 0,
     sneakers: 0,
     boots: 0,
     loafers: 0,
     "dress-shoes": 0,
     oxfords: 0,
+    flats: 0,
+    sandals: 0,
+    heels: 0,
     "crewneck-tee": 0,
     "long-sleeve-tee": 0,
+    "tank-top": 0,
+    "knit-top": 0,
     henley: 0,
     ocbd: 0,
+    "button-down": 0,
+    blouse: 0,
     flannel: 0,
     "short-sleeve-shirt": 0,
     polo: 0,
     "dress-shirt": 0,
+    turtleneck: 0,
     hoodie: 0,
     sweater: 0,
     "quarter-zip": 0,
@@ -191,10 +306,15 @@ function createZeroCounts(): Record<GarmentType, number> {
     suit: 0,
     jacket: 0,
     coat: 0,
+    "trench-coat": 0,
     belt: 0,
     watch: 0,
     sunglasses: 0,
     bag: 0,
+    tote: 0,
+    crossbody: 0,
+    clutch: 0,
+    scarf: 0,
     tie: 0,
     "pocket-square": 0,
   };
@@ -216,17 +336,46 @@ export function areRoutinesEqual(
   );
 }
 
-/**
- * Computes deterministic starting garment counts from 5-tier coverage
- * ("days to cover") and climate using internal wear rates and crossover pooling.
- */
-export function computeStarterCounts(
-  routine: StarterRoutine = DEFAULT_STARTER_ROUTINE,
-): Record<GarmentType, number> {
-  if (!hasActiveRoutineTier(routine)) {
-    return createZeroCounts();
+function computeHoodieCount(
+  lounge: TierCoverage,
+  everyday: TierCoverage,
+  l: number,
+  e: number,
+  cold: boolean,
+): number {
+  if (!cold) {
+    return isRegular(lounge) ? 1 : 0;
   }
+  if (!isActive(lounge) && !isRegular(everyday)) {
+    return 0;
+  }
+  return Math.min(
+    3,
+    Math.max(
+      1,
+      Math.ceil(blendPool(l, Math.floor(e * 0.5)) / WEARS_PER_WASH.hoodie),
+    ),
+  );
+}
 
+function computeBeltCount(routine: StarterRoutine): number {
+  const {
+    everyday,
+    "smart-casual": smart,
+    "business-casual": biz,
+    formal,
+  } = routine.coverage;
+  return isActive(everyday) ||
+    isActive(smart) ||
+    isActive(biz) ||
+    isActive(formal)
+    ? 1
+    : 0;
+}
+
+function computeMenswearCounts(
+  routine: StarterRoutine,
+): Record<GarmentType, number> {
   const lounge = routine.coverage.lounge;
   const everyday = routine.coverage.everyday;
   const smart = routine.coverage["smart-casual"];
@@ -283,6 +432,7 @@ export function computeStarterCounts(
   const knitCounts = distributeAcrossTypes(knitTotal, KNITWEAR_POOL_TYPES);
 
   return {
+    ...createZeroCounts(),
     // Bottoms
     "lounge-shorts":
       warm && isActive(lounge) ? Math.ceil(l / WEARS_PER_WASH.loungeShorts) : 0,
@@ -331,40 +481,44 @@ export function computeStarterCounts(
     "crewneck-tee":
       casualTopDays === 0
         ? 0
-        : routine.climate === "mostly-cold"
-          ? Math.max(1, Math.round(casualTopDays * 0.65))
-          : casualTopDays,
+        : Math.max(
+            1,
+            Math.round(
+              casualTopDays *
+                (routine.climate === "mostly-cold"
+                  ? 0.55
+                  : routine.climate === "four-season"
+                    ? 0.75
+                    : 0.85),
+            ),
+          ),
     "long-sleeve-tee": coldCasualTopCounts["long-sleeve-tee"],
     henley: coldCasualTopCounts.henley,
     flannel:
       cold && (isRegular(everyday) || isRegular(smart))
-        ? Math.min(
-            3,
-            Math.max(1, Math.ceil(blendPool(e, s) / WEARS_PER_WASH.flannel)),
-          )
+        ? Math.min(2, Math.max(1, Math.ceil(blendPool(e, s) / 5.5)))
         : 0,
     "short-sleeve-shirt":
       warm && (isRegular(everyday) || isRegular(smart))
-        ? Math.min(
-            4,
-            Math.max(
-              1,
-              Math.ceil(blendPool(e, s) / WEARS_PER_WASH.shortSleeveShirt),
-            ),
-          )
+        ? Math.min(3, Math.max(1, Math.ceil(blendPool(e, s) / 4.5)))
         : 0,
     ocbd:
       collaredDays === 0
         ? 0
-        : routine.climate === "mostly-cold"
-          ? Math.max(1, Math.ceil(collaredDays / WEARS_PER_WASH.ocbd))
-          : Math.max(1, Math.ceil((collaredDays * 0.65) / WEARS_PER_WASH.ocbd)),
+        : Math.max(
+            1,
+            Math.ceil(
+              (collaredDays *
+                (routine.climate === "mostly-cold" ? 0.8 : 0.55)) /
+                WEARS_PER_WASH.ocbd,
+            ),
+          ),
     polo:
       warm && (isRegular(smart) || isRegular(biz))
         ? Math.max(
             1,
             Math.ceil(
-              collaredDays * (routine.climate === "mostly-warm" ? 0.45 : 0.35),
+              collaredDays * (routine.climate === "mostly-warm" ? 0.4 : 0.3),
             ),
           )
         : 0,
@@ -373,21 +527,7 @@ export function computeStarterCounts(
       : 0,
 
     // Layers & Outerwear
-    hoodie: cold
-      ? isActive(lounge) || isRegular(everyday)
-        ? Math.min(
-            3,
-            Math.max(
-              1,
-              Math.ceil(
-                blendPool(l, Math.floor(e * 0.5)) / WEARS_PER_WASH.hoodie,
-              ),
-            ),
-          )
-        : 0
-      : isRegular(lounge)
-        ? 1
-        : 0,
+    hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
     sweater: knitCounts.sweater,
     "quarter-zip": knitCounts["quarter-zip"],
     cardigan: knitCounts.cardigan,
@@ -395,14 +535,14 @@ export function computeStarterCounts(
       cold && (isActive(everyday) || isRegular(smart)) ? (e >= 5 ? 2 : 1) : 0,
     blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
     suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
-    jacket: 1,
+    jacket:
+      isActive(lounge) || isActive(everyday) || isActive(smart) || isActive(biz)
+        ? 1
+        : 0,
     coat: cold ? 1 : 0,
 
     // Accessories
-    belt:
-      isActive(everyday) || isActive(smart) || isActive(biz) || isActive(formal)
-        ? 1
-        : 0,
+    belt: computeBeltCount(routine),
     watch:
       f >= 5 &&
       (isActive(lounge) ||
@@ -418,6 +558,387 @@ export function computeStarterCounts(
   };
 }
 
+function computeWomenswearCounts(
+  routine: StarterRoutine,
+): Record<GarmentType, number> {
+  const lounge = routine.coverage.lounge;
+  const everyday = routine.coverage.everyday;
+  const smart = routine.coverage["smart-casual"];
+  const biz = routine.coverage["business-casual"];
+  const formal = routine.coverage.formal;
+
+  const l = COVERAGE_DAYS[lounge];
+  const e = COVERAGE_DAYS[everyday];
+  const s = COVERAGE_DAYS[smart];
+  const b = COVERAGE_DAYS[biz];
+  const f = COVERAGE_DAYS[formal];
+
+  const warm = routine.climate !== "mostly-cold";
+  const cold = routine.climate !== "mostly-warm";
+
+  const dayDress =
+    warm && isActive(everyday)
+      ? e >= 9
+        ? !cold
+          ? 3
+          : 2
+        : e >= 5
+          ? !cold
+            ? 2
+            : 1
+          : 1
+      : 0;
+  const workDress =
+    isRegular(smart) || isActive(biz) ? (b >= 9 ? 3 : b >= 5 ? 2 : 1) : 0;
+  const formalDress = isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0;
+
+  // Apply dress displacement before pooling so counts stay monotonic across tier changes.
+  const effEveryday = isActive(everyday) ? Math.max(1, e - dayDress) : 0;
+  const effectiveCasualDays = blendPool(l, effEveryday);
+  const jeansDays = blendPool(effEveryday, Math.ceil(s * 0.5));
+
+  const effSmartWork = isActive(smart) ? Math.max(1, s - (s >= 2 ? 1 : 0)) : 0;
+  const effBizWork = isActive(biz)
+    ? Math.max(1, b - (b >= 9 ? 3 : b >= 5 ? 2 : 1))
+    : 0;
+  const workTopDays = blendPool(effSmartWork, effBizWork);
+
+  const loungeBottoms = !isActive(lounge)
+    ? { leggings: 0, joggers: 0 }
+    : !cold
+      ? {
+          leggings: Math.max(1, Math.ceil((l * 0.5) / WEARS_PER_WASH.joggers)),
+          joggers: 0,
+        }
+      : distributeAcrossTypes(
+          Math.ceil(l / WEARS_PER_WASH.joggers),
+          WOMENSWEAR_LOUNGE_BOTTOM_POOL_TYPES,
+        );
+
+  const knitCounts = !cold
+    ? {
+        sweater: 0,
+        cardigan: isActive(smart) || isActive(biz) ? 1 : 0,
+      }
+    : isActive(everyday) || isActive(smart) || isActive(biz)
+      ? distributeAcrossTypes(
+          Math.min(4, Math.max(2, b >= 5 || blendPool(s, b) >= 7 ? 3 : 2)),
+          TRACK_KNITWEAR_POOL_TYPES,
+        )
+      : { sweater: 0, cardigan: 0 };
+
+  const trenchCoat = s >= 5 || b >= 5 ? 1 : 0;
+
+  return {
+    ...createZeroCounts(),
+    // Bottoms
+    leggings: loungeBottoms.leggings,
+    joggers: loungeBottoms.joggers,
+    "lounge-shorts":
+      warm && isActive(lounge)
+        ? Math.max(
+            1,
+            Math.ceil((l * (!cold ? 0.5 : 0.4)) / WEARS_PER_WASH.loungeShorts),
+          )
+        : 0,
+    jeans:
+      isActive(everyday) || isActive(smart)
+        ? Math.min(3, Math.max(1, Math.ceil(jeansDays / 3.5)))
+        : 0,
+    trousers: isActive(biz)
+      ? b >= 5
+        ? Math.min(
+            4,
+            Math.max(2, Math.ceil((b * 0.6) / WEARS_PER_WASH.trousers)),
+          )
+        : 1
+      : s >= 5
+        ? 1
+        : 0,
+    shorts:
+      warm && (isActive(everyday) || isRegular(smart))
+        ? Math.min(
+            5,
+            Math.max(1, Math.ceil(effEveryday / WEARS_PER_WASH.shorts)),
+          )
+        : 0,
+    "midi-skirt": isRegular(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
+
+    // Dresses & One-Pieces
+    "day-dress": dayDress,
+    "work-dress": workDress,
+    "formal-dress": formalDress,
+
+    // Shoes
+    sneakers:
+      isActive(lounge) || isActive(everyday) || isActive(smart)
+        ? e >= 9
+          ? 2
+          : 1
+        : 0,
+    flats:
+      isActive(everyday) || isActive(smart) || isActive(biz)
+        ? b >= 9
+          ? 2
+          : 1
+        : 0,
+    sandals: warm && (isActive(everyday) || isActive(smart)) ? 1 : 0,
+    loafers: isRegular(smart) || isActive(biz) ? 1 : 0,
+    boots:
+      cold && (isActive(everyday) || isActive(smart) || isActive(biz)) ? 1 : 0,
+    heels: isActive(formal) || b >= 5 ? (f >= 5 ? 2 : 1) : 0,
+
+    // Base Tops
+    "crewneck-tee":
+      effectiveCasualDays === 0
+        ? 0
+        : Math.max(1, Math.round(effectiveCasualDays * (!warm ? 0.4 : 0.5))),
+    "long-sleeve-tee":
+      cold && effectiveCasualDays > 0
+        ? Math.max(1, Math.ceil(effectiveCasualDays * (warm ? 0.25 : 0.35)))
+        : 0,
+    "tank-top":
+      warm && effectiveCasualDays > 0
+        ? Math.max(1, Math.round(effectiveCasualDays * (!cold ? 0.35 : 0.25)))
+        : 0,
+    "knit-top":
+      isActive(everyday) || isActive(smart) || isActive(biz)
+        ? s >= 5 || b >= 5
+          ? 2
+          : 1
+        : 0,
+    "button-down":
+      isActive(smart) || isActive(biz) || f >= 5
+        ? Math.max(1, Math.ceil(workTopDays * 0.35 + (f >= 5 ? 1 : 0)))
+        : 0,
+    blouse:
+      isRegular(smart) || isActive(biz)
+        ? Math.max(1, Math.ceil(workTopDays * (warm ? 0.5 : 0.25)))
+        : 0,
+    turtleneck:
+      cold && (isActive(everyday) || isActive(smart) || isActive(biz))
+        ? !warm && (s >= 5 || b >= 5)
+          ? 2
+          : 1
+        : 0,
+
+    // Layers & Outerwear
+    hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
+    sweater: knitCounts.sweater,
+    cardigan: knitCounts.cardigan,
+    blazer: isRegular(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
+    suit: f >= 5 ? (f >= 9 ? 2 : 1) : 0,
+    jacket: l >= 5 || e >= 5 ? 1 : 0,
+    coat: cold ? 1 : 0,
+    "trench-coat": trenchCoat,
+
+    // Accessories
+    tote: isActive(everyday) || isActive(smart) || isActive(biz) ? 1 : 0,
+    crossbody: isActive(everyday) || isActive(smart) ? 1 : 0,
+    belt: computeBeltCount(routine),
+    scarf:
+      cold &&
+      (isActive(everyday) ||
+        isActive(smart) ||
+        isActive(biz) ||
+        isActive(formal))
+        ? 1
+        : 0,
+    sunglasses: 1,
+    watch:
+      f >= 5 &&
+      (isActive(lounge) ||
+        isActive(everyday) ||
+        isActive(smart) ||
+        isActive(biz))
+        ? 2
+        : 1,
+    clutch: isActive(formal) ? 1 : 0,
+  };
+}
+
+function computeGenderNeutralCounts(
+  routine: StarterRoutine,
+): Record<GarmentType, number> {
+  const lounge = routine.coverage.lounge;
+  const everyday = routine.coverage.everyday;
+  const smart = routine.coverage["smart-casual"];
+  const biz = routine.coverage["business-casual"];
+  const formal = routine.coverage.formal;
+
+  const l = COVERAGE_DAYS[lounge];
+  const e = COVERAGE_DAYS[everyday];
+  const s = COVERAGE_DAYS[smart];
+  const b = COVERAGE_DAYS[biz];
+  const f = COVERAGE_DAYS[formal];
+
+  const warm = routine.climate !== "mostly-cold";
+  const cold = routine.climate !== "mostly-warm";
+
+  const casualTopDays = blendPool(l, e);
+  const collaredDays = blendPool(s, b);
+  const buttonDownDays = blendPool(collaredDays, f);
+  const jeansDays = blendPool(e, Math.ceil(s * 0.5));
+  const trousersDays = blendPool(Math.ceil(e * 0.4), collaredDays);
+
+  const loungeBottoms =
+    !isActive(lounge) || !cold
+      ? { joggers: 0, leggings: 0 }
+      : distributeAcrossTypes(
+          Math.ceil(l / WEARS_PER_WASH.joggers),
+          GENDER_NEUTRAL_LOUNGE_BOTTOM_POOL_TYPES,
+        );
+
+  const knitTotal = cold
+    ? isActive(everyday) || isActive(smart) || isActive(biz)
+      ? Math.min(
+          4,
+          Math.max(
+            1,
+            Math.ceil(
+              blendPool(Math.floor(e * 0.4), collaredDays) /
+                WEARS_PER_WASH.sweater,
+            ),
+          ),
+        )
+      : 0
+    : isRegular(smart) || isRegular(biz)
+      ? 1
+      : 0;
+  const knitCounts = distributeAcrossTypes(
+    knitTotal,
+    TRACK_KNITWEAR_POOL_TYPES,
+  );
+  const trenchCoat = s >= 5 || b >= 5 ? 1 : 0;
+
+  return {
+    ...createZeroCounts(),
+    // Bottoms (pants-only)
+    joggers: loungeBottoms.joggers,
+    leggings: loungeBottoms.leggings,
+    "lounge-shorts":
+      warm && isActive(lounge)
+        ? Math.max(
+            1,
+            Math.ceil((l * (!cold ? 1.0 : 0.5)) / WEARS_PER_WASH.loungeShorts),
+          )
+        : 0,
+    jeans:
+      isActive(everyday) || isActive(smart)
+        ? Math.min(3, Math.max(1, Math.ceil(jeansDays / 4.0)))
+        : 0,
+    trousers:
+      isRegular(everyday) || isActive(smart) || isActive(biz)
+        ? Math.min(5, Math.max(1, Math.ceil(trousersDays / 3.0)))
+        : 0,
+    shorts:
+      warm && (isActive(everyday) || isRegular(smart))
+        ? Math.min(5, Math.max(1, Math.ceil(jeansDays / WEARS_PER_WASH.shorts)))
+        : 0,
+
+    // Shoes
+    sneakers:
+      isActive(lounge) || isActive(everyday) || isActive(smart)
+        ? l + e >= SNEAKER_ROTATION_THRESHOLD_DAYS
+          ? 2
+          : 1
+        : 0,
+    boots:
+      cold && (isActive(everyday) || isActive(smart) || isActive(biz)) ? 1 : 0,
+    sandals: warm && (isActive(everyday) || isActive(smart)) ? 1 : 0,
+    loafers:
+      isRegular(smart) || isActive(biz) || isActive(formal)
+        ? f >= 5
+          ? 2
+          : 1
+        : 0,
+
+    // Base Tops
+    "crewneck-tee":
+      casualTopDays === 0
+        ? 0
+        : !warm
+          ? Math.max(1, Math.round(casualTopDays * 0.55))
+          : Math.max(1, Math.round(casualTopDays * 0.7)),
+    "long-sleeve-tee":
+      cold && casualTopDays > 0
+        ? Math.max(1, Math.round(casualTopDays * (warm ? 0.35 : 0.45)))
+        : 0,
+    "tank-top":
+      warm && casualTopDays > 0
+        ? Math.max(1, Math.round(casualTopDays * (!cold ? 0.4 : 0.3)))
+        : 0,
+    "knit-top":
+      isActive(everyday) || isActive(smart) || isActive(biz)
+        ? e >= 5 || s >= 5 || b >= 5
+          ? 2
+          : 1
+        : 0,
+    "button-down":
+      buttonDownDays === 0
+        ? 0
+        : Math.max(1, Math.ceil(buttonDownDays * (warm ? 0.65 : 0.75))),
+    turtleneck:
+      cold && (isActive(everyday) || isActive(smart) || isActive(biz))
+        ? !warm && (s >= 5 || b >= 5)
+          ? 2
+          : 1
+        : 0,
+
+    // Layers & Outerwear
+    hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
+    sweater: knitCounts.sweater,
+    cardigan: knitCounts.cardigan,
+    blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
+    suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
+    jacket: l >= 5 || e >= 5 ? 1 : 0,
+    coat: cold ? 1 : 0,
+    "trench-coat": trenchCoat,
+
+    // Accessories
+    belt: computeBeltCount(routine),
+    watch:
+      f >= 5 &&
+      (isActive(lounge) ||
+        isActive(everyday) ||
+        isActive(smart) ||
+        isActive(biz))
+        ? 2
+        : 1,
+    sunglasses: 1,
+    tote: isActive(everyday) || isActive(smart) || isActive(biz) ? 1 : 0,
+    crossbody:
+      isActive(lounge) || isActive(everyday) || isActive(smart) ? 1 : 0,
+    scarf:
+      (cold && (isActive(everyday) || isActive(smart) || isActive(biz))) ||
+      isActive(formal)
+        ? 1
+        : 0,
+  };
+}
+
+/**
+ * Computes deterministic starting garment counts from 5-tier coverage
+ * ("days to cover") and climate using internal wear rates and crossover pooling.
+ */
+export function computeStarterCounts(
+  routine: StarterRoutine = DEFAULT_STARTER_ROUTINE,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): Record<GarmentType, number> {
+  if (!hasActiveRoutineTier(routine)) {
+    return createZeroCounts();
+  }
+
+  switch (track) {
+    case "womenswear":
+      return computeWomenswearCounts(routine);
+    case "gender-neutral":
+      return computeGenderNeutralCounts(routine);
+    case "menswear":
+      return computeMenswearCounts(routine);
+  }
+}
+
 export interface StarterCapsuleSummary {
   readonly total: number;
   readonly byCategory: Record<Category, number>;
@@ -426,13 +947,15 @@ export interface StarterCapsuleSummary {
 /** Summarizes total and per-category starting piece counts for a routine. */
 export function summarizeStarterCapsule(
   routine: StarterRoutine = DEFAULT_STARTER_ROUTINE,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): StarterCapsuleSummary {
-  const counts = computeStarterCounts(routine);
+  const counts = computeStarterCounts(routine, track);
   const byCategory: Record<Category, number> = {
-    Bottoms: 0,
-    Shoes: 0,
     "Base Tops": 0,
+    Bottoms: 0,
+    "Dresses & One-Pieces": 0,
     "Layers & Outerwear": 0,
+    Shoes: 0,
     Accessories: 0,
   };
 

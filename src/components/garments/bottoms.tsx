@@ -11,7 +11,9 @@ type BottomsGarmentType =
   | "trousers"
   | "shorts"
   | "lounge-shorts"
-  | "joggers";
+  | "joggers"
+  | "leggings"
+  | "midi-skirt";
 
 function createGarmentGeometry(
   outlinePath: string,
@@ -138,6 +140,26 @@ export const BOTTOMS_GEOMETRY: Record<BottomsGarmentType, GarmentGeometry> = {
       "M 36.5 95 L 49.5 95 M 70.5 95 L 83.5 95",
       "M 41 97 L 41 101 M 45 97 L 45 101",
       "M 75 97 L 75 101 M 79 97 L 79 101",
+    ].join(" "),
+  ),
+  leggings: createGarmentGeometry(
+    "M 38 14 Q 60 15.5 82 14 Q 85.5 25 86 35 Q 84 62 79 104 L 69 104 Q 66.5 64 62.5 44 Q 60 42.5 57.5 44 Q 53.5 64 51 104 L 41 104 Q 36 62 34 35 Q 34.5 25 38 14 Z",
+    [
+      "M 35.7 22.6 Q 60 24.2 84.3 22.6",
+      "M 60 24 L 60 43",
+      "M 41.3 100.5 L 50.8 100.5",
+      "M 69.2 100.5 L 78.7 100.5",
+    ].join(" "),
+  ),
+  "midi-skirt": createGarmentGeometry(
+    "M 39 18 Q 60 19.5 81 18 Q 82.5 28 86 42 Q 91 68 95 95 Q 60 102 25 95 Q 29 68 34 42 Q 37.5 28 39 18 Z",
+    [
+      "M 38.1 23.3 Q 60 25 81.9 23.3",
+      "M 46 30 Q 43 58 38 89",
+      "M 55 31 Q 54 60 52 92",
+      "M 65 31 Q 66 60 68 92",
+      "M 74 30 Q 77 58 82 89",
+      "M 25.4 92 Q 60 99 94.6 92",
     ].join(" "),
   ),
 };

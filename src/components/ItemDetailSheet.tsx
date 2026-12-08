@@ -24,13 +24,16 @@ import type {
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
 import { cn } from "@/lib/utils";
+import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
   type Category,
   type CategorySizes,
   type ColorPalette,
+  DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
+  GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
   ITEM_STATUSES,
@@ -38,6 +41,7 @@ import {
   SEASONS,
   type Season,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export interface ItemDetailSheetProps {
@@ -46,6 +50,7 @@ export interface ItemDetailSheetProps {
   item: WardrobeItem | null;
   activePalette: ColorPalette;
   categorySizes?: CategorySizes | undefined;
+  wardrobeTrack?: WardrobeTrack | undefined;
   onSaveNew: (item: NewWardrobeItem) => void;
   onUpdateItem: (id: string, updates: WardrobeItemPatch) => void;
   onSetStatus: (id: string, status: ItemStatus) => void;
@@ -77,6 +82,9 @@ const GARMENT_TYPES_BY_CATEGORY: Record<Category, readonly GarmentType[]> = {
   Bottoms: GARMENT_TYPES.filter(
     (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Bottoms",
   ),
+  "Dresses & One-Pieces": GARMENT_TYPES.filter(
+    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Dresses & One-Pieces",
+  ),
   Shoes: GARMENT_TYPES.filter(
     (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Shoes",
   ),
@@ -91,13 +99,59 @@ const GARMENT_TYPES_BY_CATEGORY: Record<Category, readonly GarmentType[]> = {
   ),
 };
 
-function getFirstGarmentType(category: Category): GarmentType {
-  return GARMENT_TYPES_BY_CATEGORY[category][0] ?? "jeans";
+function getVisibleSilhouettes(
+  category: Category,
+  wardrobeTrack: WardrobeTrack,
+  showAllStyles: boolean,
+  selectedGarmentType?: GarmentType,
+): {
+  silhouettes: readonly GarmentType[];
+  hasHiddenStyles: boolean;
+} {
+  const allInCategory = GARMENT_TYPES_BY_CATEGORY[category];
+  const baseTrackMatches = allInCategory.filter((type) =>
+    GARMENT_TRACKS_BY_TYPE[type].includes(wardrobeTrack),
+  );
+  // Fall back to all silhouettes when the track has 0 items in this category
+  // (e.g., menswear/gender-neutral in Dresses & One-Pieces).
+  if (baseTrackMatches.length === 0) {
+    return { silhouettes: allInCategory, hasHiddenStyles: false };
+  }
+  const trackInCategory =
+    selectedGarmentType !== undefined &&
+    allInCategory.includes(selectedGarmentType) &&
+    !baseTrackMatches.includes(selectedGarmentType)
+      ? allInCategory.filter(
+          (type) =>
+            GARMENT_TRACKS_BY_TYPE[type].includes(wardrobeTrack) ||
+            type === selectedGarmentType,
+        )
+      : baseTrackMatches;
+  const hasHiddenStyles =
+    trackInCategory.length > 0 && trackInCategory.length < allInCategory.length;
+  return {
+    silhouettes: showAllStyles ? allInCategory : trackInCategory,
+    hasHiddenStyles,
+  };
+}
+
+function getFirstGarmentType(
+  category: Category,
+  wardrobeTrack: WardrobeTrack,
+  showAllStyles: boolean,
+): GarmentType {
+  const { silhouettes } = getVisibleSilhouettes(
+    category,
+    wardrobeTrack,
+    showAllStyles,
+  );
+  return silhouettes[0] ?? "jeans";
 }
 
 function createDraft(
   item: WardrobeItem | null,
   activePalette: ColorPalette,
+  wardrobeTrack: WardrobeTrack,
 ): ItemDraft {
   if (item !== null) {
     return {
@@ -118,7 +172,7 @@ function createDraft(
   return {
     title: "",
     category: defaultCategory,
-    garmentType: getFirstGarmentType(defaultCategory),
+    garmentType: getFirstGarmentType(defaultCategory, wardrobeTrack, false),
     colorName: defaultSwatch.name,
     colorHex: defaultSwatch.hex,
     season: SEASONS[0],
@@ -134,6 +188,7 @@ export function ItemDetailSheet({
   item,
   activePalette,
   categorySizes,
+  wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   onSaveNew,
   onUpdateItem,
   onSetStatus,
@@ -142,23 +197,25 @@ export function ItemDetailSheet({
   const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   const [draft, setDraft] = useState<ItemDraft>(() =>
-    createDraft(item, activePalette),
+    createDraft(item, activePalette, wardrobeTrack),
   );
   const [validationError, setValidationError] =
     useState<ValidationError | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
+  const [showAllStyles, setShowAllStyles] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
     if (open) {
-      const nextDraft = createDraft(item, activePalette);
+      const nextDraft = createDraft(item, activePalette, wardrobeTrack);
       setDraft(nextDraft);
       setValidationError(null);
       setDeleteDialogOpen(false);
       setColorPickerOpen(item === null);
+      setShowAllStyles(false);
     }
   }
 
@@ -172,7 +229,13 @@ export function ItemDetailSheet({
   const errorId = `${fieldIdPrefix}-error`;
 
   const isEditMode = item !== null;
-  const silhouettesInCategory = GARMENT_TYPES_BY_CATEGORY[draft.category];
+  const { silhouettes: silhouettesInCategory, hasHiddenStyles } =
+    getVisibleSilhouettes(
+      draft.category,
+      wardrobeTrack,
+      showAllStyles,
+      draft.garmentType,
+    );
   const trimmedColorLabel = draft.colorName.trim();
   const savedCategorySize = getCategorySize(categorySizes, draft.category);
 
@@ -192,7 +255,7 @@ export function ItemDetailSheet({
         category: nextCategory,
         garmentType: belongsToNext
           ? prev.garmentType
-          : getFirstGarmentType(nextCategory),
+          : getFirstGarmentType(nextCategory, wardrobeTrack, showAllStyles),
       };
     });
   }
@@ -454,6 +517,18 @@ export function ItemDetailSheet({
                   );
                 })}
               </div>
+              {hasHiddenStyles ? (
+                <button
+                  type="button"
+                  aria-pressed={showAllStyles}
+                  onClick={() => setShowAllStyles((prev) => !prev)}
+                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-hairline bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                >
+                  {showAllStyles
+                    ? `Show ${getWardrobeTrackLabel(wardrobeTrack)} styles`
+                    : "Show all styles"}
+                </button>
+              ) : null}
             </fieldset>
 
             <fieldset className="space-y-3">

@@ -615,12 +615,12 @@ def create_worktree(paths: WorkflowPaths, label: str) -> Worktree:
                 dst.write_bytes(state[1])
                 os.chmod(dst, src.stat().st_mode)
 
-        pre_status = _status_snapshot(wt_path)
-
         root_node_modules = paths.root / "node_modules"
         wt_node_modules = wt_path / "node_modules"
         if root_node_modules.exists() and not wt_node_modules.exists():
             os.symlink(root_node_modules, wt_node_modules)
+
+        pre_status = _status_snapshot(wt_path)
 
         return Worktree(path=wt_path, pre_status=pre_status)
     except BaseException:

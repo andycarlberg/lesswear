@@ -5,7 +5,15 @@ import type {
   GarmentOutlineProps,
 } from "./types";
 
-type ShoeType = "sneakers" | "boots" | "loafers" | "dress-shoes" | "oxfords";
+type ShoeType =
+  | "sneakers"
+  | "boots"
+  | "loafers"
+  | "dress-shoes"
+  | "oxfords"
+  | "flats"
+  | "sandals"
+  | "heels";
 
 function createShoeGeometry(
   silhouettePath: string,
@@ -53,6 +61,21 @@ const DRESS_SHOES_SILHOUETTE =
 
 const OXFORDS_SILHOUETTE =
   "M 22 47 C 19 56 19 65 20 74 L 20 77 L 38 77 L 39.5 73.5 C 46 73.5 52 74 58 74.5 L 96 74.5 Q 102 74.5 102 70.5 C 102 66 93 61.5 78 58.5 L 53 46.5 Q 50 45.5 48 48 C 41 55 30 55 24 47.5 Q 23 46 22 47 Z";
+
+const FLATS_SILHOUETTE =
+  "M 21 53 C 18.5 60 19 68 20 73.5 L 20 76 L 35 76 L 36 74.5 L 96 74.5 Q 102 74.5 102 71 C 102 66.5 93 63.5 78 62 C 65 61 52 63.5 38 61.5 C 30 60 25 57 22 53 Q 21.5 52.2 21 53 Z";
+
+const SANDALS_SOLE_PATH =
+  "M 19 73 Q 58 75 100 73.5 Q 102 73.5 102 76 Q 102 79 96 79 L 22 79 Q 19 79 19 76 Z";
+
+const SANDALS_ANKLE_STRAP_PATH =
+  "M 20.5 73.2 L 20.5 48 Q 20.5 45.5 23 45.5 L 45.5 46 Q 48 46.2 48 48.5 Q 48 50.8 45.5 50.8 L 25.5 50.3 L 25.5 73.2 Z";
+
+const SANDALS_FOREFOOT_STRAP_PATH =
+  "M 65.5 73.8 L 71.5 59.5 Q 75 58 79 60 L 74.5 73.8 Z";
+
+const HEELS_SILHOUETTE =
+  "M 23 39 C 20 48 20 58 22 65 L 20 86 L 31 86 L 32.5 69 C 42 68 53 77 65 86 L 95 86 Q 102 86 102 82.5 C 102 79 92 75 76 72 C 62 69 49 67 37 57 C 31 52 26.5 46 24.5 39 Q 24 38 23 39 Z";
 
 export const SHOES_GEOMETRY: Record<ShoeType, GarmentGeometry> = {
   sneakers: createShoeGeometry(
@@ -399,6 +422,172 @@ export const SHOES_GEOMETRY: Record<ShoeType, GarmentGeometry> = {
           y1="60.3"
           x2="85.5"
           y2="71.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  ),
+  flats: createShoeGeometry(
+    FLATS_SILHOUETTE,
+    ({ stroke, strokeWidth }: GarmentDetailProps) => (
+      <>
+        <path
+          d="M 20 72.5 L 101 72.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 22 56.5 C 28 62.5 39 64.5 52 65.5 C 63 66.2 72 64.5 79 62.2"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 78 62 C 76 66 77 70 80 72.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  ),
+  sandals: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={`${SANDALS_SOLE_PATH} ${SANDALS_ANKLE_STRAP_PATH} ${SANDALS_FOREFOOT_STRAP_PATH}`}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: ({
+      stroke,
+      strokeWidth,
+      strokeDasharray,
+    }: GarmentOutlineProps) => (
+      <>
+        <path
+          d={SANDALS_SOLE_PATH}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={strokeDasharray}
+        />
+        <path
+          d={SANDALS_ANKLE_STRAP_PATH}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={strokeDasharray}
+        />
+        <path
+          d={SANDALS_FOREFOOT_STRAP_PATH}
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeDasharray={strokeDasharray}
+        />
+      </>
+    ),
+    renderDetail: ({ stroke, strokeWidth }: GarmentDetailProps) => (
+      <>
+        <path
+          d="M 20 75.8 L 101 75.8"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <line
+          x1="34"
+          y1="75.8"
+          x2="34"
+          y2="79"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 24.5 45.6 Q 35 42 45 46"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <rect
+          x="41"
+          y="46.4"
+          width="3.5"
+          height="3.8"
+          rx="0.8"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 70.5 73.5 L 75 61"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </>
+    ),
+  },
+  heels: createShoeGeometry(
+    HEELS_SILHOUETTE,
+    ({ stroke, strokeWidth }: GarmentDetailProps) => (
+      <>
+        <path
+          d="M 24.5 44 C 29.5 52.5 38 61.5 51 67 C 60 70.5 68 71.5 76 72"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 20.3 83.5 L 31.2 83.5"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 62 84 L 101 84"
+          fill="none"
+          stroke={stroke}
+          strokeWidth={strokeWidth}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M 22 66.5 Q 27.5 67.5 32.5 69"
           fill="none"
           stroke={stroke}
           strokeWidth={strokeWidth}

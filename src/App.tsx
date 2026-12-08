@@ -15,7 +15,7 @@ import { resolvePalette } from "@/data/palettes";
 import { useStorageSync } from "@/hooks/useStorageSync";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
-import type { WardrobeItem } from "@/types/wardrobe";
+import { DEFAULT_WARDROBE_TRACK, type WardrobeItem } from "@/types/wardrobe";
 
 type AppTab = "wardrobe" | "profile";
 type SheetMode = "closed" | "create" | "edit";
@@ -181,6 +181,7 @@ function WardrobeApp() {
         ) : null}
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
+          initialWardrobeTrack={state.profile.wardrobeTrack}
           initialColorAppetite={state.profile.colorAppetite}
           initialVibrancy={state.profile.paletteVibrancy}
           initialHarmony={state.profile.paletteHarmony}
@@ -289,6 +290,7 @@ function WardrobeApp() {
         onOpenChange={handleSheetOpenChange}
         item={selectedItem}
         activePalette={activePalette}
+        wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
         categorySizes={state.profile.categorySizes}
         onSaveNew={addItem}
         onUpdateItem={updateItem}

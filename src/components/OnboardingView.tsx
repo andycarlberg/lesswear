@@ -18,9 +18,14 @@ import {
 } from "@/lib/scheduleSizing";
 import { cn } from "@/lib/utils";
 import {
+  getPreviewGarmentTypes,
+  WARDROBE_TRACK_OPTIONS,
+} from "@/lib/wardrobeTracks";
+import {
   type ColorAppetite,
   type ColorPalette,
   type ColorSwatch,
+  DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORIES,
   GARMENT_LABEL_BY_TYPE,
   type GarmentType,
@@ -30,10 +35,12 @@ import {
   type PaletteVibrancy,
   type RecommenderAnswers,
   type StarterRoutine,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export interface OnboardingViewProps {
   initialPaletteId: PaletteId;
+  initialWardrobeTrack?: WardrobeTrack | undefined;
   initialColorAppetite?: ColorAppetite | undefined;
   initialVibrancy?: PaletteVibrancy | undefined;
   initialHarmony?: PaletteHarmony | undefined;
@@ -46,6 +53,7 @@ export interface OnboardingViewProps {
     paletteGuideAnswers?: RecommenderAnswers,
     paletteVibrancy?: PaletteVibrancy,
     paletteHarmony?: PaletteHarmony,
+    wardrobeTrack?: WardrobeTrack,
   ) => void;
   onStartEmpty: (
     paletteId: PaletteId,
@@ -54,6 +62,7 @@ export interface OnboardingViewProps {
     paletteGuideAnswers?: RecommenderAnswers,
     paletteVibrancy?: PaletteVibrancy,
     paletteHarmony?: PaletteHarmony,
+    wardrobeTrack?: WardrobeTrack,
   ) => void;
 }
 
@@ -81,29 +90,43 @@ function pickSwatch(
 
 function getPalettePreviewSamples(
   palette: ColorPalette,
+  track: WardrobeTrack,
 ): readonly PreviewSample[] {
   const firstSwatch = palette.swatches[0] ?? FALLBACK_SWATCH;
   const anchors = palette.swatches.filter((swatch) => swatch.role === "anchor");
   const tops = palette.swatches.filter((swatch) => swatch.role === "top");
+  const accents = palette.swatches.filter((swatch) => swatch.role === "accent");
+  const garmentTypes = getPreviewGarmentTypes(track);
 
-  return [
-    {
-      garmentType: "ocbd",
-      swatch: pickSwatch(tops, 0, firstSwatch),
-    },
-    {
-      garmentType: "chinos",
-      swatch: pickSwatch(anchors, 2, firstSwatch),
-    },
-    {
-      garmentType: "jacket",
-      swatch: pickSwatch(anchors, 0, firstSwatch),
-    },
-    {
-      garmentType: "sneakers",
-      swatch: pickSwatch(tops, 1, firstSwatch),
-    },
-  ];
+  const swatchesByTrack: Record<
+    WardrobeTrack,
+    readonly [ColorSwatch, ColorSwatch, ColorSwatch, ColorSwatch]
+  > = {
+    menswear: [
+      pickSwatch(tops, 0, firstSwatch),
+      pickSwatch(anchors, 2, firstSwatch),
+      pickSwatch(anchors, 0, firstSwatch),
+      pickSwatch(tops, 1, firstSwatch),
+    ],
+    womenswear: [
+      pickSwatch(tops, 0, firstSwatch),
+      pickSwatch(anchors, 1, firstSwatch),
+      pickSwatch(accents, 0, pickSwatch(anchors, 0, firstSwatch)),
+      pickSwatch(anchors, 3, pickSwatch(anchors, 0, firstSwatch)),
+    ],
+    "gender-neutral": [
+      pickSwatch(tops, 0, firstSwatch),
+      pickSwatch(anchors, 2, firstSwatch),
+      pickSwatch(anchors, 0, firstSwatch),
+      pickSwatch(anchors, 3, pickSwatch(anchors, 1, firstSwatch)),
+    ],
+  };
+
+  const swatches = swatchesByTrack[track];
+  return garmentTypes.map((garmentType, index) => ({
+    garmentType,
+    swatch: swatches[index] ?? firstSwatch,
+  }));
 }
 
 function scrollToTop() {
@@ -115,6 +138,7 @@ function scrollToTop() {
 /** Two-step editorial welcome flow: color palette direction, then schedule & climate sizing. */
 export function OnboardingView({
   initialPaletteId,
+  initialWardrobeTrack,
   initialColorAppetite,
   initialVibrancy,
   initialHarmony,
@@ -128,6 +152,9 @@ export function OnboardingView({
   const [paletteMode, setPaletteMode] =
     useState<PaletteSelectionMode>("recommend");
   const [isFeelOpen, setIsFeelOpen] = useState(false);
+  const [selectedTrack, setSelectedTrack] = useState<WardrobeTrack>(
+    initialWardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+  );
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
   const initialTuning = resolvePaletteTuning({
@@ -175,8 +202,11 @@ export function OnboardingView({
     selectedPalette.swatches.find(
       (swatch) => swatch.name === inspectedSwatchName,
     ) ?? null;
-  const previewSamples = getPalettePreviewSamples(selectedPalette);
-  const summary = summarizeStarterCapsule(routine);
+  const previewSamples = getPalettePreviewSamples(
+    selectedPalette,
+    selectedTrack,
+  );
+  const summary = summarizeStarterCapsule(routine, selectedTrack);
   const canLoadCapsule = hasActiveRoutineTier(routine);
   const completeGuideAnswers = toCompleteAnswers(recommenderDraft);
 
@@ -209,6 +239,7 @@ export function OnboardingView({
       completeGuideAnswers ?? undefined,
       selectedVibrancy,
       selectedHarmony,
+      selectedTrack,
     );
   }
 
@@ -221,6 +252,7 @@ export function OnboardingView({
       completeGuideAnswers ?? undefined,
       selectedVibrancy,
       selectedHarmony,
+      selectedTrack,
     );
   }
 
@@ -260,6 +292,7 @@ export function OnboardingView({
               value={routine}
               onChange={setRoutine}
               headingLevel={2}
+              wardrobeTrack={selectedTrack}
             />
           </section>
 
@@ -279,7 +312,11 @@ export function OnboardingView({
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
-                    {GARMENT_CATEGORIES.map((category) => (
+                    {GARMENT_CATEGORIES.filter(
+                      (category) =>
+                        category !== "Dresses & One-Pieces" ||
+                        summary.byCategory[category] > 0,
+                    ).map((category) => (
                       <span key={category}>
                         {category}:{" "}
                         <strong className="font-medium text-ink">
@@ -336,6 +373,40 @@ export function OnboardingView({
             adapts to your own routine and climate.
           </p>
         </header>
+
+        <section aria-label="Starting wardrobe">
+          <fieldset className="border-0 p-0">
+            <legend className="mb-3 text-xs font-medium tracking-label text-ink-muted uppercase">
+              Starting wardrobe
+            </legend>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+              {WARDROBE_TRACK_OPTIONS.map((option) => {
+                const isSelected = selectedTrack === option.value;
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => setSelectedTrack(option.value)}
+                    className={cn(
+                      "flex min-h-11 flex-col items-start justify-center gap-1 rounded-xl border p-3.5 text-left transition-colors",
+                      isSelected
+                        ? "border-ink bg-surface shadow-xs"
+                        : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
+                    )}
+                  >
+                    <span className="text-sm font-medium text-ink">
+                      {option.label}
+                    </span>
+                    <span className="text-xs leading-snug text-ink-muted">
+                      {option.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </fieldset>
+        </section>
 
         <section aria-label="Color palette" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">

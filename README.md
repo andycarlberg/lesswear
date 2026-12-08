@@ -29,9 +29,9 @@
 
 Most closet apps turn into daily maintenance chores—photographing clothes on hangers, logging outfits, tracking laundry. Lesswear solves the harder, higher-leverage problem up front: **deciding what belongs in your closet before you buy**. Everything lives locally in your browser (`localStorage`), installs to your phone home screen as an offline PWA, and exports cleanly to plain-English Markdown or JSON backups whenever you want it.
 
-| Color Science, Not Guesswork                                                                                                                   | Sized to Your Week                                                                                                                              | Built for the Store Rack                                                                                                                            |
-| :--------------------------------------------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 6-question offline Munsell guide mapping to 8 biological palettes, large in-store swatches, and store-tag color names—no selfies or hex codes. | Starter counts derived from your weekly routine and climate, pooling crossover staples automatically and syncing without touching owned pieces. | 34 minimalist garment silhouettes, one-tap `Need → Owned → Upgrade` tracking, and plain-English Markdown or JSON export—100% local in your browser. |
+| Color Science, Not Guesswork                                                                                                                   | Sized to Your Week                                                                                                                                              | Built for the Store Rack                                                                                                                            |
+| :--------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6-question offline Munsell guide mapping to 8 biological palettes, large in-store swatches, and store-tag color names—no selfies or hex codes. | Starter counts tailored to your wardrobe track (`Menswear`, `Womenswear`, `Gender-Neutral`), weekly routine, and climate—syncing without touching owned pieces. | 52 minimalist garment silhouettes, one-tap `Need → Owned → Upgrade` tracking, and plain-English Markdown or JSON export—100% local in your browser. |
 
 ## How It Works
 
@@ -46,7 +46,7 @@ Most online color quizzes rely on selfies, vague "season" stereotypes, or debunk
 
 ### 2. Starter sizing tailored to your actual week
 
-Rather than prescribing a rigid "30-piece capsule," Lesswear calculates a baseline starting rotation from how many days between washes you need across five dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`, `Formal`) and your climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`):
+Rather than prescribing a rigid "30-piece capsule," Lesswear starts with your wardrobe track (`Menswear`, `Womenswear`, or `Gender-Neutral`) and calculates a baseline starting rotation from how many days between washes you need across five dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`, `Formal`) and your climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`):
 
 - Crossover staples (crewneck tees, denim, chinos, knitwear) pool automatically across tiers instead of naive double-counting.
 - Every starter item begins at `Need` so you check off what you already own instead of inheriting clutter.
@@ -54,7 +54,7 @@ Rather than prescribing a rigid "30-piece capsule," Lesswear calculates a baseli
 
 ### 3. Visual roadmap, in-store reference, and portable data
 
-- **Visual Wardrobe Roadmap:** Browse 34 clean garment illustrations grouped by category (`Base Tops`, `Bottoms`, `Layers & Outerwear`, `Shoes`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
+- **Visual Wardrobe Roadmap:** Browse 52 clean garment illustrations grouped by category (`Base Tops`, `Bottoms`, `Dresses & One-Pieces`, `Layers & Outerwear`, `Shoes`, `Accessories`), filter by season (`Year-Round`, `Warm`, `Cold`) and status (`Need`, `Owned`, `Upgrade`), and cycle `Need` → `Owned` → `Upgrade` in a single tap from each card.
 - **Focused Item View:** Tap any piece to change its color from your active palette, switch its silhouette, update its status, or keep fit, fabric, and sizing notes.
 - **Non-Destructive Profile:** Store sizing notes, sock rules, and personal style guardrails alongside large in-store swatch chips and crossed-out **Avoid** reminders. Switching palettes or Color appetite updates your guide and color picker without altering existing wardrobe items—unless you explicitly confirm a re-seed.
 - **Export & Portability:** Copy a clean Markdown shopping list of items marked `Need` or `Upgrade`, or export and import your full wardrobe backup as versioned JSON.
@@ -76,7 +76,7 @@ Toolchain versions are pinned in [mise.toml](mise.toml) (`node` 24.15.0, `pnpm` 
 
 ```bash
 pnpm install
-pnpm dev       # Start local Vite dev server (?preview=garments opens the 34-SVG contact sheet)
+pnpm dev       # Start local Vite dev server (?preview=garments opens the 52-SVG contact sheet)
 ```
 
 Available scripts in [package.json](package.json):
@@ -85,13 +85,15 @@ Available scripts in [package.json](package.json):
 - `pnpm typecheck` — Strict TypeScript check (`tsc --noEmit`)
 - `pnpm lint` — Biome lint and formatting check (`biome check .`)
 - `pnpm format` — Format workspace files with Biome (`biome format --write .`)
-- `pnpm test` — Run the Vitest suite (`vitest run`) covering schedule sizing, Munsell & `CIELAB ΔE` palette invariants, 6-question recommender reachability, strict import validation, anti-goal static guards (no IndexedDB, camera/image input, or network `fetch`), the 29×3 SVG contract, and built Service Worker precaching
+- `pnpm test` — Run the Vitest suite (`vitest run`) covering schedule sizing, Munsell & `CIELAB ΔE` palette invariants, 6-question recommender reachability, strict import validation, anti-goal static guards (no IndexedDB, camera/image input, or network `fetch`), the 52×3 SVG contract, and built Service Worker precaching
 - `pnpm build` — Type-check and build the production app + Service Worker into `dist/`
 - `pnpm preview` — Serve the production `dist/` PWA locally
 
 ## Contributing
 
 Bug reports, UX refinements, and pull requests are welcome via [GitHub Issues](https://github.com/andycarlberg/lesswear/issues). Please preserve the project's core guardrails (100% offline, no image uploads or camera capture, no external network calls or accounts, no exposed hex codes in user-facing UI, and `44px+` touch targets) and make sure `pnpm check` and `pnpm build` pass before opening a PR.
+
+> **A note on Womenswear & Gender-Neutral tracks:** Lesswear started from my own closet (traditional menswear), and as a cis/het guy, I know significantly less about fashion outside that lane. I've done my best to make the Womenswear and Gender-Neutral tracks thoughtful and genuinely useful—not just menswear with swapped nouns—but I almost certainly have blind spots. If a starter piece, ratio, fit note, or label feels off, please open an issue; feedback and education are very welcome.
 
 ## Built With
 

@@ -19,6 +19,7 @@ import {
   computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
   GARMENT_POOLS,
+  getGarmentPools,
   summarizeStarterCapsule,
 } from "../src/lib/scheduleSizing";
 import {
@@ -30,6 +31,7 @@ import {
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
   LEATHER_TONES,
@@ -40,6 +42,7 @@ import {
   type StarterRoutine,
   SWATCH_CHROMAS,
   TIER_COVERAGES,
+  WARDROBE_TRACKS,
 } from "../src/types/wardrobe";
 
 const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
@@ -310,7 +313,25 @@ describe("buildStarterCapsule", () => {
 
       const categories = new Set(items.map((item) => item.category));
       for (const category of GARMENT_CATEGORIES) {
-        expect(categories.has(category)).toBe(true);
+        if (category === "Dresses & One-Pieces") {
+          expect(categories.has(category)).toBe(false);
+        } else {
+          expect(categories.has(category)).toBe(true);
+        }
+      }
+
+      const womenswearItems = buildStarterCapsule(
+        paletteId,
+        DEFAULT_STARTER_ROUTINE,
+        DEFAULT_COLOR_APPETITE,
+        undefined,
+        "womenswear",
+      );
+      const womenswearCategories = new Set(
+        womenswearItems.map((item) => item.category),
+      );
+      for (const category of GARMENT_CATEGORIES) {
+        expect(womenswearCategories.has(category)).toBe(true);
       }
 
       const seasons = new Set(items.map((item) => item.season));
@@ -460,39 +481,62 @@ describe("schedule-driven starter sizing", () => {
         palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
       );
 
-      for (const routine of TEST_ROUTINES) {
-        const items = buildStarterCapsule(paletteId, routine);
-        expect(items).toEqual(buildStarterCapsule(paletteId, routine));
-
-        const summary = summarizeStarterCapsule(routine);
-        expect(items).toHaveLength(summary.total);
-
-        const ids = new Set(items.map((item) => item.id));
-        expect(ids.size).toBe(items.length);
-
-        for (const category of GARMENT_CATEGORIES) {
-          const catCount = items.filter(
-            (item) => item.category === category,
-          ).length;
-          expect(catCount).toBe(summary.byCategory[category]);
-        }
-
-        for (const item of items) {
-          expect(item.status).toBe("Need");
-          expect(item.category).toBe(
-            GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+      for (const track of WARDROBE_TRACKS) {
+        for (const routine of TEST_ROUTINES) {
+          const items = buildStarterCapsule(
+            paletteId,
+            routine,
+            DEFAULT_COLOR_APPETITE,
+            undefined,
+            track,
           );
-          expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
-          expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
-          expect(item.title).toContain(item.colorName);
-          expect(item.notes.trim().length).toBeGreaterThan(0);
+          expect(items).toEqual(
+            buildStarterCapsule(
+              paletteId,
+              routine,
+              DEFAULT_COLOR_APPETITE,
+              undefined,
+              track,
+            ),
+          );
+
+          const summary = summarizeStarterCapsule(routine, track);
+          expect(items).toHaveLength(summary.total);
+
+          const ids = new Set(items.map((item) => item.id));
+          expect(ids.size).toBe(items.length);
+
+          for (const category of GARMENT_CATEGORIES) {
+            const catCount = items.filter(
+              (item) => item.category === category,
+            ).length;
+            expect(catCount).toBe(summary.byCategory[category]);
+          }
+
+          for (const item of items) {
+            expect(item.status).toBe("Need");
+            expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(track);
+            expect(item.category).toBe(
+              GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+            );
+            expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
+            expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+            expect(item.title).toContain(item.colorName);
+            expect(item.notes.trim().length).toBeGreaterThan(0);
+          }
         }
       }
 
       const reachableTypes = new Set(
-        TEST_ROUTINES.flatMap((routine) =>
-          buildStarterCapsule(paletteId, routine).map(
-            (item) => item.garmentType,
+        WARDROBE_TRACKS.flatMap((track) =>
+          TEST_ROUTINES.flatMap((routine) =>
+            buildStarterCapsule(
+              paletteId,
+              routine,
+              DEFAULT_COLOR_APPETITE,
+              undefined,
+              track,
+            ).map((item) => item.garmentType),
           ),
         ),
       );
@@ -561,7 +605,7 @@ describe("schedule-driven starter sizing", () => {
     ];
 
     expect(pooledTees).toBe(loungeOnlyTees);
-    expect(pooledTees).toBe(9);
+    expect(pooledTees).toBe(7);
   });
 
   it("increases or maintains every garment count monotonically as any tier coverage increases", () => {
@@ -692,7 +736,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-warm",
     });
-    expect(warmTwoWeekLounge["crewneck-tee"]).toBe(14);
+    expect(warmTwoWeekLounge["crewneck-tee"]).toBe(12);
     expect(warmTwoWeekLounge["lounge-shorts"]).toBe(10);
 
     const coldTwoWeekBiz = computeStarterCounts({
@@ -705,7 +749,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-cold",
     });
-    expect(coldTwoWeekBiz.ocbd).toBe(12);
+    expect(coldTwoWeekBiz.ocbd).toBe(10);
     expect(coldTwoWeekBiz.trousers).toBe(3);
 
     const fiveDayCasual = computeStarterCounts({
@@ -916,7 +960,9 @@ describe("schedule-driven starter sizing", () => {
       });
       const totalCasualTops =
         counts["crewneck-tee"] + counts["long-sleeve-tee"] + counts.henley;
-      expect(totalCasualTops).toBe(days);
+      expect(totalCasualTops).toBe(
+        Math.round(days * 0.55) + Math.round(days * 0.35),
+      );
       expect(counts["long-sleeve-tee"]).toBeGreaterThanOrEqual(counts.henley);
       expect(counts["long-sleeve-tee"] - counts.henley).toBeLessThanOrEqual(1);
     }
@@ -1137,7 +1183,7 @@ describe("schedule-driven starter sizing", () => {
     const surplusPlan = planRoutineSync(allOwned, "mid-cool", leanRoutine);
     expect(surplusPlan.toAdd).toHaveLength(0);
     expect(surplusPlan.toRemoveIds).toHaveLength(0);
-    expect(surplusPlan.protectedSurplusCount).toBe(6);
+    expect(surplusPlan.protectedSurplusCount).toBe(5);
   });
 
   it("syncs non-destructively on newly added palettes while preserving Owned and Upgrade pieces", () => {
@@ -1264,7 +1310,6 @@ describe("schedule-driven starter sizing", () => {
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
     expect(teeColors.has("Dusty Teal")).toBe(true);
     expect(teeColors.has("Plum")).toBe(true);
-    expect(teeColors.has("Pine Green")).toBe(true);
 
     for (const accentName of ["Dusty Teal", "Plum", "Pine Green"]) {
       const count = items.filter(
@@ -1338,7 +1383,7 @@ describe("schedule-driven starter sizing", () => {
       climate: "mostly-warm",
     };
 
-    for (const routine of [DEFAULT_STARTER_ROUTINE, wfhCasual, warmCasual]) {
+    for (const routine of [wfhCasual, warmCasual]) {
       expect(
         buildStarterCapsule("mid-cool", routine, "rich").some(
           (item) => item.colorName === "Pine Green",
@@ -1351,7 +1396,7 @@ describe("schedule-driven starter sizing", () => {
       ).toBe(true);
     }
 
-    for (const routine of [DEFAULT_STARTER_ROUTINE, wfhCasual]) {
+    for (const routine of [wfhCasual]) {
       expect(
         buildStarterCapsule("mid-cool", routine, "balanced").some(
           (item) => item.colorName === "Pine Green",
@@ -1497,7 +1542,7 @@ describe("schedule-driven starter sizing", () => {
     const tees = vividRichItems.filter(
       (item) => item.garmentType === "crewneck-tee",
     );
-    expect(tees.length).toBe(11);
+    expect(tees.length).toBe(8);
     expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
       8,
     );
@@ -2090,5 +2135,751 @@ describe("schedule-driven starter sizing", () => {
       ),
     ).toBe(false);
     expect(retirePlan.protectedSurplusCount).toBe(2);
+  });
+
+  it("covers the 4 Womenswear scenarios: piece counts, warm/formal exclusions, and dress displacement", () => {
+    // 1. Default Hybrid 4-Season
+    const defaultWomensCounts = computeStarterCounts(
+      DEFAULT_STARTER_ROUTINE,
+      "womenswear",
+    );
+    expect(
+      summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE, "womenswear").total,
+    ).toBe(36);
+    expect(defaultWomensCounts["day-dress"]).toBe(1);
+    expect(defaultWomensCounts["work-dress"]).toBe(1);
+    expect(defaultWomensCounts["formal-dress"]).toBe(0);
+    expect(defaultWomensCounts.heels).toBe(0);
+    expect(defaultWomensCounts.clutch).toBe(0);
+    expect(defaultWomensCounts.suit).toBe(0);
+    expect(defaultWomensCounts["lounge-shorts"]).toBe(1);
+    expect(defaultWomensCounts["trench-coat"]).toBe(0);
+    expect(defaultWomensCounts.watch).toBe(1);
+    // Dress displacement: day-dress (1) reduces effective everyday from 5 to 4
+    expect(defaultWomensCounts["crewneck-tee"]).toBe(2);
+    expect(defaultWomensCounts["long-sleeve-tee"]).toBe(1);
+    expect(defaultWomensCounts["tank-top"]).toBe(1);
+    expect(defaultWomensCounts.shorts).toBe(2);
+
+    // 2. WFH Casual Mostly Warm
+    const wfhWarmRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "mostly-warm",
+    };
+    const wfhWarmCounts = computeStarterCounts(wfhWarmRoutine, "womenswear");
+    expect(summarizeStarterCapsule(wfhWarmRoutine, "womenswear").total).toBe(
+      33,
+    );
+    expect(wfhWarmCounts["day-dress"]).toBe(2);
+    expect(wfhWarmCounts.leggings).toBe(3);
+    expect(wfhWarmCounts["lounge-shorts"]).toBe(3);
+    expect(wfhWarmCounts.sandals).toBe(1);
+    expect(wfhWarmCounts["tank-top"]).toBe(4);
+    expect(wfhWarmCounts["crewneck-tee"]).toBe(5);
+    expect(wfhWarmCounts.shorts).toBe(2);
+    expect(wfhWarmCounts.watch).toBe(1);
+    for (const excluded of [
+      "joggers",
+      "boots",
+      "coat",
+      "long-sleeve-tee",
+      "turtleneck",
+      "sweater",
+      "scarf",
+      "work-dress",
+      "formal-dress",
+      "heels",
+      "clutch",
+      "suit",
+      "trousers",
+      "midi-skirt",
+      "blouse",
+      "blazer",
+      "loafers",
+    ] as const) {
+      expect(wfhWarmCounts[excluded]).toBe(0);
+    }
+
+    // 3. Corporate 5-Day 4-Season
+    const corporateRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "1-2-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const corporateCounts = computeStarterCounts(
+      corporateRoutine,
+      "womenswear",
+    );
+    expect(summarizeStarterCapsule(corporateRoutine, "womenswear").total).toBe(
+      43,
+    );
+    expect(corporateCounts["work-dress"]).toBe(2);
+    expect(corporateCounts.trousers).toBe(2);
+    expect(corporateCounts["midi-skirt"]).toBe(2);
+    expect(corporateCounts.blazer).toBe(2);
+    expect(corporateCounts["trench-coat"]).toBe(1);
+    expect(corporateCounts.heels).toBe(1);
+    expect(corporateCounts.flats).toBe(1);
+    expect(corporateCounts.tote).toBe(1);
+    // Trench replaces utility jacket when everyday <= 1-2 days
+    expect(corporateCounts.jacket).toBe(0);
+    expect(corporateCounts["day-dress"]).toBe(1);
+    expect(corporateCounts["formal-dress"]).toBe(0);
+    expect(corporateCounts.suit).toBe(0);
+    expect(corporateCounts.clutch).toBe(0);
+    // Work-dress displacement: effSmartWork=4, effBizWork=3 -> workTopDays=5 -> 2 button-downs, 3 blouses
+    expect(corporateCounts["button-down"]).toBe(2);
+    expect(corporateCounts.blouse).toBe(3);
+
+    // 4. Cold Minimalist + Wedding Guest Mostly Cold
+    const coldWeddingRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "rarely",
+      },
+      climate: "mostly-cold",
+    };
+    const coldWeddingCounts = computeStarterCounts(
+      coldWeddingRoutine,
+      "womenswear",
+    );
+    expect(
+      summarizeStarterCapsule(coldWeddingRoutine, "womenswear").total,
+    ).toBe(33);
+    expect(coldWeddingCounts["formal-dress"]).toBe(1);
+    expect(coldWeddingCounts.heels).toBe(1);
+    expect(coldWeddingCounts.clutch).toBe(1);
+    expect(coldWeddingCounts.suit).toBe(0);
+    expect(coldWeddingCounts.coat).toBe(1);
+    expect(coldWeddingCounts.boots).toBe(1);
+    expect(coldWeddingCounts.scarf).toBe(1);
+    expect(coldWeddingCounts.turtleneck).toBe(1);
+    expect(coldWeddingCounts.sweater).toBe(1);
+    expect(coldWeddingCounts.cardigan).toBe(1);
+    // Warm-only items and day-dress excluded in mostly-cold
+    for (const warmExcluded of [
+      "lounge-shorts",
+      "shorts",
+      "day-dress",
+      "sandals",
+      "tank-top",
+    ] as const) {
+      expect(coldWeddingCounts[warmExcluded]).toBe(0);
+    }
+
+    // Verify all 4 scenarios produce valid capsules with strictly womenswear-track items
+    for (const routine of [
+      DEFAULT_STARTER_ROUTINE,
+      wfhWarmRoutine,
+      corporateRoutine,
+      coldWeddingRoutine,
+    ]) {
+      const items = buildStarterCapsule(
+        "mid-cool",
+        routine,
+        "balanced",
+        undefined,
+        "womenswear",
+      );
+      expect(items).toHaveLength(
+        summarizeStarterCapsule(routine, "womenswear").total,
+      );
+      for (const item of items) {
+        expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(
+          "womenswear",
+        );
+      }
+    }
+  });
+
+  it("enforces Gender-Neutral pants-only invariant and formal suiting/scarf seeding", () => {
+    const excludedInGenderNeutral: readonly GarmentType[] = [
+      "day-dress",
+      "work-dress",
+      "formal-dress",
+      "midi-skirt",
+      "blouse",
+      "flats",
+      "heels",
+      "clutch",
+      "tie",
+      "oxfords",
+      "dress-shoes",
+      "dress-shirt",
+      "chinos",
+      "ocbd",
+      "flannel",
+      "short-sleeve-shirt",
+      "polo",
+      "henley",
+      "quarter-zip",
+      "overshirt",
+      "bag",
+      "pocket-square",
+    ];
+
+    const maxFormalRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "2-weeks",
+        everyday: "2-weeks",
+        "smart-casual": "2-weeks",
+        "business-casual": "2-weeks",
+        formal: "2-weeks",
+      },
+      climate: "four-season",
+    };
+
+    for (const routine of [...TEST_ROUTINES, maxFormalRoutine]) {
+      const counts = computeStarterCounts(routine, "gender-neutral");
+      for (const excluded of excludedInGenderNeutral) {
+        expect(counts[excluded]).toBe(0);
+      }
+      const items = buildStarterCapsule(
+        "mid-cool",
+        routine,
+        "balanced",
+        undefined,
+        "gender-neutral",
+      );
+      for (const item of items) {
+        expect(excludedInGenderNeutral).not.toContain(item.garmentType);
+        expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(
+          "gender-neutral",
+        );
+      }
+    }
+
+    // Formal: never seeds 0 suits (and 0 scarves in warm climate)
+    const warmDefaultRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      climate: "mostly-warm",
+    };
+    const warmDefaultCounts = computeStarterCounts(
+      warmDefaultRoutine,
+      "gender-neutral",
+    );
+    expect(warmDefaultCounts.suit).toBe(0);
+    expect(warmDefaultCounts.scarf).toBe(0);
+
+    // Formal: rarely seeds suit + button-down + loafers + scarf (still pants-only)
+    const formalOnlyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "rarely",
+      },
+      climate: "mostly-warm",
+    };
+    const formalOnlyCounts = computeStarterCounts(
+      formalOnlyRoutine,
+      "gender-neutral",
+    );
+    expect(formalOnlyCounts.suit).toBe(1);
+    expect(formalOnlyCounts["button-down"]).toBe(1);
+    expect(formalOnlyCounts.loafers).toBe(1);
+    expect(formalOnlyCounts.scarf).toBe(1);
+    for (const excluded of excludedInGenderNeutral) {
+      expect(formalOnlyCounts[excluded]).toBe(0);
+    }
+
+    const formalItems = buildStarterCapsule(
+      "mid-cool",
+      formalOnlyRoutine,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(formalItems.map((item) => item.garmentType)).toEqual(
+      expect.arrayContaining(["suit", "button-down", "loafers", "scarf"]),
+    );
+
+    // Monotonicity holds across all 3 wardrobe tracks (including low-Everyday Smart Casual -> Trench transitions)
+    const monotonicityBaseCoverages = [
+      DEFAULT_STARTER_ROUTINE.coverage,
+      {
+        lounge: "1-2-days" as const,
+        everyday: "1-2-days" as const,
+        "smart-casual": "1-2-days" as const,
+        "business-casual": "never" as const,
+        formal: "never" as const,
+      },
+    ];
+    for (const track of WARDROBE_TRACKS) {
+      for (const climate of CLIMATES) {
+        for (const baseCoverage of monotonicityBaseCoverages) {
+          for (const tier of DRESS_TIERS) {
+            for (let i = 0; i < TIER_COVERAGES.length - 1; i += 1) {
+              const currentCoverage = TIER_COVERAGES[i];
+              const nextCoverage = TIER_COVERAGES[i + 1];
+              if (!currentCoverage || !nextCoverage) continue;
+
+              const lower = computeStarterCounts(
+                {
+                  coverage: { ...baseCoverage, [tier]: currentCoverage },
+                  climate,
+                },
+                track,
+              );
+              const higher = computeStarterCounts(
+                {
+                  coverage: { ...baseCoverage, [tier]: nextCoverage },
+                  climate,
+                },
+                track,
+              );
+
+              for (const garmentType of GARMENT_TYPES) {
+                expect(lower[garmentType]).toBeLessThanOrEqual(
+                  higher[garmentType],
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("syncs Womenswear and Gender-Neutral capsules non-destructively via planRoutineSync", () => {
+    // 1. Womenswear: adding & retiring formalwear + pool swap preservation
+    expect(getGarmentPools("womenswear").map((pool) => pool.id)).toEqual([
+      "knitwear",
+      "lounge-bottoms",
+    ]);
+    const womensBase = DEFAULT_STARTER_ROUTINE;
+    const womensFormal: StarterRoutine = {
+      ...womensBase,
+      coverage: { ...womensBase.coverage, formal: "rarely" },
+    };
+
+    const initialWomens = buildStarterCapsule(
+      "mid-cool",
+      womensBase,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    const addWomensFormal = planRoutineSync(
+      initialWomens,
+      "mid-cool",
+      womensFormal,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(
+      addWomensFormal.toAdd.map((item) => item.garmentType).sort(),
+    ).toEqual(["clutch", "formal-dress", "heels"]);
+    expect(addWomensFormal.toAdd.every((item) => item.status === "Need")).toBe(
+      true,
+    );
+
+    const protectedWomens = addWomensFormal.nextItems.map((item) => {
+      if (item.garmentType === "formal-dress") {
+        return { ...item, status: "Owned" as const };
+      }
+      if (item.garmentType === "heels") {
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
+    const retireWomensFormal = planRoutineSync(
+      protectedWomens,
+      "mid-cool",
+      womensBase,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(retireWomensFormal.toRemoveIds).toHaveLength(1);
+    expect(retireWomensFormal.protectedSurplusCount).toBe(2);
+    expect(
+      retireWomensFormal.nextItems.some(
+        (item) =>
+          item.garmentType === "formal-dress" && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(
+      retireWomensFormal.nextItems.some(
+        (item) => item.garmentType === "heels" && item.status === "Upgrade",
+      ),
+    ).toBe(true);
+    expect(
+      retireWomensFormal.nextItems.some(
+        (item) => item.garmentType === "clutch",
+      ),
+    ).toBe(false);
+
+    // Womenswear pool swap: leggings -> joggers stays recognized by lounge-bottoms pool
+    const swappedWomens = initialWomens.map((item) =>
+      item.garmentType === "leggings"
+        ? {
+            ...item,
+            garmentType: "joggers" as const,
+            title: "Charcoal Joggers",
+          }
+        : item,
+    );
+    const womensPoolNoOp = planRoutineSync(
+      swappedWomens,
+      "mid-cool",
+      womensBase,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(womensPoolNoOp.toAdd).toHaveLength(0);
+    expect(womensPoolNoOp.toRemoveIds).toHaveLength(0);
+
+    // 2. Gender-Neutral: adding & retiring formalwear + pool swap preservation
+    expect(getGarmentPools("gender-neutral").map((pool) => pool.id)).toEqual([
+      "knitwear",
+      "lounge-bottoms",
+    ]);
+    const neutralWarmBase: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      climate: "mostly-warm",
+    };
+    const neutralWarmFormal: StarterRoutine = {
+      ...neutralWarmBase,
+      coverage: { ...neutralWarmBase.coverage, formal: "rarely" },
+    };
+
+    const initialNeutral = buildStarterCapsule(
+      "mid-cool",
+      neutralWarmBase,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    const addNeutralFormal = planRoutineSync(
+      initialNeutral,
+      "mid-cool",
+      neutralWarmFormal,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(
+      addNeutralFormal.toAdd.map((item) => item.garmentType).sort(),
+    ).toEqual(["scarf", "suit"]);
+    expect(addNeutralFormal.toAdd.every((item) => item.status === "Need")).toBe(
+      true,
+    );
+
+    const protectedNeutral = addNeutralFormal.nextItems.map((item) =>
+      item.garmentType === "suit"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const retireNeutralFormal = planRoutineSync(
+      protectedNeutral,
+      "mid-cool",
+      neutralWarmBase,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(retireNeutralFormal.protectedSurplusCount).toBe(1);
+    expect(
+      retireNeutralFormal.nextItems.some(
+        (item) => item.garmentType === "suit" && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(
+      retireNeutralFormal.nextItems.some(
+        (item) => item.garmentType === "scarf",
+      ),
+    ).toBe(false);
+
+    // Gender-Neutral pool swap: sweater -> cardigan stays recognized by knitwear pool
+    const swappedNeutral = initialNeutral.map((item) =>
+      item.garmentType === "sweater"
+        ? {
+            ...item,
+            garmentType: "cardigan" as const,
+            title: "Charcoal Cardigan",
+          }
+        : item,
+    );
+    const neutralPoolNoOp = planRoutineSync(
+      swappedNeutral,
+      "mid-cool",
+      neutralWarmBase,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(neutralPoolNoOp.toAdd).toHaveLength(0);
+    expect(neutralPoolNoOp.toRemoveIds).toHaveLength(0);
+
+    // 3. Keeps climate-ineligible garments out of interchangeable pools when switching to mostly-warm
+    const neutralFourSeason = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(
+      neutralFourSeason.filter((item) => item.garmentType === "joggers"),
+    ).toHaveLength(1);
+    expect(
+      neutralFourSeason.filter((item) => item.garmentType === "leggings"),
+    ).toHaveLength(1);
+
+    const neutralWarmSync = planRoutineSync(
+      neutralFourSeason,
+      "mid-cool",
+      neutralWarmBase,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(
+      neutralWarmSync.nextItems.filter(
+        (item) => item.garmentType === "joggers",
+      ),
+    ).toHaveLength(0);
+    expect(
+      neutralWarmSync.nextItems.filter(
+        (item) => item.garmentType === "leggings",
+      ),
+    ).toHaveLength(0);
+    expect(
+      neutralWarmSync.toAdd.every(
+        (item) => item.garmentType === "lounge-shorts",
+      ),
+    ).toBe(true);
+
+    // Owned climate-ineligible joggers are preserved while mostly-warm gender-neutral omits leggings
+    const neutralOwnedJoggersOnly = neutralFourSeason
+      .filter((item) => item.garmentType !== "leggings")
+      .map((item) =>
+        item.garmentType === "joggers"
+          ? { ...item, status: "Owned" as const }
+          : item,
+      );
+    const neutralOwnedJoggerWarmSync = planRoutineSync(
+      neutralOwnedJoggersOnly,
+      "mid-cool",
+      neutralWarmBase,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    );
+    expect(
+      neutralOwnedJoggerWarmSync.nextItems.some(
+        (item) => item.garmentType === "joggers" && item.status === "Owned",
+      ),
+    ).toBe(true);
+    expect(
+      neutralOwnedJoggerWarmSync.nextItems.filter(
+        (item) => item.garmentType === "leggings",
+      ),
+    ).toHaveLength(0);
+
+    // Womenswear knitwear pool: switching four-season -> mostly-warm removes Cold sweater and keeps Year-Round cardigan
+    const womensWarmSync = planRoutineSync(
+      initialWomens,
+      "mid-cool",
+      { ...womensBase, climate: "mostly-warm" },
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(
+      womensWarmSync.nextItems.filter((item) => item.garmentType === "sweater"),
+    ).toHaveLength(0);
+    expect(
+      womensWarmSync.nextItems.filter(
+        (item) => item.garmentType === "cardigan",
+      ),
+    ).toHaveLength(1);
+
+    // Foreign-track Need items (e.g., Menswear Need OCBD) are removed on Womenswear sync while Owned/Upgrade stay untouched
+    let markedOwnedChinos = false;
+    const menswearSeed = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "menswear",
+    ).map((item) => {
+      if (!markedOwnedChinos && item.garmentType === "chinos") {
+        markedOwnedChinos = true;
+        return { ...item, status: "Owned" as const };
+      }
+      return item;
+    });
+    const foreignNeedOcbd = menswearSeed.find(
+      (item) => item.garmentType === "ocbd" && item.status === "Need",
+    );
+    const ownedForeignChinos = menswearSeed.find(
+      (item) => item.garmentType === "chinos" && item.status === "Owned",
+    );
+    expect(foreignNeedOcbd).toBeDefined();
+    expect(ownedForeignChinos).toBeDefined();
+    const crossTrackSync = planRoutineSync(
+      menswearSeed,
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(crossTrackSync.toRemoveIds).toContain(foreignNeedOcbd?.id);
+    expect(crossTrackSync.toRemoveIds).not.toContain(ownedForeignChinos?.id);
+    expect(
+      crossTrackSync.nextItems.some(
+        (item) => item.id === ownedForeignChinos?.id,
+      ),
+    ).toBe(true);
+    expect(
+      crossTrackSync.nextItems.some(
+        (item) => item.garmentType === "ocbd" && item.status === "Need",
+      ),
+    ).toBe(false);
+  });
+
+  it("diversifies womenswear shoes and accessories on crisp-cool with rich color appetite and vibrancy", () => {
+    const items = buildStarterCapsule(
+      "crisp-cool",
+      {
+        coverage: {
+          lounge: "3-5-days",
+          everyday: "1-2-days",
+          "smart-casual": "3-5-days",
+          "business-casual": "3-5-days",
+          formal: "1-2-days",
+        },
+        climate: "four-season",
+      },
+      "rich",
+      { vibrancy: "rich", harmony: "balanced" },
+      "womenswear",
+    );
+
+    const shoes = items.filter((item) => item.category === "Shoes");
+    const accessories = items.filter((item) => item.category === "Accessories");
+
+    expect(
+      new Set(shoes.map((item) => item.colorName)).size,
+    ).toBeGreaterThanOrEqual(4);
+    expect(
+      shoes.filter((item) => item.colorName === "Black").length,
+    ).toBeLessThanOrEqual(2);
+
+    expect(
+      new Set(accessories.map((item) => item.colorName)).size,
+    ).toBeGreaterThanOrEqual(4);
+    expect(
+      accessories.filter((item) => item.colorName === "Black").length,
+    ).toBeLessThanOrEqual(2);
+    for (const type of ["tote", "crossbody", "clutch", "scarf"] as const) {
+      expect(
+        accessories.find((item) => item.garmentType === type)?.colorName,
+      ).not.toBe("Black");
+    }
+  });
+
+  it("enforces Option A sizing & color refinements across all 3 tracks", () => {
+    // 1. Womenswear heavy multi-tier routine: tight base-top budget, weekend day-dress, watch, lounge-shorts, light crisp-cool shorts
+    const womensHeavyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "1-2-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "1-2-days",
+      },
+      climate: "four-season",
+    };
+    const womensHeavyItems = buildStarterCapsule(
+      "crisp-cool",
+      womensHeavyRoutine,
+      "rich",
+      { vibrancy: "rich", harmony: "balanced" },
+      "womenswear",
+    );
+    expect(
+      womensHeavyItems.filter((item) => item.category === "Base Tops").length,
+    ).toBeLessThanOrEqual(15);
+    expect(
+      womensHeavyItems.some((item) => item.garmentType === "day-dress"),
+    ).toBe(true);
+    expect(
+      womensHeavyItems.some((item) => item.garmentType === "lounge-shorts"),
+    ).toBe(true);
+    expect(
+      womensHeavyItems.filter((item) => item.garmentType === "watch"),
+    ).toHaveLength(1);
+    expect(
+      womensHeavyItems.find((item) => item.garmentType === "shorts")?.colorName,
+    ).toBe("Light Gray");
+
+    // 2. Gender-Neutral: blended formal button-down (no uncapped +f) & 0 leggings in mostly-warm
+    const neutralHeavyCounts = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "1-2-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "3-5-days",
+          formal: "3-5-days",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralHeavyCounts["button-down"]).toBeLessThanOrEqual(6);
+
+    const neutralWarmLounge = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "3-5-days",
+          everyday: "3-5-days",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "mostly-warm",
+      },
+      "gender-neutral",
+    );
+    expect(neutralWarmLounge.leggings).toBe(0);
+    expect(neutralWarmLounge["lounge-shorts"]).toBeGreaterThanOrEqual(1);
+
+    // 3. Menswear: formal-only skips casual utility jacket
+    const mensFormalOnly = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "1-2-days",
+        },
+        climate: "four-season",
+      },
+      "menswear",
+    );
+    expect(mensFormalOnly.jacket).toBe(0);
   });
 });

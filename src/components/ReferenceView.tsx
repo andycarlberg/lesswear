@@ -37,8 +37,14 @@ import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import {
+  getCategorySizePlaceholders,
+  getMetalToneGuidance,
+  WARDROBE_TRACK_OPTIONS,
+} from "@/lib/wardrobeTracks";
+import {
   type AppState,
   type ColorSwatch,
+  DEFAULT_WARDROBE_TRACK,
   type PaletteId,
   type PaletteMoodTuning,
   type ReferenceProfile,
@@ -46,6 +52,7 @@ import {
   type SizableCategory,
   type StarterRoutine,
   type SwatchRole,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 export interface ReferenceViewProps {
@@ -70,15 +77,20 @@ interface RuleSectionConfig {
   field: RuleField;
   label: string;
   description: string;
-  placeholder: string;
+  placeholders: Record<WardrobeTrack, string>;
 }
 
-const CATEGORY_SIZE_PLACEHOLDERS: Record<SizableCategory, string> = {
-  "Base Tops": 'e.g., L, 16 / 34–35 · 22.5" pit-to-pit',
-  Bottoms: 'e.g., 32×30, L · 11" rise',
-  "Layers & Outerwear": 'e.g., L, 44R · 23" chest',
-  Shoes: "e.g., 10.5D · EU 43.5",
+const SIZING_NOTES_PLACEHOLDERS_BY_TRACK: Record<WardrobeTrack, string> = {
+  menswear:
+    "e.g., Athletic thighs, prefer mid-rise; size up in Italian knitwear...",
+  womenswear:
+    'e.g., High-rise trousers, 27" ankle hem; petite sleeve length; size up in structured blazers...',
+  "gender-neutral":
+    'e.g., Relaxed boxy tops, mid-rise straight trousers, 29" inseam; size up for layering...',
 };
+
+const SOCKS_HOSIERY_PLACEHOLDER =
+  "e.g., Charcoal/navy merino crew; sheer black tights; no-show for sneakers/flats...";
 
 const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
   { role: "anchor", label: "Anchors" },
@@ -89,18 +101,28 @@ const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
 const RULE_SECTIONS: readonly RuleSectionConfig[] = [
   {
     field: "sockRules",
-    label: "Sock Rules",
+    label: "Socks & Hosiery",
     description:
-      "Note sock colors, lengths, and materials to keep daily pairing effortless.",
-    placeholder: "e.g., Charcoal/navy merino crew; no-show for sneakers...",
+      "Note sock colors, lengths, tights, or hosiery so daily pairing stays effortless.",
+    placeholders: {
+      menswear: SOCKS_HOSIERY_PLACEHOLDER,
+      womenswear: SOCKS_HOSIERY_PLACEHOLDER,
+      "gender-neutral": SOCKS_HOSIERY_PLACEHOLDER,
+    },
   },
   {
     field: "customRules",
     label: "Personal Style Rules",
     description:
       "Capture fit preferences, fabric limits, or buying guardrails for shopping.",
-    placeholder:
-      "e.g., Natural fibers only; skip dry-clean-only casual shirts...",
+    placeholders: {
+      menswear:
+        "e.g., Natural fibers only; skip dry-clean-only casual shirts...",
+      womenswear:
+        "e.g., Breathable natural fibers; midi hemlines; skip dry-clean-only everyday blouses...",
+      "gender-neutral":
+        "e.g., Natural fibers only; relaxed tailoring; skip overly tapered cuts or stiff collars...",
+    },
   },
 ];
 
@@ -182,6 +204,8 @@ export function ReferenceView({
         activeTuning,
       )
     : null;
+  const activeTrack = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const sizePlaceholders = getCategorySizePlaceholders(activeTrack);
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
   const syncPlan = planRoutineSync(
@@ -190,6 +214,7 @@ export function ReferenceView({
     currentRoutine,
     activeColorAppetite,
     activeTuning,
+    activeTrack,
   );
   const hasSyncChanges =
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
@@ -388,8 +413,8 @@ export function ReferenceView({
                   Replaces all {totalItemCount}{" "}
                   {totalItemCount === 1 ? "item" : "items"} with a fresh starter
                   capsule in {activePalette.name}, starting every piece at Need.
-                  Your saved sizes, sizing notes, sock rules, personal style
-                  rules, and Palette Guide answers stay intact.
+                  Your saved sizes, sizing notes, socks &amp; hosiery rules,
+                  personal style rules, and Palette Guide answers stay intact.
                 </AlertDialogDescription>
               </AlertDialogHeader>
 
@@ -641,6 +666,15 @@ export function ReferenceView({
               ))}
             </ul>
           </div>
+
+          <div className="space-y-1.5 border-t border-hairline pt-4">
+            <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
+              Metal tone
+            </h3>
+            <p className="text-sm text-ink">
+              {getMetalToneGuidance(activePalette.characteristics.temperature)}
+            </p>
+          </div>
         </div>
       </section>
 
@@ -660,6 +694,40 @@ export function ReferenceView({
             routine saves automatically without altering existing items.
           </p>
         </div>
+
+        <fieldset className="mt-4 space-y-2.5 border-0 p-0">
+          <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
+            Starting wardrobe
+          </legend>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+            {WARDROBE_TRACK_OPTIONS.map((option) => {
+              const isSelected = activeTrack === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() =>
+                    onUpdateProfile({ wardrobeTrack: option.value })
+                  }
+                  className={cn(
+                    "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
+                    isSelected
+                      ? "border-ink bg-surface-muted shadow-xs"
+                      : "border-hairline bg-canvas hover:border-ink/35 hover:bg-surface-muted/60",
+                  )}
+                >
+                  <span className="text-sm font-medium text-ink">
+                    {option.label}
+                  </span>{" "}
+                  <span className="text-xs leading-snug text-ink-muted">
+                    {option.hint}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
 
         <div
           className={cn(
@@ -701,6 +769,7 @@ export function ReferenceView({
         <div className="mt-5">
           <RoutineSelector
             value={currentRoutine}
+            wardrobeTrack={activeTrack}
             onChange={(nextRoutine) =>
               onUpdateProfile({ starterRoutine: nextRoutine })
             }
@@ -744,7 +813,7 @@ export function ReferenceView({
                     onChange={(event) =>
                       handleCategorySizeChange(category, event.target.value)
                     }
-                    placeholder={CATEGORY_SIZE_PLACEHOLDERS[category]}
+                    placeholder={sizePlaceholders[category]}
                     className="min-h-11 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted"
                   />
                 </div>
@@ -770,7 +839,7 @@ export function ReferenceView({
               onChange={(event) =>
                 onUpdateProfile({ sizingNotes: event.target.value })
               }
-              placeholder="e.g., Athletic thighs, prefer mid-rise; size up in Italian knitwear..."
+              placeholder={SIZING_NOTES_PLACEHOLDERS_BY_TRACK[activeTrack]}
               className="mt-2.5 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
             />
           </div>
@@ -803,7 +872,7 @@ export function ReferenceView({
                 onChange={(event) =>
                   onUpdateProfile({ [section.field]: event.target.value })
                 }
-                placeholder={section.placeholder}
+                placeholder={section.placeholders[activeTrack]}
                 className="mt-3 w-full rounded-lg border border-border-control bg-canvas px-3.5 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
               />
             </section>

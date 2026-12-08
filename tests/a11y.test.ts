@@ -155,6 +155,32 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       }),
     );
 
+    const trackGroup = screen.getByRole("group", { name: "Starting wardrobe" });
+    const trackButtons = within(trackGroup).getAllByRole("button");
+    expect(trackButtons).toHaveLength(3);
+    for (const trackLabel of ["Menswear", "Womenswear", "Gender-Neutral"]) {
+      const button = within(trackGroup).getByRole("button", {
+        name: new RegExp(`^${trackLabel}`, "i"),
+      });
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    const womenswearButton = within(trackGroup).getByRole("button", {
+      name: /^Womenswear/i,
+    });
+    fireEvent.click(womenswearButton);
+    expect(womenswearButton.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
+
+    const genderNeutralButton = within(trackGroup).getByRole("button", {
+      name: /^Gender-Neutral/i,
+    });
+    fireEvent.click(genderNeutralButton);
+    expect(genderNeutralButton.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
+
     const feelButton = screen.getByRole("button", {
       name: /Fine-tune color boldness & mix \(optional\)/i,
     });
@@ -174,7 +200,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const feelButtons = within(feelPanel).getAllByRole("button");
     expect(feelButtons.length).toBeGreaterThan(0);
     for (const button of feelButtons) {
-      expect(button.className).toContain("min-h-11");
+      expect(button.classList.contains("min-h-11")).toBe(true);
     }
 
     const feelStatementPop = within(feelPanel).getByRole("button", {
@@ -201,7 +227,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const recommendButtons = within(recommendPreview).getAllByRole("button");
     expect(recommendButtons).toHaveLength(expectedSwatches.length);
     for (const button of recommendButtons) {
-      expect(button.className).toContain("min-h-11");
+      expect(button.classList.contains("min-h-11")).toBe(true);
     }
     const recommendColorBar = recommendPreview.querySelector("div.flex.h-7");
     expect(recommendColorBar?.getAttribute("aria-hidden")).toBe("true");
@@ -214,7 +240,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     ]) {
       const dialGroup = screen.getByRole("group", { name: groupName });
       for (const button of within(dialGroup).getAllByRole("button")) {
-        expect(button.className).toContain("min-h-11");
+        expect(button.classList.contains("min-h-11")).toBe(true);
       }
     }
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -226,7 +252,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const browseButtons = within(browsePreview).getAllByRole("button");
     expect(browseButtons).toHaveLength(expectedSwatches.length);
     for (const button of browseButtons) {
-      expect(button.className).toContain("min-h-11");
+      expect(button.classList.contains("min-h-11")).toBe(true);
     }
     const browseColorBar = browsePreview.querySelector("div.flex.h-7");
     expect(browseColorBar?.getAttribute("aria-hidden")).toBe("true");
@@ -321,6 +347,15 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(colorInput.getAttribute("aria-invalid")).toBe("true");
     expect(colorInput.getAttribute("aria-describedby")).toBe(colorError.id);
     expect(document.activeElement).toBe(colorInput);
+
+    const showAllButton = screen.getByRole("button", {
+      name: "Show all styles",
+    });
+    expect(showAllButton.classList.contains("min-h-11")).toBe(true);
+    expect(showAllButton.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(showAllButton);
+    expect(showAllButton.getAttribute("aria-pressed")).toBe("true");
+    await expectNoA11yViolations(document.body);
   });
 
   it("passes axe-core in ItemDetailSheet Edit mode with color picker and Delete AlertDialog", async () => {
@@ -332,6 +367,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const categorySizes: CategorySizes = {
       "Base Tops": 'L · 22.5" pit-to-pit',
       Bottoms: '32×30, L · 11" rise',
+      "Dresses & One-Pieces": "S / 4–6",
       "Layers & Outerwear": "L, 44R",
       Shoes: "10.5D",
     };
@@ -375,6 +411,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const categorySizes: CategorySizes = {
       "Base Tops": 'L · 22.5" pit-to-pit',
       Bottoms: '32×30, L · 11" rise',
+      "Dresses & One-Pieces": "S / 4–6",
       "Layers & Outerwear": "L, 44R",
       Shoes: "10.5D",
     };
@@ -405,7 +442,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       const dialButtons = within(dialGroup).getAllByRole("button");
       expect(dialButtons).toHaveLength(expectedCount);
       for (const button of dialButtons) {
-        expect(button.className).toContain("min-h-11");
+        expect(button.classList.contains("min-h-11")).toBe(true);
       }
     }
 
@@ -425,6 +462,21 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(tonalBtn.getAttribute("aria-pressed")).toBe("true");
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
+    const trackGroup = screen.getByRole("group", { name: "Starting wardrobe" });
+    expect(within(trackGroup).getAllByRole("button")).toHaveLength(3);
+    for (const trackLabel of ["Menswear", "Womenswear", "Gender-Neutral"]) {
+      const button = within(trackGroup).getByRole("button", {
+        name: new RegExp(`^${trackLabel}`, "i"),
+      });
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+    const womenswearTrackButton = within(trackGroup).getByRole("button", {
+      name: /^Womenswear/i,
+    });
+    fireEvent.click(womenswearTrackButton);
+    expect(womenswearTrackButton.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
     for (const category of SIZABLE_CATEGORIES) {
       const input = screen.getByRole("textbox", {
         name: category,
@@ -436,7 +488,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
 
     for (const label of [
       "Sizing Notes",
-      "Sock Rules",
+      "Socks & Hosiery",
       "Personal Style Rules",
     ]) {
       const textarea = screen.getByRole("textbox", { name: label });
