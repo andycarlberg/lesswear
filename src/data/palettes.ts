@@ -449,13 +449,23 @@ function getAccentCandidateIds(
   definition: PaletteDefinition,
   vibrancy: PaletteVibrancy,
   harmony: PaletteHarmony,
+  accentCount: number,
 ): readonly SwatchId[] {
   if (vibrancy === "vivid") {
     if (harmony === "contrast") {
+      if (accentCount === 1) {
+        return [
+          definition.vividAccents[1],
+          definition.contrastAccent,
+          definition.vividAccents[0],
+          ...definition.richAccents,
+          ...definition.accents,
+        ];
+      }
       return [
-        definition.vividAccents[1],
-        definition.contrastAccent,
         definition.vividAccents[0],
+        definition.contrastAccent,
+        definition.vividAccents[1],
         ...definition.richAccents,
         ...definition.accents,
       ];
@@ -545,6 +555,7 @@ export function resolvePalette(
     definition,
     vibrancy,
     harmony,
+    accentCount,
   );
 
   const seenNames = new Set<string>();

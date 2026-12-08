@@ -373,7 +373,7 @@ describe("buildShoppingContextMarkdown", () => {
       "- **Color Feel:** Bright pop · Playful contrast",
     );
     expect(vividContrastMd).toContain(
-      "- **Accents:** Hyper Magenta, Crimson\n",
+      "- **Accents:** Electric Blue, Crimson\n",
     );
     expect(vividContrastMd).toContain("Multiple brights at once");
     expect(vividContrastMd).not.toMatch(/#[0-9A-Fa-f]{6}/);

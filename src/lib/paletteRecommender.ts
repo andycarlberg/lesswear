@@ -260,31 +260,44 @@ const CONTRAST_PHRASE: Record<ContrastLevel, string> = {
   high: "sharp light-against-dark contrast",
 };
 
-const APPETITE_PHRASE_BY_VIBRANCY: Record<
-  PaletteVibrancy,
-  Record<ColorAppetite, string>
-> = {
-  pastel: {
-    minimal: "a 1-accent neutral rotation",
-    balanced: "2 soft pastel accents",
-    rich: "3 soft pastel accents",
-  },
-  muted: {
-    minimal: "a 1-accent neutral rotation",
-    balanced: "2 understated accents",
-    rich: "3 fuller accent choices",
-  },
-  rich: {
-    minimal: "a 1-accent neutral rotation",
-    balanced: "2 rich accents",
-    rich: "3 rich accents",
-  },
-  vivid: {
-    minimal: "a 1-accent bright statement rotation",
-    balanced: "2 bright statement accents",
-    rich: "3 bold accent choices",
-  },
+const DEFAULT_APPETITE_PHRASE: Record<ColorAppetite, string> = {
+  minimal: "a 1-accent neutral rotation",
+  balanced: "2 understated accents",
+  rich: "3 fuller accent choices",
 };
+
+function describeResolvedAccents(
+  palette: ColorPalette,
+  colorAppetite: ColorAppetite,
+  vibrancy: PaletteVibrancy,
+): string {
+  if (vibrancy === DEFAULT_PALETTE_VIBRANCY) {
+    return DEFAULT_APPETITE_PHRASE[colorAppetite];
+  }
+
+  const accentSwatches = palette.swatches.filter(
+    (swatch) => swatch.role === "accent",
+  );
+  const totalCount = accentSwatches.length;
+  const statementCount = accentSwatches.filter(
+    (swatch) => swatch.isStatement === true,
+  ).length;
+
+  if (statementCount > 0) {
+    if (statementCount === totalCount) {
+      return statementCount === 1
+        ? "a bright statement accent"
+        : `${statementCount} bright statement accents`;
+    }
+    const statementWord = statementCount === 1 ? "accent" : "accents";
+    return `${totalCount} accents including ${statementCount} bright statement ${statementWord}`;
+  }
+
+  if (totalCount === 1) {
+    return "a 1-accent rotation";
+  }
+  return `${totalCount} accent choices`;
+}
 
 const LEATHER_LABEL: Record<LeatherTone, string> = {
   black: "black",
@@ -504,7 +517,11 @@ function buildExplanation(
     ? "olive-friendly muted tones"
     : TEMPERATURE_PHRASE[characteristics.temperature];
 
-  const appetitePhrase = APPETITE_PHRASE_BY_VIBRANCY[vibrancy][colorAppetite];
+  const appetitePhrase = describeResolvedAccents(
+    palette,
+    colorAppetite,
+    vibrancy,
+  );
   const firstSentence = `${palette.name} matches ${tempPhrase}, ${DEPTH_PHRASE[characteristics.depth]}, and ${CONTRAST_PHRASE[characteristics.contrast]} with ${appetitePhrase}.`;
 
   const anchorSummary = formatEnglishList(palette.anchors.slice(0, 3));

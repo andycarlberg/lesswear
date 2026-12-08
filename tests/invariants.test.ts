@@ -782,10 +782,10 @@ describe("palette & starter-capsule integrity", () => {
       "balanced",
       { vibrancy: "vivid", harmony: "contrast" },
     );
-    const hyperMagentaCount = singleVividCapsule.filter(
-      (item) => item.colorName === "Hyper Magenta",
+    const electricBlueCount = singleVividCapsule.filter(
+      (item) => item.colorName === "Electric Blue",
     ).length;
-    expect(hyperMagentaCount).toBe(1);
+    expect(electricBlueCount).toBe(1);
 
     // 3. Tiny routine under Bright pop guarantees 1 statement piece on an eligible garment
     const tinyRoutine = {
@@ -2605,7 +2605,10 @@ describe("expanded palette UI invariants", () => {
         within(dialog).getByRole("button", { name: "Crimson" }),
       ).toBeTruthy();
       expect(
-        within(dialog).queryByRole("button", { name: "Electric Blue" }),
+        within(dialog).getByRole("button", { name: "Electric Blue" }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).queryByRole("button", { name: "Hyper Magenta" }),
       ).toBeNull();
       expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
       expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
