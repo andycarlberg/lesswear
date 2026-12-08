@@ -17,7 +17,9 @@ playwright/.cache/
 
 # Workflow orchestrator (local runtime state & Python cache)
 .workflow/orders.json
+.workflow/backends.local.json
 .workflow/__pycache__/
+.workflow/.worktrees/
 *.py[cod]
 
 # Local environment & hosting
