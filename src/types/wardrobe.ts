@@ -38,6 +38,7 @@ export const GARMENT_TYPES = [
   "boots",
   "loafers",
   "dress-shoes",
+  "oxfords",
   "crewneck-tee",
   "long-sleeve-tee",
   "henley",
@@ -45,18 +46,22 @@ export const GARMENT_TYPES = [
   "flannel",
   "short-sleeve-shirt",
   "polo",
+  "dress-shirt",
   "hoodie",
   "sweater",
   "quarter-zip",
   "cardigan",
   "overshirt",
   "blazer",
+  "suit",
   "jacket",
   "coat",
   "belt",
   "watch",
   "sunglasses",
   "bag",
+  "tie",
+  "pocket-square",
 ] as const;
 
 export type GarmentType = (typeof GARMENT_TYPES)[number];
@@ -72,6 +77,7 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   boots: "Shoes",
   loafers: "Shoes",
   "dress-shoes": "Shoes",
+  oxfords: "Shoes",
   "crewneck-tee": "Base Tops",
   "long-sleeve-tee": "Base Tops",
   henley: "Base Tops",
@@ -79,18 +85,22 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   flannel: "Base Tops",
   "short-sleeve-shirt": "Base Tops",
   polo: "Base Tops",
+  "dress-shirt": "Base Tops",
   hoodie: "Layers & Outerwear",
   sweater: "Layers & Outerwear",
   "quarter-zip": "Layers & Outerwear",
   cardigan: "Layers & Outerwear",
   overshirt: "Layers & Outerwear",
   blazer: "Layers & Outerwear",
+  suit: "Layers & Outerwear",
   jacket: "Layers & Outerwear",
   coat: "Layers & Outerwear",
   belt: "Accessories",
   watch: "Accessories",
   sunglasses: "Accessories",
   bag: "Accessories",
+  tie: "Accessories",
+  "pocket-square": "Accessories",
 };
 
 export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
@@ -104,6 +114,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   boots: "Boots",
   loafers: "Loafers",
   "dress-shoes": "Dress Shoes",
+  oxfords: "Oxfords",
   "crewneck-tee": "Crewneck Tee",
   "long-sleeve-tee": "Long-Sleeve Tee",
   henley: "Henley",
@@ -111,18 +122,22 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   flannel: "Flannel Shirt",
   "short-sleeve-shirt": "Short-Sleeve Shirt",
   polo: "Polo",
+  "dress-shirt": "Dress Shirt",
   hoodie: "Hoodie",
   sweater: "Sweater",
   "quarter-zip": "Quarter-Zip",
   cardigan: "Cardigan",
   overshirt: "Overshirt",
   blazer: "Blazer",
+  suit: "Suit",
   jacket: "Jacket",
   coat: "Coat",
   belt: "Belt",
   watch: "Watch",
   sunglasses: "Sunglasses",
   bag: "Bag",
+  tie: "Tie",
+  "pocket-square": "Pocket Square",
 };
 
 export interface WardrobeItem {
@@ -231,6 +246,7 @@ export const DRESS_TIERS = [
   "everyday",
   "smart-casual",
   "business-casual",
+  "formal",
 ] as const;
 
 export type DressTier = (typeof DRESS_TIERS)[number];
@@ -310,7 +326,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 3 as const;
+export const SCHEMA_VERSION = 4 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

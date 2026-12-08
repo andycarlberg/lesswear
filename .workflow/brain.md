@@ -7,13 +7,14 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
-- All 29 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
+- All 34 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
 - All statuses (`Owned`, `Upgrade`, and `Need`) render full target color (`fillOpacity: 1`) with luminance-aware interior detail strokes (`rgba(255,255,255,0.45)` on dark fabrics, `rgba(31,36,40,0.42)` on light/mid fabrics). Status distinction lives outside `<svg>` via dashed recessed card framing and clean solid-hairline `Need` / `Upgrade` pills.
 
 ## Domain & UX Guardrails
 - **Flexible capsule size:** Never anchor copy or UI around "30 pieces" — the starter capsule is a starting template users customize to their schedule and needs, and every seeded item starts at `Need`.
 - **Destructive remote restore needs explicit acknowledgment:** Loading the remote copy over local state (StorageSyncSection "open") is gated behind an explicit acknowledgment, mirroring the Re-seed dialog's backup-ack pattern — any future sync action that can silently replace local data must keep this gating rather than adding an undo path.
 - **Option A+ palette model:** `WardrobeItem` stores literal `colorName` and `colorHex`. Switching `activePaletteId` in Reference updates guardrails and the swatch picker without silently mutating existing items; offer an explicit confirmed re-seed action instead.
+- **Opinionated 80/20 style coach:** Seed capsules to coach users toward strong, hand-curated wardrobes (the 80/20 of what works well, not lowest-common-denominator habits), while leaving niche extras as manual adds. Starter capsules and color slot progressions should feel hand-curated rather than mechanically cycling generic slots—when a generic slot (`accentPrimary`, etc.) produces an awkward real-world default (e.g., teal or terracotta as a sole formal tie), add a dedicated semantic slot (like `formalAccent`) or restrained ordering so every routine level (`rarely` → `2 weeks`) feels intentional.
 - **Anti-goals:** Offline-first by default: wardrobe data lives in localStorage and the app is fully usable offline. The only permitted network is user-opt-in BYO storage providers, confined to `src/lib/storageProviders/` and reachable only through the `src/hooks/useStorageSync.ts` seam (statically enforced in `tests/invariants.test.ts`). Never add photo uploads/camera capture, IndexedDB, outfit/weather pickers, or wear-count/laundry tracking.
 
 ## Wave 2 Notes
@@ -32,5 +33,9 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 ## Issue #99 Notes (Parametric Palette Tuning)
 - **Layperson tuning copy & progressive disclosure:** Phrase mood dials in everyday wardrobe language (`How much color`, `Color boldness`: `Light & airy` / `Soft & muted` / `Deep & rich` / `Bright pop`, `How colors mix`: `Same color family` / `Easy mix` / `Playful contrast`) instead of color-theory jargon, and keep `Fine-tune color boldness & mix (optional)` collapsed by default in onboarding recommend mode so the 6-question intake stays calm and scannable.
 - **Restrained statement accents:** Keep `Bright pop` grounded by compressed neutrals (`1–2` vivid accents total, excluded from bottoms, capped at `<= 1` base top, and restricted to casual/sport/shell archetypes in `VIVID_ELIGIBLE_GARMENT_TYPES` so bright pieces never land on heritage tailored/flannel slots).
+
+## Issue #8 Notes (Formalwear Tier)
+- **Opt-in formalwear default:** Keep `formal: "never"` in `DEFAULT_STARTER_ROUTINE` so casual starter capsules stay uncluttered until users opt into formal occasions, and keep formalwear excluded from `Bright pop` vivid statement accents (`VIVID_ELIGIBLE_GARMENT_TYPES`).
+- **Tailored silhouette distinction:** Keep formal silhouettes distinct from adjacent smart/business-casual pieces at small card sizes (closed-lacing cap-toe `oxfords` vs derby `dress-shoes`, spread-collar pocketless `dress-shirt` vs `ocbd`, and unified 2-piece `suit` vs `blazer`).
 
 

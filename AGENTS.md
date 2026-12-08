@@ -17,7 +17,7 @@ Repo-specific guide for coding agents working in Lesswear (offline-first capsule
   - `paletteRecommender.ts`, `scheduleSizing.ts`, `shoppingContext.ts`, `color.ts`, `utils.ts`.
 - `src/data/` — Static color cores (`palettes.ts`), swatch catalog (`swatchCatalog.ts`), starter capsule & routine sync (`starterCapsule.ts`).
 - `src/hooks/useWardrobeStore.ts` — `useReducer` store with `persistenceBlocked` safety on failed loads.
-- `src/components/` — Views and UI: `WardrobeView.tsx`, `ItemDetailSheet.tsx`, `ReferenceView.tsx` (UI tab label: **Profile**), `OnboardingView.tsx`, `PaletteRecommender.tsx`, `RoutineSelector.tsx`, `GarmentIllustration.tsx`, `garments/` (29 SVGs), `GarmentContactSheet.tsx` (`?preview=garments`), `ui/`.
+- `src/components/` — Views and UI: `WardrobeView.tsx`, `ItemDetailSheet.tsx`, `ReferenceView.tsx` (UI tab label: **Profile**), `OnboardingView.tsx`, `PaletteRecommender.tsx`, `RoutineSelector.tsx`, `GarmentIllustration.tsx`, `garments/` (34 SVGs), `GarmentContactSheet.tsx` (`?preview=garments`), `ui/`.
 - `tests/` — `storage.test.ts`, `shoppingContext.test.ts`, `paletteRecommender.test.ts`, `starterCapsule.test.ts`, `invariants.test.ts`, and `fixtures/storage/`.
 
 ## Verification Commands

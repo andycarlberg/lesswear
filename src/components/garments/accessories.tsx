@@ -54,8 +54,14 @@ const BAG_BODY_PATH =
 const BAG_HANDLE_BAND_PATH =
   "M 39 42 C 39 17 81 17 81 42 L 76 42 C 76 23 44 23 44 42 Z";
 
+const TIE_SILHOUETTE_PATH =
+  "M 52 17 Q 52.5 15 55 15 L 65 15 Q 67.5 15 68 17 C 67.2 21.5 65.5 25.5 64 29 C 66 47 69 72 71 91 L 60 106 L 49 91 C 51 72 54 47 56 29 C 54.5 25.5 52.8 21.5 52 17 Z";
+
+const POCKET_SQUARE_SILHOUETTE_PATH =
+  "M 26 92 L 26 58 L 42.5 27.5 L 58 45.5 L 74.5 31 L 94 58 L 94 92 Q 94 94 92 94 L 28 94 Q 26 94 26 92 Z";
+
 export const ACCESSORIES_GEOMETRY: Record<
-  "belt" | "watch" | "sunglasses" | "bag",
+  "belt" | "watch" | "sunglasses" | "bag" | "tie" | "pocket-square",
   GarmentGeometry
 > = {
   belt: {
@@ -200,6 +206,57 @@ export const ACCESSORIES_GEOMETRY: Record<
           />
           <path
             d="M 97.7 50 L 101.5 50 Q 103 50 103 52 L 103 54 Q 103 56 101.5 56 L 98 56"
+            {...detail}
+          />
+        </>
+      );
+    },
+  },
+  tie: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={TIE_SILHOUETTE_PATH}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => (
+      <path d={TIE_SILHOUETTE_PATH} {...getOutlineProps(props)} />
+    ),
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path d="M 53.5 18.5 Q 58.5 22.5 63.5 27" {...detail} />
+          <path d="M 56 29 Q 60 30.8 64 29" {...detail} />
+          <path d="M 60 30.5 L 60 36" {...detail} />
+        </>
+      );
+    },
+  },
+  "pocket-square": {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={POCKET_SQUARE_SILHOUETTE_PATH}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => (
+      <path d={POCKET_SQUARE_SILHOUETTE_PATH} {...getOutlineProps(props)} />
+    ),
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path d="M 26.5 58 L 93.5 58" {...detail} />
+          <path d="M 58 45.5 L 68.8 58" {...detail} />
+          <path d="M 31.4 55.5 L 43.2 33.6 L 62 55.5" {...detail} />
+          <path d="M 62.3 46.4 L 73.9 36.2 L 87.9 55.5" {...detail} />
+          <path
+            d="M 30 62 L 30 89 Q 30 90 31 90 L 89 90 Q 90 90 90 89 L 90 62"
             {...detail}
           />
         </>

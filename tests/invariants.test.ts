@@ -25,6 +25,7 @@ import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   DEFAULT_STARTER_ROUTINE,
+  DRESS_TIER_OPTIONS,
   summarizeStarterCapsule,
 } from "../src/lib/scheduleSizing";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
@@ -48,6 +49,7 @@ import {
 import {
   type CategorySizes,
   COLOR_APPETITES,
+  DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
@@ -84,14 +86,35 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 describe("domain invariants", () => {
-  it("defines 29 unique garment types mapped to valid categories and labels", () => {
-    expect(GARMENT_TYPES).toHaveLength(29);
-    expect(new Set(GARMENT_TYPES).size).toBe(29);
+  it("defines 34 unique garment types mapped to valid categories and labels", () => {
+    expect(GARMENT_TYPES).toHaveLength(34);
+    expect(new Set(GARMENT_TYPES).size).toBe(34);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     for (const type of GARMENT_TYPES) {
       expect(validCategories.has(GARMENT_CATEGORY_BY_TYPE[type])).toBe(true);
       expect(GARMENT_LABEL_BY_TYPE[type].trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("maps DRESS_TIER_OPTIONS cleanly to DRESS_TIERS and keeps VIVID_ELIGIBLE_GARMENT_TYPES valid", () => {
+    expect(new Set(DRESS_TIERS).size).toBe(DRESS_TIERS.length);
+    expect(DRESS_TIER_OPTIONS.map((option) => option.value)).toEqual([
+      ...DRESS_TIERS,
+    ]);
+
+    const validGarmentTypes = new Set<string>(GARMENT_TYPES);
+    for (const garmentType of VIVID_ELIGIBLE_GARMENT_TYPES) {
+      expect(validGarmentTypes.has(garmentType)).toBe(true);
+    }
+    for (const formalType of [
+      "suit",
+      "dress-shirt",
+      "oxfords",
+      "tie",
+      "pocket-square",
+    ] as const) {
+      expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(formalType)).toBe(false);
     }
   });
 });
@@ -361,7 +384,7 @@ describe("legal pages", () => {
   });
 });
 
-describe("garment 29 SVG contract", () => {
+describe("garment 34 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -774,6 +797,7 @@ describe("palette & starter-capsule integrity", () => {
         everyday: "3-5-days" as const,
         "smart-casual": "never" as const,
         "business-casual": "never" as const,
+        formal: "never" as const,
       },
     };
     const singleVividCapsule = buildStarterCapsule(
@@ -794,6 +818,7 @@ describe("palette & starter-capsule integrity", () => {
         everyday: "never" as const,
         "smart-casual": "never" as const,
         "business-casual": "never" as const,
+        formal: "never" as const,
       },
       climate: "mostly-warm" as const,
     };
@@ -1292,6 +1317,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
           everyday: "never",
           "smart-casual": "never",
           "business-casual": "never",
+          formal: "never",
         },
         climate: "mostly-warm",
       } as const;
@@ -1329,6 +1355,84 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
       scrollToSpy.mockRestore();
     }
   });
+
+  it("renders all 5 dress tiers including Formal and enables Load Starter Capsule when Formal is the only active tier", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule,
+          onStartEmpty: () => {},
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      for (const tierOption of DRESS_TIER_OPTIONS) {
+        const group = screen.getByRole("group", {
+          name: `${tierOption.label} days to cover`,
+        });
+        for (const button of within(group).getAllByRole("button")) {
+          expect(button.className).toContain("min-h-11");
+        }
+      }
+
+      fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+      fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Smart Casual: Never" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Business Casual: Never" }),
+      );
+
+      const loadButton = screen.getByRole("button", {
+        name: "Load Starter Capsule",
+      }) as HTMLButtonElement;
+      expect(loadButton.disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Rarely" }));
+      const formalOnlyRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "rarely",
+        },
+        climate: "four-season",
+      } as const;
+      expect(loadButton.disabled).toBe(false);
+      expect(screen.getByRole("status").textContent).toContain(
+        `${summarizeStarterCapsule(formalOnlyRoutine).total} starting pieces`,
+      );
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Never" }));
+      expect(loadButton.disabled).toBe(true);
+      expect(screen.getByRole("status").textContent).toContain(
+        "Select at least one style above",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Rarely" }));
+      fireEvent.click(loadButton);
+      expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+        "mid-cool",
+        formalOnlyRoutine,
+        "balanced",
+        undefined,
+        "muted",
+        "balanced",
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
 });
 
 describe("ReferenceView Wardrobe Routine and Re-seed", () => {
@@ -1343,6 +1447,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
         everyday: "3-5-days",
         "smart-casual": "1-2-days",
         "business-casual": "never",
+        formal: "never",
       },
       climate: "four-season",
     } as const;
@@ -1458,6 +1563,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
             everyday: "never",
             "smart-casual": "never",
             "business-casual": "never",
+            formal: "never",
           } as const,
           climate: "four-season" as const,
         },
@@ -1493,6 +1599,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
             everyday: "never",
             "smart-casual": "never",
             "business-casual": "never",
+            formal: "never",
           } as const,
           climate: "four-season" as const,
         },
@@ -2756,6 +2863,203 @@ describe("schema migration invariants", () => {
           `${file} mutated STORAGE_KEY`,
         ).toBe(raw);
       }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("produces identical migrated state from loadAppState and importStateJson across all versioned storage fixtures", () => {
+    expect(existsSync(STORAGE_FIXTURES_DIR)).toBe(true);
+    const fixtureFiles = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v\d+-.*\.json$/.test(file))
+      .sort();
+    expect(fixtureFiles.length).toBeGreaterThan(0);
+
+    try {
+      for (const file of fixtureFiles) {
+        window.localStorage.clear();
+        const raw = readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8");
+        const imported = importStateJson(raw);
+        expect(imported.ok, `${file} failed importStateJson`).toBe(true);
+        if (!imported.ok) {
+          continue;
+        }
+
+        window.localStorage.setItem(STORAGE_KEY, raw);
+        const loaded = loadAppState();
+        expect(loaded.storageError, `${file} storageError`).toBeNull();
+        expect(loaded.state, `${file} loadAppState vs importStateJson`).toEqual(
+          imported.state,
+        );
+        expect(
+          window.localStorage.getItem(STORAGE_KEY),
+          `${file} mutated STORAGE_KEY`,
+        ).toBe(raw);
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("upgrades legacy v3 state with 4-tier starterRoutine and full optional profile fields through migrateAppState, importStateJson, and loadAppState read-only", () => {
+    const items = buildStarterCapsule("mid-cool").slice(0, 3);
+    const guideAnswers = Object.freeze({
+      skinDepth: "medium-tan",
+      hairColor: "medium-brown",
+      eyeColor: "soft-muted",
+      undertone: "neutral",
+      blackWhiteTest: "unsure",
+      colorAppetite: "balanced",
+    });
+    const categorySizes = Object.freeze({
+      "Base Tops": "M",
+      Bottoms: "32×30",
+      "Layers & Outerwear": "40R",
+      Shoes: "10D",
+    });
+    const v3FullState = Object.freeze({
+      schemaVersion: 3,
+      seeded: true,
+      items: Object.freeze(items.map((item) => Object.freeze({ ...item }))),
+      profile: Object.freeze({
+        activePaletteId: "mid-cool",
+        colorAppetite: "balanced",
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+        paletteGuideAnswers: guideAnswers,
+        categorySizes,
+        sizingNotes: "40R jacket",
+        sockRules: "Over-the-calf charcoal",
+        customRules: "Natural fibers",
+        starterRoutine: Object.freeze({
+          coverage: Object.freeze({
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+          }),
+          climate: "four-season",
+        }),
+      }),
+    });
+
+    const snapshot = structuredClone(v3FullState);
+    const migrated = migrateAppState(v3FullState);
+    expect(v3FullState).toEqual(snapshot);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(3);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+      expect(migrated.migrated).toBe(true);
+    }
+
+    const raw = JSON.stringify(v3FullState);
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) {
+      return;
+    }
+    expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(imported.state.items).toEqual(items);
+    expect(imported.state.profile.paletteVibrancy).toBe("vivid");
+    expect(imported.state.profile.paletteHarmony).toBe("contrast");
+    expect(imported.state.profile.paletteGuideAnswers).toEqual(guideAnswers);
+    expect(imported.state.profile.categorySizes).toEqual(categorySizes);
+    expect(imported.state.profile.starterRoutine?.coverage.formal).toBe(
+      "never",
+    );
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      expect(loaded.state).toEqual(imported.state);
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("preserves populated v4 state with 5-tier starterRoutine, formalwear items, and full optional profile fields through migrateAppState, importStateJson, and loadAppState read-only", () => {
+    const formalRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    } as const;
+    const formalItems = buildStarterCapsule("mid-cool", formalRoutine);
+    const guideAnswers = Object.freeze({
+      skinDepth: "fair",
+      hairColor: "dark-black",
+      eyeColor: "dark-brown",
+      undertone: "cool",
+      blackWhiteTest: "sharp",
+      colorAppetite: "balanced",
+    });
+    const categorySizes = Object.freeze({
+      "Base Tops": "15.5/34",
+      Bottoms: "32×30",
+      "Layers & Outerwear": "40R",
+      Shoes: "10D",
+    });
+    const v4FullState = Object.freeze({
+      schemaVersion: 4,
+      seeded: true,
+      items: Object.freeze(
+        formalItems.map((item) => Object.freeze({ ...item })),
+      ),
+      profile: Object.freeze({
+        activePaletteId: "mid-cool",
+        colorAppetite: "balanced",
+        paletteVibrancy: "rich",
+        paletteHarmony: "tonal",
+        paletteGuideAnswers: guideAnswers,
+        categorySizes,
+        sizingNotes: "40R suit, 15.5/34 dress shirt",
+        sockRules: "Over-the-calf charcoal merino",
+        customRules: "Natural fibers only",
+        starterRoutine: Object.freeze({
+          coverage: Object.freeze({ ...formalRoutine.coverage }),
+          climate: formalRoutine.climate,
+        }),
+      }),
+    });
+
+    const snapshot = structuredClone(v4FullState);
+    const migrated = migrateAppState(v4FullState);
+    expect(v4FullState).toEqual(snapshot);
+    expect(migrated.ok).toBe(true);
+    if (migrated.ok) {
+      expect(migrated.fromVersion).toBe(4);
+      expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+    }
+
+    const raw = JSON.stringify(v4FullState);
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (!imported.ok) {
+      return;
+    }
+    expect(imported.state.schemaVersion).toBe(SCHEMA_VERSION);
+    expect(imported.state.items).toEqual(formalItems);
+    expect(imported.state.profile.paletteVibrancy).toBe("rich");
+    expect(imported.state.profile.paletteHarmony).toBe("tonal");
+    expect(imported.state.profile.paletteGuideAnswers).toEqual(guideAnswers);
+    expect(imported.state.profile.categorySizes).toEqual(categorySizes);
+    expect(imported.state.profile.starterRoutine?.coverage.formal).toBe(
+      "rarely",
+    );
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      expect(loaded.state).toEqual(imported.state);
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
     } finally {
       window.localStorage.clear();
     }

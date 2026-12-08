@@ -11,6 +11,7 @@ type BaseTopType =
   | "long-sleeve-tee"
   | "henley"
   | "ocbd"
+  | "dress-shirt"
   | "flannel"
   | "short-sleeve-shirt"
   | "polo";
@@ -146,6 +147,21 @@ export const BASE_TOPS_GEOMETRY: Record<BaseTopType, GarmentGeometry> = {
         <path d="M 67 38 L 77 38 L 77 48 L 72 51 L 67 48 Z" />
         <path d="M 67 41 L 77 41" />
         {renderLongSleeveCuffs("woven")}
+      </>,
+    ),
+  ),
+
+  "dress-shirt": createTopGeometry(LONG_SLEEVE_WOVEN_PATH, (props) =>
+    detailGroup(
+      props,
+      <>
+        <path d="M 50 19 Q 60 22 70 19" />
+        <path d="M 50 19 L 44 27 L 60 24 L 76 27 L 70 19" />
+        <path d="M 58.5 24 L 58.5 100 M 61.5 24 L 61.5 100" />
+        {renderButtons([34, 48, 62, 76, 90], 60, 0.8)}
+        <path d="M 18.5 78.5 L 27 81.5 M 101.5 78.5 L 93 81.5" />
+        <circle cx={20.5} cy={83.5} r={0.75} />
+        <circle cx={99.5} cy={83.5} r={0.75} />
       </>,
     ),
   ),

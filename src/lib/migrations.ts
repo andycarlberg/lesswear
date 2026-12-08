@@ -94,9 +94,43 @@ export function migrateV2ToV3(
   };
 }
 
+export function migrateV3ToV4(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (
+    isRecord(state.profile) &&
+    isRecord(state.profile.starterRoutine) &&
+    isRecord(state.profile.starterRoutine.coverage) &&
+    state.profile.starterRoutine.coverage.formal === undefined
+  ) {
+    const nextCoverage: Record<string, unknown> = {
+      ...state.profile.starterRoutine.coverage,
+      formal: "never",
+    };
+    const nextStarterRoutine: Record<string, unknown> = {
+      ...state.profile.starterRoutine,
+      coverage: nextCoverage,
+    };
+    const nextProfile: Record<string, unknown> = {
+      ...state.profile,
+      starterRoutine: nextStarterRoutine,
+    };
+    return {
+      ok: true,
+      state: { ...state, profile: nextProfile, schemaVersion: 4 },
+    };
+  }
+
+  return {
+    ok: true,
+    state: { ...state, schemaVersion: 4 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
+  3: migrateV3ToV4,
 };
 
 export function runMigrationPipeline(

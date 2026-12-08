@@ -42,6 +42,7 @@ export const DEFAULT_STARTER_ROUTINE: StarterRoutine = {
     everyday: "3-5-days",
     "smart-casual": "1-2-days",
     "business-casual": "rarely",
+    formal: "never",
   },
   climate: "four-season",
 };
@@ -66,6 +67,11 @@ export const DRESS_TIER_OPTIONS: readonly DressTierOption[] = [
     value: "business-casual",
     label: "Business Casual",
     hint: "Office & meetings — collared shirts, chinos, trousers, dress shoes",
+  },
+  {
+    value: "formal",
+    label: "Formal",
+    hint: "Weddings, interviews & events — suit, dress shirt, oxfords, tie",
   },
 ];
 
@@ -114,6 +120,7 @@ const WEARS_PER_WASH = {
   trousers: 4.0,
   shorts: 2.5,
   ocbd: 1.2,
+  dressShirt: 1.0,
   flannel: 4.5,
   shortSleeveShirt: 3.5,
   hoodie: 4.5,
@@ -166,6 +173,7 @@ function createZeroCounts(): Record<GarmentType, number> {
     boots: 0,
     loafers: 0,
     "dress-shoes": 0,
+    oxfords: 0,
     "crewneck-tee": 0,
     "long-sleeve-tee": 0,
     henley: 0,
@@ -173,18 +181,22 @@ function createZeroCounts(): Record<GarmentType, number> {
     flannel: 0,
     "short-sleeve-shirt": 0,
     polo: 0,
+    "dress-shirt": 0,
     hoodie: 0,
     sweater: 0,
     "quarter-zip": 0,
     cardigan: 0,
     overshirt: 0,
     blazer: 0,
+    suit: 0,
     jacket: 0,
     coat: 0,
     belt: 0,
     watch: 0,
     sunglasses: 0,
     bag: 0,
+    tie: 0,
+    "pocket-square": 0,
   };
 }
 
@@ -205,7 +217,7 @@ export function areRoutinesEqual(
 }
 
 /**
- * Computes deterministic starting garment counts from 4-tier coverage
+ * Computes deterministic starting garment counts from 5-tier coverage
  * ("days to cover") and climate using internal wear rates and crossover pooling.
  */
 export function computeStarterCounts(
@@ -219,11 +231,13 @@ export function computeStarterCounts(
   const everyday = routine.coverage.everyday;
   const smart = routine.coverage["smart-casual"];
   const biz = routine.coverage["business-casual"];
+  const formal = routine.coverage.formal;
 
   const l = COVERAGE_DAYS[lounge];
   const e = COVERAGE_DAYS[everyday];
   const s = COVERAGE_DAYS[smart];
   const b = COVERAGE_DAYS[biz];
+  const f = COVERAGE_DAYS[formal];
 
   const warm = routine.climate !== "mostly-cold";
   const cold = routine.climate !== "mostly-warm";
@@ -311,6 +325,7 @@ export function computeStarterCounts(
       cold && (isActive(everyday) || isActive(smart) || isActive(biz)) ? 1 : 0,
     loafers: warm && (isRegular(smart) || isActive(biz)) ? 1 : 0,
     "dress-shoes": isActive(biz) ? (b >= 5 ? 2 : 1) : s >= 5 ? 1 : 0,
+    oxfords: isActive(formal) ? (f >= 5 ? 2 : 1) : 0,
 
     // Base Tops (uncapped so 2-week stretches cover full laundry/trip windows)
     "crewneck-tee":
@@ -353,6 +368,9 @@ export function computeStarterCounts(
             ),
           )
         : 0,
+    "dress-shirt": isActive(formal)
+      ? Math.max(1, Math.ceil(f / WEARS_PER_WASH.dressShirt))
+      : 0,
 
     // Layers & Outerwear
     hoodie: cold
@@ -376,14 +394,27 @@ export function computeStarterCounts(
     overshirt:
       cold && (isActive(everyday) || isRegular(smart)) ? (e >= 5 ? 2 : 1) : 0,
     blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
+    suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
     jacket: 1,
     coat: cold ? 1 : 0,
 
     // Accessories
-    belt: isActive(everyday) || isActive(smart) || isActive(biz) ? 1 : 0,
-    watch: 1,
+    belt:
+      isActive(everyday) || isActive(smart) || isActive(biz) || isActive(formal)
+        ? 1
+        : 0,
+    watch:
+      f >= 5 &&
+      (isActive(lounge) ||
+        isActive(everyday) ||
+        isActive(smart) ||
+        isActive(biz))
+        ? 2
+        : 1,
     sunglasses: 1,
     bag: 1,
+    tie: isActive(formal) ? (f >= 5 ? Math.min(4, Math.ceil(f / 3)) : 1) : 0,
+    "pocket-square": isActive(formal) ? (f >= 5 ? 2 : 1) : 0,
   };
 }
 

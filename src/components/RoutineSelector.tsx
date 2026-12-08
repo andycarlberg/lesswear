@@ -17,7 +17,7 @@ export interface RoutineSelectorProps {
   headingLevel?: 2 | 3 | undefined;
 }
 
-/** 4-tier days-to-cover + climate selector for starter sizing and routine syncing. */
+/** 5-tier days-to-cover + climate selector for starter sizing and routine syncing. */
 export function RoutineSelector({
   value,
   onChange,

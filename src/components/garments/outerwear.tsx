@@ -12,6 +12,7 @@ export type OuterwearGarmentType =
   | "cardigan"
   | "overshirt"
   | "blazer"
+  | "suit"
   | "jacket"
   | "coat";
 
@@ -29,6 +30,9 @@ const OVERSHIRT_OUTLINE =
 
 const BLAZER_OUTLINE =
   "M 49 17 Q 60 19 71 17 L 86 23 L 103 82 L 92.5 85 L 83 45 Q 81 60 82 70 L 83.5 98 Q 73 100 63 99.5 Q 60.5 98.5 60 92 Q 59.5 98.5 57 99.5 Q 47 100 36.5 98 L 38 70 Q 39 60 37 45 L 27.5 85 L 17 82 L 34 23 Z";
+
+const SUIT_OUTLINE =
+  "M 53 13 Q 60 15 67 13 L 79 18 L 88 56 L 80.5 57.5 L 75.5 32 Q 74.5 44 76.5 59 L 74 59.5 L 72 107 L 62 107 L 61.2 65.5 Q 60 64 58.8 65.5 L 58 107 L 48 107 L 46 59.5 L 43.5 59 Q 45.5 44 44.5 32 L 39.5 57.5 L 32 56 L 41 18 Z";
 
 const JACKET_OUTLINE =
   "M 48 18 Q 60 20 72 18 L 85 24 L 104 81 L 92.5 84.5 L 83 46 L 83 89 L 81 97 L 39 97 L 37 89 L 37 46 L 27.5 84.5 L 16 81 L 35 24 Z";
@@ -307,6 +311,30 @@ const BLAZER_GEOMETRY = createGarmentGeometry(BLAZER_OUTLINE, (detail) => {
   );
 });
 
+const SUIT_GEOMETRY = createGarmentGeometry(SUIT_OUTLINE, (detail) => {
+  const attrs = detailStrokeProps(detail);
+  const buttonYs = [41.5, 49.5] as const;
+
+  return (
+    <>
+      <path d="M 53 13 L 49.5 17.5 L 52 19.5 L 49.5 22 L 60 36.5" {...attrs} />
+      <path d="M 67 13 L 70.5 17.5 L 68 19.5 L 70.5 22 L 60 36.5" {...attrs} />
+      <path d="M 53 13 Q 56 24.5 60 36.5" {...attrs} />
+      <path d="M 67 13 Q 64 24.5 60 36.5" {...attrs} />
+      {renderSegmentedCenterLine(36.5, 56.5, buttonYs, 1.15, detail)}
+      {renderButtons(buttonYs, 1.15, detail)}
+      <path d="M 66.5 28.5 L 73 27.5" {...attrs} />
+      <path
+        d="M 43.5 59 Q 51 60 57.5 59.5 Q 59.5 59 60 56.5 Q 60.5 59 62.5 59.5 Q 69 60 76.5 59"
+        {...attrs}
+      />
+      {renderArmholes(41, 18, 44.5, 25, 44.5, 32, detail)}
+      <line x1={52.8} y1={63} x2={53} y2={103} {...attrs} />
+      <line x1={67.2} y1={63} x2={67} y2={103} {...attrs} />
+    </>
+  );
+});
+
 const JACKET_GEOMETRY = createGarmentGeometry(JACKET_OUTLINE, (detail) => {
   const attrs = detailStrokeProps(detail);
   return (
@@ -362,6 +390,7 @@ export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
     cardigan: CARDIGAN_GEOMETRY,
     overshirt: OVERSHIRT_GEOMETRY,
     blazer: BLAZER_GEOMETRY,
+    suit: SUIT_GEOMETRY,
     jacket: JACKET_GEOMETRY,
     coat: COAT_GEOMETRY,
   };
