@@ -39,11 +39,13 @@ never commits.
 
 ## Known caveats
 
-- **Scope enforcement is per-order for tracked and untracked files.** Gitignored
-  files (such as `.workflow/orders.json` and `.workflow/backends.local.json`)
-  are not visible to `git status --porcelain`, and an agent with shell access
-  could still write outside its worktree using absolute paths. Always review
-  `git status` / `git diff` before committing.
+- **Scope enforcement is per-order and guards against root escapes.** Direct
+  writes to the project root outside a worker's worktree — including
+  gitignored files such as `.workflow/orders.json` and
+  `.workflow/backends.local.json` — are detected via
+  `git status --porcelain --ignored=matching`, reverted, and fail the run
+  (files inside gitignored directories like `node_modules/` are excluded).
+  Always review `git status` / `git diff` before committing.
 - **Failed `opencode run` sessions surface as raised errors, not silent
   completion.** Verified on opencode v2.4.5: a session that fails inside the
   run (e.g. an unmapped model yields a `provider.no-route` error) emits a

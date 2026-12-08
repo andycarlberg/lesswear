@@ -548,10 +548,13 @@ def _file_state(path: Path) -> FileState:
         return None
 
 
-def _status_snapshot(cwd: Path) -> dict[str, FileState]:
-    """Snapshot of dirty/untracked paths in `cwd` from git status."""
+def _status_snapshot(cwd: Path, *, include_ignored: bool = False) -> dict[str, FileState]:
+    """Snapshot of dirty/untracked (and optionally ignored) paths in `cwd`."""
+    cmd = ["git", "status", "--porcelain", "-z", "--untracked-files=all"]
+    if include_ignored:
+        cmd.append("--ignored=matching")
     status = subprocess.run(
-        ["git", "status", "--porcelain", "-z", "--untracked-files=all"],
+        cmd,
         cwd=cwd,
         text=True,
         stdout=subprocess.PIPE,
@@ -563,6 +566,9 @@ def _status_snapshot(cwd: Path) -> dict[str, FileState]:
     return {
         path: _file_state(cwd / path)
         for path in _porcelain_paths(status.stdout)
+        if not path.endswith("/")
+        and not path.startswith(".workflow/.worktrees/")
+        and not path.startswith(".workflow/__pycache__/")
     }
 
 
@@ -648,7 +654,7 @@ def _restore_root_escape(
 ) -> list[str]:
     """Detect and revert any direct writes to `root` made outside a worktree."""
     del label
-    post_root = _status_snapshot(root)
+    post_root = _status_snapshot(root, include_ignored=True)
     escaped = sorted(
         p
         for p in set(pre_root) | set(post_root)
@@ -871,7 +877,7 @@ async def orchestrate(
                 for order, wt in zip(ready, worktrees, strict=True)
             ]
             batch_label = f"{run_label} batch {[o['id'] for o in ready]}"
-            pre_root = _status_snapshot(paths.root)
+            pre_root = _status_snapshot(paths.root, include_ignored=True)
             try:
                 results = await backend.run_orders(tasks)
             except BaseException:
@@ -960,7 +966,7 @@ async def orchestrate(
         repair_label = f"{run_label} Repair {attempt + 1}"
         wt = create_worktree(paths, repair_label)
         try:
-            pre_root = _status_snapshot(paths.root)
+            pre_root = _status_snapshot(paths.root, include_ignored=True)
             try:
                 repair_summary = await backend.run_one(
                     f"Fix the {run_label} verification failures below.\n"
@@ -1006,7 +1012,7 @@ async def orchestrate(
     reflect_scope = {"biome.json", "tests/invariants.test.ts", ".workflow/brain.md"}
     wt = create_worktree(paths, reflect_label)
     try:
-        pre_root = _status_snapshot(paths.root)
+        pre_root = _status_snapshot(paths.root, include_ignored=True)
         try:
             reflect_out = await backend.run_one(
                 f"Perform an additive-only reflect pass for {run_label}.\n"

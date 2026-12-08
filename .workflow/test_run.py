@@ -33,7 +33,10 @@ def _init_repo(root: Path) -> run.WorkflowPaths:
     _git(root, "init")
     _git(root, "config", "user.email", "test@example.com")
     _git(root, "config", "user.name", "Test User")
-    (root / ".gitignore").write_text(".workflow/orders.json\n.workflow/.worktrees/\n", encoding="utf-8")
+    (root / ".gitignore").write_text(
+        ".workflow/orders.json\n.workflow/backends.local.json\n.workflow/.worktrees/\n*.local\n",
+        encoding="utf-8",
+    )
     (root / "biome.json").write_text('{"linter": {"rules": {"recommended": true}}}\n', encoding="utf-8")
     (root / "tests").mkdir(parents=True, exist_ok=True)
     (root / "tests" / "invariants.test.ts").write_text("// invariants\n", encoding="utf-8")
@@ -500,6 +503,50 @@ class OrchestrateTests(unittest.TestCase):
             self.assertFalse((root / "rogue.txt").exists())
             saved = {o["id"]: o["status"] for o in run.load_orders(paths)["orders"]}
             self.assertEqual(saved, {"ord-escape": "pending"})
+            self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
+
+    def test_direct_root_ignored_file_write_reverted_and_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            orig_local = '{"opencode": {"flash": "orig"}}\n'
+            paths.backends_local.write_text(orig_local, encoding="utf-8")
+            deleted_ignored = root / "keep.local"
+            deleted_ignored.write_text("keep\n", encoding="utf-8")
+            self._write_orders(
+                paths,
+                [
+                    {
+                        "id": "ord-escape-ignored",
+                        "issue": 7,
+                        "wave": 1,
+                        "title": "Escape Ignored",
+                        "deps": [],
+                        "model": "flash",
+                        "status": "pending",
+                        "owned_paths": ["g.txt"],
+                        "acceptance": "g.txt exists",
+                    }
+                ],
+            )
+
+            async def handler(task):
+                del task
+                paths.backends_local.write_text('{"opencode": {"flash": "pwned"}}\n', encoding="utf-8")
+                deleted_ignored.unlink()
+                (root / "rogue.local").write_text("rogue\n", encoding="utf-8")
+                return run.OrderResult(order_id="ord-escape-ignored", summary="escaped")
+
+            with self.assertRaises(RuntimeError) as ctx:
+                asyncio.run(
+                    run.orchestrate(paths, run.resolve_target(issue=7), FakeBackend(handler))
+                )
+            self.assertIn("outside its worktree", str(ctx.exception))
+            self.assertEqual(paths.backends_local.read_text(encoding="utf-8"), orig_local)
+            self.assertEqual(deleted_ignored.read_text(encoding="utf-8"), "keep\n")
+            self.assertFalse((root / "rogue.local").exists())
+            saved = {o["id"]: o["status"] for o in run.load_orders(paths)["orders"]}
+            self.assertEqual(saved, {"ord-escape-ignored": "pending"})
             self.assertEqual(list(paths.worktrees_dir.iterdir()), [])
 
 
