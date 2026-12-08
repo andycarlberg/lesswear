@@ -13,7 +13,9 @@ import type {
   AppState,
   ColorAppetite,
   ItemStatus,
+  PaletteHarmony,
   PaletteId,
+  PaletteVibrancy,
   RecommenderAnswers,
   ReferenceProfile,
   StarterRoutine,
@@ -38,6 +40,8 @@ type StoreAction =
       routine?: StarterRoutine | undefined;
       colorAppetite?: ColorAppetite | undefined;
       paletteGuideAnswers?: RecommenderAnswers | undefined;
+      paletteVibrancy?: PaletteVibrancy | undefined;
+      paletteHarmony?: PaletteHarmony | undefined;
     }
   | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
   | {
@@ -46,6 +50,8 @@ type StoreAction =
       routine?: StarterRoutine | undefined;
       colorAppetite?: ColorAppetite | undefined;
       paletteGuideAnswers?: RecommenderAnswers | undefined;
+      paletteVibrancy?: PaletteVibrancy | undefined;
+      paletteHarmony?: PaletteHarmony | undefined;
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
@@ -112,6 +118,10 @@ function storeReducer(
         DEFAULT_STARTER_ROUTINE;
       const targetColorAppetite =
         action.colorAppetite ?? current.state.profile.colorAppetite;
+      const targetVibrancy =
+        action.paletteVibrancy ?? current.state.profile.paletteVibrancy;
+      const targetHarmony =
+        action.paletteHarmony ?? current.state.profile.paletteHarmony;
       const nextProfile: ReferenceProfile = {
         ...current.state.profile,
         activePaletteId: targetPaletteId,
@@ -123,6 +133,12 @@ function storeReducer(
       if (action.paletteGuideAnswers !== undefined) {
         nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
       }
+      if (targetVibrancy !== undefined) {
+        nextProfile.paletteVibrancy = targetVibrancy;
+      }
+      if (targetHarmony !== undefined) {
+        nextProfile.paletteHarmony = targetHarmony;
+      }
       return applyMutation(current, {
         ...current.state,
         seeded: true,
@@ -130,6 +146,7 @@ function storeReducer(
           targetPaletteId,
           targetRoutine,
           targetColorAppetite,
+          { vibrancy: targetVibrancy, harmony: targetHarmony },
         ),
         profile: nextProfile,
       });
@@ -141,6 +158,10 @@ function storeReducer(
         current.state.profile.activePaletteId,
         action.routine,
         current.state.profile.colorAppetite,
+        {
+          vibrancy: current.state.profile.paletteVibrancy,
+          harmony: current.state.profile.paletteHarmony,
+        },
       );
       return applyMutation(current, {
         ...current.state,
@@ -168,6 +189,12 @@ function storeReducer(
       }
       if (action.paletteGuideAnswers !== undefined) {
         nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+      }
+      if (action.paletteVibrancy !== undefined) {
+        nextProfile.paletteVibrancy = action.paletteVibrancy;
+      }
+      if (action.paletteHarmony !== undefined) {
+        nextProfile.paletteHarmony = action.paletteHarmony;
       }
       return applyMutation(current, {
         ...current.state,
@@ -291,6 +318,8 @@ export function useWardrobeStore() {
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
       paletteGuideAnswers?: RecommenderAnswers,
+      paletteVibrancy?: PaletteVibrancy,
+      paletteHarmony?: PaletteHarmony,
     ) => {
       dispatch({
         type: "SEED_CAPSULE",
@@ -298,6 +327,8 @@ export function useWardrobeStore() {
         routine,
         colorAppetite,
         paletteGuideAnswers,
+        paletteVibrancy,
+        paletteHarmony,
       });
     },
     [],
@@ -309,6 +340,8 @@ export function useWardrobeStore() {
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
       paletteGuideAnswers?: RecommenderAnswers,
+      paletteVibrancy?: PaletteVibrancy,
+      paletteHarmony?: PaletteHarmony,
     ) => {
       dispatch({
         type: "START_EMPTY",
@@ -316,6 +349,8 @@ export function useWardrobeStore() {
         routine,
         colorAppetite,
         paletteGuideAnswers,
+        paletteVibrancy,
+        paletteHarmony,
       });
     },
     [],
@@ -370,6 +405,8 @@ export function useWardrobeStore() {
       routine?: StarterRoutine,
       colorAppetite?: ColorAppetite,
       paletteGuideAnswers?: RecommenderAnswers,
+      paletteVibrancy?: PaletteVibrancy,
+      paletteHarmony?: PaletteHarmony,
     ): void => {
       dispatch({
         type: "SEED_CAPSULE",
@@ -377,6 +414,8 @@ export function useWardrobeStore() {
         routine,
         colorAppetite,
         paletteGuideAnswers,
+        paletteVibrancy,
+        paletteHarmony,
       });
     },
     [],

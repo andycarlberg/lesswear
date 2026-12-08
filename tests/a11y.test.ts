@@ -6,7 +6,7 @@ import {
   within,
 } from "@testing-library/react";
 import axe from "axe-core";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { GarmentContactSheet } from "../src/components/GarmentContactSheet";
@@ -22,7 +22,9 @@ import {
   STORAGE_KEY,
 } from "../src/lib/storage";
 import {
+  type AppState,
   type CategorySizes,
+  type ReferenceProfile,
   SIZABLE_CATEGORIES,
   type WardrobeItem,
 } from "../src/types/wardrobe";
@@ -103,6 +105,36 @@ function createStorageSyncController(
   };
 }
 
+function StatefulReferenceHarness({
+  initialState,
+}: {
+  initialState: AppState;
+}) {
+  const [state, setState] = useState<AppState>(initialState);
+  const handleUpdateProfile = (updates: Partial<ReferenceProfile>) => {
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ...updates,
+      },
+    }));
+  };
+
+  return createElement(
+    "main",
+    null,
+    createElement(ReferenceView, {
+      state,
+      onUpdateProfile: handleUpdateProfile,
+      onResetAndReseed: vi.fn(),
+      onSyncRoutine: vi.fn(),
+      onExportJson: () => "{}",
+      onImportJson: () => ({ ok: true as const, state }),
+    }),
+  );
+}
+
 describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
   beforeEach(() => {
     document.documentElement.lang = "en";
@@ -123,9 +155,46 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       }),
     );
 
+    const feelButton = screen.getByRole("button", {
+      name: /Fine-tune color boldness & mix \(optional\)/i,
+    });
+    expect(feelButton.className).toContain("min-h-11");
+    expect(feelButton.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(feelButton);
+    expect(feelButton.getAttribute("aria-expanded")).toBe("true");
+
+    const feelPanelId = feelButton.getAttribute("aria-controls");
+    expect(feelPanelId).toBeTruthy();
+    const feelPanel = feelPanelId ? document.getElementById(feelPanelId) : null;
+    expect(feelPanel).not.toBeNull();
+    if (!feelPanel) {
+      throw new Error("Expected palette feel panel to render when expanded");
+    }
+
+    const feelButtons = within(feelPanel).getAllByRole("button");
+    expect(feelButtons.length).toBeGreaterThan(0);
+    for (const button of feelButtons) {
+      expect(button.className).toContain("min-h-11");
+    }
+
+    const feelStatementPop = within(feelPanel).getByRole("button", {
+      name: /Bright pop/i,
+    });
+    const feelTonal = within(feelPanel).getByRole("button", {
+      name: /^Same color family\b/i,
+    });
+    fireEvent.click(feelStatementPop);
+    fireEvent.click(feelTonal);
+    expect(feelStatementPop.getAttribute("aria-pressed")).toBe("true");
+    expect(feelTonal.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
     await expectNoA11yViolations(container);
 
-    const expectedSwatches = resolvePalette("mid-cool", "balanced").swatches;
+    const expectedSwatches = resolvePalette("mid-cool", "balanced", {
+      vibrancy: "vivid",
+      harmony: "tonal",
+    }).swatches;
     const recommendPreview = screen.getByRole("region", {
       name: "Palette silhouette preview",
     });
@@ -138,6 +207,17 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(recommendColorBar?.getAttribute("aria-hidden")).toBe("true");
 
     fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+    for (const groupName of [
+      "How much color",
+      "Color boldness",
+      "How colors mix",
+    ]) {
+      const dialGroup = screen.getByRole("group", { name: groupName });
+      for (const button of within(dialGroup).getAllByRole("button")) {
+        expect(button.className).toContain("min-h-11");
+      }
+    }
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(container);
 
     const browsePreview = screen.getByRole("region", {
@@ -290,7 +370,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     await expectNoA11yViolations(document.body);
   });
 
-  it("passes axe-core in ReferenceView with Palette Guide expanded and Re-seed AlertDialog open", async () => {
+  it("passes axe-core in ReferenceView with Palette Guide expanded, tuning dials exercised, and Re-seed AlertDialog open", async () => {
     const defaultState = createDefaultState("mid-cool");
     const categorySizes: CategorySizes = {
       "Base Tops": 'L · 22.5" pit-to-pit',
@@ -298,7 +378,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       "Layers & Outerwear": "L, 44R",
       Shoes: "10.5D",
     };
-    const state = {
+    const initialState: AppState = {
       ...defaultState,
       seeded: true,
       items: seedWardrobeItems(),
@@ -308,24 +388,42 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       },
     };
 
-    render(
-      createElement(
-        "main",
-        null,
-        createElement(ReferenceView, {
-          state,
-          onUpdateProfile: vi.fn(),
-          onResetAndReseed: vi.fn(),
-          onSyncRoutine: vi.fn(),
-          onExportJson: () => "{}",
-          onImportJson: () => ({ ok: true as const, state }),
-        }),
-      ),
+    const { container } = render(
+      createElement(StatefulReferenceHarness, { initialState }),
     );
 
     fireEvent.click(
       screen.getByRole("button", { name: /Not sure\? Find your palette/i }),
     );
+
+    for (const [groupName, expectedCount] of [
+      ["How much color", 3],
+      ["Color boldness", 4],
+      ["How colors mix", 3],
+    ] as const) {
+      const dialGroup = screen.getByRole("group", { name: groupName });
+      const dialButtons = within(dialGroup).getAllByRole("button");
+      expect(dialButtons).toHaveLength(expectedCount);
+      for (const button of dialButtons) {
+        expect(button.className).toContain("min-h-11");
+      }
+    }
+
+    const boldnessGroup = screen.getByRole("group", {
+      name: "Color boldness",
+    });
+    const styleGroup = screen.getByRole("group", { name: "How colors mix" });
+    const statementPopBtn = within(boldnessGroup).getByRole("button", {
+      name: /Bright pop/i,
+    });
+    const tonalBtn = within(styleGroup).getByRole("button", {
+      name: /^Same color family\b/i,
+    });
+    fireEvent.click(statementPopBtn);
+    fireEvent.click(tonalBtn);
+    expect(statementPopBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(tonalBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     for (const category of SIZABLE_CATEGORIES) {
       const input = screen.getByRole("textbox", {

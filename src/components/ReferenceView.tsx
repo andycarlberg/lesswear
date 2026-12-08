@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
+import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { StorageSyncSection } from "@/components/StorageSyncSection";
 import {
@@ -30,10 +31,11 @@ import {
 import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import { recommendPalette } from "@/lib/paletteRecommender";
 import {
-  COLOR_APPETITE_OPTIONS,
-  recommendPalette,
-} from "@/lib/paletteRecommender";
+  DEFAULT_PALETTE_HARMONY,
+  DEFAULT_PALETTE_VIBRANCY,
+} from "@/lib/paletteTuning";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -45,6 +47,7 @@ import {
   type AppState,
   type ColorSwatch,
   type PaletteId,
+  type PaletteMoodTuning,
   type ReferenceProfile,
   SIZABLE_CATEGORIES,
   type SizableCategory,
@@ -164,16 +167,27 @@ export function ReferenceView({
 
   const activeColorAppetite =
     state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE;
+  const activeVibrancy =
+    state.profile.paletteVibrancy ?? DEFAULT_PALETTE_VIBRANCY;
+  const activeHarmony = state.profile.paletteHarmony ?? DEFAULT_PALETTE_HARMONY;
+  const activeTuning: PaletteMoodTuning = {
+    vibrancy: activeVibrancy,
+    harmony: activeHarmony,
+  };
   const activePalette = resolvePalette(
     state.profile.activePaletteId,
     activeColorAppetite,
+    activeTuning,
   );
   const savedGuideAnswers = state.profile.paletteGuideAnswers;
   const savedRecommendation = savedGuideAnswers
-    ? recommendPalette({
-        ...savedGuideAnswers,
-        colorAppetite: activeColorAppetite,
-      })
+    ? recommendPalette(
+        {
+          ...savedGuideAnswers,
+          colorAppetite: activeColorAppetite,
+        },
+        activeTuning,
+      )
     : null;
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
@@ -182,6 +196,7 @@ export function ReferenceView({
     activePalette.id,
     currentRoutine,
     activeColorAppetite,
+    activeTuning,
   );
   const hasSyncChanges =
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
@@ -481,6 +496,7 @@ export function ReferenceView({
             mode="collapsible"
             activePaletteId={activePalette.id}
             activeColorAppetite={activeColorAppetite}
+            tuning={activeTuning}
             savedAnswers={savedGuideAnswers}
             onSelectPalette={(paletteId, colorAppetite, answers) =>
               onUpdateProfile({
@@ -495,7 +511,11 @@ export function ReferenceView({
         <fieldset className="mt-4 grid gap-2.5 border-0 p-0 sm:grid-cols-2">
           <legend className="sr-only">Color palettes</legend>
           {PALETTES.map((basePalette) => {
-            const palette = resolvePalette(basePalette.id, activeColorAppetite);
+            const palette = resolvePalette(
+              basePalette.id,
+              activeColorAppetite,
+              activeTuning,
+            );
             const isSelected = palette.id === activePalette.id;
             const guideMatchLabel =
               savedRecommendation?.primary.palette.id === palette.id
@@ -549,39 +569,22 @@ export function ReferenceView({
           })}
         </fieldset>
 
-        <fieldset className="mt-5 space-y-2 border-0 border-t border-hairline p-0 pt-4">
-          <legend className="text-xs font-medium tracking-label text-ink-muted uppercase">
-            Color appetite
-          </legend>
-          <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-            {COLOR_APPETITE_OPTIONS.map((option) => {
-              const isSelected = activeColorAppetite === option.value;
-              return (
-                <button
-                  key={option.value}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() =>
-                    onUpdateProfile({ colorAppetite: option.value })
-                  }
-                  className={cn(
-                    "flex min-h-11 flex-col items-start justify-center gap-1 rounded-lg border px-3.5 py-2.5 text-left transition-colors",
-                    isSelected
-                      ? "border-ink bg-surface-muted shadow-xs"
-                      : "border-hairline bg-canvas hover:bg-surface-muted/60",
-                  )}
-                >
-                  <span className="text-sm font-medium text-ink">
-                    {option.label}
-                  </span>{" "}
-                  <span className="text-xs leading-snug text-ink-muted">
-                    {option.hint}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </fieldset>
+        <PaletteTuningControls
+          className="mt-5 border-t border-hairline pt-4"
+          colorAppetite={activeColorAppetite}
+          vibrancy={activeVibrancy}
+          harmony={activeHarmony}
+          onColorAppetiteChange={(colorAppetite) =>
+            onUpdateProfile({ colorAppetite })
+          }
+          onVibrancyChange={(paletteVibrancy) =>
+            onUpdateProfile({ paletteVibrancy })
+          }
+          onHarmonyChange={(paletteHarmony) =>
+            onUpdateProfile({ paletteHarmony })
+          }
+          surface="canvas"
+        />
 
         <div className="mt-5 space-y-4">
           {SWATCH_GROUPS.map((group) => {

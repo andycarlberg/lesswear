@@ -23,8 +23,12 @@ import {
   type HairColor,
   ITEM_STATUSES,
   type ItemStatus,
+  PALETTE_HARMONIES,
   PALETTE_IDS,
+  PALETTE_VIBRANCIES,
+  type PaletteHarmony,
   type PaletteId,
+  type PaletteVibrancy,
   type RecommenderAnswers,
   type ReferenceProfile,
   type RoutineCoverage,
@@ -53,6 +57,8 @@ const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
 const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
+const VALID_PALETTE_VIBRANCIES = new Set<string>(PALETTE_VIBRANCIES);
+const VALID_PALETTE_HARMONIES = new Set<string>(PALETTE_HARMONIES);
 const VALID_SKIN_DEPTHS = new Set<string>(SKIN_DEPTHS);
 const VALID_HAIR_COLORS = new Set<string>(HAIR_COLORS);
 const VALID_EYE_COLORS = new Set<string>(EYE_COLORS);
@@ -355,6 +361,30 @@ function validateProfile(
       return appetiteResult;
     }
     profile.colorAppetite = appetiteResult.value;
+  }
+
+  if (input.paletteVibrancy !== undefined) {
+    const vibrancyResult = validateEnum<PaletteVibrancy>(
+      input.paletteVibrancy,
+      VALID_PALETTE_VIBRANCIES,
+      "profile.paletteVibrancy",
+    );
+    if (!vibrancyResult.ok) {
+      return vibrancyResult;
+    }
+    profile.paletteVibrancy = vibrancyResult.value;
+  }
+
+  if (input.paletteHarmony !== undefined) {
+    const harmonyResult = validateEnum<PaletteHarmony>(
+      input.paletteHarmony,
+      VALID_PALETTE_HARMONIES,
+      "profile.paletteHarmony",
+    );
+    if (!harmonyResult.ok) {
+      return harmonyResult;
+    }
+    profile.paletteHarmony = harmonyResult.value;
   }
 
   if (input.starterRoutine !== undefined) {

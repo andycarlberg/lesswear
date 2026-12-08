@@ -1,6 +1,12 @@
 import { resolvePalette } from "@/data/palettes";
 import { getCategorySize } from "@/lib/categorySizing";
 import {
+  DEFAULT_PALETTE_HARMONY,
+  DEFAULT_PALETTE_VIBRANCY,
+  PALETTE_HARMONY_OPTIONS,
+  PALETTE_VIBRANCY_OPTIONS,
+} from "@/lib/paletteTuning";
+import {
   type AppState,
   SIZABLE_CATEGORIES,
   type WardrobeItem,
@@ -33,11 +39,42 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   const palette = resolvePalette(
     state.profile.activePaletteId,
     state.profile.colorAppetite,
+    {
+      vibrancy: state.profile.paletteVibrancy,
+      harmony: state.profile.paletteHarmony,
+    },
   );
+  const tuningLabels: string[] = [];
+  if (
+    state.profile.paletteVibrancy !== undefined &&
+    state.profile.paletteVibrancy !== DEFAULT_PALETTE_VIBRANCY
+  ) {
+    const vibrancyLabel = PALETTE_VIBRANCY_OPTIONS.find(
+      (option) => option.value === state.profile.paletteVibrancy,
+    )?.label;
+    if (vibrancyLabel) {
+      tuningLabels.push(vibrancyLabel);
+    }
+  }
+  if (
+    state.profile.paletteHarmony !== undefined &&
+    state.profile.paletteHarmony !== DEFAULT_PALETTE_HARMONY
+  ) {
+    const harmonyLabel = PALETTE_HARMONY_OPTIONS.find(
+      (option) => option.value === state.profile.paletteHarmony,
+    )?.label;
+    if (harmonyLabel) {
+      tuningLabels.push(harmonyLabel);
+    }
+  }
+
   const sections: string[] = [
     "# Lesswear Shopping Context",
     [
       `## Active Palette: ${palette.name} (${palette.subtitle})`,
+      ...(tuningLabels.length > 0
+        ? [`- **Color Feel:** ${tuningLabels.join(" · ")}`]
+        : []),
       `- **Anchors:** ${palette.anchors.join(", ")}`,
       `- **Tops & Layers:** ${palette.topsAndLayers.join(", ")}`,
       `- **Accents:** ${palette.accents.join(", ")}`,

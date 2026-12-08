@@ -115,6 +115,10 @@ function WardrobeApp() {
   const activePalette = resolvePalette(
     state.profile.activePaletteId,
     state.profile.colorAppetite,
+    {
+      vibrancy: state.profile.paletteVibrancy,
+      harmony: state.profile.paletteHarmony,
+    },
   );
   const showOnboarding = !state.seeded && state.items.length === 0;
 
@@ -178,6 +182,8 @@ function WardrobeApp() {
         <OnboardingView
           initialPaletteId={state.profile.activePaletteId}
           initialColorAppetite={state.profile.colorAppetite}
+          initialVibrancy={state.profile.paletteVibrancy}
+          initialHarmony={state.profile.paletteHarmony}
           initialGuideAnswers={state.profile.paletteGuideAnswers}
           initialRoutine={state.profile.starterRoutine}
           onLoadStarterCapsule={loadStarterCapsule}

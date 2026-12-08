@@ -26,13 +26,29 @@ const RAW_TOKEN_PATTERN =
 const PALETTE_ID_PATTERN = new RegExp(`\\b(${PALETTE_IDS.join("|")})\\b`);
 
 describe("recommendPalette", () => {
-  it("exposes all 6 concrete question option groups", () => {
+  it("exposes all 6 concrete question option groups with accent-focused appetite copy", () => {
     expect(SKIN_DEPTH_OPTIONS).toHaveLength(4);
     expect(HAIR_COLOR_OPTIONS).toHaveLength(5);
     expect(EYE_COLOR_OPTIONS).toHaveLength(3);
     expect(UNDERTONE_OPTIONS).toHaveLength(4);
     expect(BLACK_WHITE_OPTIONS).toHaveLength(3);
-    expect(COLOR_APPETITE_OPTIONS).toHaveLength(3);
+    expect(COLOR_APPETITE_OPTIONS).toEqual([
+      {
+        value: "minimal",
+        label: "Mostly neutrals",
+        hint: "Calm, streamlined closet anchored in neutrals",
+      },
+      {
+        value: "balanced",
+        label: "A few colors",
+        hint: "Easy everyday variety—a neutral base balanced with easygoing color",
+      },
+      {
+        value: "rich",
+        label: "More color",
+        hint: "A fuller color rotation across tops and layers that still mixes cleanly",
+      },
+    ]);
   });
 
   it("is deterministic across repeated calls with identical answers", () => {
@@ -265,6 +281,35 @@ describe("recommendPalette", () => {
     expect(minimal.primary.palette.accents).toHaveLength(1);
     expect(balanced.primary.palette.accents).toHaveLength(2);
     expect(rich.primary.palette.accents).toHaveLength(3);
+  });
+
+  it("forwards optional PaletteMoodTuning to resolvePalette on primary and runner-up", () => {
+    const answers: RecommenderAnswers = {
+      skinDepth: "light-medium",
+      hairColor: "medium-brown",
+      eyeColor: "soft-muted",
+      undertone: "cool",
+      blackWhiteTest: "harsh",
+      colorAppetite: "balanced",
+    };
+
+    const vividContrast = recommendPalette(answers, {
+      vibrancy: "vivid",
+      harmony: "contrast",
+    });
+
+    expect(vividContrast.primary.palette.id).toBe("mid-cool");
+    expect(vividContrast.primary.palette.accents).toEqual([
+      "Electric Blue",
+      "Crimson",
+    ]);
+    expect(
+      vividContrast.primary.palette.swatches.some((s) => s.isStatement),
+    ).toBe(true);
+    expect(
+      vividContrast.runnerUp.palette.swatches.some((s) => s.isStatement),
+    ).toBe(true);
+    expect(vividContrast.explanation).not.toMatch(HEX_PATTERN);
   });
 
   it("reaches all 8 biological palettes across all 720 Q1-Q5 combinations, enforces the deep-skin depth floor, and formats clean explanations", () => {

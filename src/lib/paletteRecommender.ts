@@ -14,6 +14,7 @@ import {
   HAIR_COLORS,
   type HairColor,
   type LeatherTone,
+  type PaletteMoodTuning,
   type RecommenderAnswers,
   SKIN_DEPTHS,
   type SkinDepth,
@@ -159,17 +160,17 @@ export const COLOR_APPETITE_OPTIONS: readonly RecommenderOption<ColorAppetite>[]
     {
       value: "minimal",
       label: "Mostly neutrals",
-      hint: "Tonal closet with 1 quiet accent swatch",
+      hint: "Calm, streamlined closet anchored in neutrals",
     },
     {
       value: "balanced",
-      label: "Subtle, muted accents",
-      hint: "Classic neutrals plus 2 understated accent swatches",
+      label: "A few colors",
+      hint: "Easy everyday variety—a neutral base balanced with easygoing color",
     },
     {
       value: "rich",
-      label: "Clear, confident accents",
-      hint: "Crisp neutrals paired with 3 fuller accent swatches",
+      label: "More color",
+      hint: "A fuller color rotation across tops and layers that still mixes cleanly",
     },
   ];
 
@@ -497,6 +498,7 @@ function buildExplanation(
 /** Deterministically derives personal coloring dimensions and matches them to the 8 biological palettes + accent appetite. */
 export function recommendPalette(
   answers: RecommenderAnswers,
+  tuning?: PaletteMoodTuning,
 ): PaletteRecommendation {
   if (PALETTES.length < 2) {
     throw new Error(
@@ -532,10 +534,15 @@ export function recommendPalette(
     throw new Error("Failed to rank curated palettes.");
   }
 
-  const resolvedPrimary = resolvePalette(top.palette.id, answers.colorAppetite);
+  const resolvedPrimary = resolvePalette(
+    top.palette.id,
+    answers.colorAppetite,
+    tuning,
+  );
   const resolvedRunnerUp = resolvePalette(
     second.palette.id,
     answers.colorAppetite,
+    tuning,
   );
 
   return {

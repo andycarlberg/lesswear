@@ -85,8 +85,18 @@ export function migrateV1ToV2(
   };
 }
 
+export function migrateV2ToV3(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  return {
+    ok: true,
+    state: { ...state, schemaVersion: 3 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
+  2: migrateV2ToV3,
 };
 
 export function runMigrationPipeline(
