@@ -23,19 +23,12 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import {
-  DEFAULT_COLOR_APPETITE,
-  PALETTES,
-  resolvePalette,
-} from "@/data/palettes";
+import { PALETTES, resolvePalette } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import { recommendPalette } from "@/lib/paletteRecommender";
-import {
-  DEFAULT_PALETTE_HARMONY,
-  DEFAULT_PALETTE_VIBRANCY,
-} from "@/lib/paletteTuning";
+import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -165,11 +158,11 @@ export function ReferenceView({
           ? `${upgradeItemCount} Upgrade`
           : "";
 
-  const activeColorAppetite =
-    state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE;
-  const activeVibrancy =
-    state.profile.paletteVibrancy ?? DEFAULT_PALETTE_VIBRANCY;
-  const activeHarmony = state.profile.paletteHarmony ?? DEFAULT_PALETTE_HARMONY;
+  const {
+    colorAppetite: activeColorAppetite,
+    vibrancy: activeVibrancy,
+    harmony: activeHarmony,
+  } = resolvePaletteTuning(state.profile);
   const activeTuning: PaletteMoodTuning = {
     vibrancy: activeVibrancy,
     harmony: activeHarmony,

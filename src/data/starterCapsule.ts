@@ -1,4 +1,8 @@
 import {
+  DEFAULT_PALETTE_HARMONY,
+  DEFAULT_PALETTE_VIBRANCY,
+} from "../lib/paletteTuning";
+import {
   computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
   GARMENT_POOLS,
@@ -35,6 +39,12 @@ export const VIVID_ELIGIBLE_GARMENT_TYPES: ReadonlySet<GarmentType> = new Set([
 const VIVID_CATALOG_NAMES: ReadonlySet<string> = new Set(
   SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(
     (entry) => entry.name,
+  ),
+);
+
+const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
+  SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(
+    (entry) => [entry.hex.toUpperCase(), entry.name],
   ),
 );
 
@@ -631,12 +641,38 @@ const STARTER_TEMPLATES: readonly StarterTemplate[] = [
   },
 ];
 
-function isStatementColor(palette: ColorPalette, colorName: string): boolean {
+function resolveStatementCanonicalName(
+  palette: ColorPalette,
+  colorName: string,
+  colorHex?: string,
+): string | null {
+  if (colorHex !== undefined) {
+    const normalizedHex = colorHex.trim().toUpperCase();
+    const paletteHexMatch = palette.swatches.find(
+      (entry) =>
+        entry.isStatement === true && entry.hex.toUpperCase() === normalizedHex,
+    );
+    if (paletteHexMatch) {
+      return paletteHexMatch.name;
+    }
+    const catalogHexName = VIVID_CATALOG_HEX_TO_NAME.get(normalizedHex);
+    if (catalogHexName !== undefined) {
+      return catalogHexName;
+    }
+  }
   const swatch = palette.swatches.find((entry) => entry.name === colorName);
   if (swatch) {
-    return swatch.isStatement === true;
+    return swatch.isStatement === true ? swatch.name : null;
   }
-  return VIVID_CATALOG_NAMES.has(colorName);
+  return VIVID_CATALOG_NAMES.has(colorName) ? colorName : null;
+}
+
+function isStatementColor(
+  palette: ColorPalette,
+  colorName: string,
+  colorHex?: string,
+): boolean {
+  return resolveStatementCanonicalName(palette, colorName, colorHex) !== null;
 }
 
 interface VividTracker {
@@ -670,10 +706,15 @@ function createVividTracker(
   for (const item of existingItems) {
     const colorMap = categoryColorCounts[item.category];
     colorMap.set(item.colorName, (colorMap.get(item.colorName) ?? 0) + 1);
-    if (isStatementColor(palette, item.colorName)) {
+    const canonicalStatement = resolveStatementCanonicalName(
+      palette,
+      item.colorName,
+      item.colorHex,
+    );
+    if (canonicalStatement !== null) {
       totalCount += 1;
       byCategory[item.category] += 1;
-      usedVividColors.add(item.colorName);
+      usedVividColors.add(canonicalStatement);
     }
   }
 
@@ -704,7 +745,7 @@ function pickUnusedVividColor(
   palette: ColorPalette,
   preferredColor: string,
   tracker: VividTracker,
-): string {
+): string | null {
   if (!tracker.usedVividColors.has(preferredColor)) {
     return preferredColor;
   }
@@ -712,7 +753,7 @@ function pickUnusedVividColor(
     (swatch) =>
       swatch.isStatement === true && !tracker.usedVividColors.has(swatch.name),
   );
-  return alternative?.name ?? preferredColor;
+  return alternative?.name ?? null;
 }
 
 function recordAllocatedColor(
@@ -735,6 +776,7 @@ function resolveSlotColor(
   slotMap: SlotMap,
   palette: ColorPalette,
   activeNames: ReadonlySet<string>,
+  isDefaultMood: boolean,
 ): string {
   const anyFallback =
     palette.topsAndLayers[0] ??
@@ -742,13 +784,26 @@ function resolveSlotColor(
     palette.swatches[0]?.name ??
     "";
 
-  if (slot === "accentPrimary") {
-    return palette.accents[0] ?? anyFallback;
-  }
-  if (slot === "accentSecondary") {
-    return palette.accents[1] ?? palette.accents[0] ?? anyFallback;
-  }
-  if (slot === "accentTertiary") {
+  if (
+    slot === "accentPrimary" ||
+    slot === "accentSecondary" ||
+    slot === "accentTertiary"
+  ) {
+    if (isDefaultMood) {
+      const staticName = slotMap[slot];
+      if (activeNames.has(staticName)) {
+        return staticName;
+      }
+      return activeNames.has(slotMap.layerMid)
+        ? slotMap.layerMid
+        : slotMap.denimAnchor;
+    }
+    if (slot === "accentPrimary") {
+      return palette.accents[0] ?? anyFallback;
+    }
+    if (slot === "accentSecondary") {
+      return palette.accents[1] ?? palette.accents[0] ?? anyFallback;
+    }
     return palette.accents[2] ?? palette.accents[0] ?? anyFallback;
   }
 
@@ -790,6 +845,7 @@ function getColorSequence(
   paletteId: PaletteId,
   palette: ColorPalette,
   colorAppetite: ColorAppetite,
+  isDefaultMood: boolean,
 ): readonly [string, ...string[]] {
   const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
   const activeNames = new Set(palette.swatches.map((swatch) => swatch.name));
@@ -805,7 +861,13 @@ function getColorSequence(
   const seenColors = new Set<string>();
 
   for (const slot of sequence) {
-    const colorName = resolveSlotColor(slot, slotMap, palette, activeNames);
+    const colorName = resolveSlotColor(
+      slot,
+      slotMap,
+      palette,
+      activeNames,
+      isDefaultMood,
+    );
     const isIntentionalSlotRepeat = seenSlots.has(slot);
     seenSlots.add(slot);
 
@@ -954,6 +1016,7 @@ function pickMissingColors(
   existingItems: readonly WardrobeItem[],
   targetCount: number,
   tracker: VividTracker,
+  isDefaultMood: boolean,
 ): string[] {
   const neededCount = targetCount - existingItems.length;
   if (neededCount <= 0) {
@@ -966,6 +1029,7 @@ function pickMissingColors(
     paletteId,
     palette,
     colorAppetite,
+    isDefaultMood,
   );
   const remainingByColor = new Map<string, number>();
   const typeColorCounts = new Map<string, number>();
@@ -1013,7 +1077,24 @@ function pickMissingColors(
       );
       consumedEarly.add(chosenColor);
     } else if (plannedIsStatement && statementAllowed) {
-      chosenColor = pickUnusedVividColor(palette, plannedColor, tracker);
+      const vividCandidate = pickUnusedVividColor(
+        palette,
+        plannedColor,
+        tracker,
+      );
+      if (vividCandidate !== null) {
+        chosenColor = vividCandidate;
+      } else {
+        chosenColor = pickNonStatementColor(
+          category,
+          palette,
+          colorList,
+          index,
+          typeColorCounts,
+          tracker,
+        );
+        consumedEarly.add(chosenColor);
+      }
     } else {
       chosenColor = plannedColor;
     }
@@ -1064,11 +1145,18 @@ export function buildStarterCapsule(
   colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
   tuning?: PaletteMoodTuning,
 ): WardrobeItem[] {
+  const isDefaultMood =
+    (tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+      DEFAULT_PALETTE_VIBRANCY &&
+    (tuning?.harmony ?? DEFAULT_PALETTE_HARMONY) === DEFAULT_PALETTE_HARMONY;
   const palette = resolvePalette(paletteId, colorAppetite, tuning);
   const counts = computeStarterCounts(routine);
   const items: WardrobeItem[] = [];
   const usedIds = new Set<string>();
   const tracker = createVividTracker(palette);
+  const templateByType = new Map(
+    STARTER_TEMPLATES.map((template) => [template.garmentType, template]),
+  );
 
   for (const template of STARTER_TEMPLATES) {
     const count = counts[template.garmentType];
@@ -1084,9 +1172,44 @@ export function buildStarterCapsule(
       [],
       count,
       tracker,
+      isDefaultMood,
     );
     for (const colorName of allocatedColors) {
       items.push(buildTemplateItem(template, palette, colorName, usedIds));
+    }
+  }
+
+  const firstStatementSwatch = palette.swatches.find(
+    (swatch) => swatch.isStatement === true,
+  );
+  if (firstStatementSwatch && tracker.totalCount === 0) {
+    const preferredOrder: readonly Category[] = [
+      "Layers & Outerwear",
+      "Base Tops",
+      "Shoes",
+    ];
+    let targetIndex = -1;
+    for (const category of preferredOrder) {
+      targetIndex = items.findIndex(
+        (item) =>
+          item.category === category &&
+          VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType),
+      );
+      if (targetIndex !== -1) {
+        break;
+      }
+    }
+    const targetItem = targetIndex !== -1 ? items[targetIndex] : undefined;
+    const targetTemplate = targetItem
+      ? templateByType.get(targetItem.garmentType)
+      : undefined;
+    if (targetItem && targetTemplate) {
+      items[targetIndex] = {
+        ...targetItem,
+        title: `${firstStatementSwatch.name} ${targetTemplate.titleSuffix}`,
+        colorName: firstStatementSwatch.name,
+        colorHex: firstStatementSwatch.hex,
+      };
     }
   }
 
@@ -1112,6 +1235,10 @@ export function planRoutineSync(
   colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
   tuning?: PaletteMoodTuning,
 ): RoutineSyncPlan {
+  const isDefaultMood =
+    (tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+      DEFAULT_PALETTE_VIBRANCY &&
+    (tuning?.harmony ?? DEFAULT_PALETTE_HARMONY) === DEFAULT_PALETTE_HARMONY;
   const palette = resolvePalette(paletteId, colorAppetite, tuning);
   const targetCounts = computeStarterCounts(routine);
   const usedIds = new Set(currentItems.map((item) => item.id));
@@ -1214,6 +1341,7 @@ export function planRoutineSync(
         existing,
         target,
         tracker,
+        isDefaultMood,
       );
       for (const colorName of missingColors) {
         toAdd.push(buildTemplateItem(template, palette, colorName, usedIds));
@@ -1265,10 +1393,17 @@ export function planRoutineSync(
           existingOfType,
           existingOfType.length + 1,
           tracker,
+          isDefaultMood,
         );
         const colorName =
           missingColors[0] ??
-          getColorSequence(template, paletteId, palette, colorAppetite)[0];
+          getColorSequence(
+            template,
+            paletteId,
+            palette,
+            colorAppetite,
+            isDefaultMood,
+          )[0];
         const newItem = buildTemplateItem(
           template,
           palette,

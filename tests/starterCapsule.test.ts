@@ -1498,6 +1498,34 @@ describe("schedule-driven starter sizing", () => {
         pastelItems.filter((item) => vividNames.has(item.colorName)),
       ).toHaveLength(0);
     }
+
+    // Light Warm retains Tan leather belt and Light Cool retains Dark Brown under Bright pop
+    const lightWarmVivid = buildStarterCapsule(
+      "light-warm",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    expect(
+      lightWarmVivid.find((item) => item.garmentType === "belt")?.colorName,
+    ).toBe("Tan");
+    const lightCoolVivid = buildStarterCapsule(
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    expect(
+      lightCoolVivid.find((item) => item.garmentType === "belt")?.colorName,
+    ).toBe("Dark Brown");
+
+    // Default-dial (muted + balanced) minimal OCBD fallback matches legacy 2-arg output
+    expect(
+      buildStarterCapsule("mid-cool", wfhCasual, "minimal", {
+        vibrancy: "muted",
+        harmony: "balanced",
+      }),
+    ).toEqual(buildStarterCapsule("mid-cool", wfhCasual, "minimal"));
   });
 
   it("respects existing statement items during planRoutineSync across categories", () => {

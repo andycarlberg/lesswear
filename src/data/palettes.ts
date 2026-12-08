@@ -154,7 +154,7 @@ const LIGHT_COOL_DEFINITION: PaletteDefinition = {
   compatibleAccents: ["dusty-teal", "plum", "pine-green", "burgundy"],
   richAccents: ["cobalt", "violet", "emerald"],
   vividAccents: ["bright-cyan", "hyper-magenta"],
-  compressedAnchors: ["slate-blue", "pewter", "taupe"],
+  compressedAnchors: ["slate-blue", "taupe", "dark-brown"],
   compressedTops: ["soft-white", "stone", "dusty-blue"],
   tonalTops: ["soft-white", "light-gray", "light-blue", "chambray-blue"],
   tonalAccents: ["dusty-teal", "deep-teal", "cobalt"],
@@ -261,7 +261,7 @@ const LIGHT_WARM_DEFINITION: PaletteDefinition = {
   ],
   richAccents: ["coral", "ochre", "emerald"],
   vividAccents: ["bright-tangerine", "acid-lime"],
-  compressedAnchors: ["navy", "sand", "taupe"],
+  compressedAnchors: ["navy", "sand", "tan"],
   compressedTops: ["off-white", "oatmeal", "warm-gray"],
   tonalTops: ["off-white", "oatmeal", "khaki"],
   tonalAccents: ["camel", "ochre", "rust"],
@@ -453,16 +453,16 @@ function getAccentCandidateIds(
   if (vibrancy === "vivid") {
     if (harmony === "contrast") {
       return [
-        definition.vividAccents[0],
-        definition.contrastAccent,
         definition.vividAccents[1],
+        definition.contrastAccent,
+        definition.vividAccents[0],
         ...definition.richAccents,
         ...definition.accents,
       ];
     }
     if (harmony === "tonal") {
       return [
-        ...definition.vividAccents,
+        definition.vividAccents[0],
         ...sortByChroma(definition.tonalAccents, CHROMA_ORDER_RICH_FIRST),
         ...definition.accents,
       ];
@@ -479,7 +479,7 @@ function getAccentCandidateIds(
       return [definition.contrastAccent, ...definition.pastelAccents];
     }
     if (harmony === "tonal") {
-      return [definition.pastelAccents[0], ...definition.tonalAccents];
+      return [definition.pastelAccents[1], ...definition.tonalAccents];
     }
     return definition.pastelAccents;
   }
@@ -533,7 +533,9 @@ export function resolvePalette(
     vibrancy === "vivid" ? definition.compressedAnchors : definition.anchors;
   const topIds =
     vibrancy === "vivid"
-      ? definition.compressedTops
+      ? harmony === "tonal"
+        ? definition.tonalTops
+        : definition.compressedTops
       : vibrancy === "pastel"
         ? definition.pastelTops
         : harmony === "tonal"

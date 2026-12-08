@@ -8,16 +8,9 @@ import {
 } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
-import {
-  DEFAULT_COLOR_APPETITE,
-  PALETTES,
-  resolvePalette,
-} from "@/data/palettes";
+import { PALETTES, resolvePalette } from "@/data/palettes";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
-import {
-  DEFAULT_PALETTE_HARMONY,
-  DEFAULT_PALETTE_VIBRANCY,
-} from "@/lib/paletteTuning";
+import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
@@ -137,17 +130,18 @@ export function OnboardingView({
   const [isFeelOpen, setIsFeelOpen] = useState(false);
   const [selectedPaletteId, setSelectedPaletteId] =
     useState<PaletteId>(initialPaletteId);
+  const initialTuning = resolvePaletteTuning({
+    colorAppetite: initialColorAppetite ?? initialGuideAnswers?.colorAppetite,
+    paletteVibrancy: initialVibrancy,
+    paletteHarmony: initialHarmony,
+  });
   const [selectedColorAppetite, setSelectedColorAppetite] =
-    useState<ColorAppetite>(
-      initialColorAppetite ??
-        initialGuideAnswers?.colorAppetite ??
-        DEFAULT_COLOR_APPETITE,
-    );
+    useState<ColorAppetite>(initialTuning.colorAppetite);
   const [selectedVibrancy, setSelectedVibrancy] = useState<PaletteVibrancy>(
-    initialVibrancy ?? DEFAULT_PALETTE_VIBRANCY,
+    initialTuning.vibrancy,
   );
   const [selectedHarmony, setSelectedHarmony] = useState<PaletteHarmony>(
-    initialHarmony ?? DEFAULT_PALETTE_HARMONY,
+    initialTuning.harmony,
   );
   const [recommenderDraft, setRecommenderDraft] =
     useState<PaletteRecommenderDraft>(() =>

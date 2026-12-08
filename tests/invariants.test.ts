@@ -18,6 +18,7 @@ import { WardrobeView } from "../src/components/WardrobeView";
 import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
 import {
   buildStarterCapsule,
+  planRoutineSync,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
@@ -689,12 +690,129 @@ describe("palette & starter-capsule integrity", () => {
                 new Set(balancedCounterpart.accents),
               );
             }
+
+            if (harmony === "tonal") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
+
+            if (vibrancy === "vivid" && harmony === "contrast") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
           }
         }
       }
     }
 
     expect(combinations).toBe(288);
+  });
+
+  it("enforces vivid sync regressions: hex-matched renamed Owned items, single-vivid-swatch deduplication, and tiny-routine Bright pop guarantee", () => {
+    // 1. Renamed Owned statement item (colorName edited, colorHex kept) still counts toward caps
+    const twoWeeksEveryday = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        everyday: "2-weeks" as const,
+      },
+    };
+    const renamedOwnedTee = {
+      id: "owned-renamed-vivid-tee",
+      title: "Bright blue Crewneck Tee",
+      category: "Base Tops" as const,
+      garmentType: "crewneck-tee" as const,
+      colorName: "Bright blue",
+      colorHex: "#1F5EFF",
+      season: "Year-Round" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const ownedVividSweater = {
+      id: "owned-vivid-sweater",
+      title: "Hyper Magenta Sweater",
+      category: "Layers & Outerwear" as const,
+      garmentType: "sweater" as const,
+      colorName: "Hyper Magenta",
+      colorHex: "#D91E75",
+      season: "Cold" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const syncedAfterRename = planRoutineSync(
+      [renamedOwnedTee, ownedVividSweater],
+      "mid-cool",
+      twoWeeksEveryday,
+      "minimal",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const syncedStatementItems = syncedAfterRename.nextItems.filter(
+      (item) =>
+        item.colorHex.toUpperCase() === "#1F5EFF" ||
+        item.colorHex.toUpperCase() === "#D91E75",
+    );
+    expect(syncedStatementItems).toHaveLength(2);
+    expect(
+      syncedStatementItems.filter((item) => item.category === "Base Tops"),
+    ).toHaveLength(1);
+
+    // 2. Single-vivid-swatch palette (balanced + vivid + contrast) never repeats the same vivid swatch
+    const singleVividRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        lounge: "7-10-days" as const,
+        everyday: "3-5-days" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+      },
+    };
+    const singleVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      singleVividRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "contrast" },
+    );
+    const hyperMagentaCount = singleVividCapsule.filter(
+      (item) => item.colorName === "Hyper Magenta",
+    ).length;
+    expect(hyperMagentaCount).toBe(1);
+
+    // 3. Tiny routine under Bright pop guarantees 1 statement piece on an eligible garment
+    const tinyRoutine = {
+      coverage: {
+        lounge: "rarely" as const,
+        everyday: "never" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+      },
+      climate: "mostly-warm" as const,
+    };
+    const tinyVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      tinyRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const tinyVividItems = tinyVividCapsule.filter(
+      (item) =>
+        item.colorName === "Electric Blue" ||
+        item.colorName === "Hyper Magenta",
+    );
+    expect(tinyVividItems).toHaveLength(1);
+    expect(
+      tinyVividItems[0] &&
+        VIVID_ELIGIBLE_GARMENT_TYPES.has(tinyVividItems[0].garmentType),
+    ).toBe(true);
   });
 });
 
@@ -2377,6 +2495,9 @@ describe("expanded palette UI invariants", () => {
         }),
       );
 
+      const beforeSyncIds = new Set(
+        seededLoad.state.items.map((item) => item.id),
+      );
       const syncButton = screen.getByRole("button", {
         name: /Sync roadmap to routine/i,
       }) as HTMLButtonElement;
@@ -2386,7 +2507,10 @@ describe("expanded palette UI invariants", () => {
       const afterSync = loadAppState();
       expect(afterSync.state.profile.paletteVibrancy).toBe("vivid");
       expect(afterSync.state.profile.paletteHarmony).toBe("tonal");
-      // Confirm synced items use Crisp Cool + vivid + tonal swatches (not default muted/balanced)
+      expect(
+        afterSync.state.items.some((item) => !beforeSyncIds.has(item.id)),
+      ).toBe(true);
+      // Confirm synced items use Crisp Cool + vivid + tonal swatches (not Easy mix)
       const crispVividTonalSwatches = new Set(
         resolvePalette("crisp-cool", "balanced", {
           vibrancy: "vivid",
@@ -2465,21 +2589,24 @@ describe("expanded palette UI invariants", () => {
 
       fireEvent.click(screen.getByRole("button", { name: /^Bright pop/i }));
       fireEvent.click(
-        screen.getByRole("button", { name: /^Same color family/i }),
+        screen.getByRole("button", { name: /^Playful contrast/i }),
       );
 
       const updatedLoad = loadAppState();
       expect(updatedLoad.state.profile.paletteVibrancy).toBe("vivid");
-      expect(updatedLoad.state.profile.paletteHarmony).toBe("tonal");
+      expect(updatedLoad.state.profile.paletteHarmony).toBe("contrast");
 
-      // Navigate to Wardrobe and verify ItemDetailSheet swatch picker uses updated vivid + tonal palette
+      // Navigate to Wardrobe and verify ItemDetailSheet swatch picker uses updated vivid + contrast palette
       fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
       fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
 
       const dialog = screen.getByRole("dialog");
       expect(
-        within(dialog).getByRole("button", { name: "Electric Blue" }),
+        within(dialog).getByRole("button", { name: "Crimson" }),
       ).toBeTruthy();
+      expect(
+        within(dialog).queryByRole("button", { name: "Electric Blue" }),
+      ).toBeNull();
       expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
       expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 

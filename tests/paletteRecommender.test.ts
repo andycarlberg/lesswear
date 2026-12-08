@@ -300,15 +300,18 @@ describe("recommendPalette", () => {
 
     expect(vividContrast.primary.palette.id).toBe("mid-cool");
     expect(vividContrast.primary.palette.accents).toEqual([
-      "Electric Blue",
+      "Hyper Magenta",
       "Crimson",
     ]);
     expect(
       vividContrast.primary.palette.swatches.some((s) => s.isStatement),
     ).toBe(true);
-    expect(
-      vividContrast.runnerUp.palette.swatches.some((s) => s.isStatement),
-    ).toBe(true);
+    expect(vividContrast.runnerUp.palette.accents).toEqual([
+      "Hyper Magenta",
+      "Crimson",
+    ]);
+    expect(vividContrast.explanation).not.toContain("understated");
+    expect(vividContrast.explanation).toContain("bright statement accents");
     expect(vividContrast.explanation).not.toMatch(HEX_PATTERN);
   });
 

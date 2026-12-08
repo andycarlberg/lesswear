@@ -1,4 +1,5 @@
 import { PALETTES, resolvePalette } from "@/data/palettes";
+import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";
 import {
   BLACK_WHITE_RESULTS,
   type BlackWhiteResult,
@@ -15,6 +16,7 @@ import {
   type HairColor,
   type LeatherTone,
   type PaletteMoodTuning,
+  type PaletteVibrancy,
   type RecommenderAnswers,
   SKIN_DEPTHS,
   type SkinDepth,
@@ -258,10 +260,30 @@ const CONTRAST_PHRASE: Record<ContrastLevel, string> = {
   high: "sharp light-against-dark contrast",
 };
 
-const APPETITE_PHRASE: Record<ColorAppetite, string> = {
-  minimal: "a 1-accent neutral rotation",
-  balanced: "2 understated accents",
-  rich: "3 fuller accent choices",
+const APPETITE_PHRASE_BY_VIBRANCY: Record<
+  PaletteVibrancy,
+  Record<ColorAppetite, string>
+> = {
+  pastel: {
+    minimal: "a 1-accent neutral rotation",
+    balanced: "2 soft pastel accents",
+    rich: "3 soft pastel accents",
+  },
+  muted: {
+    minimal: "a 1-accent neutral rotation",
+    balanced: "2 understated accents",
+    rich: "3 fuller accent choices",
+  },
+  rich: {
+    minimal: "a 1-accent neutral rotation",
+    balanced: "2 rich accents",
+    rich: "3 rich accents",
+  },
+  vivid: {
+    minimal: "a 1-accent bright statement rotation",
+    balanced: "2 bright statement accents",
+    rich: "3 bold accent choices",
+  },
 };
 
 const LEATHER_LABEL: Record<LeatherTone, string> = {
@@ -475,13 +497,15 @@ function buildExplanation(
   palette: ColorPalette,
   derived: DerivedColorProfile,
   colorAppetite: ColorAppetite,
+  vibrancy: PaletteVibrancy = DEFAULT_PALETTE_VIBRANCY,
 ): string {
   const { characteristics } = palette;
   const tempPhrase = derived.isOlive
     ? "olive-friendly muted tones"
     : TEMPERATURE_PHRASE[characteristics.temperature];
 
-  const firstSentence = `${palette.name} matches ${tempPhrase}, ${DEPTH_PHRASE[characteristics.depth]}, and ${CONTRAST_PHRASE[characteristics.contrast]} with ${APPETITE_PHRASE[colorAppetite]}.`;
+  const appetitePhrase = APPETITE_PHRASE_BY_VIBRANCY[vibrancy][colorAppetite];
+  const firstSentence = `${palette.name} matches ${tempPhrase}, ${DEPTH_PHRASE[characteristics.depth]}, and ${CONTRAST_PHRASE[characteristics.contrast]} with ${appetitePhrase}.`;
 
   const anchorSummary = formatEnglishList(palette.anchors.slice(0, 3));
   const leatherSummary = LEATHER_LABEL[characteristics.leatherTone];
@@ -545,6 +569,8 @@ export function recommendPalette(
     tuning,
   );
 
+  const resolvedVibrancy = tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY;
+
   return {
     derivedProfile,
     colorAppetite: answers.colorAppetite,
@@ -563,11 +589,13 @@ export function recommendPalette(
       resolvedPrimary,
       derivedProfile,
       answers.colorAppetite,
+      resolvedVibrancy,
     ),
     runnerUpExplanation: buildExplanation(
       resolvedRunnerUp,
       derivedProfile,
       answers.colorAppetite,
+      resolvedVibrancy,
     ),
   };
 }
