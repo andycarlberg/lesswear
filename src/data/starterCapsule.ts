@@ -16,6 +16,7 @@ import {
   type ColorSwatch,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TYPES,
   type GarmentType,
   type PaletteId,
   type PaletteMoodTuning,
@@ -2498,14 +2499,14 @@ export function planRoutineSync(
   const toRemoveIds: string[] = [];
   let protectedSurplusCount = 0;
 
-  for (const template of templates) {
-    if (pooledTypes.has(template.garmentType)) {
+  for (const garmentType of GARMENT_TYPES) {
+    if (pooledTypes.has(garmentType)) {
       continue;
     }
 
-    const target = targetCounts[template.garmentType];
+    const target = targetCounts[garmentType];
     const existing = currentItems.filter(
-      (item) => item.garmentType === template.garmentType,
+      (item) => item.garmentType === garmentType,
     );
 
     if (existing.length > target) {

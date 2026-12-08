@@ -728,10 +728,7 @@ function computeWomenswearCounts(
     cardigan: knitCounts.cardigan,
     blazer: isRegular(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
     suit: f >= 5 ? (f >= 9 ? 2 : 1) : 0,
-    jacket:
-      (isActive(lounge) || isActive(everyday)) && !(trenchCoat > 0 && e <= 2)
-        ? 1
-        : 0,
+    jacket: l >= 5 || e >= 5 ? 1 : 0,
     coat: cold ? 1 : 0,
     "trench-coat": trenchCoat,
 
@@ -894,14 +891,7 @@ function computeGenderNeutralCounts(
     cardigan: knitCounts.cardigan,
     blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
     suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
-    jacket:
-      !(trenchCoat > 0 && e <= 2) &&
-      (isActive(lounge) ||
-        isActive(everyday) ||
-        isActive(smart) ||
-        isActive(biz))
-        ? 1
-        : 0,
+    jacket: l >= 5 || e >= 5 ? 1 : 0,
     coat: cold ? 1 : 0,
     "trench-coat": trenchCoat,
 

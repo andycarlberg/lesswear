@@ -2409,35 +2409,46 @@ describe("schedule-driven starter sizing", () => {
       expect.arrayContaining(["suit", "button-down", "loafers", "scarf"]),
     );
 
-    // Monotonicity holds across all 3 wardrobe tracks
+    // Monotonicity holds across all 3 wardrobe tracks (including low-Everyday Smart Casual -> Trench transitions)
+    const monotonicityBaseCoverages = [
+      DEFAULT_STARTER_ROUTINE.coverage,
+      {
+        lounge: "1-2-days" as const,
+        everyday: "1-2-days" as const,
+        "smart-casual": "1-2-days" as const,
+        "business-casual": "never" as const,
+        formal: "never" as const,
+      },
+    ];
     for (const track of WARDROBE_TRACKS) {
       for (const climate of CLIMATES) {
-        for (const tier of DRESS_TIERS) {
-          const baseCoverage = { ...DEFAULT_STARTER_ROUTINE.coverage };
-          for (let i = 0; i < TIER_COVERAGES.length - 1; i += 1) {
-            const currentCoverage = TIER_COVERAGES[i];
-            const nextCoverage = TIER_COVERAGES[i + 1];
-            if (!currentCoverage || !nextCoverage) continue;
+        for (const baseCoverage of monotonicityBaseCoverages) {
+          for (const tier of DRESS_TIERS) {
+            for (let i = 0; i < TIER_COVERAGES.length - 1; i += 1) {
+              const currentCoverage = TIER_COVERAGES[i];
+              const nextCoverage = TIER_COVERAGES[i + 1];
+              if (!currentCoverage || !nextCoverage) continue;
 
-            const lower = computeStarterCounts(
-              {
-                coverage: { ...baseCoverage, [tier]: currentCoverage },
-                climate,
-              },
-              track,
-            );
-            const higher = computeStarterCounts(
-              {
-                coverage: { ...baseCoverage, [tier]: nextCoverage },
-                climate,
-              },
-              track,
-            );
-
-            for (const garmentType of GARMENT_TYPES) {
-              expect(lower[garmentType]).toBeLessThanOrEqual(
-                higher[garmentType],
+              const lower = computeStarterCounts(
+                {
+                  coverage: { ...baseCoverage, [tier]: currentCoverage },
+                  climate,
+                },
+                track,
               );
+              const higher = computeStarterCounts(
+                {
+                  coverage: { ...baseCoverage, [tier]: nextCoverage },
+                  climate,
+                },
+                track,
+              );
+
+              for (const garmentType of GARMENT_TYPES) {
+                expect(lower[garmentType]).toBeLessThanOrEqual(
+                  higher[garmentType],
+                );
+              }
             }
           }
         }
@@ -2701,6 +2712,50 @@ describe("schedule-driven starter sizing", () => {
         (item) => item.garmentType === "cardigan",
       ),
     ).toHaveLength(1);
+
+    // Foreign-track Need items (e.g., Menswear Need OCBD) are removed on Womenswear sync while Owned/Upgrade stay untouched
+    let markedOwnedChinos = false;
+    const menswearSeed = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "menswear",
+    ).map((item) => {
+      if (!markedOwnedChinos && item.garmentType === "chinos") {
+        markedOwnedChinos = true;
+        return { ...item, status: "Owned" as const };
+      }
+      return item;
+    });
+    const foreignNeedOcbd = menswearSeed.find(
+      (item) => item.garmentType === "ocbd" && item.status === "Need",
+    );
+    const ownedForeignChinos = menswearSeed.find(
+      (item) => item.garmentType === "chinos" && item.status === "Owned",
+    );
+    expect(foreignNeedOcbd).toBeDefined();
+    expect(ownedForeignChinos).toBeDefined();
+    const crossTrackSync = planRoutineSync(
+      menswearSeed,
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    expect(crossTrackSync.toRemoveIds).toContain(foreignNeedOcbd?.id);
+    expect(crossTrackSync.toRemoveIds).not.toContain(ownedForeignChinos?.id);
+    expect(
+      crossTrackSync.nextItems.some(
+        (item) => item.id === ownedForeignChinos?.id,
+      ),
+    ).toBe(true);
+    expect(
+      crossTrackSync.nextItems.some(
+        (item) => item.garmentType === "ocbd" && item.status === "Need",
+      ),
+    ).toBe(false);
   });
 
   it("diversifies womenswear shoes and accessories on crisp-cool with rich color appetite and vibrancy", () => {
