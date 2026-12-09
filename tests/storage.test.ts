@@ -1685,6 +1685,42 @@ describe("useWardrobeStore", () => {
     // Realm B2 must not overwrite Realm A2's fresh wardrobe
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(freshPersisted);
     expect(realmB2.result.current.state).toEqual(createDefaultState());
+
+    // Case C: Interleaved reset between Realm B3's pre-check and its setItem write.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA3Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB3Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA3 = renderHook(() => realmA3Module.useWardrobeStore());
+    const realmB3 = renderHook(() => realmB3Module.useWardrobeStore());
+
+    const originalSetItem = Storage.prototype.setItem;
+    let interleavedReset = false;
+    const setItemSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === STORAGE_KEY && !interleavedReset) {
+          interleavedReset = true;
+          // Simulate Realm A3 completing a reset after Realm B3 passed its pre-check
+          // and right before Realm B3's setItem executes.
+          setItemSpy.mockRestore();
+          realmA3.result.current.resetAllData();
+        }
+        originalSetItem.call(this, key, value);
+      });
+
+    if (oldItemId) {
+      act(() => {
+        realmB3.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    expect(interleavedReset).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB3.result.current.state).toEqual(createDefaultState());
   });
 });
 

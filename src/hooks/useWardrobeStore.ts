@@ -448,9 +448,19 @@ export function useWardrobeStore() {
     const result = saveAppState(store.state);
     if (!result.ok) {
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
-    } else {
-      dispatch({ type: "MARK_PERSISTED" });
+      return;
     }
+
+    // Re-check generation after writing: if another tab completed a reset
+    // between the pre-check and setItem, remove the stale write and reset.
+    const postWriteGeneration = readResetGeneration();
+    if (postWriteGeneration !== store.knownResetGeneration) {
+      clearSavedAppState();
+      dispatch({ type: "RESET_ALL_DATA", generation: postWriteGeneration });
+      return;
+    }
+
+    dispatch({ type: "MARK_PERSISTED" });
   }, [
     store.state,
     store.shouldPersist,
