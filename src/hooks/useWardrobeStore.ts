@@ -9,6 +9,7 @@ import {
   LEGACY_STORAGE_KEY,
   loadAppState,
   RESET_GENERATION_KEY,
+  removeSavedAppStateIfUnchanged,
   type SaveResult,
   STORAGE_KEY,
   saveAppState,
@@ -71,6 +72,21 @@ function writeNextResetGeneration(): string | null {
     // Best-effort: wardrobe keys are already cleared; fall back to null.
   }
   return null;
+}
+
+function restoreResetGeneration(previous: string | null): void {
+  try {
+    if (typeof window === "undefined") {
+      return;
+    }
+    if (previous === null) {
+      window.localStorage.removeItem(RESET_GENERATION_KEY);
+    } else {
+      window.localStorage.setItem(RESET_GENERATION_KEY, previous);
+    }
+  } catch {
+    // Best-effort rollback on failed clearSavedAppState.
+  }
 }
 
 function hasSavedStorageKey(): boolean | null {
@@ -452,10 +468,11 @@ export function useWardrobeStore() {
     }
 
     // Re-check generation after writing: if another tab completed a reset
-    // between the pre-check and setItem, remove the stale write and reset.
+    // between the pre-check and setItem, remove only our exact stale write so a
+    // newer wardrobe saved by another tab is never deleted.
     const postWriteGeneration = readResetGeneration();
     if (postWriteGeneration !== store.knownResetGeneration) {
-      clearSavedAppState();
+      removeSavedAppStateIfUnchanged(store.state);
       dispatch({ type: "RESET_ALL_DATA", generation: postWriteGeneration });
       return;
     }
@@ -612,12 +629,16 @@ export function useWardrobeStore() {
   }, []);
 
   const resetAllData = useCallback((): SaveResult => {
+    const previousGeneration = readResetGeneration();
+    // Bump generation before removing keys so no stale tab can pass its
+    // pre/post-write generation check during key removal.
+    const nextGeneration = writeNextResetGeneration();
     const result = clearSavedAppState();
     if (!result.ok) {
+      restoreResetGeneration(previousGeneration);
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
       return result;
     }
-    const nextGeneration = writeNextResetGeneration();
     dispatch({ type: "RESET_ALL_DATA", generation: nextGeneration });
     return result;
   }, []);

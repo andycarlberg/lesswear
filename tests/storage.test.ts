@@ -1721,6 +1721,95 @@ describe("useWardrobeStore", () => {
     expect(interleavedReset).toBe(true);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(realmB3.result.current.state).toEqual(createDefaultState());
+
+    // Case D: Pause between Realm A4's generation bump and key removal; Realm B4 mutates during that pause.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA4Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB4Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA4 = renderHook(() => realmA4Module.useWardrobeStore());
+    const realmB4 = renderHook(() => realmB4Module.useWardrobeStore());
+
+    const origRemoveItem = Storage.prototype.removeItem;
+    let pausedBeforeKeyRemoval = false;
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(function (this: Storage, key: string) {
+        if (key === STORAGE_KEY && !pausedBeforeKeyRemoval) {
+          pausedBeforeKeyRemoval = true;
+          removeSpy.mockRestore();
+          if (oldItemId) {
+            realmB4.result.current.setItemStatus(oldItemId, "Owned");
+          }
+        }
+        origRemoveItem.call(this, key);
+      });
+
+    act(() => {
+      realmA4.result.current.resetAllData();
+    });
+    expect(pausedBeforeKeyRemoval).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB4.result.current.state).toEqual(createDefaultState());
+
+    // Also verify RESET_GENERATION_KEY is restored if clearSavedAppState fails.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+    window.localStorage.setItem(RESET_GENERATION_KEY, "gen-before-fail");
+    vi.resetModules();
+    const failRealmModule = await import("@/hooks/useWardrobeStore");
+    const failRealm = renderHook(() => failRealmModule.useWardrobeStore());
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("RemoveFailedAfterBump");
+    });
+    act(() => {
+      const failRes = failRealm.result.current.resetAllData();
+      expect(failRes.ok).toBe(false);
+    });
+    expect(window.localStorage.getItem(RESET_GENERATION_KEY)).toBe(
+      "gen-before-fail",
+    );
+    vi.restoreAllMocks();
+
+    // Case E: Fresh wardrobe written by Realm A5 between Realm B5's stale write and its post-write cleanup.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA5Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB5Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA5 = renderHook(() => realmA5Module.useWardrobeStore());
+    const realmB5 = renderHook(() => realmB5Module.useWardrobeStore());
+
+    const origSetItem5 = Storage.prototype.setItem;
+    let wroteFreshAfterStaleSet = false;
+    const setItemSpy5 = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key: string, value: string) {
+        origSetItem5.call(this, key, value);
+        if (key === STORAGE_KEY && !wroteFreshAfterStaleSet) {
+          wroteFreshAfterStaleSet = true;
+          setItemSpy5.mockRestore();
+          realmA5.result.current.resetAllData();
+          // Persist fresh wardrobe synchronously via saveAppState or loadStarterCapsule
+          realmA5.result.current.loadStarterCapsule("mid-warm");
+        }
+      });
+
+    if (oldItemId) {
+      act(() => {
+        realmB5.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    expect(wroteFreshAfterStaleSet).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toContain("mid-warm");
+    expect(realmB5.result.current.state).toEqual(createDefaultState());
   });
 });
 

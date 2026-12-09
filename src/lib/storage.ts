@@ -611,6 +611,27 @@ export function saveAppState(state: AppState): SaveResult {
   }
 }
 
+export function removeSavedAppStateIfUnchanged(state: AppState): void {
+  const validated = validateAppState(state);
+  if (!validated.ok) {
+    return;
+  }
+
+  const storage = getStorage();
+  if (!storage) {
+    return;
+  }
+
+  const expected = JSON.stringify(validated.state);
+  try {
+    if (storage.getItem(STORAGE_KEY) === expected) {
+      storage.removeItem(STORAGE_KEY);
+    }
+  } catch {
+    // Best-effort cleanup of a stale post-reset write.
+  }
+}
+
 export function clearSavedAppState(): SaveResult {
   const storage = getStorage();
   if (!storage) {
