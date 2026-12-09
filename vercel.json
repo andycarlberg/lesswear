@@ -71,12 +71,21 @@
       "source": "/privacy.html",
       "destination": "/privacy",
       "permanent": true
+    },
+    {
+      "source": "/about.html",
+      "destination": "/about",
+      "permanent": true
     }
   ],
   "rewrites": [
     {
       "source": "/privacy",
       "destination": "/privacy.html"
+    },
+    {
+      "source": "/about",
+      "destination": "/about.html"
     }
   ]
 }

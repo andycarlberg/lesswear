@@ -1,4 +1,4 @@
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Check, SlidersHorizontal } from "lucide-react";
 import { useId, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -135,6 +135,35 @@ function scrollToTop() {
   }
 }
 
+const FOOTER_LINK_CLASS =
+  "inline-flex min-h-11 items-center underline-offset-4 transition-colors hover:text-ink hover:underline";
+
+function OnboardingFooter() {
+  return (
+    <footer className="mt-10 border-t border-hairline pt-4">
+      <nav
+        aria-label="About Lesswear"
+        className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted"
+      >
+        <a href="./about" className={FOOTER_LINK_CLASS}>
+          About
+        </a>
+        <a href="./privacy" className={FOOTER_LINK_CLASS}>
+          Privacy
+        </a>
+        <a
+          href="https://github.com/andycarlberg/lesswear"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={FOOTER_LINK_CLASS}
+        >
+          GitHub
+        </a>
+      </nav>
+    </footer>
+  );
+}
+
 /** Two-step editorial welcome flow: color palette direction, then schedule & climate sizing. */
 export function OnboardingView({
   initialPaletteId,
@@ -258,8 +287,8 @@ export function OnboardingView({
 
   if (step === "routine") {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
-        <div className="space-y-8">
+      <div className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
+        <main className="space-y-8">
           <header className="space-y-3 border-t border-hairline pt-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-medium tracking-eyebrow text-ink-muted uppercase">
@@ -352,14 +381,15 @@ export function OnboardingView({
               Start Empty
             </button>
           </div>
-        </div>
-      </main>
+        </main>
+        <OnboardingFooter />
+      </div>
     );
   }
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
-      <div className="space-y-8">
+    <div className="mx-auto flex min-h-dvh max-w-4xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-14">
+      <main className="space-y-8">
         <header className="space-y-3 border-t border-hairline pt-6">
           <p className="text-xs font-medium tracking-eyebrow text-ink-muted uppercase">
             Lesswear · Step 1 of 2 · Color direction
@@ -372,7 +402,70 @@ export function OnboardingView({
             with intention. Choose a color direction to begin—every capsule
             adapts to your own routine and climate.
           </p>
+          <p className="text-xs text-ink-muted">
+            100% offline in your browser · No account or closet photos · Free
+            &amp; open source
+          </p>
         </header>
+
+        <section
+          aria-label="Example wardrobe roadmap"
+          className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h2 className="text-xs font-medium tracking-label text-ink-muted uppercase">
+              What you&apos;re building
+            </h2>
+            <p className="text-xs text-ink-muted">
+              A visual grid of your capsule—tap any piece to mark it Owned,
+              Need, or Upgrade.
+            </p>
+          </div>
+          <div className="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3">
+            {(["Owned", "Need", "Upgrade"] as const).map((status, index) => {
+              const sample = previewSamples[index] ?? previewSamples[0];
+              if (!sample) return null;
+              const isNeed = status === "Need";
+              return (
+                <div
+                  key={`${sample.garmentType}-${status}`}
+                  className={cn(
+                    "flex flex-col items-center rounded-lg border px-2.5 py-3 text-center sm:px-3",
+                    isNeed
+                      ? "border-dashed border-hairline bg-canvas/70"
+                      : "border-hairline bg-canvas",
+                  )}
+                >
+                  <div aria-hidden="true" className="h-14 w-14 sm:h-16 sm:w-16">
+                    <GarmentIllustration
+                      garmentType={sample.garmentType}
+                      fillHex={sample.swatch.hex}
+                    />
+                  </div>
+                  <span className="mt-1.5 text-xs font-medium text-ink">
+                    {GARMENT_LABEL_BY_TYPE[sample.garmentType]}
+                  </span>
+                  <span className="mt-0.5 text-2xs text-ink-muted">
+                    {sample.swatch.name}
+                  </span>
+                  <span
+                    className={cn(
+                      "mt-2 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-2xs font-medium",
+                      status === "Owned"
+                        ? "border-ink/20 bg-surface text-ink"
+                        : "border-hairline bg-surface/80 text-ink-muted",
+                    )}
+                  >
+                    {status === "Owned" ? (
+                      <Check className="h-3 w-3" aria-hidden="true" />
+                    ) : null}
+                    {status}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </section>
 
         <section aria-label="Starting wardrobe">
           <fieldset className="border-0 p-0">
@@ -706,7 +799,8 @@ export function OnboardingView({
             Start Empty
           </button>
         </div>
-      </div>
-    </main>
+      </main>
+      <OnboardingFooter />
+    </div>
   );
 }

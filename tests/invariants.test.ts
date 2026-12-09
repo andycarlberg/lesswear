@@ -593,8 +593,36 @@ interface VercelHeaderRule {
   readonly headers: readonly VercelHeaderEntry[];
 }
 
+interface VercelRedirectRule {
+  readonly source: string;
+  readonly destination: string;
+  readonly permanent: boolean;
+}
+
+interface VercelRewriteRule {
+  readonly source: string;
+  readonly destination: string;
+}
+
 interface VercelConfig {
   readonly headers?: readonly VercelHeaderRule[];
+  readonly redirects?: readonly VercelRedirectRule[];
+  readonly rewrites?: readonly VercelRewriteRule[];
+}
+
+function readDistPrecachedUrls(): Set<string> | null {
+  const swPath = join(DIST_DIR, "sw.js");
+  if (!existsSync(swPath)) {
+    return null;
+  }
+  const swContent = readFileSync(swPath, "utf8");
+  const urls = new Set<string>();
+  for (const match of swContent.matchAll(/url:["']([^"']+)["']/g)) {
+    if (match[1]) {
+      urls.add(match[1]);
+    }
+  }
+  return urls;
 }
 
 describe("deployment config invariants", () => {
@@ -663,16 +691,133 @@ describe("deployment config invariants", () => {
       return;
     }
     expect(existsSync(join(DIST_DIR, "404.html"))).toBe(true);
-    const swPath = join(DIST_DIR, "sw.js");
-    if (existsSync(swPath)) {
-      const swContent = readFileSync(swPath, "utf8");
-      const precachedUrls = new Set(
-        Array.from(
-          swContent.matchAll(/url:["']([^"']+)["']/g),
-          (match) => match[1],
-        ),
-      );
+    const precachedUrls = readDistPrecachedUrls();
+    if (precachedUrls) {
       expect(precachedUrls.has("404.html")).toBe(false);
+    }
+  });
+});
+
+describe("public positioning and deployment invariants", () => {
+  it("declares complete Open Graph and Twitter metadata and relative resource paths in index.html", () => {
+    const html = readFileSync(join(ROOT_DIR, "index.html"), "utf8");
+    expect(html).not.toMatch(/\b(?:src|href)=["']\/(?!\/)/);
+
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const getMetaContent = (attr: "property" | "name", key: string) =>
+      doc.head
+        .querySelector(`meta[${attr}="${key}"]`)
+        ?.getAttribute("content")
+        ?.trim() ?? "";
+
+    expect(getMetaContent("property", "og:type")).toBe("website");
+    expect(getMetaContent("property", "og:site_name")).toBe("Lesswear");
+    expect(getMetaContent("property", "og:title").length).toBeGreaterThan(0);
+    expect(getMetaContent("property", "og:description").length).toBeGreaterThan(
+      0,
+    );
+    expect(getMetaContent("property", "og:url")).toBe("https://lesswear.app/");
+    expect(getMetaContent("property", "og:image")).toBe(
+      "https://lesswear.app/og-image.png",
+    );
+    expect(getMetaContent("property", "og:image:width")).toBe("1200");
+    expect(getMetaContent("property", "og:image:height")).toBe("630");
+
+    expect(getMetaContent("name", "twitter:card")).toBe("summary_large_image");
+    expect(getMetaContent("name", "twitter:title").length).toBeGreaterThan(0);
+    expect(
+      getMetaContent("name", "twitter:description").length,
+    ).toBeGreaterThan(0);
+    expect(getMetaContent("name", "twitter:image")).toBe(
+      "https://lesswear.app/og-image.png",
+    );
+  });
+
+  it("ships public/og-image.png with valid PNG signature and 1200x630 IHDR dimensions", () => {
+    const ogImagePath = join(ROOT_DIR, "public", "og-image.png");
+    expect(existsSync(ogImagePath)).toBe(true);
+
+    const base64 = readFileSync(ogImagePath, "base64" as unknown as "utf8");
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+
+    expect(bytes.byteLength).toBeGreaterThanOrEqual(24);
+    expect(Array.from(bytes.subarray(0, 8))).toEqual([
+      0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+    ]);
+    const ihdrType = String.fromCharCode(
+      bytes[12] ?? 0,
+      bytes[13] ?? 0,
+      bytes[14] ?? 0,
+      bytes[15] ?? 0,
+    );
+    expect(ihdrType).toBe("IHDR");
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    expect(view.getUint32(16, false)).toBe(1200);
+    expect(view.getUint32(20, false)).toBe(630);
+  });
+
+  it("ships a portable public/about.html without src attrs, root-relative hrefs, hex codes, dev jargon, or fixed piece counts", () => {
+    const aboutPath = join(ROOT_DIR, "public", "about.html");
+    expect(existsSync(aboutPath)).toBe(true);
+    const html = readFileSync(aboutPath, "utf8");
+
+    expect(html).not.toMatch(/\ssrc\s*=/i);
+    expect(html).not.toMatch(/\b(?:src|href)=["']\/(?!\/)/i);
+
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    for (const el of doc.body.querySelectorAll("style, script")) {
+      el.remove();
+    }
+    const visibleBodyText = doc.body.textContent ?? "";
+
+    expect(visibleBodyText).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(visibleBodyText).not.toMatch(/\bpnpm\b/i);
+    expect(visibleBodyText).not.toMatch(/\bnpm\s/i);
+    expect(visibleBodyText).not.toMatch(/\bvite\s/i);
+    expect(visibleBodyText).not.toMatch(/\b30\s+pieces\b/i);
+
+    const hrefs = new Set(
+      Array.from(doc.querySelectorAll("a[href]"), (anchor) =>
+        anchor.getAttribute("href"),
+      ),
+    );
+    expect(hrefs.has("./")).toBe(true);
+    expect(hrefs.has("./privacy")).toBe(true);
+    expect(hrefs.has("https://github.com/andycarlberg/lesswear")).toBe(true);
+  });
+
+  it("configures /about.html permanent redirect and /about rewrite in vercel.json", () => {
+    const config = JSON.parse(
+      readFileSync(join(ROOT_DIR, "vercel.json"), "utf8"),
+    ) as VercelConfig;
+
+    expect(config.redirects ?? []).toContainEqual({
+      source: "/about.html",
+      destination: "/about",
+      permanent: true,
+    });
+    expect(config.rewrites ?? []).toContainEqual({
+      source: "/about",
+      destination: "/about.html",
+    });
+  });
+
+  it("ships dist/about.html and dist/og-image.png when built without precaching them in dist/sw.js", () => {
+    if (!existsSync(join(DIST_DIR, "index.html"))) {
+      return;
+    }
+
+    expect(existsSync(join(DIST_DIR, "about.html"))).toBe(true);
+    expect(existsSync(join(DIST_DIR, "og-image.png"))).toBe(true);
+
+    const precachedUrls = readDistPrecachedUrls();
+    if (precachedUrls) {
+      expect(precachedUrls.has("about.html")).toBe(false);
+      expect(precachedUrls.has("og-image.png")).toBe(false);
     }
   });
 });
@@ -1811,6 +1956,62 @@ describe("WardrobeView grid status cycling", () => {
 });
 
 describe("OnboardingView two-step schedule-driven sizing", () => {
+  it("renders the trust line, example wardrobe roadmap preview, and contentinfo footer links on both onboarding steps", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+
+      expect(
+        screen.getByText(
+          "100% offline in your browser · No account or closet photos · Free & open source",
+        ),
+      ).toBeTruthy();
+
+      const exampleRegion = screen.getByRole("region", {
+        name: "Example wardrobe roadmap",
+      });
+      expect(exampleRegion.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      for (const status of ["Owned", "Need", "Upgrade"] as const) {
+        expect(within(exampleRegion).getByText(status)).toBeTruthy();
+      }
+
+      const assertFooterLinks = () => {
+        const footer = screen.getByRole("contentinfo");
+        const links = within(footer).getAllByRole("link");
+        expect(links).toHaveLength(3);
+        for (const link of links) {
+          expect(link.classList.contains("min-h-11")).toBe(true);
+        }
+        const hrefs = new Set(links.map((link) => link.getAttribute("href")));
+        expect(hrefs).toEqual(
+          new Set([
+            "./about",
+            "./privacy",
+            "https://github.com/andycarlberg/lesswear",
+          ]),
+        );
+      };
+
+      assertFooterLinks();
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+      assertFooterLinks();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
   it("walks through palette -> routine steps, updates piece summary live, passes routine, and disables empty loading", () => {
     const onLoadStarterCapsule = vi.fn();
     const onStartEmpty = vi.fn();

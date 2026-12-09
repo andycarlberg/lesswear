@@ -256,6 +256,13 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     }
     const browseColorBar = browsePreview.querySelector("div.flex.h-7");
     expect(browseColorBar?.getAttribute("aria-hidden")).toBe("true");
+
+    const footer = screen.getByRole("contentinfo");
+    const footerLinks = within(footer).getAllByRole("link");
+    expect(footerLinks).toHaveLength(3);
+    for (const link of footerLinks) {
+      expect(link.classList.contains("min-h-11")).toBe(true);
+    }
   });
 
   it("passes axe-core and heading hierarchy checks in OnboardingView Step 2 (Routine)", async () => {
@@ -269,6 +276,13 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
     await expectNoA11yViolations(container);
+
+    const footer = screen.getByRole("contentinfo");
+    const footerLinks = within(footer).getAllByRole("link");
+    expect(footerLinks).toHaveLength(3);
+    for (const link of footerLinks) {
+      expect(link.classList.contains("min-h-11")).toBe(true);
+    }
 
     const headings = Array.from(container.querySelectorAll("h1, h2, h3"));
     expect(headings.length).toBeGreaterThanOrEqual(2);
