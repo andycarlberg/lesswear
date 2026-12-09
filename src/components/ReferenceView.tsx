@@ -8,6 +8,7 @@ import {
   Download,
   RefreshCw,
   RotateCcw,
+  Trash2,
   Upload,
 } from "lucide-react";
 import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
@@ -69,6 +70,7 @@ export interface ReferenceViewProps {
   state: AppState;
   onUpdateProfile: (updates: Partial<ReferenceProfile>) => void;
   onResetAndReseed: (paletteId: PaletteId) => void;
+  onResetAllData?: (() => void) | undefined;
   onSyncRoutine: (routine: StarterRoutine) => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => ValidationResult;
@@ -165,6 +167,7 @@ export function ReferenceView({
   state,
   onUpdateProfile,
   onResetAndReseed,
+  onResetAllData,
   onSyncRoutine,
   onExportJson,
   onImportJson,
@@ -177,6 +180,8 @@ export function ReferenceView({
   const paletteHeadingRef = useRef<HTMLHeadingElement>(null);
   const offPaletteToggleRef = useRef<HTMLButtonElement>(null);
   const recolorConfirmedRef = useRef(false);
+  const isMountedRef = useRef(true);
+  const importEpochRef = useRef(0);
   const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
     null,
   );
@@ -186,6 +191,9 @@ export function ReferenceView({
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
   const [reseedConfirmed, setReseedConfirmed] = useState(false);
   const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
+  const [resetDialogOpen, setResetDialogOpen] = useState(false);
+  const [resetConfirmed, setResetConfirmed] = useState(false);
+  const [resetBackupRequested, setResetBackupRequested] = useState(false);
   const [offPaletteOpen, setOffPaletteOpen] = useState(false);
   const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
   const [offPaletteStatusFilter, setOffPaletteStatusFilter] = useState<
@@ -235,6 +243,14 @@ export function ReferenceView({
   if (needRecolorPlan.length === 0 && recolorDialogOpen) {
     setRecolorDialogOpen(false);
   }
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      importEpochRef.current += 1;
+    };
+  }, []);
+
   useEffect(() => {
     if (needRecolorPlan.length === 0 && recolorConfirmedRef.current) {
       recolorConfirmedRef.current = false;
@@ -413,8 +429,30 @@ export function ReferenceView({
     setReseedBackupRequested(true);
   }
 
+  function handleResetOpenChange(open: boolean) {
+    setResetDialogOpen(open);
+    setResetConfirmed(false);
+    setResetBackupRequested(false);
+  }
+
+  function handleResetBackup() {
+    handleExportJson();
+    setResetBackupRequested(true);
+  }
+
   function handleImportClick() {
     fileInputRef.current?.click();
+  }
+
+  const isSyncBusy =
+    storageSync !== undefined && storageSync.busyAction !== "none";
+
+  function handleResetConfirm() {
+    if (isSyncBusy) {
+      return;
+    }
+    importEpochRef.current += 1;
+    onResetAllData?.();
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -424,9 +462,19 @@ export function ReferenceView({
       return;
     }
 
+    const importEpoch = ++importEpochRef.current;
+    const isImportStillValid = () =>
+      isMountedRef.current && importEpochRef.current === importEpoch;
+
     try {
       const raw = await file.text();
+      if (!isImportStillValid()) {
+        return;
+      }
       const result = onImportJson(raw);
+      if (!isImportStillValid()) {
+        return;
+      }
       if (result.ok) {
         const count = result.state.items.length;
         const noun = count === 1 ? "item" : "items";
@@ -441,6 +489,9 @@ export function ReferenceView({
         });
       }
     } catch (error) {
+      if (!isImportStillValid()) {
+        return;
+      }
       const detail = error instanceof Error ? error.message : "Unknown error";
       setImportFeedback({
         kind: "error",
@@ -592,7 +643,10 @@ export function ReferenceView({
                 <AlertDialogCancel>Cancel</AlertDialogCancel>
                 <AlertDialogAction
                   disabled={!canConfirmReseed}
-                  onClick={() => onResetAndReseed(activePalette.id)}
+                  onClick={() => {
+                    importEpochRef.current += 1;
+                    onResetAndReseed(activePalette.id);
+                  }}
                   className="bg-danger text-surface disabled:cursor-not-allowed disabled:opacity-45"
                 >
                   Re-seed starter capsule
@@ -1430,6 +1484,159 @@ export function ReferenceView({
 
       {storageSync ? (
         <StorageSyncSection sync={storageSync} onExportJson={onExportJson} />
+      ) : null}
+
+      {onResetAllData ? (
+        <section
+          aria-labelledby={`${fieldIdPrefix}-reset-heading`}
+          className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+        >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2
+                id={`${fieldIdPrefix}-reset-heading`}
+                className="text-base font-semibold tracking-tight text-ink"
+              >
+                Start over
+              </h2>
+              <p className="mt-1 text-sm text-ink-muted">
+                Clear all local wardrobe data and sync links on this device and
+                return to onboarding. Remote files in Google Drive stay
+                untouched.
+              </p>
+              {isSyncBusy ? (
+                <p className="mt-1 text-xs text-ink-muted">
+                  Finish the active Google Drive sync before resetting local
+                  data.
+                </p>
+              ) : null}
+            </div>
+
+            <AlertDialog
+              open={resetDialogOpen}
+              onOpenChange={handleResetOpenChange}
+            >
+              <AlertDialogTrigger asChild>
+                <button
+                  type="button"
+                  disabled={isSyncBusy}
+                  className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink-muted transition-colors enabled:hover:border-danger/40 enabled:hover:text-danger disabled:cursor-not-allowed disabled:opacity-45"
+                >
+                  <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Reset all data</span>
+                </button>
+              </AlertDialogTrigger>
+
+              <AlertDialogContent className="sm:max-w-lg">
+                <AlertDialogHeader>
+                  <AlertDialogTitle className="flex items-center gap-2">
+                    <AlertTriangle
+                      className="h-5 w-5 shrink-0 text-danger"
+                      aria-hidden="true"
+                    />
+                    <span>Reset all local data and start over?</span>
+                  </AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Clears everything stored in this browser and returns you to
+                    the initial onboarding flow. Remote backups in Google Drive
+                    and any downloaded JSON files are not deleted.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+
+                <div className="mt-4 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-3 text-xs leading-relaxed text-ink">
+                  <p>
+                    <strong className="font-semibold text-danger">
+                      This cannot be undone.
+                    </strong>{" "}
+                    Everything saved locally on this device will be permanently
+                    removed:
+                  </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-4">
+                    <li>
+                      {totalItemCount > 0
+                        ? investedItemCount > 0
+                          ? `All ${totalItemCount} wardrobe ${totalItemCount === 1 ? "item" : "items"} (including ${investedBreakdown} and any item notes)`
+                          : `All ${totalItemCount} wardrobe ${totalItemCount === 1 ? "item" : "items"} (and any item notes)`
+                        : "Any wardrobe items and per-item notes"}
+                    </li>
+                    <li>
+                      Active color palette, palette tuning, and Palette Guide
+                      answers
+                    </li>
+                    <li>
+                      Starting wardrobe track, routine, saved sizes, sizing
+                      notes, socks &amp; hosiery, and personal style rules
+                    </li>
+                    <li>
+                      Local sync link on this device (remote files in Google
+                      Drive stay intact)
+                    </li>
+                  </ul>
+                </div>
+
+                <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <p aria-live="polite" className="text-xs text-ink-muted">
+                    {resetBackupRequested
+                      ? "Backup download requested—verify the saved file before resetting."
+                      : "Save a copy before clearing this device?"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetBackup}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    {resetBackupRequested ? (
+                      <Check
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    ) : (
+                      <Download
+                        className="h-3.5 w-3.5 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
+                    <span>
+                      {resetBackupRequested
+                        ? "Backup download requested"
+                        : "Download backup JSON"}
+                    </span>
+                  </button>
+                </div>
+
+                <label
+                  htmlFor={`${fieldIdPrefix}-reset-ack`}
+                  className="mt-3 flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-xs leading-relaxed text-ink"
+                >
+                  <input
+                    id={`${fieldIdPrefix}-reset-ack`}
+                    type="checkbox"
+                    checked={resetConfirmed}
+                    onChange={(event) =>
+                      setResetConfirmed(event.target.checked)
+                    }
+                    className="mt-0.5 h-4 w-4 shrink-0 accent-danger"
+                  />
+                  <span>
+                    I understand this permanently clears all local Lesswear data
+                    on this device.
+                  </span>
+                </label>
+
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancel</AlertDialogCancel>
+                  <AlertDialogAction
+                    disabled={!resetConfirmed || isSyncBusy}
+                    onClick={handleResetConfirm}
+                    className="bg-danger text-surface disabled:cursor-not-allowed disabled:opacity-45"
+                  >
+                    Reset all data
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
+        </section>
       ) : null}
     </div>
   );

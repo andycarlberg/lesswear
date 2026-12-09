@@ -7,6 +7,7 @@ import {
   render,
   renderHook,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import { createElement, useState } from "react";
@@ -27,6 +28,7 @@ import {
   planRoutineSync,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
+import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import {
@@ -56,6 +58,7 @@ import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
   clearSavedAppState,
   createDefaultState,
+  exportStateJson,
   importStateJson,
   LEGACY_STORAGE_KEY,
   loadAppState,
@@ -67,6 +70,7 @@ import {
   getStorageProvider,
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
+import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import {
   getCategorySizePlaceholders,
   getMetalToneGuidance,
@@ -74,8 +78,12 @@ import {
   getWardrobeTrackLabel,
 } from "../src/lib/wardrobeTracks";
 import {
+  type RemoteFileRef,
   STORAGE_PROVIDER_IDS,
   type StorageProviderId,
+  type StorageResult,
+  SYNC_SCHEMA_VERSION,
+  type SyncMetadata,
 } from "../src/types/storage";
 import {
   type AppState,
@@ -392,6 +400,16 @@ describe("anti-goal static guards", () => {
         content,
         `browser storage or cookie access found in ${file}; provider tokens must stay in memory only`,
       ).not.toMatch(/\b(localStorage|sessionStorage)\b|\bdocument\.cookie\b/);
+    }
+  });
+
+  it("scopes storage deletion to explicit Lesswear keys and never calls localStorage.clear() or sessionStorage.clear()", () => {
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `unscoped storage.clear() found in ${file}; remove explicit STORAGE_KEY / SYNC_STORAGE_KEY keys instead`,
+      ).not.toMatch(/\b(?:localStorage|sessionStorage|storage)\.clear\s*\(/);
     }
   });
 });
@@ -6400,5 +6418,439 @@ describe("off-palette review boundaries (#20)", () => {
       scrollToSpy.mockRestore();
       window.localStorage.clear();
     }
+  });
+});
+
+function createHardResetSyncStub(
+  overrides: Partial<StorageSyncController> = {},
+): StorageSyncController {
+  return {
+    providerLabel: "Google Drive",
+    isConfigured: true,
+    connection: "connected",
+    busyAction: "none",
+    error: null,
+    syncStatus: "synced",
+    online: true,
+    localDirty: false,
+    metadata: null,
+    remoteFiles: [],
+    conflict: null,
+    connect: async () => {},
+    disconnect: () => {},
+    saveToProvider: async () => {},
+    openFromProvider: async () => {},
+    refreshStatus: async () => {},
+    clearError: () => {},
+    dismissConflict: () => {},
+    ...overrides,
+  };
+}
+
+function makeDeferredJsonFile(name: string): {
+  file: File;
+  resolveText: (value: string) => void;
+  rejectText: (reason?: unknown) => void;
+} {
+  let resolveText!: (value: string) => void;
+  let rejectText!: (reason?: unknown) => void;
+  const pending = new Promise<string>((resolve, reject) => {
+    resolveText = resolve;
+    rejectText = reject;
+  });
+  const file = new File(["{}"], name, { type: "application/json" });
+  Object.defineProperty(file, "text", {
+    value: () => pending,
+  });
+  return { file, resolveText, rejectText };
+}
+
+describe("hard reset and async-race boundaries (#48)", () => {
+  it("invalidates pending JSON file imports on Re-seed, superseded file selection, and Reset (including rejected reads)", async () => {
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool").map((item, index) =>
+      index === 0 ? { ...item, status: "Owned" as const } : item,
+    );
+    const seededState: AppState = {
+      ...baseState,
+      seeded: true,
+      items,
+    };
+    const staleJson = exportStateJson(seededState);
+    const newerState: AppState = {
+      ...seededState,
+      profile: {
+        ...seededState.profile,
+        sizingNotes: "Updated after superseded read",
+      },
+    };
+    const newerJson = exportStateJson(newerState);
+
+    const onImportJson = vi.fn((raw: string) => importStateJson(raw));
+    const onResetAndReseed = vi.fn();
+    const onResetAllData = vi.fn();
+
+    render(
+      createElement(ReferenceView, {
+        state: seededState,
+        onUpdateProfile: () => {},
+        onResetAndReseed,
+        onResetAllData,
+        onSyncRoutine: () => {},
+        onExportJson: () => staleJson,
+        onImportJson,
+      }),
+    );
+
+    const fileInput = screen.getByLabelText("Import wardrobe backup JSON");
+
+    // 1. Re-seed starter capsule invalidates an in-flight file.text() read
+    const reseedRead = makeDeferredJsonFile("before-reseed.json");
+    fireEvent.change(fileInput, { target: { files: [reseedRead.file] } });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Re-seed starter capsule in Classic Cool",
+      }),
+    );
+    const reseedDialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(reseedDialog).getByRole("checkbox", {
+        name: /1 Owned piece/i,
+      }),
+    );
+    fireEvent.click(
+      within(reseedDialog).getByRole("button", {
+        name: "Re-seed starter capsule",
+      }),
+    );
+    expect(onResetAndReseed).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      reseedRead.resolveText(staleJson);
+      await Promise.resolve();
+    });
+    expect(onImportJson).not.toHaveBeenCalled();
+
+    // 2. A newer file selection supersedes an older slow file.text() read
+    const slowRead = makeDeferredJsonFile("slow-old.json");
+    fireEvent.change(fileInput, { target: { files: [slowRead.file] } });
+
+    const fastFile = new File([newerJson], "fast-new.json", {
+      type: "application/json",
+    });
+    Object.defineProperty(fastFile, "text", {
+      value: () => Promise.resolve(newerJson),
+    });
+    fireEvent.change(fileInput, { target: { files: [fastFile] } });
+
+    await waitFor(() => {
+      expect(onImportJson).toHaveBeenCalledTimes(1);
+    });
+    expect(onImportJson).toHaveBeenCalledWith(newerJson);
+
+    await act(async () => {
+      slowRead.resolveText(staleJson);
+      await Promise.resolve();
+    });
+    expect(onImportJson).toHaveBeenCalledTimes(1);
+
+    // 3. Reset all data suppresses both late resolutions and late rejections
+    const failedAfterReset = makeDeferredJsonFile("reject-after-reset.json");
+    fireEvent.change(fileInput, { target: { files: [failedAfterReset.file] } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+    const resetDialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(resetDialog).getByRole("checkbox", {
+        name: /permanently clears all local Lesswear data/i,
+      }),
+    );
+    fireEvent.click(
+      within(resetDialog).getByRole("button", { name: "Reset all data" }),
+    );
+    expect(onResetAllData).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      failedAfterReset.rejectText(new Error("Read aborted late"));
+      await Promise.resolve();
+    });
+    expect(onImportJson).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(/Could not read backup file/)).toBeNull();
+  });
+
+  it("blocks Reset all data across every storageSync.busyAction (saving, opening, listing) on both trigger and open AlertDialog", () => {
+    const baseState = createDefaultState("mid-cool");
+    const state: AppState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const onResetAllData = vi.fn();
+
+    const baseProps = {
+      state,
+      onUpdateProfile: () => {},
+      onResetAndReseed: () => {},
+      onResetAllData,
+      onSyncRoutine: () => {},
+      onExportJson: () => "{}",
+      onImportJson: () => ({ ok: true as const, state }),
+    };
+
+    const { rerender } = render(
+      createElement(ReferenceView, {
+        ...baseProps,
+        storageSync: createHardResetSyncStub({ busyAction: "saving" }),
+      }),
+    );
+
+    for (const busyAction of ["saving", "opening", "listing"] as const) {
+      rerender(
+        createElement(ReferenceView, {
+          ...baseProps,
+          storageSync: createHardResetSyncStub({ busyAction }),
+        }),
+      );
+      const triggerButton = screen.getByRole("button", {
+        name: "Reset all data",
+      }) as HTMLButtonElement;
+      expect(triggerButton.disabled).toBe(true);
+      expect(
+        screen.getByText(
+          "Finish the active Google Drive sync before resetting local data.",
+        ),
+      ).toBeTruthy();
+      fireEvent.click(triggerButton);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    }
+
+    // Even if sync transitions to busy while the AlertDialog is already open and
+    // acknowledged, the confirm action must stay disabled and ignore clicks.
+    rerender(
+      createElement(ReferenceView, {
+        ...baseProps,
+        storageSync: createHardResetSyncStub({ busyAction: "none" }),
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", {
+        name: /permanently clears all local Lesswear data/i,
+      }),
+    );
+    const confirmButton = within(dialog).getByRole("button", {
+      name: "Reset all data",
+    }) as HTMLButtonElement;
+    expect(confirmButton.disabled).toBe(false);
+
+    for (const busyAction of ["saving", "opening", "listing"] as const) {
+      rerender(
+        createElement(ReferenceView, {
+          ...baseProps,
+          storageSync: createHardResetSyncStub({ busyAction }),
+        }),
+      );
+      expect(confirmButton.disabled).toBe(true);
+      fireEvent.click(confirmButton);
+      expect(onResetAllData).not.toHaveBeenCalled();
+    }
+
+    rerender(
+      createElement(ReferenceView, {
+        ...baseProps,
+        storageSync: createHardResetSyncStub({ busyAction: "none" }),
+      }),
+    );
+    expect(confirmButton.disabled).toBe(false);
+    fireEvent.click(confirmButton);
+    expect(onResetAllData).toHaveBeenCalledTimes(1);
+  });
+
+  it("blocks App reset while Drive open is in flight, clears only Lesswear keys without resurrecting state, and preserves unrelated localStorage keys", async () => {
+    const provider = STORAGE_PROVIDERS[0];
+    expect(provider).toBeDefined();
+    if (!provider) {
+      return;
+    }
+
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    window.localStorage.clear();
+
+    const baseState = createDefaultState("mid-cool");
+    const seededState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const initialJson = exportStateJson(seededState);
+    const remoteFile: RemoteFileRef = {
+      id: "drive-file-open-race",
+      name: "Lesswear wardrobe.json",
+      modifiedTime: "2026-12-09T10:00:00.000Z",
+    };
+    const initialMetadata: SyncMetadata = {
+      syncSchemaVersion: SYNC_SCHEMA_VERSION,
+      providerId: "google-drive",
+      fileRef: remoteFile,
+    };
+    const unrelatedKey = "other-app:preferences";
+    const unrelatedValue = '{"theme":"paper"}';
+
+    try {
+      window.localStorage.setItem(STORAGE_KEY, initialJson);
+      window.localStorage.setItem(LEGACY_STORAGE_KEY, initialJson);
+      window.localStorage.setItem(
+        SYNC_STORAGE_KEY,
+        JSON.stringify(initialMetadata),
+      );
+      window.localStorage.setItem(unrelatedKey, unrelatedValue);
+
+      let resolveLoad!: (result: StorageResult<string>) => void;
+      vi.spyOn(provider, "isConfigured", "get").mockReturnValue(true);
+      vi.spyOn(provider, "connect").mockResolvedValue({
+        ok: true,
+        value: null,
+      });
+      vi.spyOn(provider, "listFiles").mockResolvedValue({
+        ok: true,
+        value: [remoteFile],
+      });
+      vi.spyOn(provider, "loadFile").mockImplementation(
+        () =>
+          new Promise<StorageResult<string>>((resolve) => {
+            resolveLoad = resolve;
+          }),
+      );
+      const disconnectSpy = vi.spyOn(provider, "disconnect");
+
+      render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Connect Google Drive" }),
+      );
+      const openDriveButton = await screen.findByRole("button", {
+        name: "Open from Drive",
+      });
+
+      fireEvent.click(openDriveButton);
+      const fileButton = await screen.findByRole("button", {
+        name: /Lesswear wardrobe\.json/,
+      });
+      fireEvent.click(
+        screen.getByRole("checkbox", {
+          name: /opening replaces the wardrobe/i,
+        }),
+      );
+      fireEvent.click(fileButton);
+
+      // Open dialog closes immediately while loadFile stays in flight (busyAction === "opening")
+      const resetButton = screen.getByRole("button", {
+        name: "Reset all data",
+      }) as HTMLButtonElement;
+      expect(resetButton.disabled).toBe(true);
+      fireEvent.click(resetButton);
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(initialJson);
+      expect(window.localStorage.getItem(SYNC_STORAGE_KEY)).not.toBeNull();
+
+      await act(async () => {
+        resolveLoad({ ok: true, value: initialJson });
+        await Promise.resolve();
+      });
+
+      await waitFor(() => {
+        expect(resetButton.disabled).toBe(false);
+      });
+
+      fireEvent.click(resetButton);
+      const resetDialog = screen.getByRole("alertdialog");
+      fireEvent.click(
+        within(resetDialog).getByRole("checkbox", {
+          name: /permanently clears all local Lesswear data/i,
+        }),
+      );
+      fireEvent.click(
+        within(resetDialog).getByRole("button", { name: "Reset all data" }),
+      );
+
+      expect(disconnectSpy).toHaveBeenCalledTimes(1);
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+      expect(window.localStorage.getItem(SYNC_STORAGE_KEY)).toBeNull();
+      expect(window.localStorage.getItem(unrelatedKey)).toBe(unrelatedValue);
+      expect(
+        screen.getByRole("heading", { name: "Build a deliberate wardrobe" }),
+      ).toBeTruthy();
+
+      // Store persistence effect must not re-write default state after reset
+      await act(async () => {
+        await Promise.resolve();
+      });
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+      expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    } finally {
+      scrollToSpy.mockRestore();
+      vi.restoreAllMocks();
+      window.localStorage.clear();
+    }
+  });
+
+  it("requires explicit acknowledgment for Reset all data even with an empty wardrobe, keeps 44px+ targets, and hides hex codes", () => {
+    const emptySeededState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [],
+    };
+    const onResetAllData = vi.fn();
+
+    render(
+      createElement(ReferenceView, {
+        state: emptySeededState,
+        onUpdateProfile: () => {},
+        onResetAndReseed: () => {},
+        onResetAllData,
+        onSyncRoutine: () => {},
+        onExportJson: () => exportStateJson(emptySeededState),
+        onImportJson: () => ({ ok: true as const, state: emptySeededState }),
+      }),
+    );
+
+    const triggerButton = screen.getByRole("button", {
+      name: "Reset all data",
+    });
+    expect(triggerButton.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(triggerButton);
+
+    const dialog = screen.getByRole("alertdialog");
+    const ackCheckbox = within(dialog).getByRole("checkbox", {
+      name: /permanently clears all local Lesswear data/i,
+    }) as HTMLInputElement;
+    const confirmButton = within(dialog).getByRole("button", {
+      name: "Reset all data",
+    }) as HTMLButtonElement;
+    const backupButton = within(dialog).getByRole("button", {
+      name: "Download backup JSON",
+    });
+    const cancelButton = within(dialog).getByRole("button", { name: "Cancel" });
+
+    expect(ackCheckbox.checked).toBe(false);
+    expect(confirmButton.disabled).toBe(true);
+    expect(backupButton.classList.contains("min-h-11")).toBe(true);
+    expect(ackCheckbox.closest("label")?.classList.contains("min-h-11")).toBe(
+      true,
+    );
+    expect(cancelButton.classList.contains("min-h-11")).toBe(true);
+    expect(confirmButton.classList.contains("min-h-11")).toBe(true);
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    fireEvent.click(ackCheckbox);
+    expect(confirmButton.disabled).toBe(false);
+    fireEvent.click(confirmButton);
+    expect(onResetAllData).toHaveBeenCalledTimes(1);
   });
 });

@@ -111,6 +111,7 @@ function WardrobeApp() {
     importJson,
     exportJson,
     resetAndReseed,
+    resetAllData,
     syncRoutine,
   } = useWardrobeStore();
 
@@ -215,6 +216,24 @@ function WardrobeApp() {
 
   function handleBrandClick() {
     handleSelectTab("wardrobe");
+  }
+
+  function handleResetAllData() {
+    // Prevent resetting while a remote sync (save/open/list) is in flight so
+    // an async completion cannot re-persist cleared sync link metadata.
+    if (storageSync.busyAction !== "none") {
+      return;
+    }
+    const result = resetAllData();
+    if (!result.ok) {
+      return;
+    }
+    storageSync.disconnect();
+    setActiveTab("wardrobe");
+    setSheetMode("closed");
+    setSelectedItemId(null);
+    setTriageQueueIds([]);
+    window.scrollTo(0, 0);
   }
 
   if (showOnboarding) {
@@ -326,6 +345,7 @@ function WardrobeApp() {
               state={state}
               onUpdateProfile={updateProfile}
               onResetAndReseed={resetAndReseed}
+              onResetAllData={handleResetAllData}
               onSyncRoutine={syncRoutine}
               onExportJson={exportJson}
               onImportJson={importJson}

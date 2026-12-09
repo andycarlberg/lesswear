@@ -3,9 +3,11 @@ import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
   clearSavedAppState,
+  createDefaultState,
   exportStateJson,
   importStateJson,
   loadAppState,
+  type SaveResult,
   saveAppState,
   type ValidationResult,
 } from "@/lib/storage";
@@ -73,6 +75,7 @@ type StoreAction =
   | { type: "IMPORT_STATE"; state: AppState }
   | { type: "CLEAR_STORAGE_ERROR" }
   | { type: "RESOLVE_LOAD_ERROR" }
+  | { type: "RESET_ALL_DATA" }
   | { type: "SET_STORAGE_ERROR"; error: string }
   | { type: "MARK_PERSISTED" };
 
@@ -321,6 +324,15 @@ function storeReducer(
         shouldPersist: current.state.seeded || current.state.items.length > 0,
       };
 
+    case "RESET_ALL_DATA":
+      return {
+        state: createDefaultState(),
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
+        shouldPersist: false,
+      };
+
     case "SET_STORAGE_ERROR":
       return {
         ...current,
@@ -492,6 +504,16 @@ export function useWardrobeStore() {
     dispatch({ type: "SYNC_ROUTINE", routine });
   }, []);
 
+  const resetAllData = useCallback((): SaveResult => {
+    const result = clearSavedAppState();
+    if (!result.ok) {
+      dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
+      return result;
+    }
+    dispatch({ type: "RESET_ALL_DATA" });
+    return result;
+  }, []);
+
   return {
     state: store.state,
     storageError: store.storageError,
@@ -509,6 +531,7 @@ export function useWardrobeStore() {
     importJson,
     exportJson,
     resetAndReseed,
+    resetAllData,
     syncRoutine,
   };
 }

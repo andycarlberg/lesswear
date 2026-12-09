@@ -1366,6 +1366,174 @@ describe("useWardrobeStore", () => {
     );
     expect(result.current.persistenceBlocked).toBe(true);
   });
+
+  it("resetAllData removes primary and legacy storage keys, resets to clean default state without re-persisting, and returns ok", () => {
+    const populatedState = makeSampleState({
+      profile: {
+        activePaletteId: "deep-warm",
+        sizingNotes: "Tops: L",
+        sockRules: "Navy wool",
+        customRules: "Natural fibers only",
+        wardrobeTrack: "womenswear",
+        searchEngine: "google",
+        colorAppetite: "rich",
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+        starterRoutine: {
+          coverage: {
+            lounge: "3-5-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "rarely",
+            formal: "never",
+          },
+          climate: "mostly-warm",
+        },
+        paletteGuideAnswers: {
+          skinDepth: "deep",
+          hairColor: "dark-black",
+          eyeColor: "dark-brown",
+          undertone: "warm",
+          blackWhiteTest: "sharp",
+          colorAppetite: "rich",
+        },
+        categorySizes: {
+          "Base Tops": "M",
+        },
+      },
+    });
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(populatedState));
+    window.localStorage.setItem(
+      LEGACY_STORAGE_KEY,
+      exportStateJson(makeSampleState()),
+    );
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.state.items.length).toBeGreaterThan(0);
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult).toEqual({ ok: true });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.length).toBe(0);
+
+    const expectedDefault = createDefaultState();
+    expect(result.current.state).toEqual(expectedDefault);
+    expect(result.current.state.seeded).toBe(false);
+    expect(result.current.state.items).toEqual([]);
+    for (const optionalKey of [
+      "wardrobeTrack",
+      "starterRoutine",
+      "paletteGuideAnswers",
+      "categorySizes",
+      "searchEngine",
+      "colorAppetite",
+      "paletteVibrancy",
+      "paletteHarmony",
+    ] as const) {
+      expect(optionalKey in result.current.state.profile).toBe(false);
+    }
+    expect(result.current.storageError).toBeNull();
+    expect(result.current.persistenceBlocked).toBe(false);
+  });
+
+  it("resetAllData clears persistenceBlocked and storageError after a failed load so subsequent mutations persist", () => {
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, "{legacy-corrupt");
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult).toEqual({ ok: true });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    expect(result.current.state).toEqual(createDefaultState());
+
+    act(() => {
+      result.current.loadStarterCapsule("mid-cool");
+    });
+
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    expect(saved).not.toBeNull();
+    expect(loadAppState()).toEqual({
+      state: result.current.state,
+      storageError: null,
+    });
+  });
+
+  it("resetAllData fails fast with storageError and preserves state and persistenceBlocked when localStorage.removeItem throws", () => {
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    const cleanHook = renderHook(() => useWardrobeStore());
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw new Error("SecurityError");
+      });
+
+    let cleanResetResult:
+      | ReturnType<typeof cleanHook.result.current.resetAllData>
+      | undefined;
+    act(() => {
+      cleanResetResult = cleanHook.result.current.resetAllData();
+    });
+
+    expect(cleanResetResult?.ok).toBe(false);
+    if (cleanResetResult && !cleanResetResult.ok) {
+      expect(cleanResetResult.error).toContain("SecurityError");
+    }
+    expect(cleanHook.result.current.storageError).toContain("SecurityError");
+    expect(cleanHook.result.current.state).toEqual(initialState);
+    expect(cleanHook.result.current.persistenceBlocked).toBe(false);
+
+    removeSpy.mockRestore();
+
+    // Also verify persistenceBlocked: true is preserved on removeItem failure
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    const blockedHook = renderHook(() => useWardrobeStore());
+    expect(blockedHook.result.current.persistenceBlocked).toBe(true);
+    const stateBeforeBlockedReset = structuredClone(
+      blockedHook.result.current.state,
+    );
+
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("PermissionDenied");
+    });
+
+    let blockedResetResult:
+      | ReturnType<typeof blockedHook.result.current.resetAllData>
+      | undefined;
+    act(() => {
+      blockedResetResult = blockedHook.result.current.resetAllData();
+    });
+
+    expect(blockedResetResult?.ok).toBe(false);
+    if (blockedResetResult && !blockedResetResult.ok) {
+      expect(blockedResetResult.error).toContain("PermissionDenied");
+    }
+    expect(blockedHook.result.current.storageError).toContain(
+      "PermissionDenied",
+    );
+    expect(blockedHook.result.current.persistenceBlocked).toBe(true);
+    expect(blockedHook.result.current.state).toEqual(stateBeforeBlockedReset);
+  });
 });
 
 describe("storage fixtures", () => {
