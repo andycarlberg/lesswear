@@ -565,6 +565,76 @@ describe("legal pages", () => {
   });
 });
 
+interface VercelHeaderEntry {
+  readonly key: string;
+  readonly value: string;
+}
+
+interface VercelHeaderRule {
+  readonly source: string;
+  readonly headers: readonly VercelHeaderEntry[];
+}
+
+interface VercelConfig {
+  readonly headers?: readonly VercelHeaderRule[];
+}
+
+describe("deployment config invariants", () => {
+  it("configures security headers and preserves PWA/asset cache headers in vercel.json", () => {
+    const config = JSON.parse(
+      readFileSync(join(ROOT_DIR, "vercel.json"), "utf8"),
+    ) as VercelConfig;
+    const rules = config.headers ?? [];
+
+    const globalRule = rules.find((rule) => rule.source === "/(.*)");
+    expect(globalRule).toBeDefined();
+    const globalHeaders = new Map(
+      (globalRule?.headers ?? []).map((header) => [header.key, header.value]),
+    );
+
+    expect(globalHeaders.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(globalHeaders.get("X-Frame-Options")).toBe("DENY");
+    expect(globalHeaders.get("Referrer-Policy")).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(globalHeaders.get("Permissions-Policy")).toContain("camera=()");
+    expect(globalHeaders.get("Strict-Transport-Security")).toContain(
+      "max-age=63072000",
+    );
+
+    const csp = globalHeaders.get("Content-Security-Policy") ?? "";
+    expect(csp).toContain("https://accounts.google.com");
+    expect(csp).toContain("https://www.googleapis.com");
+    expect(csp).toContain("frame-ancestors 'none'");
+
+    for (const noCacheSource of [
+      "/sw.js",
+      "/registerSW.js",
+      "/manifest.webmanifest",
+    ]) {
+      const rule = rules.find((entry) => entry.source === noCacheSource);
+      expect(rule, `${noCacheSource} cache rule must exist`).toBeDefined();
+      const cacheControl = rule?.headers.find(
+        (header) => header.key === "Cache-Control",
+      )?.value;
+      expect(cacheControl).toBe("public, max-age=0, must-revalidate");
+    }
+
+    const assetRule = rules.find((entry) => entry.source === "/assets/(.*)");
+    expect(assetRule).toBeDefined();
+    expect(
+      assetRule?.headers.find((header) => header.key === "Cache-Control")
+        ?.value,
+    ).toBe("public, max-age=31536000, immutable");
+  });
+
+  it("ships a non-empty public/robots.txt", () => {
+    const robotsPath = join(ROOT_DIR, "public", "robots.txt");
+    expect(existsSync(robotsPath)).toBe(true);
+    expect(readFileSync(robotsPath, "utf8").trim().length).toBeGreaterThan(0);
+  });
+});
+
 describe("garment 53 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
