@@ -633,6 +633,30 @@ describe("deployment config invariants", () => {
     expect(existsSync(robotsPath)).toBe(true);
     expect(readFileSync(robotsPath, "utf8").trim().length).toBeGreaterThan(0);
   });
+
+  it("ships a self-contained public/404.html excluded from Workbox precaching", () => {
+    const notFoundPath = join(ROOT_DIR, "public", "404.html");
+    expect(existsSync(notFoundPath)).toBe(true);
+    const content = readFileSync(notFoundPath, "utf8");
+    expect(content).toContain('href="/"');
+    expect(content).not.toMatch(/\ssrc\s*=/i);
+
+    if (!existsSync(join(DIST_DIR, "index.html"))) {
+      return;
+    }
+    expect(existsSync(join(DIST_DIR, "404.html"))).toBe(true);
+    const swPath = join(DIST_DIR, "sw.js");
+    if (existsSync(swPath)) {
+      const swContent = readFileSync(swPath, "utf8");
+      const precachedUrls = new Set(
+        Array.from(
+          swContent.matchAll(/url:["']([^"']+)["']/g),
+          (match) => match[1],
+        ),
+      );
+      expect(precachedUrls.has("404.html")).toBe(false);
+    }
+  });
 });
 
 describe("garment 53 SVG contract", () => {
