@@ -39,6 +39,12 @@ export type WardrobeTrack = (typeof WARDROBE_TRACKS)[number];
 
 export const DEFAULT_WARDROBE_TRACK: WardrobeTrack = "menswear";
 
+export const SEARCH_ENGINES = ["duckduckgo", "google", "amazon"] as const;
+
+export type SearchEngine = (typeof SEARCH_ENGINES)[number];
+
+export const DEFAULT_SEARCH_ENGINE: SearchEngine = "duckduckgo";
+
 export const GARMENT_TYPES = [
   "jeans",
   "chinos",
@@ -452,6 +458,7 @@ export interface RecommenderAnswers {
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
   wardrobeTrack?: WardrobeTrack | undefined;
+  searchEngine?: SearchEngine | undefined;
   colorAppetite?: ColorAppetite | undefined;
   paletteVibrancy?: PaletteVibrancy | undefined;
   paletteHarmony?: PaletteHarmony | undefined;
@@ -463,7 +470,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 5 as const;
+export const SCHEMA_VERSION = 6 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

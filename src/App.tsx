@@ -15,7 +15,11 @@ import { resolvePalette } from "@/data/palettes";
 import { useStorageSync } from "@/hooks/useStorageSync";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
-import { DEFAULT_WARDROBE_TRACK, type WardrobeItem } from "@/types/wardrobe";
+import {
+  DEFAULT_SEARCH_ENGINE,
+  DEFAULT_WARDROBE_TRACK,
+  type WardrobeItem,
+} from "@/types/wardrobe";
 
 type AppTab = "wardrobe" | "profile";
 type SheetMode = "closed" | "create" | "edit";
@@ -291,6 +295,7 @@ function WardrobeApp() {
         item={selectedItem}
         activePalette={activePalette}
         wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
+        searchEngine={state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE}
         categorySizes={state.profile.categorySizes}
         onSaveNew={addItem}
         onUpdateItem={updateItem}

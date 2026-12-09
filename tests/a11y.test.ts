@@ -406,6 +406,36 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it("passes axe-core in ItemDetailSheet Edit mode with a Need item and rendered search link", async () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const needItem = seedWardrobeItems().find((item) => item.status === "Need");
+    if (!needItem) {
+      throw new Error("Expected Need starter capsule item");
+    }
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: needItem,
+        activePalette,
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    const searchLink = screen.getByRole("link", {
+      name: /Search on DuckDuckGo/i,
+    });
+    expect(searchLink.classList.contains("min-h-11")).toBe(true);
+    expect(searchLink.getAttribute("target")).toBe("_blank");
+    expect(searchLink.getAttribute("rel")).toBe("noopener noreferrer");
+
+    await expectNoA11yViolations(document.body);
+  });
+
   it("passes axe-core in ReferenceView with Palette Guide expanded, tuning dials exercised, and Re-seed AlertDialog open", async () => {
     const defaultState = createDefaultState("mid-cool");
     const categorySizes: CategorySizes = {
@@ -498,6 +528,22 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         describedBy ? document.getElementById(describedBy) : null,
       ).toBeTruthy();
     }
+
+    const searchRegion = screen.getByRole("region", { name: "Item Search" });
+    const searchButtons = within(searchRegion).getAllByRole("button");
+    expect(searchButtons).toHaveLength(3);
+    for (const engineLabel of ["DuckDuckGo", "Google", "Amazon"]) {
+      const button = within(searchRegion).getByRole("button", {
+        name: engineLabel,
+      });
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+    const googleSearchButton = within(searchRegion).getByRole("button", {
+      name: "Google",
+    });
+    fireEvent.click(googleSearchButton);
+    expect(googleSearchButton.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     await expectNoA11yViolations(document.body);
 

@@ -42,4 +42,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Track curation & manual flexibility:** `menswear`, `womenswear`, and `gender-neutral` define curated starter tracks (`DEFAULT_WARDROBE_TRACK = "menswear"` for legacy backups; `gender-neutral` stays a deliberate pants-and-tailoring capsule without skirts, dresses, or heels), while `ItemDetailSheet` leaves all 52 silhouettes across all 6 categories manually addable.
 - **Tolerant migration for prior ignored fields:** Because older validators ignored unknown profile fields, future schema migrations that add validated optional fields must normalize `null` and unknown legacy values (not just `undefined`) before stamping the new `schemaVersion`, while keeping `SCHEMA_VERSION` validation strict.
 
+## Issue #12 Notes (Item Search)
+- **Restrained shopping link boundary:** Online item search stays a passive user-initiated `target="_blank"` link inside `ItemDetailSheet` edit mode only for `Need` and `Upgrade` items (never on `Owned` items, add mode, or `WardrobeView` grid cards), defaults to `DuckDuckGo` (`duckduckgo` / `google` / `amazon` only, no affiliate params or in-app search requests), and omits `#RRGGBB` hex tokens from queries.
+
 

@@ -27,6 +27,11 @@ import {
 } from "../src/data/starterCapsule";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
+import {
+  buildItemSearchUrl,
+  getSearchEngineLabel,
+  SEARCH_ENGINE_OPTIONS,
+} from "../src/lib/itemSearch";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   computeStarterCounts,
@@ -66,6 +71,7 @@ import {
   CLIMATES,
   type Climate,
   COLOR_APPETITES,
+  DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
@@ -80,6 +86,7 @@ import {
   PALETTE_VIBRANCIES,
   type ReferenceProfile,
   SCHEMA_VERSION,
+  SEARCH_ENGINES,
   type Season,
   SIZABLE_CATEGORIES,
   type StarterRoutine,
@@ -190,6 +197,83 @@ describe("domain invariants", () => {
           expect(templateTypes.has(garmentType)).toBe(true);
           expect(pooledTypes.has(garmentType)).toBe(false);
           pooledTypes.add(garmentType);
+        }
+      }
+    }
+  });
+
+  it("aligns SEARCH_ENGINE_OPTIONS 1-to-1 with SEARCH_ENGINES and keeps starter capsule search URLs free of hex codes", () => {
+    const optionIds = SEARCH_ENGINE_OPTIONS.map((option) => option.id);
+    expect(optionIds).toEqual([...SEARCH_ENGINES]);
+    expect(new Set(optionIds).size).toBe(SEARCH_ENGINES.length);
+
+    for (const option of SEARCH_ENGINE_OPTIONS) {
+      expect(option.label.trim().length).toBeGreaterThan(0);
+      expect(getSearchEngineLabel(option.id)).toBe(option.label);
+    }
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        const capsule = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          track,
+        );
+        for (const item of capsule) {
+          for (const engine of SEARCH_ENGINES) {
+            const url = buildItemSearchUrl(
+              {
+                title: item.title,
+                colorName: item.colorName,
+                garmentType: item.garmentType,
+                wardrobeTrack: track,
+              },
+              engine,
+            );
+            expect(url).not.toMatch(/#[0-9A-Fa-f]{6}/);
+            expect(decodeURIComponent(url)).not.toMatch(/#[0-9A-Fa-f]{6}/);
+          }
+        }
+      }
+    }
+  });
+
+  it("builds valid hex-free https search URLs across all 52 garments, tracks, and search engines", () => {
+    for (const garmentType of GARMENT_TYPES) {
+      const label = GARMENT_LABEL_BY_TYPE[garmentType];
+      for (const track of WARDROBE_TRACKS) {
+        for (const engine of SEARCH_ENGINES) {
+          for (const input of [
+            {
+              title: label,
+              colorName: "Navy",
+              garmentType,
+              wardrobeTrack: track,
+            },
+            {
+              title: `${label} #1E2A3A`,
+              colorName: "Soft White #fff",
+              garmentType,
+              wardrobeTrack: track,
+            },
+            {
+              title: "   ",
+              colorName: "Olive",
+              garmentType,
+              wardrobeTrack: track,
+            },
+          ]) {
+            const url = buildItemSearchUrl(input, engine);
+            const parsed = new URL(url);
+            expect(parsed.protocol).toBe("https:");
+            const rawParam =
+              parsed.searchParams.get("q") ?? parsed.searchParams.get("k");
+            expect(rawParam?.trim().length ?? 0).toBeGreaterThan(0);
+            expect(url).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+            expect(decodeURIComponent(url)).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+          }
         }
       }
     }
@@ -3525,6 +3609,89 @@ describe("schema migration invariants", () => {
       window.localStorage.clear();
     }
   });
+
+  it("normalizes ignored or invalid legacy searchEngine values across pre-v6 fixtures while keeping v6 validation strict", () => {
+    const preV6Fixtures = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v[1-5]-.*\.json$/.test(file))
+      .sort();
+    expect(preV6Fixtures.length).toBeGreaterThan(0);
+
+    const invalidEngines = [
+      null,
+      "bing",
+      123,
+      { toString: null },
+      "__proto__",
+    ] as const;
+
+    try {
+      for (const file of preV6Fixtures) {
+        const parsed = JSON.parse(
+          readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8"),
+        ) as Record<string, unknown> & { profile: Record<string, unknown> };
+
+        for (const badEngine of invalidEngines) {
+          window.localStorage.clear();
+          const legacyWithBadEngine = {
+            ...parsed,
+            profile: {
+              ...parsed.profile,
+              searchEngine: badEngine,
+            },
+          };
+
+          const migrated = migrateAppState(legacyWithBadEngine);
+          expect(
+            migrated.ok,
+            `${file} (${JSON.stringify(badEngine)}) migrateAppState`,
+          ).toBe(true);
+          if (migrated.ok) {
+            expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+            expect(validateAppState(migrated.data).ok).toBe(true);
+          }
+
+          const raw = JSON.stringify(legacyWithBadEngine);
+          const imported = importStateJson(raw);
+          expect(imported.ok, `${file} importStateJson`).toBe(true);
+          if (imported.ok) {
+            expect(imported.state.profile.searchEngine).toBe(
+              DEFAULT_SEARCH_ENGINE,
+            );
+          }
+
+          window.localStorage.setItem(STORAGE_KEY, raw);
+          const loaded = loadAppState();
+          expect(loaded.storageError, `${file} loadAppState`).toBeNull();
+          expect(loaded.state.profile.searchEngine).toBe(DEFAULT_SEARCH_ENGINE);
+          expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+        }
+      }
+
+      for (const badEngine of invalidEngines) {
+        window.localStorage.clear();
+        const defaultState = createDefaultState("mid-cool");
+        const v6InvalidEngine = {
+          ...defaultState,
+          profile: {
+            ...defaultState.profile,
+            searchEngine: badEngine,
+          },
+        };
+        expect(validateAppState(v6InvalidEngine).ok).toBe(false);
+
+        const rawV6 = JSON.stringify(v6InvalidEngine);
+        const importedV6 = importStateJson(rawV6);
+        expect(importedV6.ok).toBe(false);
+
+        window.localStorage.setItem(STORAGE_KEY, rawV6);
+        const loadedV6 = loadAppState();
+        expect(loadedV6.storageError).not.toBeNull();
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV6);
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
 });
 
 function parseCssToken(css: string, tokenName: string): string {
@@ -4877,6 +5044,202 @@ describe("3-track UI & silhouette filtering invariants", () => {
           (item) => item.garmentType === "button-down",
         ),
       ).toBe(true);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+});
+
+describe("item search UI & persistence invariants (#12)", () => {
+  it("propagates ReferenceView searchEngine choice through App persistence and ItemDetailSheet while keeping WardrobeView cards link-free", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const items: WardrobeItem[] = [
+        {
+          id: "search-need",
+          title: "Oxford Shirt",
+          category: "Base Tops",
+          garmentType: "ocbd",
+          colorName: "Soft White",
+          colorHex: "#EFEDE8",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+        },
+        {
+          id: "search-upgrade",
+          title: "Dark Brown Boots",
+          category: "Shoes",
+          garmentType: "boots",
+          colorName: "Dark Brown",
+          colorHex: "#4A372D",
+          season: "Cold",
+          status: "Upgrade",
+          notes: "",
+        },
+        {
+          id: "search-owned",
+          title: "Navy Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "",
+        },
+      ];
+      const initialState: AppState = {
+        ...baseState,
+        seeded: true,
+        items,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "menswear",
+        },
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initialState));
+
+      const firstRender = render(createElement(App));
+      expect(firstRender.container.querySelectorAll("article a")).toHaveLength(
+        0,
+      );
+      expect(screen.queryByText(/Search on/i)).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const searchRegion = screen.getByRole("region", { name: "Item Search" });
+      const googleButton = within(searchRegion).getByRole("button", {
+        name: "Google",
+      });
+      fireEvent.click(googleButton);
+      expect(googleButton.getAttribute("aria-pressed")).toBe("true");
+      expect(loadAppState().state.profile.searchEngine).toBe("google");
+      firstRender.unmount();
+
+      const reloadedRender = render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      expect(
+        within(screen.getByRole("region", { name: "Item Search" }))
+          .getByRole("button", { name: "Google" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      expect(
+        reloadedRender.container.querySelectorAll("article a"),
+      ).toHaveLength(0);
+
+      const needCardButton = screen.getByText("Oxford Shirt").closest("button");
+      expect(needCardButton).not.toBeNull();
+      if (!needCardButton) {
+        return;
+      }
+      fireEvent.click(needCardButton);
+      const needDialog = screen.getByRole("dialog");
+      const needLink = within(needDialog).getByRole("link", {
+        name: /Search on Google/i,
+      }) as HTMLAnchorElement;
+      expect(needLink.getAttribute("target")).toBe("_blank");
+      expect(needLink.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(needLink.classList.contains("min-h-11")).toBe(true);
+      expect(needLink.getAttribute("href")).toBe(
+        buildItemSearchUrl(
+          {
+            title: "Oxford Shirt",
+            colorName: "Soft White",
+            garmentType: "ocbd",
+            wardrobeTrack: "menswear",
+          },
+          "google",
+        ),
+      );
+      expect(needDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      fireEvent.click(
+        within(needDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      const upgradeCardButton = screen
+        .getByText("Dark Brown Boots")
+        .closest("button");
+      expect(upgradeCardButton).not.toBeNull();
+      if (!upgradeCardButton) {
+        return;
+      }
+      fireEvent.click(upgradeCardButton);
+      const upgradeDialog = screen.getByRole("dialog");
+      expect(
+        within(upgradeDialog)
+          .getByRole("link", { name: /Search on Google/i })
+          .getAttribute("href"),
+      ).toBe(
+        buildItemSearchUrl(
+          {
+            title: "Dark Brown Boots",
+            colorName: "Dark Brown",
+            garmentType: "boots",
+            wardrobeTrack: "menswear",
+          },
+          "google",
+        ),
+      );
+      fireEvent.click(
+        within(upgradeDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      const ownedCardButton = screen.getByText("Navy Chinos").closest("button");
+      expect(ownedCardButton).not.toBeNull();
+      if (!ownedCardButton) {
+        return;
+      }
+      fireEvent.click(ownedCardButton);
+      const ownedDialog = screen.getByRole("dialog");
+      expect(
+        within(ownedDialog).queryByRole("link", { name: /Search on/i }),
+      ).toBeNull();
+      expect(reloadedRender.container.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
+      reloadedRender.unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("preserves searchEngine across useWardrobeStore startEmpty, loadStarterCapsule, resetAndReseed, and syncRoutine", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.updateProfile({ searchEngine: "amazon" });
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.startEmpty("mid-cool", DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.loadStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.syncRoutine(DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.resetAndReseed("mid-warm");
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
     } finally {
       unmount();
       window.localStorage.clear();

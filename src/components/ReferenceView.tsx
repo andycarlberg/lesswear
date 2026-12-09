@@ -27,6 +27,7 @@ import { PALETTES, resolvePalette } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
 import { recommendPalette } from "@/lib/paletteRecommender";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
@@ -44,6 +45,7 @@ import {
 import {
   type AppState,
   type ColorSwatch,
+  DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   type PaletteId,
   type PaletteMoodTuning,
@@ -205,6 +207,8 @@ export function ReferenceView({
       )
     : null;
   const activeTrack = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const activeSearchEngine =
+    state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE;
   const sizePlaceholders = getCategorySizePlaceholders(activeTrack);
   const currentRoutine =
     state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE;
@@ -298,6 +302,7 @@ export function ReferenceView({
     }
   }
 
+  const searchHeadingId = `${fieldIdPrefix}-search-heading`;
   const sizingHeadingId = `${fieldIdPrefix}-sizing-heading`;
   const sizingNotesId = `${fieldIdPrefix}-sizingNotes`;
   const sizingNotesDescId = `${fieldIdPrefix}-sizingNotes-desc`;
@@ -879,6 +884,47 @@ export function ReferenceView({
           );
         })}
       </div>
+
+      <section
+        aria-labelledby={searchHeadingId}
+        className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+      >
+        <h2
+          id={searchHeadingId}
+          className="text-base font-semibold tracking-tight text-ink"
+        >
+          Item Search
+        </h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Choose where online examples open for Need and Upgrade items. Defaults
+          to DuckDuckGo.
+        </p>
+
+        <fieldset className="mt-4">
+          <legend className="sr-only">Search engine</legend>
+          <div className="grid grid-cols-3 gap-1 rounded-lg border border-hairline bg-canvas p-1">
+            {SEARCH_ENGINE_OPTIONS.map((option) => {
+              const isSelected = activeSearchEngine === option.id;
+              return (
+                <button
+                  key={option.id}
+                  type="button"
+                  aria-pressed={isSelected}
+                  onClick={() => onUpdateProfile({ searchEngine: option.id })}
+                  className={cn(
+                    "min-h-11 rounded-md px-3 text-sm font-medium transition-colors",
+                    isSelected
+                      ? "bg-ink text-surface"
+                      : "text-ink-muted hover:text-ink",
+                  )}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </fieldset>
+      </section>
 
       <section
         aria-labelledby={`${fieldIdPrefix}-portability-heading`}
