@@ -576,4 +576,246 @@ describe("hard reset flow", () => {
       screen.getByRole("heading", { name: "Build a deliberate wardrobe" }),
     ).toBeTruthy();
   });
+
+  it("ignores a pending file import when leaving Profile for Wardrobe without confirming reset", async () => {
+    const initialState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const otherState: AppState = {
+      ...createDefaultState("mid-warm"),
+      seeded: true,
+      items: buildStarterCapsule("mid-warm"),
+    };
+    const initialJson = exportStateJson(initialState);
+    const otherJson = exportStateJson(otherState);
+
+    let resolveFileText: (value: string) => void = () => {};
+    const pendingFile = new File([otherJson], "other.json", {
+      type: "application/json",
+    });
+    Object.defineProperty(pendingFile, "text", {
+      value: () =>
+        new Promise<string>((resolve) => {
+          resolveFileText = resolve;
+        }),
+    });
+
+    window.localStorage.setItem(STORAGE_KEY, initialJson);
+    render(createElement(App));
+    fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+    fireEvent.change(screen.getByLabelText("Import wardrobe backup JSON"), {
+      target: { files: [pendingFile] },
+    });
+
+    // Navigate away to Wardrobe (unmounts ReferenceView) without confirming reset
+    fireEvent.click(screen.getByRole("button", { name: "Wardrobe" }));
+    expect(screen.getByRole("heading", { name: /Wardrobe/i })).toBeTruthy();
+
+    await act(async () => {
+      resolveFileText(otherJson);
+      await Promise.resolve();
+    });
+
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(initialJson);
+    expect(loadAppState().state.profile.activePaletteId).toBe("mid-cool");
+  });
+
+  it("preserves a pending file import when reset fails so the import can still complete", async () => {
+    const initialState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const importedState: AppState = {
+      ...createDefaultState("mid-warm"),
+      seeded: true,
+      items: buildStarterCapsule("mid-warm"),
+    };
+    const initialJson = exportStateJson(initialState);
+    const importedJson = exportStateJson(importedState);
+
+    let resolveFileText: (value: string) => void = () => {};
+    const pendingFile = new File([importedJson], "backup.json", {
+      type: "application/json",
+    });
+    Object.defineProperty(pendingFile, "text", {
+      value: () =>
+        new Promise<string>((resolve) => {
+          resolveFileText = resolve;
+        }),
+    });
+
+    window.localStorage.setItem(STORAGE_KEY, initialJson);
+    render(createElement(App));
+    fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+    fireEvent.change(screen.getByLabelText("Import wardrobe backup JSON"), {
+      target: { files: [pendingFile] },
+    });
+
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw new Error("ResetBlocked");
+      });
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", {
+        name: /permanently clears all local Lesswear data/i,
+      }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Reset all data" }),
+    );
+
+    expect(screen.getByRole("alert").textContent).toContain("ResetBlocked");
+    removeSpy.mockRestore();
+
+    await act(async () => {
+      resolveFileText(importedJson);
+      await Promise.resolve();
+    });
+
+    expect(loadAppState().state.profile.activePaletteId).toBe("mid-warm");
+  });
+
+  it("reports failed sync-link cleanup on onboarding and retries without deleting remote files", () => {
+    const initialState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const syncMetadata: SyncMetadata = {
+      syncSchemaVersion: SYNC_SCHEMA_VERSION,
+      providerId: "google-drive",
+      fileRef: {
+        id: "drive-file-1",
+        name: "Lesswear wardrobe.json",
+        modifiedTime: "2026-12-01T10:00:00.000Z",
+      },
+    };
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+    window.localStorage.setItem(SYNC_STORAGE_KEY, JSON.stringify(syncMetadata));
+
+    const originalRemoveItem = Storage.prototype.removeItem;
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(function (this: Storage, key: string) {
+        if (key === SYNC_STORAGE_KEY) {
+          throw new Error("SyncRemoveDenied");
+        }
+        originalRemoveItem.call(this, key);
+      });
+
+    render(createElement(App));
+    fireEvent.click(screen.getByRole("button", { name: "Profile" }));
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("checkbox", {
+        name: /permanently clears all local Lesswear data/i,
+      }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Reset all data" }),
+    );
+
+    // Wardrobe cleared -> onboarding shown, with partial-cleanup alert and retry
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(SYNC_STORAGE_KEY)).not.toBeNull();
+    expect(
+      screen.getByRole("heading", { name: "Build a deliberate wardrobe" }),
+    ).toBeTruthy();
+    const alert = screen.getByRole("alert");
+    expect(alert.textContent).toContain("Sync link still saved");
+    expect(alert.textContent).toContain("SyncRemoveDenied");
+
+    removeSpy.mockRestore();
+    fireEvent.click(
+      within(alert).getByRole("button", { name: "Retry sync cleanup" }),
+    );
+    expect(window.localStorage.getItem(SYNC_STORAGE_KEY)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("clears backup status and acknowledgment if the wardrobe state changes while the reset dialog is open", () => {
+    const createObjectURL = vi.fn(() => "blob:mock");
+    const revokeObjectURL = vi.fn();
+    vi.stubGlobal("URL", {
+      ...URL,
+      createObjectURL,
+      revokeObjectURL,
+    });
+    const anchorClickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(() => {});
+
+    const initialState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    const updatedState: AppState = {
+      ...createDefaultState("mid-warm"),
+      seeded: true,
+      items: buildStarterCapsule("mid-warm"),
+    };
+
+    const props = {
+      state: initialState,
+      onUpdateProfile: vi.fn(),
+      onResetAndReseed: vi.fn(),
+      onResetAllData: vi.fn(() => true),
+      onSyncRoutine: vi.fn(),
+      onExportJson: () => exportStateJson(initialState),
+      onImportJson: () => ({ ok: true as const, state: initialState }),
+    };
+
+    const { rerender } = render(createElement(ReferenceView, props));
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+    const dialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Download backup JSON" }),
+    );
+    const ackCheckbox = within(dialog).getByRole("checkbox", {
+      name: /permanently clears all local Lesswear data/i,
+    }) as HTMLInputElement;
+    fireEvent.click(ackCheckbox);
+    expect(ackCheckbox.checked).toBe(true);
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Backup download requested",
+      }),
+    ).toBeTruthy();
+
+    rerender(
+      createElement(ReferenceView, {
+        ...props,
+        state: updatedState,
+      }),
+    );
+
+    expect(
+      (
+        within(dialog).getByRole("checkbox", {
+          name: /permanently clears all local Lesswear data/i,
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(false);
+    expect(
+      within(dialog).getByRole("button", { name: "Download backup JSON" }),
+    ).toBeTruthy();
+    expect(
+      (
+        within(dialog).getByRole("button", {
+          name: "Reset all data",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+
+    anchorClickSpy.mockRestore();
+  });
 });

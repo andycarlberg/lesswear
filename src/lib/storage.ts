@@ -617,8 +617,10 @@ export function clearSavedAppState(): SaveResult {
   }
 
   try {
-    storage.removeItem(STORAGE_KEY);
+    // Remove the legacy key first so a legacy cleanup failure leaves the
+    // active saved copy intact.
     storage.removeItem(LEGACY_STORAGE_KEY);
+    storage.removeItem(STORAGE_KEY);
     return { ok: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);

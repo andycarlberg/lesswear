@@ -6437,7 +6437,7 @@ function createHardResetSyncStub(
     remoteFiles: [],
     conflict: null,
     connect: async () => {},
-    disconnect: () => {},
+    disconnect: () => ({ ok: true }),
     saveToProvider: async () => {},
     openFromProvider: async () => {},
     refreshStatus: async () => {},

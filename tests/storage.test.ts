@@ -1534,6 +1534,94 @@ describe("useWardrobeStore", () => {
     expect(blockedHook.result.current.persistenceBlocked).toBe(true);
     expect(blockedHook.result.current.state).toEqual(stateBeforeBlockedReset);
   });
+
+  it("preserves the current saved wardrobe if removing LEGACY_STORAGE_KEY fails", () => {
+    const currentState = makeSampleState();
+    const legacyState: AppState = {
+      ...createDefaultState("mid-warm"),
+      seeded: true,
+      items: [],
+    };
+    const currentJson = exportStateJson(currentState);
+    const legacyJson = exportStateJson(legacyState);
+    window.localStorage.setItem(STORAGE_KEY, currentJson);
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, legacyJson);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    const originalRemoveItem = Storage.prototype.removeItem;
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (key === LEGACY_STORAGE_KEY) {
+        throw new Error("LegacyRemoveFailed");
+      }
+      originalRemoveItem.call(this, key);
+    });
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult?.ok).toBe(false);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(currentJson);
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(legacyJson);
+    expect(loadAppState()).toEqual({
+      state: currentState,
+      storageError: null,
+    });
+  });
+
+  it("prevents a stale tab or hook from restoring the cleared wardrobe after reset, while allowing fresh onboarding afterward", () => {
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    const tabA = renderHook(() => useWardrobeStore());
+    const tabB = renderHook(() => useWardrobeStore());
+
+    expect(tabA.result.current.state.items).toHaveLength(
+      initialState.items.length,
+    );
+    expect(tabB.result.current.state.items).toHaveLength(
+      initialState.items.length,
+    );
+
+    act(() => {
+      tabA.result.current.resetAllData();
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+    // Stale tabB mutates before observing a storage event; must not restore old data.
+    const firstItemId = initialState.items[0]?.id;
+    expect(firstItemId).toBeDefined();
+    if (firstItemId) {
+      act(() => {
+        tabB.result.current.setItemStatus(firstItemId, "Owned");
+      });
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(tabB.result.current.state).toEqual(createDefaultState());
+
+    // Once tabB has observed the reset, it can persist a fresh wardrobe.
+    act(() => {
+      tabB.result.current.loadStarterCapsule("mid-cool");
+    });
+    expect(tabB.result.current.state.seeded).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+
+    // Cross-tab storage event on an idle tab also resets it.
+    act(() => {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: STORAGE_KEY,
+          newValue: null,
+        }),
+      );
+    });
+    expect(tabB.result.current.state).toEqual(createDefaultState());
+  });
 });
 
 describe("storage fixtures", () => {

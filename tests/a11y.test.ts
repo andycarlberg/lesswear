@@ -95,7 +95,7 @@ function createStorageSyncController(
     remoteFiles: [DRIVE_FILE],
     conflict: null,
     connect: async () => {},
-    disconnect: () => {},
+    disconnect: () => ({ ok: true }),
     saveToProvider: async () => {},
     openFromProvider: async () => {},
     refreshStatus: async () => {},

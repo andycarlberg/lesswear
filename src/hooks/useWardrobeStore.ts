@@ -8,6 +8,7 @@ import {
   importStateJson,
   loadAppState,
   type SaveResult,
+  STORAGE_KEY,
   saveAppState,
   type ValidationResult,
 } from "@/lib/storage";
@@ -42,6 +43,21 @@ interface StoreInternalState {
   preservedLoadError: string | null;
   persistenceBlocked: boolean;
   shouldPersist: boolean;
+  knownResetGeneration: number;
+  hasPersistedOrLoaded: boolean;
+}
+
+let currentResetGeneration = 0;
+
+function hasSavedStorageKey(): boolean | null {
+  try {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    return window.localStorage.getItem(STORAGE_KEY) !== null;
+  } catch {
+    return null;
+  }
 }
 
 type StoreAction =
@@ -72,10 +88,10 @@ type StoreAction =
   | { type: "DELETE_ITEM"; id: string }
   | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
   | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
-  | { type: "IMPORT_STATE"; state: AppState }
+  | { type: "IMPORT_STATE"; state: AppState; generation: number }
   | { type: "CLEAR_STORAGE_ERROR" }
   | { type: "RESOLVE_LOAD_ERROR" }
-  | { type: "RESET_ALL_DATA" }
+  | { type: "RESET_ALL_DATA"; generation: number }
   | { type: "SET_STORAGE_ERROR"; error: string }
   | { type: "MARK_PERSISTED" };
 
@@ -97,6 +113,9 @@ function initStore(): StoreInternalState {
     preservedLoadError: storageError,
     persistenceBlocked: storageError !== null,
     shouldPersist: false,
+    knownResetGeneration: currentResetGeneration,
+    hasPersistedOrLoaded:
+      storageError === null && hasSavedStorageKey() === true,
   };
 }
 
@@ -307,6 +326,8 @@ function storeReducer(
         preservedLoadError: null,
         persistenceBlocked: false,
         shouldPersist: true,
+        knownResetGeneration: action.generation,
+        hasPersistedOrLoaded: false,
       };
 
     case "CLEAR_STORAGE_ERROR":
@@ -331,6 +352,8 @@ function storeReducer(
         preservedLoadError: null,
         persistenceBlocked: false,
         shouldPersist: false,
+        knownResetGeneration: action.generation,
+        hasPersistedOrLoaded: false,
       };
 
     case "SET_STORAGE_ERROR":
@@ -345,6 +368,7 @@ function storeReducer(
         ...current,
         storageError: null,
         shouldPersist: false,
+        hasPersistedOrLoaded: true,
       };
   }
 }
@@ -353,7 +377,38 @@ export function useWardrobeStore() {
   const [store, dispatch] = useReducer(storeReducer, undefined, initStore);
 
   useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+    const handleStorageChange = (event: StorageEvent) => {
+      if (
+        (event.key === STORAGE_KEY || event.key === null) &&
+        event.newValue === null
+      ) {
+        dispatch({
+          type: "RESET_ALL_DATA",
+          generation: currentResetGeneration,
+        });
+      }
+    };
+    window.addEventListener("storage", handleStorageChange);
+    return () => {
+      window.removeEventListener("storage", handleStorageChange);
+    };
+  }, []);
+
+  useEffect(() => {
     if (!store.shouldPersist) {
+      return;
+    }
+
+    // Prevent a stale tab/hook with pre-reset state from writing its old
+    // wardrobe back to localStorage after another tab or hook reset it.
+    if (
+      store.knownResetGeneration !== currentResetGeneration ||
+      (store.hasPersistedOrLoaded && hasSavedStorageKey() === false)
+    ) {
+      dispatch({ type: "RESET_ALL_DATA", generation: currentResetGeneration });
       return;
     }
 
@@ -363,7 +418,12 @@ export function useWardrobeStore() {
     } else {
       dispatch({ type: "MARK_PERSISTED" });
     }
-  }, [store.state, store.shouldPersist]);
+  }, [
+    store.state,
+    store.shouldPersist,
+    store.knownResetGeneration,
+    store.hasPersistedOrLoaded,
+  ]);
 
   const clearStorageError = useCallback(() => {
     dispatch({ type: "CLEAR_STORAGE_ERROR" });
@@ -467,7 +527,11 @@ export function useWardrobeStore() {
   const importJson = useCallback((raw: string): ValidationResult => {
     const result = importStateJson(raw);
     if (result.ok) {
-      dispatch({ type: "IMPORT_STATE", state: result.state });
+      dispatch({
+        type: "IMPORT_STATE",
+        state: result.state,
+        generation: currentResetGeneration,
+      });
     }
     return result;
   }, []);
@@ -510,7 +574,8 @@ export function useWardrobeStore() {
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
       return result;
     }
-    dispatch({ type: "RESET_ALL_DATA" });
+    currentResetGeneration += 1;
+    dispatch({ type: "RESET_ALL_DATA", generation: currentResetGeneration });
     return result;
   }, []);
 

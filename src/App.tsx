@@ -42,12 +42,16 @@ interface StorageErrorBannerProps {
   message: string;
   onDismiss: () => void;
   onDiscardSavedData?: (() => void) | undefined;
+  title?: string | undefined;
+  actionLabel?: string | undefined;
 }
 
 function StorageErrorBanner({
   message,
   onDismiss,
   onDiscardSavedData,
+  title,
+  actionLabel = "Clear saved data",
 }: StorageErrorBannerProps) {
   return (
     <div
@@ -62,9 +66,10 @@ function StorageErrorBanner({
           />
           <div className="min-w-0 text-sm leading-snug">
             <p className="font-medium text-ink">
-              {onDiscardSavedData
-                ? "Storage warning · Saving paused"
-                : "Storage warning"}
+              {title ??
+                (onDiscardSavedData
+                  ? "Storage warning · Saving paused"
+                  : "Storage warning")}
             </p>
             <p className="mt-0.5 text-xs text-ink-muted">{message}</p>
           </div>
@@ -76,7 +81,7 @@ function StorageErrorBanner({
               onClick={onDiscardSavedData}
               className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
             >
-              Clear saved data
+              {actionLabel}
             </button>
           ) : null}
           <button
@@ -121,6 +126,7 @@ function WardrobeApp() {
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [sheetMode, setSheetMode] = useState<SheetMode>("closed");
   const [triageQueueIds, setTriageQueueIds] = useState<string[]>([]);
+  const [syncResetError, setSyncResetError] = useState<string | null>(null);
 
   const activePalette = resolvePalette(
     state.profile.activePaletteId,
@@ -218,22 +224,29 @@ function WardrobeApp() {
     handleSelectTab("wardrobe");
   }
 
-  function handleResetAllData() {
+  function handleResetAllData(): boolean {
     // Prevent resetting while a remote sync (save/open/list) is in flight so
     // an async completion cannot re-persist cleared sync link metadata.
     if (storageSync.busyAction !== "none") {
-      return;
+      return false;
     }
     const result = resetAllData();
     if (!result.ok) {
-      return;
+      return false;
     }
-    storageSync.disconnect();
+    const disconnectResult = storageSync.disconnect();
+    setSyncResetError(disconnectResult.ok ? null : disconnectResult.error);
     setActiveTab("wardrobe");
     setSheetMode("closed");
     setSelectedItemId(null);
     setTriageQueueIds([]);
     window.scrollTo(0, 0);
+    return true;
+  }
+
+  function handleRetrySyncCleanup() {
+    const result = storageSync.disconnect();
+    setSyncResetError(result.ok ? null : result.error);
   }
 
   if (showOnboarding) {
@@ -246,6 +259,15 @@ function WardrobeApp() {
             onDiscardSavedData={
               persistenceBlocked ? discardPreservedStorage : undefined
             }
+          />
+        ) : null}
+        {syncResetError !== null ? (
+          <StorageErrorBanner
+            title="Local wardrobe cleared · Sync link still saved"
+            message={`${syncResetError} Your remote Google Drive files were not deleted.`}
+            actionLabel="Retry sync cleanup"
+            onDismiss={() => setSyncResetError(null)}
+            onDiscardSavedData={handleRetrySyncCleanup}
           />
         ) : null}
         <OnboardingView

@@ -70,7 +70,7 @@ export interface ReferenceViewProps {
   state: AppState;
   onUpdateProfile: (updates: Partial<ReferenceProfile>) => void;
   onResetAndReseed: (paletteId: PaletteId) => void;
-  onResetAllData?: (() => void) | undefined;
+  onResetAllData?: (() => boolean) | (() => void) | undefined;
   onSyncRoutine: (routine: StarterRoutine) => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => ValidationResult;
@@ -194,6 +194,21 @@ export function ReferenceView({
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [resetConfirmed, setResetConfirmed] = useState(false);
   const [resetBackupRequested, setResetBackupRequested] = useState(false);
+  const resetDialogStateRef = useRef<AppState | null>(null);
+  useEffect(() => {
+    if (!resetDialogOpen) {
+      resetDialogStateRef.current = null;
+      return;
+    }
+    if (
+      resetDialogStateRef.current !== null &&
+      resetDialogStateRef.current !== state
+    ) {
+      setResetConfirmed(false);
+      setResetBackupRequested(false);
+    }
+    resetDialogStateRef.current = state;
+  }, [resetDialogOpen, state]);
   const [offPaletteOpen, setOffPaletteOpen] = useState(false);
   const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
   const [offPaletteStatusFilter, setOffPaletteStatusFilter] = useState<
@@ -451,8 +466,10 @@ export function ReferenceView({
     if (isSyncBusy) {
       return;
     }
-    importEpochRef.current += 1;
-    onResetAllData?.();
+    const didReset = onResetAllData?.();
+    if (didReset !== false) {
+      importEpochRef.current += 1;
+    }
   }
 
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -1537,9 +1554,10 @@ export function ReferenceView({
                     <span>Reset all local data and start over?</span>
                   </AlertDialogTitle>
                   <AlertDialogDescription>
-                    Clears everything stored in this browser and returns you to
-                    the initial onboarding flow. Remote backups in Google Drive
-                    and any downloaded JSON files are not deleted.
+                    Clears only your local Lesswear data in this browser and
+                    returns you to the initial onboarding flow. Remote backups
+                    in Google Drive, downloaded JSON files, and unrelated
+                    browser data are not affected.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
 
@@ -1548,8 +1566,8 @@ export function ReferenceView({
                     <strong className="font-semibold text-danger">
                       This cannot be undone.
                     </strong>{" "}
-                    Everything saved locally on this device will be permanently
-                    removed:
+                    Everything Lesswear saved locally on this device will be
+                    permanently removed:
                   </p>
                   <ul className="mt-2 list-disc space-y-1 pl-4">
                     <li>
