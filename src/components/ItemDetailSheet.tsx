@@ -1,4 +1,4 @@
-import { Check } from "lucide-react";
+import { Check, ExternalLink, Search } from "lucide-react";
 import { type FormEvent, useId, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -23,12 +23,18 @@ import type {
   WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
+import {
+  buildItemSearchUrl,
+  getSearchEngineLabel,
+  shouldShowItemSearch,
+} from "@/lib/itemSearch";
 import { cn } from "@/lib/utils";
 import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
   type Category,
   type CategorySizes,
   type ColorPalette,
+  DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -39,6 +45,7 @@ import {
   ITEM_STATUSES,
   type ItemStatus,
   SEASONS,
+  type SearchEngine,
   type Season,
   type WardrobeItem,
   type WardrobeTrack,
@@ -51,6 +58,7 @@ export interface ItemDetailSheetProps {
   activePalette: ColorPalette;
   categorySizes?: CategorySizes | undefined;
   wardrobeTrack?: WardrobeTrack | undefined;
+  searchEngine?: SearchEngine | undefined;
   onSaveNew: (item: NewWardrobeItem) => void;
   onUpdateItem: (id: string, updates: WardrobeItemPatch) => void;
   onSetStatus: (id: string, status: ItemStatus) => void;
@@ -189,6 +197,7 @@ export function ItemDetailSheet({
   activePalette,
   categorySizes,
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  searchEngine = DEFAULT_SEARCH_ENGINE,
   onSaveNew,
   onUpdateItem,
   onSetStatus,
@@ -238,6 +247,18 @@ export function ItemDetailSheet({
     );
   const trimmedColorLabel = draft.colorName.trim();
   const savedCategorySize = getCategorySize(categorySizes, draft.category);
+  const showItemSearch = shouldShowItemSearch(isEditMode, draft.status);
+  const itemSearchUrl = showItemSearch
+    ? buildItemSearchUrl(
+        {
+          title: draft.title,
+          colorName: draft.colorName,
+          garmentType: draft.garmentType,
+          wardrobeTrack,
+        },
+        searchEngine,
+      )
+    : null;
 
   function handleStatusSelect(nextStatus: ItemStatus) {
     setDraft((prev) => ({ ...prev, status: nextStatus }));
@@ -400,6 +421,22 @@ export function ItemDetailSheet({
                     {savedCategorySize}
                   </span>
                 </p>
+              ) : null}
+              {itemSearchUrl !== null ? (
+                <a
+                  href={itemSearchUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-3.5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control bg-surface px-4 text-sm font-medium text-ink shadow-xs transition-colors hover:bg-surface-muted"
+                >
+                  <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span>Search on {getSearchEngineLabel(searchEngine)}</span>
+                  <ExternalLink
+                    className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                    aria-hidden="true"
+                  />
+                  <span className="sr-only"> (opens in new tab)</span>
+                </a>
               ) : null}
             </div>
 

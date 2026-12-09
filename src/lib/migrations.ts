@@ -1,16 +1,24 @@
 import {
   type ColorAppetite,
+  DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   type PaletteId,
   SCHEMA_VERSION,
+  SEARCH_ENGINES,
+  type SearchEngine,
   WARDROBE_TRACKS,
   type WardrobeTrack,
 } from "@/types/wardrobe";
 
 const VALID_WARDROBE_TRACKS: ReadonlySet<string> = new Set(WARDROBE_TRACKS);
+const VALID_SEARCH_ENGINES: ReadonlySet<string> = new Set(SEARCH_ENGINES);
 
 function isWardrobeTrack(value: unknown): value is WardrobeTrack {
   return typeof value === "string" && VALID_WARDROBE_TRACKS.has(value);
+}
+
+function isSearchEngine(value: unknown): value is SearchEngine {
+  return typeof value === "string" && VALID_SEARCH_ENGINES.has(value);
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -162,11 +170,35 @@ export function migrateV4ToV5(
   };
 }
 
+export function migrateV5ToV6(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (isRecord(state.profile) && !isSearchEngine(state.profile.searchEngine)) {
+    return {
+      ok: true,
+      state: {
+        ...state,
+        profile: {
+          ...state.profile,
+          searchEngine: DEFAULT_SEARCH_ENGINE,
+        },
+        schemaVersion: 6,
+      },
+    };
+  }
+
+  return {
+    ok: true,
+    state: { ...state, schemaVersion: 6 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
   3: migrateV3ToV4,
   4: migrateV4ToV5,
+  5: migrateV5ToV6,
 };
 
 export function runMigrationPipeline(

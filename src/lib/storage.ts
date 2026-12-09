@@ -33,7 +33,9 @@ import {
   type ReferenceProfile,
   type RoutineCoverage,
   SCHEMA_VERSION,
+  SEARCH_ENGINES,
   SEASONS,
+  type SearchEngine,
   type Season,
   SIZABLE_CATEGORIES,
   SKIN_DEPTHS,
@@ -70,6 +72,7 @@ const VALID_TIER_COVERAGES = new Set<string>(TIER_COVERAGES);
 const VALID_CLIMATES = new Set<string>(CLIMATES);
 const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
 const VALID_WARDROBE_TRACKS = new Set<string>(WARDROBE_TRACKS);
+const VALID_SEARCH_ENGINES = new Set<string>(SEARCH_ENGINES);
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -364,6 +367,18 @@ function validateProfile(
       return trackResult;
     }
     profile.wardrobeTrack = trackResult.value;
+  }
+
+  if (input.searchEngine !== undefined) {
+    const searchEngineResult = validateEnum<SearchEngine>(
+      input.searchEngine,
+      VALID_SEARCH_ENGINES,
+      "profile.searchEngine",
+    );
+    if (!searchEngineResult.ok) {
+      return searchEngineResult;
+    }
+    profile.searchEngine = searchEngineResult.value;
   }
 
   if (input.colorAppetite !== undefined) {

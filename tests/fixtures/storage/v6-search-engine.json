@@ -1,0 +1,65 @@
+{
+  "schemaVersion": 6,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v6-search-jeans",
+      "title": "Dark Indigo Jeans",
+      "category": "Bottoms",
+      "garmentType": "jeans",
+      "colorName": "Dark Indigo",
+      "colorHex": "#243447",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Straight-leg selvedge"
+    },
+    {
+      "id": "v6-search-ocbd",
+      "title": "Soft White OCBD Shirt",
+      "category": "Base Tops",
+      "garmentType": "ocbd",
+      "colorName": "Soft White",
+      "colorHex": "#EFEDE8",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Button-down collar, midweight Oxford"
+    },
+    {
+      "id": "v6-search-boots",
+      "title": "Dark Brown Chelsea Boots",
+      "category": "Shoes",
+      "garmentType": "boots",
+      "colorName": "Dark Brown",
+      "colorHex": "#4A372D",
+      "season": "Cold",
+      "status": "Upgrade",
+      "notes": "Goodyear welted leather"
+    },
+    {
+      "id": "v6-search-sweater",
+      "title": "Charcoal Merino Sweater",
+      "category": "Layers & Outerwear",
+      "garmentType": "sweater",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": "Crewneck fine gauge"
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "google",
+    "colorAppetite": "balanced",
+    "categorySizes": {
+      "Base Tops": "M",
+      "Bottoms": "32x30",
+      "Layers & Outerwear": "M",
+      "Shoes": "US 10"
+    },
+    "sizingNotes": "M tops, 32x30 trousers",
+    "sockRules": "Charcoal merino crew socks",
+    "customRules": "Natural fibers; no visible branding"
+  }
+}
