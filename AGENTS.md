@@ -4,7 +4,7 @@ Repo-specific guide for coding agents working in Lesswear (offline-first capsule
 
 ## Stack & Toolchain
 
-- **Runtime & tooling:** `mise.toml` (`node` 24.15.0, `pnpm` 10.33.3).
+- **Runtime & tooling:** `mise.toml` (`node` 26.15.0, `pnpm` 10.33.3).
 - **App:** React 19, Vite 8, Tailwind CSS v4, Radix UI (`@radix-ui/react-dialog`, `@radix-ui/react-alert-dialog`), `lucide-react`, `vite-plugin-pwa` (Workbox `generateSW`, relative `./` paths).
 - **Quality:** TypeScript (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`, `verbatimModuleSyntax`, `noUnusedLocals`, `noUnusedParameters`), Biome (`noExplicitAny`, `noConsole`, `useImportType`, `a11y` rules), Vitest + Testing Library (`jsdom`).
 

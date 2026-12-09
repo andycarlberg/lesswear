@@ -72,7 +72,7 @@ Lesswear stays useful by leaving out features that add upkeep without helping yo
 
 ## Local Development & Testing
 
-Toolchain versions are pinned in [mise.toml](mise.toml) (`node` 24.15.0, `pnpm` 10.33.3).
+Toolchain versions are pinned in [mise.toml](mise.toml) (`node` 26.15.0, `pnpm` 10.33.3).
 
 ```bash
 pnpm install

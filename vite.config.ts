@@ -35,6 +35,7 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ["**/*.{js,css,html,svg,png,webmanifest}"],
+        globIgnores: ["404.html"],
         // The privacy policy is copied into dist after the service worker is
         // generated (production-only, via build:site). The navigation
         // fallback must apply only to the app root: any other path — the
