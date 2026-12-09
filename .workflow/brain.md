@@ -49,4 +49,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Manual-only carry restraint:** Keep menswear `bag` (`"Messenger Bag"`) manual-add only (`bag: 0` in starter sizing) rather than cluttering clothing capsules, and never seed bags from `lounge`-only routines (`tote` reserved for `smart-casual` `1-2-days`+ or `business-casual` needs, `sling` for `gender-neutral` `everyday` only, `crossbody` `womenswear`-only, and `clutch` `womenswear` `formal`-only).
 - **Carry silhouette distinction:** Keep the four carry silhouettes distinct at card size—horizontal flap `bag` with twin buckle straps, vertical open-top `tote`, compact structured purse `crossbody` with thin arch strap, and compact horizontal zip `sling` pouch with wide side-mounted webbing straps and quick-release buckle.
 
+## Issue #15 Notes (Smart Item Defaults)
+- **Soft suggestions without hidden locks or filters:** In `ItemDetailSheet` Create mode, placing `Category` → `Silhouette` before `Season` drives natural season defaults and same-garment color rotation (with seasonal Munsell value tie-breaking), while keeping every silhouette visible regardless of `Season`, keeping every palette swatch clickable even past vivid caps, halting auto-updates once `Season` or `Color` is touched, and keeping Edit mode free of `Suggested` cues or automatic overwrites.
+
 

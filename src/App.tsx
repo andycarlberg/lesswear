@@ -294,6 +294,12 @@ function WardrobeApp() {
         onOpenChange={handleSheetOpenChange}
         item={selectedItem}
         activePalette={activePalette}
+        existingItems={state.items}
+        colorAppetite={state.profile.colorAppetite}
+        paletteMood={{
+          vibrancy: state.profile.paletteVibrancy,
+          harmony: state.profile.paletteHarmony,
+        }}
         wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
         searchEngine={state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE}
         categorySizes={state.profile.categorySizes}

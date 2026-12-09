@@ -1,0 +1,778 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ItemDetailSheet } from "@/components/ItemDetailSheet";
+import { resolvePalette } from "@/data/palettes";
+import {
+  getGarmentColorRotation,
+  MAX_VIVID_ITEMS,
+} from "@/data/starterCapsule";
+import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
+import {
+  getDefaultSeasonForGarment,
+  recommendNextColorForGarment,
+} from "@/lib/itemDefaults";
+import {
+  type ColorValue,
+  GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TYPES,
+  SEASONS,
+  WARDROBE_TRACKS,
+  type WardrobeItem,
+} from "@/types/wardrobe";
+
+afterEach(cleanup);
+
+const VALUE_BY_NAME: ReadonlyMap<string, ColorValue> = new Map(
+  SWATCH_CATALOG_LIST.map((entry) => [entry.name.toLowerCase(), entry.value]),
+);
+
+function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+  return {
+    id: "item-1",
+    title: "Test Item",
+    category: "Bottoms",
+    garmentType: "jeans",
+    colorName: "Navy",
+    colorHex: "#1E2A3A",
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+    ...overrides,
+  };
+}
+
+function getSwatchButton(swatchName: string): HTMLElement {
+  const escaped = swatchName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return screen.getByRole("button", {
+    name: new RegExp(`^${escaped}(?:\\s*Suggested)?$`),
+  });
+}
+
+function assertPrecedes(earlier: Node, later: Node): void {
+  expect(
+    Boolean(
+      earlier.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ),
+  ).toBe(true);
+}
+
+describe("getDefaultSeasonForGarment", () => {
+  it("returns natural seasons across tracks and falls back for off-track silhouettes", () => {
+    for (const track of WARDROBE_TRACKS) {
+      expect(getDefaultSeasonForGarment("lounge-shorts", track)).toBe("Warm");
+      expect(getDefaultSeasonForGarment("joggers", track)).toBe("Cold");
+      expect(getDefaultSeasonForGarment("hoodie", track)).toBe("Cold");
+      expect(getDefaultSeasonForGarment("jeans", track)).toBe("Year-Round");
+    }
+
+    expect(getDefaultSeasonForGarment("day-dress", "menswear")).toBe("Warm");
+    expect(getDefaultSeasonForGarment("day-dress", "gender-neutral")).toBe(
+      "Warm",
+    );
+    expect(getDefaultSeasonForGarment("chinos", "womenswear")).toBe(
+      "Year-Round",
+    );
+    expect(getDefaultSeasonForGarment("turtleneck", "menswear")).toBe("Cold");
+  });
+
+  it("returns a valid Season for every GarmentType in GARMENT_TYPES", () => {
+    for (const garmentType of GARMENT_TYPES) {
+      const defaultSeason = getDefaultSeasonForGarment(garmentType);
+      expect(SEASONS).toContain(defaultSeason);
+
+      for (const track of WARDROBE_TRACKS) {
+        expect(SEASONS).toContain(
+          getDefaultSeasonForGarment(garmentType, track),
+        );
+      }
+    }
+  });
+});
+
+describe("recommendNextColorForGarment", () => {
+  const activePalette = resolvePalette("mid-cool", "balanced");
+
+  it("rotates through unused eligible colors by colorName or colorHex, ignores other garments, and wraps to least-used", () => {
+    const rotation = getGarmentColorRotation({
+      garmentType: "jeans",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(rotation.length).toBeGreaterThanOrEqual(3);
+    const first = rotation[0];
+    const second = rotation[1];
+    const third = rotation[2];
+    if (!first || !second || !third) {
+      throw new Error("Expected at least 3 rotation colors for jeans");
+    }
+
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: [],
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(first.name);
+
+    // Other garmentTypes do not affect jeans rotation.
+    const unrelatedItems = [
+      makeItem({
+        id: "chinos-1",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: first.name,
+        colorHex: first.hex,
+      }),
+      makeItem({
+        id: "tee-1",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: second.name,
+        colorHex: second.hex,
+      }),
+    ];
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: unrelatedItems,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(first.name);
+
+    // Match by colorName (even with custom hex).
+    const withFirstByName = [
+      makeItem({
+        id: "jeans-1",
+        garmentType: "jeans",
+        colorName: first.name.toLowerCase(),
+        colorHex: "#000000",
+      }),
+    ];
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: withFirstByName,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(second.name);
+
+    // Match second by colorHex (even with custom colorName).
+    const withTwo = [
+      ...withFirstByName,
+      makeItem({
+        id: "jeans-2",
+        garmentType: "jeans",
+        colorName: "Custom Slate Shade",
+        colorHex: second.hex.toLowerCase(),
+      }),
+    ];
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: withTwo,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(third.name);
+
+    // Once all rotation colors are owned once, wraps to first; when first is owned twice, picks least-used.
+    const allOwnedOnce = rotation.map((swatch, index) =>
+      makeItem({
+        id: `jeans-all-${index}`,
+        garmentType: "jeans",
+        colorName: swatch.name,
+        colorHex: swatch.hex,
+      }),
+    );
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: allOwnedOnce,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(first.name);
+
+    const firstOwnedTwice = [
+      ...allOwnedOnce,
+      makeItem({
+        id: "jeans-first-extra",
+        garmentType: "jeans",
+        colorName: first.name,
+        colorHex: first.hex,
+      }),
+    ];
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "jeans",
+        season: "Year-Round",
+        activePalette,
+        existingItems: firstOwnedTwice,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe(second.name);
+  });
+
+  it("applies seasonal Munsell value weighting for Warm, Cold, and Year-Round", () => {
+    // Lounge shorts in mid-cool rotate: Charcoal (dark), Navy (dark), Stone (light).
+    const warmShorts = recommendNextColorForGarment({
+      garmentType: "lounge-shorts",
+      season: "Warm",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmShorts.name).toBe("Stone");
+    expect(VALUE_BY_NAME.get(warmShorts.name.toLowerCase())).toBe("light");
+
+    // Joggers in mid-cool rotate: Charcoal (dark), Navy (dark), Olive (mid).
+    const warmJoggers = recommendNextColorForGarment({
+      garmentType: "joggers",
+      season: "Warm",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmJoggers.name).toBe("Olive");
+    expect(VALUE_BY_NAME.get(warmJoggers.name.toLowerCase())).toBe("mid");
+
+    const yearRoundShorts = recommendNextColorForGarment({
+      garmentType: "lounge-shorts",
+      season: "Year-Round",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(yearRoundShorts.name).toBe("Charcoal");
+
+    // Crewneck tee in mid-cool starts with light swatches (Soft White, Stone), then Navy (dark), Olive (mid).
+    const yearRoundTee = recommendNextColorForGarment({
+      garmentType: "crewneck-tee",
+      season: "Year-Round",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(yearRoundTee.name).toBe("Soft White");
+
+    const coldTee = recommendNextColorForGarment({
+      garmentType: "crewneck-tee",
+      season: "Cold",
+      activePalette,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(coldTee.name).toBe("Navy");
+    expect(VALUE_BY_NAME.get(coldTee.name.toLowerCase())).toBe("dark");
+
+    const coldTeeAfterNavy = recommendNextColorForGarment({
+      garmentType: "crewneck-tee",
+      season: "Cold",
+      activePalette,
+      existingItems: [
+        makeItem({
+          id: "tee-navy",
+          category: "Base Tops",
+          garmentType: "crewneck-tee",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+        }),
+      ],
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(coldTeeAfterNavy.name).toBe("Olive");
+    expect(VALUE_BY_NAME.get(coldTeeAfterNavy.name.toLowerCase())).toBe("mid");
+  });
+
+  it("enforces vivid statement caps (MAX_VIVID_ITEMS, Bottoms exclusion, Base Tops <= 1) under vivid/contrast mood", () => {
+    const paletteMood = { vibrancy: "vivid", harmony: "contrast" } as const;
+    const vividPalette = resolvePalette("mid-cool", "rich", paletteMood);
+    const statementSwatch = vividPalette.swatches.find(
+      (swatch) => swatch.isStatement === true,
+    );
+    const secondStatementSwatch = vividPalette.swatches.find(
+      (swatch) =>
+        swatch.isStatement === true && swatch.name !== statementSwatch?.name,
+    );
+    if (!statementSwatch || !secondStatementSwatch) {
+      throw new Error("Expected two statement swatches in rich vivid palette");
+    }
+
+    // Bottoms never receive statement swatches.
+    for (const garmentType of GARMENT_TYPES) {
+      if (GARMENT_CATEGORY_BY_TYPE[garmentType] !== "Bottoms") {
+        continue;
+      }
+      const rotation = getGarmentColorRotation({
+        garmentType,
+        activePalette: vividPalette,
+        wardrobeTrack: "menswear",
+        colorAppetite: "rich",
+        paletteMood,
+      });
+      expect(rotation.some((swatch) => swatch.isStatement === true)).toBe(
+        false,
+      );
+      const picked = recommendNextColorForGarment({
+        garmentType,
+        season: "Year-Round",
+        activePalette: vividPalette,
+        wardrobeTrack: "menswear",
+        colorAppetite: "rich",
+        paletteMood,
+      });
+      expect(picked.isStatement).not.toBe(true);
+    }
+
+    // Eligible Base Top receives a vivid swatch when none exists in Base Tops.
+    const existingNonVividTees = [
+      makeItem({
+        id: "ls-1",
+        category: "Base Tops",
+        garmentType: "long-sleeve-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+      }),
+      makeItem({
+        id: "ls-2",
+        category: "Base Tops",
+        garmentType: "long-sleeve-tee",
+        colorName: "Stone",
+        colorHex: "#B9B8B2",
+      }),
+    ];
+    const firstVividBaseTop = recommendNextColorForGarment({
+      garmentType: "long-sleeve-tee",
+      season: "Year-Round",
+      activePalette: vividPalette,
+      existingItems: existingNonVividTees,
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+      paletteMood,
+    });
+    expect(firstVividBaseTop.isStatement).toBe(true);
+
+    // Base Tops <= 1 cap: once 1 Base Top has a vivid color, another Base Top will not receive a statement color.
+    const withOneVividBaseTop = [
+      ...existingNonVividTees,
+      makeItem({
+        id: "tee-vivid",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: statementSwatch.name,
+        colorHex: statementSwatch.hex,
+      }),
+    ];
+    const blockedSecondBaseTop = recommendNextColorForGarment({
+      garmentType: "long-sleeve-tee",
+      season: "Year-Round",
+      activePalette: vividPalette,
+      existingItems: withOneVividBaseTop,
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+      paletteMood,
+    });
+    expect(blockedSecondBaseTop.isStatement).not.toBe(true);
+
+    // Non-Base-Top eligible item (hoodie) still receives a vivid color while total vivid count < MAX_VIVID_ITEMS.
+    const existingHoodie = makeItem({
+      id: "hoodie-base",
+      category: "Layers & Outerwear",
+      garmentType: "hoodie",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+    });
+    const allowedHoodieVivid = recommendNextColorForGarment({
+      garmentType: "hoodie",
+      season: "Year-Round",
+      activePalette: vividPalette,
+      existingItems: [
+        existingHoodie,
+        makeItem({
+          id: "tee-vivid-1",
+          category: "Base Tops",
+          garmentType: "crewneck-tee",
+          colorName: statementSwatch.name,
+          colorHex: statementSwatch.hex,
+        }),
+      ],
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+      paletteMood,
+    });
+    expect(allowedHoodieVivid.isStatement).toBe(true);
+
+    // MAX_VIVID_ITEMS cap (2): once 2 vivid items exist, another eligible garment stops recommending vivid colors.
+    expect(MAX_VIVID_ITEMS).toBe(2);
+    const atVividCap = [
+      existingHoodie,
+      makeItem({
+        id: "tee-vivid-1",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: statementSwatch.name,
+        colorHex: statementSwatch.hex,
+      }),
+      makeItem({
+        id: "day-dress-vivid-2",
+        category: "Dresses & One-Pieces",
+        garmentType: "day-dress",
+        colorName: secondStatementSwatch.name,
+        colorHex: secondStatementSwatch.hex,
+      }),
+    ];
+    const blockedAtCap = recommendNextColorForGarment({
+      garmentType: "hoodie",
+      season: "Year-Round",
+      activePalette: vividPalette,
+      existingItems: atVividCap,
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+      paletteMood,
+    });
+    expect(blockedAtCap.isStatement).not.toBe(true);
+  });
+
+  it("grounds sling bag recommendations in dark/leather anchors before accent colors even under rich appetite", () => {
+    const richMidCool = resolvePalette("mid-cool", "rich");
+    const firstSling = recommendNextColorForGarment({
+      garmentType: "sling",
+      season: "Year-Round",
+      activePalette: richMidCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+    });
+    expect(firstSling.name).toBe("Charcoal");
+
+    const secondSling = recommendNextColorForGarment({
+      garmentType: "sling",
+      season: "Year-Round",
+      activePalette: richMidCool,
+      existingItems: [
+        makeItem({
+          id: "sling-1",
+          category: "Accessories",
+          garmentType: "sling",
+          colorName: firstSling.name,
+          colorHex: firstSling.hex,
+        }),
+      ],
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+    });
+    expect(secondSling.name).toBe("Dark Brown");
+  });
+});
+
+describe("ItemDetailSheet smart defaults and controls", () => {
+  const activePalette = resolvePalette("mid-cool", "balanced");
+
+  function renderSheet(
+    overrides: Partial<Parameters<typeof ItemDetailSheet>[0]> = {},
+  ) {
+    return render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: null,
+        activePalette,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+        ...overrides,
+      }),
+    );
+  }
+
+  it("places Category and Silhouette before Season in DOM order in both Create and Edit modes", () => {
+    const createRender = renderSheet({ item: null });
+    const createCategory = screen.getByLabelText("Category");
+    const createSilhouette = screen.getByRole("group", { name: "Silhouette" });
+    const createSeason = screen.getByLabelText("Season");
+
+    assertPrecedes(createCategory, createSilhouette);
+    assertPrecedes(createSilhouette, createSeason);
+    assertPrecedes(createCategory, createSeason);
+    createRender.unmount();
+
+    renderSheet({
+      item: makeItem({
+        id: "edit-1",
+        title: "Everyday Jeans",
+        category: "Bottoms",
+        garmentType: "jeans",
+      }),
+    });
+    const editCategory = screen.getByLabelText("Category");
+    const editSilhouette = screen.getByRole("group", { name: "Silhouette" });
+    const editSeason = screen.getByLabelText("Season");
+
+    assertPrecedes(editCategory, editSilhouette);
+    assertPrecedes(editSilhouette, editSeason);
+    assertPrecedes(editCategory, editSeason);
+  });
+
+  it("never hides or filters silhouettes when changing Season", () => {
+    renderSheet();
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    const seasonSelect = screen.getByLabelText("Season");
+
+    for (const season of ["Warm", "Cold", "Year-Round"] as const) {
+      fireEvent.change(seasonSelect, { target: { value: season } });
+      expect(screen.getByRole("button", { name: "Joggers" })).toBeTruthy();
+      expect(
+        screen.getByRole("button", { name: "Lounge Shorts" }),
+      ).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Jeans" })).toBeTruthy();
+    }
+  });
+
+  it("auto-defaults Season on silhouette selection in Create mode until manually overridden", () => {
+    renderSheet();
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    const seasonSelect = screen.getByLabelText("Season") as HTMLSelectElement;
+
+    fireEvent.click(screen.getByRole("button", { name: "Lounge Shorts" }));
+    expect(seasonSelect.value).toBe("Warm");
+
+    fireEvent.click(screen.getByRole("button", { name: "Joggers" }));
+    expect(seasonSelect.value).toBe("Cold");
+
+    fireEvent.click(screen.getByRole("button", { name: "Jeans" }));
+    expect(seasonSelect.value).toBe("Year-Round");
+
+    // Manual Season selection must stick across subsequent silhouette switches.
+    fireEvent.change(seasonSelect, { target: { value: "Cold" } });
+    expect(seasonSelect.value).toBe("Cold");
+
+    fireEvent.click(screen.getByRole("button", { name: "Lounge Shorts" }));
+    expect(seasonSelect.value).toBe("Cold");
+
+    fireEvent.click(screen.getByRole("button", { name: "Jeans" }));
+    expect(seasonSelect.value).toBe("Cold");
+  });
+
+  it("auto-selects recommended color from existingItems, shows Suggested cue, updates until touched, keeps all swatches selectable, preserves min-h-11, and exposes no hex codes", () => {
+    const existingItems = [
+      makeItem({
+        id: "existing-tee-1",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+      }),
+      makeItem({
+        id: "existing-jeans-1",
+        category: "Bottoms",
+        garmentType: "jeans",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+      }),
+    ];
+
+    renderSheet({ existingItems });
+
+    // Initial Base Tops -> Crewneck Tee skips Soft White (already owned) and selects Stone.
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe("Stone");
+    const stoneButton = getSwatchButton("Stone");
+    expect(stoneButton.getAttribute("aria-pressed")).toBe("true");
+    expect(within(stoneButton).getByText("Suggested")).toBeTruthy();
+    expect(screen.getAllByText("Suggested")).toHaveLength(1);
+
+    // Changing Season updates color & Suggested cue (Crewneck Tee + Cold -> Navy).
+    const seasonSelect = screen.getByLabelText("Season") as HTMLSelectElement;
+    fireEvent.change(seasonSelect, { target: { value: "Cold" } });
+    expect(colorLabelInput.value).toBe("Navy");
+    const navyButton = getSwatchButton("Navy");
+    expect(navyButton.getAttribute("aria-pressed")).toBe("true");
+    expect(within(navyButton).getByText("Suggested")).toBeTruthy();
+
+    // Switching Category/Silhouette updates color based on existingItems (Bottoms -> Jeans skips Navy -> Charcoal).
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    expect(colorLabelInput.value).toBe("Charcoal");
+    expect(
+      within(getSwatchButton("Charcoal")).getByText("Suggested"),
+    ).toBeTruthy();
+
+    // Clicking a swatch marks color touched so silhouette changes preserve the user's choice.
+    fireEvent.click(getSwatchButton("Olive"));
+    expect(colorLabelInput.value).toBe("Olive");
+    expect(getSwatchButton("Olive").getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: "Lounge Shorts" }));
+    expect(colorLabelInput.value).toBe("Olive");
+    expect(getSwatchButton("Olive").getAttribute("aria-pressed")).toBe("true");
+
+    // Verify min-h-11 across interactive controls in the form and zero #RRGGBB hex exposure.
+    const dialog = screen.getByRole("dialog");
+    expect(screen.getByLabelText("Title").classList.contains("min-h-11")).toBe(
+      true,
+    );
+    expect(
+      screen.getByLabelText("Category").classList.contains("min-h-11"),
+    ).toBe(true);
+    expect(screen.getByLabelText("Season").classList.contains("min-h-11")).toBe(
+      true,
+    );
+    expect(colorLabelInput.classList.contains("min-h-11")).toBe(true);
+
+    const interactiveButtons = within(dialog)
+      .getAllByRole("button")
+      .filter((button) => button.getAttribute("aria-label") !== "Close");
+    expect(interactiveButtons.length).toBeGreaterThan(0);
+    for (const button of interactiveButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9a-fA-F]{6}/);
+  });
+
+  it("locks auto-color updates after editing Color label and keeps all swatches freely selectable even at vivid cap", () => {
+    const paletteMood = { vibrancy: "vivid", harmony: "contrast" } as const;
+    const vividPalette = resolvePalette("mid-cool", "rich", paletteMood);
+    const statementSwatch = vividPalette.swatches.find(
+      (swatch) => swatch.isStatement === true,
+    );
+    if (!statementSwatch) {
+      throw new Error("Expected statement swatch in rich vivid palette");
+    }
+
+    renderSheet({
+      activePalette: vividPalette,
+      colorAppetite: "rich",
+      paletteMood,
+    });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+
+    // Even though Bottoms never gets a vivid auto-recommendation, all swatches remain freely clickable.
+    const statementButton = getSwatchButton(statementSwatch.name);
+    expect((statementButton as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(statementButton);
+    expect(statementButton.getAttribute("aria-pressed")).toBe("true");
+
+    // Editing Color label manually also prevents silhouette/season changes from overwriting color.
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    fireEvent.change(colorLabelInput, { target: { value: "Custom Cobalt" } });
+    fireEvent.click(screen.getByRole("button", { name: "Joggers" }));
+    fireEvent.change(screen.getByLabelText("Season"), {
+      target: { value: "Warm" },
+    });
+    expect(colorLabelInput.value).toBe("Custom Cobalt");
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9a-fA-F]{6}/);
+  });
+
+  it("preserves existing Season and Color in Edit mode when switching silhouette and never renders Suggested", () => {
+    renderSheet({
+      item: makeItem({
+        id: "edit-item-1",
+        title: "Favorite Jeans",
+        category: "Bottoms",
+        garmentType: "jeans",
+        colorName: "Olive",
+        colorHex: "#555D4D",
+        season: "Year-Round",
+        status: "Owned",
+      }),
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    expect(screen.queryByText("Suggested")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Lounge Shorts" }));
+    fireEvent.click(screen.getByRole("button", { name: "Joggers" }));
+
+    const seasonSelect = screen.getByLabelText("Season") as HTMLSelectElement;
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+
+    expect(seasonSelect.value).toBe("Year-Round");
+    expect(colorLabelInput.value).toBe("Olive");
+    expect(getSwatchButton("Olive").getAttribute("aria-pressed")).toBe("true");
+    expect(screen.queryByText("Suggested")).toBeNull();
+    expect(screen.queryByText("Manual")).toBeNull();
+    expect(screen.queryByText(/^Suggested for /)).toBeNull();
+    expect(screen.queryByRole("option", { name: /\(Suggested\)$/ })).toBeNull();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9a-fA-F]{6}/);
+  });
+
+  it("shows Suggested for <Silhouette> and Manual cues consistently on Season and Color", () => {
+    renderSheet();
+
+    expect(screen.getAllByText("Suggested for Crewneck Tee")).toHaveLength(2);
+    expect(
+      screen.getByRole("option", { name: "Year-Round (Suggested)" }),
+    ).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    expect(screen.getAllByText("Suggested for Jeans")).toHaveLength(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Joggers" }));
+    expect(screen.getAllByText("Suggested for Joggers")).toHaveLength(2);
+    expect(
+      screen.getByRole("option", { name: "Cold (Suggested)" }),
+    ).toBeTruthy();
+
+    // Manually changing Season switches the Season cue to Manual while keeping (Suggested) on the natural season option.
+    fireEvent.change(screen.getByLabelText("Season"), {
+      target: { value: "Warm" },
+    });
+    expect(screen.getByText("Manual")).toBeTruthy();
+    expect(
+      screen.getByRole("option", { name: "Cold (Suggested)" }),
+    ).toBeTruthy();
+    expect(screen.getAllByText("Suggested for Joggers")).toHaveLength(1);
+
+    // Clicking a swatch switches Color subtitle to "<Palette> · Manual" while keeping Suggested on the recommended tile.
+    fireEvent.click(getSwatchButton("Navy"));
+    expect(screen.queryByText(/^Suggested for /)).toBeNull();
+    expect(screen.getByText(`${activePalette.name} · Manual`)).toBeTruthy();
+    expect(
+      within(getSwatchButton("Olive")).getByText("Suggested"),
+    ).toBeTruthy();
+  });
+});
