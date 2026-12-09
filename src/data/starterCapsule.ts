@@ -1,3 +1,4 @@
+import { isValidHex } from "../lib/color";
 import {
   DEFAULT_PALETTE_HARMONY,
   DEFAULT_PALETTE_VIBRANCY,
@@ -1882,16 +1883,16 @@ function resolveStatementCanonicalName(
 ): string | null {
   if (colorHex !== undefined) {
     const normalizedHex = colorHex.trim().toUpperCase();
-    const paletteHexMatch = palette.swatches.find(
-      (entry) =>
-        entry.isStatement === true && entry.hex.toUpperCase() === normalizedHex,
-    );
-    if (paletteHexMatch) {
-      return paletteHexMatch.name;
-    }
-    const catalogHexName = VIVID_CATALOG_HEX_TO_NAME.get(normalizedHex);
-    if (catalogHexName !== undefined) {
-      return catalogHexName;
+    if (isValidHex(normalizedHex)) {
+      const paletteHexMatch = palette.swatches.find(
+        (entry) =>
+          entry.isStatement === true &&
+          entry.hex.toUpperCase() === normalizedHex,
+      );
+      if (paletteHexMatch) {
+        return paletteHexMatch.name;
+      }
+      return VIVID_CATALOG_HEX_TO_NAME.get(normalizedHex) ?? null;
     }
   }
   const swatch = palette.swatches.find((entry) => entry.name === colorName);
@@ -2864,19 +2865,30 @@ function findTemplateForGarmentType(
 }
 
 function resolveUpdatedDefaultTitle(
-  item: WardrobeItem,
+  item: Pick<WardrobeItem, "title" | "colorName" | "garmentType">,
   targetColorName: string,
-  titleSuffix: string | undefined,
+  preferredTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): string | undefined {
-  if (
-    titleSuffix !== undefined &&
-    item.title === `${item.colorName} ${titleSuffix}`
-  ) {
-    return `${targetColorName} ${titleSuffix}`;
+  const candidateSuffixes = new Set<string>();
+  const trackCollections: readonly (readonly StarterTemplate[])[] = [
+    getStarterTemplates(preferredTrack),
+    MENSWEAR_TEMPLATES,
+    WOMENSWEAR_TEMPLATES,
+    GENDER_NEUTRAL_TEMPLATES,
+  ];
+  for (const templates of trackCollections) {
+    for (const template of templates) {
+      if (template.garmentType === item.garmentType) {
+        candidateSuffixes.add(template.titleSuffix);
+      }
+    }
   }
-  const garmentLabel = GARMENT_LABEL_BY_TYPE[item.garmentType];
-  if (item.title === `${item.colorName} ${garmentLabel}`) {
-    return `${targetColorName} ${garmentLabel}`;
+  candidateSuffixes.add(GARMENT_LABEL_BY_TYPE[item.garmentType]);
+
+  for (const suffix of candidateSuffixes) {
+    if (item.title === `${item.colorName} ${suffix}`) {
+      return `${targetColorName} ${suffix}`;
+    }
   }
   return undefined;
 }
@@ -2934,15 +2946,14 @@ export function updateDefaultItemTitle(
   garmentType: GarmentType,
   wardrobeTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): string | undefined {
-  const template = findTemplateForGarmentType(garmentType, wardrobeTrack);
   return resolveUpdatedDefaultTitle(
     {
       title,
       colorName: oldColorName,
       garmentType,
-    } as WardrobeItem,
+    },
     newColorName,
-    template?.titleSuffix,
+    wardrobeTrack,
   );
 }
 
@@ -3034,7 +3045,7 @@ export function planCuratedNeedColors(
       const nextTitle = resolveUpdatedDefaultTitle(
         item,
         targetSwatch.name,
-        template.titleSuffix,
+        track,
       );
       assignmentById.set(item.id, {
         item,

@@ -650,4 +650,86 @@ describe("suggestOffPaletteReplacement", () => {
     );
     expect(ownedSuggestion?.nextTitle).toBeUndefined();
   });
+
+  it("recognizes cross-track default title suffixes when track changes", () => {
+    const warmEarth = resolvePalette("mid-warm");
+    const stone = getCatalogSwatch("stone");
+    const menswearShorts = makeItem({
+      id: "mens-shorts",
+      title: "Stone Chino Shorts",
+      category: "Bottoms",
+      garmentType: "shorts",
+      colorName: stone.name,
+      colorHex: stone.hex,
+      status: "Need",
+    });
+
+    const plan = planNeedRecolor([menswearShorts], warmEarth, {
+      wardrobeTrack: "womenswear",
+    });
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.nextTitle).toBe(
+      `${plan[0]?.targetSwatch.name} Chino Shorts`,
+    );
+  });
+
+  it("does not count a non-statement hex with a statement colorName as a vivid slot", () => {
+    const vividCool = resolvePalette("mid-cool", "balanced", {
+      vibrancy: "vivid",
+      harmony: "balanced",
+    });
+    const softWhite = getCatalogSwatch("soft-white");
+    const rust = getCatalogSwatch("rust");
+
+    const customLabeledOwned = makeItem({
+      id: "owned-softwhite-custom-label",
+      title: "Custom Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "Hyper Magenta",
+      colorHex: softWhite.hex,
+      status: "Owned",
+    });
+    const offPaletteNeedPolo = makeItem({
+      id: "need-rust-polo",
+      title: "Rust Polo",
+      category: "Base Tops",
+      garmentType: "polo",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+
+    const plan = planNeedRecolor(
+      [customLabeledOwned, offPaletteNeedPolo],
+      vividCool,
+      {
+        colorAppetite: "balanced",
+        tuning: { vibrancy: "vivid", harmony: "balanced" },
+      },
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.targetSwatch.name).toBe("Hyper Magenta");
+  });
+
+  it("falls back to closest-swatch matching for swatch-only objects that include id", () => {
+    const classicCool = resolvePalette("mid-cool");
+    const espresso = getCatalogSwatch("espresso");
+    const darkBrown = getCatalogSwatch("dark-brown");
+    const offNeed = makeItem({
+      id: "off-need-swatch-only",
+      colorName: espresso.name,
+      colorHex: espresso.hex,
+      status: "Need",
+    });
+
+    const partialWithId = {
+      id: classicCool.id,
+      swatches: classicCool.swatches,
+    } as unknown as Parameters<typeof planNeedRecolor>[1];
+
+    const plan = planNeedRecolor([offNeed], partialWithId);
+    expect(plan).toHaveLength(1);
+    expect(plan[0]?.targetSwatch.hex).toBe(darkBrown.hex);
+  });
 });

@@ -122,6 +122,18 @@ export interface NeedRecolorChange {
 
 export type NeedRecolorOptions = CuratedNeedColorOptions;
 
+function isFullColorPalette(
+  palette: ColorPalette | Pick<ColorPalette, "swatches">,
+): palette is ColorPalette {
+  const candidate = palette as Partial<ColorPalette>;
+  return (
+    typeof candidate.id === "string" &&
+    Array.isArray(candidate.anchors) &&
+    Array.isArray(candidate.topsAndLayers) &&
+    Array.isArray(candidate.accents)
+  );
+}
+
 /**
  * Plan recolor updates for off-palette `Need` items, preserving input order.
  * Uses highest-priority missing curated slot per silhouette for full `ColorPalette`
@@ -139,7 +151,7 @@ export function planNeedRecolor(
     return [];
   }
 
-  if ("id" in palette) {
+  if (isFullColorPalette(palette)) {
     return planCuratedNeedColors(items, offPaletteNeedItems, palette, options);
   }
 

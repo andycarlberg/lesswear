@@ -831,6 +831,9 @@ describe("ReferenceView off-palette disclosure", () => {
       fireEvent.click(saveAndNextButton1);
 
       const dialog2 = screen.getByRole("dialog");
+      expect(document.activeElement).toBe(
+        within(dialog2).getByLabelText("Title"),
+      );
       expect(
         within(dialog2).getByText("Off-palette review · 2 of 3"),
       ).toBeTruthy();
@@ -895,5 +898,113 @@ describe("ReferenceView off-palette disclosure", () => {
     } finally {
       scrollToSpy.mockRestore();
     }
+  });
+
+  it("clears stale recolorDialogOpen when plan empties and keeps focus inside Profile after last confirm", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = getCatalogSwatch("rust");
+    const navy = getCatalogSwatch("navy");
+
+    const needRust = makeItem({
+      id: "need-rust-only",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const inPalette = makeItem({
+      id: "in-navy",
+      title: "Navy Chinos",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [needRust, inPalette],
+    };
+
+    const { rerender } = render(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Update 1 unbought Need piece to Classic Cool",
+      }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    // External state restore clears all off-palette items while dialog was open
+    const restoredMatching: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [inPalette],
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: restoredMatching,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: restoredMatching }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // Later state with off-palette Need items must NOT auto-open the stale dialog
+    rerender(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // Confirming the last Need recolor moves focus to Active Color Palette heading (not document.body)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Update 1 unbought Need piece to Classic Cool",
+      }),
+    );
+    const confirmDialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Update Need items" }),
+    );
+    rerender(
+      createElement(ReferenceView, {
+        state: restoredMatching,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: restoredMatching }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Active Color Palette" }),
+    );
   });
 });

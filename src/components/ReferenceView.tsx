@@ -10,7 +10,7 @@ import {
   RotateCcw,
   Upload,
 } from "lucide-react";
-import { type ChangeEvent, useId, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
@@ -174,6 +174,9 @@ export function ReferenceView({
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const paletteHeadingRef = useRef<HTMLHeadingElement>(null);
+  const offPaletteToggleRef = useRef<HTMLButtonElement>(null);
+  const recolorConfirmedRef = useRef(false);
   const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
     null,
   );
@@ -229,6 +232,16 @@ export function ReferenceView({
     tuning: activeTuning,
     wardrobeTrack: activeTrack,
   });
+  if (needRecolorPlan.length === 0 && recolorDialogOpen) {
+    setRecolorDialogOpen(false);
+  }
+  useEffect(() => {
+    if (needRecolorPlan.length === 0 && recolorConfirmedRef.current) {
+      recolorConfirmedRef.current = false;
+      const target = offPaletteToggleRef.current ?? paletteHeadingRef.current;
+      target?.focus();
+    }
+  }, [needRecolorPlan.length]);
   const offPalettePanelId = `${fieldIdPrefix}-off-palette-panel`;
   const offPaletteSwatches: string[] = [];
   const seenOffPaletteHexes = new Set<string>();
@@ -445,8 +458,10 @@ export function ReferenceView({
       >
         <div className="flex flex-col gap-1 border-b border-hairline pb-4">
           <h2
+            ref={paletteHeadingRef}
+            tabIndex={-1}
             id={`${fieldIdPrefix}-palette-heading`}
-            className="text-base font-semibold tracking-tight text-ink"
+            className="text-base font-semibold tracking-tight text-ink focus:outline-none"
           >
             Active Color Palette
           </h2>
@@ -590,6 +605,7 @@ export function ReferenceView({
         {offPaletteItems.length > 0 ? (
           <div className="mt-3 rounded-lg border border-hairline bg-canvas/60">
             <button
+              ref={offPaletteToggleRef}
               type="button"
               aria-expanded={offPaletteOpen}
               aria-controls={offPalettePanelId}
@@ -692,7 +708,7 @@ export function ReferenceView({
                 {needRecolorPlan.length > 0 && onRecolorItems ? (
                   <div className="mt-3">
                     <AlertDialog
-                      open={recolorDialogOpen}
+                      open={recolorDialogOpen && needRecolorPlan.length > 0}
                       onOpenChange={setRecolorDialogOpen}
                     >
                       <AlertDialogTrigger asChild>
@@ -706,7 +722,20 @@ export function ReferenceView({
                         </button>
                       </AlertDialogTrigger>
 
-                      <AlertDialogContent className="sm:max-w-lg">
+                      <AlertDialogContent
+                        className="sm:max-w-lg"
+                        onCloseAutoFocus={(event) => {
+                          if (!recolorConfirmedRef.current) {
+                            return;
+                          }
+                          recolorConfirmedRef.current = false;
+                          event.preventDefault();
+                          const target =
+                            offPaletteToggleRef.current ??
+                            paletteHeadingRef.current;
+                          target?.focus();
+                        }}
+                      >
                         <AlertDialogHeader>
                           <AlertDialogTitle>
                             Update {needRecolorPlan.length} unbought Need{" "}
@@ -722,7 +751,12 @@ export function ReferenceView({
                           </AlertDialogDescription>
                         </AlertDialogHeader>
 
-                        <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-hairline bg-canvas/60 p-2.5">
+                        <ul
+                          // biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable region needs keyboard access per axe-core scrollable-region-focusable
+                          tabIndex={0}
+                          aria-label="Planned Need color updates"
+                          className="mt-3 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-hairline bg-canvas/60 p-2.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-ink"
+                        >
                           {needRecolorPlan.map((change) => (
                             <li
                               key={change.item.id}
@@ -765,7 +799,8 @@ export function ReferenceView({
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
                           <AlertDialogAction
-                            onClick={() =>
+                            onClick={() => {
+                              recolorConfirmedRef.current = true;
                               onRecolorItems(
                                 needRecolorPlan.map(
                                   ({ item, targetSwatch, nextTitle }) => ({
@@ -777,8 +812,8 @@ export function ReferenceView({
                                       : {}),
                                   }),
                                 ),
-                              )
-                            }
+                              );
+                            }}
                           >
                             Update Need items
                           </AlertDialogAction>

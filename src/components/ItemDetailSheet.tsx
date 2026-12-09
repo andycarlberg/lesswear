@@ -1,5 +1,5 @@
 import { Check, ExternalLink, Search } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -267,6 +267,15 @@ export function ItemDetailSheet({
   const [colorTouched, setColorTouched] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
+  const pendingTriageFocusRef = useRef(false);
+
+  const currentItemId = item?.id;
+  useEffect(() => {
+    if (open && currentItemId !== undefined && pendingTriageFocusRef.current) {
+      pendingTriageFocusRef.current = false;
+      titleInputRef.current?.focus();
+    }
+  }, [open, currentItemId]);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
@@ -551,6 +560,7 @@ export function ItemDetailSheet({
       return;
     }
 
+    pendingTriageFocusRef.current = true;
     onSaveAndNext(item.id, payload);
   }
 
@@ -568,9 +578,14 @@ export function ItemDetailSheet({
       <SheetContent>
         <SheetHeader>
           {isEditMode && triagePosition !== undefined ? (
-            <p className="text-xs font-medium text-ink-muted">
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="text-xs font-medium text-ink-muted"
+            >
               Off-palette review · {triagePosition.current} of{" "}
               {triagePosition.total}
+              <span className="sr-only"> — {draft.title}</span>
             </p>
           ) : null}
           <SheetTitle>{isEditMode ? "Edit Item" : "Add Item"}</SheetTitle>
