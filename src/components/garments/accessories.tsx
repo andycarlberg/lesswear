@@ -49,10 +49,19 @@ const SUNGLASSES_UNIFIED_FILL_PATH =
   "M 16 49 Q 16 47 19 47 L 29 36 Q 31.5 33.5 34.5 35 L 36.5 36.5 Q 37.5 37.5 35.5 39 L 32 37.5 L 23.5 47 L 52 47 Q 60 46 68 47 L 96.5 47 L 88 37.5 L 84.5 39 Q 82.5 37.5 83.5 36.5 L 85.5 35 Q 88.5 33.5 91 36 L 101 47 Q 104 47 104 49 L 104 54 Q 104 56 102 57 L 100 71 Q 98 78 90 78 L 76 78 Q 68 78 66 68 L 66 59 Q 64 56 64 54.5 A 4 3.2 0 0 0 56 54.5 Q 56 56 54 59 L 54 68 Q 52 78 44 78 L 30 78 Q 22 78 20 71 L 18 57 Q 16 56 16 54 Z";
 
 const BAG_BODY_PATH =
-  "M 26 42 L 94 42 Q 97 42 97.3 45 L 100 92 Q 100 98 94 98 L 26 98 Q 20 98 20 92 L 22.7 45 Q 23 42 26 42 Z";
+  "M 21 44 L 99 44 Q 103 44 103 48 L 103 90 Q 103 95 98 95 L 22 95 Q 17 95 17 90 L 17 48 Q 17 44 21 44 Z";
 
 const BAG_HANDLE_BAND_PATH =
-  "M 39 42 C 39 17 81 17 81 42 L 76 42 C 76 23 44 23 44 42 Z";
+  "M 44 44 C 44 29 76 29 76 44 L 71 44 C 71 34 49 34 49 44 Z";
+
+const SLING_BODY_PATH =
+  "M 38 40 Q 60 38.5 82 40 Q 90 40 90 49 L 88 72 Q 87.5 80 79 80 L 41 80 Q 32.5 80 32 72 L 30 49 Q 30 40 38 40 Z";
+
+const SLING_LEFT_STRAP_PATH =
+  "M 30 47 L 15 47 Q 13 47 13 49 L 13 55 Q 13 57 15 57 L 30.5 57 Z";
+
+const SLING_RIGHT_STRAP_PATH =
+  "M 90 47 L 105 47 Q 107 47 107 49 L 107 55 Q 107 57 105 57 L 89.5 57 Z";
 
 const TOTE_BODY_PATH =
   "M 30 43 L 90 43 Q 92.5 43 92.2 46 L 85.5 101 Q 85 105 81 105 L 39 105 Q 35 105 34.5 101 L 27.8 46 Q 27.5 43 30 43 Z";
@@ -78,19 +87,20 @@ const TIE_SILHOUETTE_PATH =
 const POCKET_SQUARE_SILHOUETTE_PATH =
   "M 26 92 L 26 58 L 42.5 27.5 L 58 45.5 L 74.5 31 L 94 58 L 94 92 Q 94 94 92 94 L 28 94 Q 26 94 26 92 Z";
 
-export const ACCESSORIES_GEOMETRY: Record<
+type AccessoryType =
   | "belt"
   | "watch"
   | "sunglasses"
   | "bag"
   | "tote"
   | "crossbody"
+  | "sling"
   | "clutch"
   | "scarf"
   | "tie"
-  | "pocket-square",
-  GarmentGeometry
-> = {
+  | "pocket-square";
+
+export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
   belt: {
     renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
       <path
@@ -211,8 +221,16 @@ export const ACCESSORIES_GEOMETRY: Record<
       return (
         <>
           <path d={BAG_BODY_PATH} {...outline} />
-          <path d="M 39 42 C 39 17 81 17 81 42" {...outline} />
-          <path d="M 44 42 C 44 23 76 23 76 42" {...outline} />
+          <path d="M 44 44 C 44 29 76 29 76 44" {...outline} />
+          <path d="M 49 44 C 49 34 71 34 71 44" {...outline} />
+          <path
+            d="M 17 50 L 14 50 Q 13 50 13 52 L 13 54 Q 13 56 14 56 L 17 56"
+            {...outline}
+          />
+          <path
+            d="M 103 50 L 106 50 Q 107 50 107 52 L 107 54 Q 107 56 106 56 L 103 56"
+            {...outline}
+          />
         </>
       );
     },
@@ -220,19 +238,18 @@ export const ACCESSORIES_GEOMETRY: Record<
       const detail = getDetailProps(props);
       return (
         <>
-          <path d="M 23.5 49 L 96.5 49" {...detail} />
           <path
-            d="M 39 42 L 39 54 L 44 54 L 44 42 M 76 42 L 76 54 L 81 54 L 81 42"
-            {...detail}
-          />
-          <rect x="36" y="59" width="48" height="25" rx="3" {...detail} />
-          <rect x="57" y="56.5" width="6" height="5" rx="1" {...detail} />
-          <path
-            d="M 22.3 50 L 18.5 50 Q 17 50 17 52 L 17 54 Q 17 56 18.5 56 L 22 56"
+            d="M 17.5 47 L 17.5 68 Q 17.5 73 22.5 73 L 97.5 73 Q 102.5 73 102.5 68 L 102.5 47"
             {...detail}
           />
           <path
-            d="M 97.7 50 L 101.5 50 Q 103 50 103 52 L 103 54 Q 103 56 101.5 56 L 98 56"
+            d="M 36.5 44.5 L 36.5 66 M 41.5 44.5 L 41.5 66 M 78.5 44.5 L 78.5 66 M 83.5 44.5 L 83.5 66"
+            {...detail}
+          />
+          <rect x="35.5" y="66" width="7" height="9" rx="1.5" {...detail} />
+          <rect x="77.5" y="66" width="7" height="9" rx="1.5" {...detail} />
+          <path
+            d="M 36.5 75 L 36.5 80 Q 39 81.5 41.5 80 L 41.5 75 M 78.5 75 L 78.5 80 Q 81 81.5 83.5 80 L 83.5 75"
             {...detail}
           />
         </>
@@ -307,6 +324,41 @@ export const ACCESSORIES_GEOMETRY: Record<
             {...detail}
           />
           <path d="M 36.2 38 L 39.5 39.2" {...detail} />
+        </>
+      );
+    },
+  },
+  sling: {
+    renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
+      <path
+        d={`${SLING_BODY_PATH} ${SLING_LEFT_STRAP_PATH} ${SLING_RIGHT_STRAP_PATH}`}
+        fill={fill}
+        fillOpacity={fillOpacity}
+        stroke="none"
+      />
+    ),
+    renderOutline: (props: GarmentOutlineProps) => {
+      const outline = getOutlineProps(props);
+      return (
+        <>
+          <path d={SLING_BODY_PATH} {...outline} />
+          <path d={SLING_LEFT_STRAP_PATH} {...outline} />
+          <path d={SLING_RIGHT_STRAP_PATH} {...outline} />
+        </>
+      );
+    },
+    renderDetail: (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          <path d="M 35 44.5 Q 60 43.2 85 44.5" {...detail} />
+          <path d="M 31 54 L 89 54" {...detail} />
+          <rect x="78" y="52.5" width="4" height="3.5" rx="0.8" {...detail} />
+          <path d="M 80 56 L 80 64" {...detail} />
+          <path d="M 38 75.5 L 82 75.5" {...detail} />
+          <rect x="18" y="46.5" width="5" height="11" rx="1" {...detail} />
+          <rect x="94" y="46" width="9" height="12" rx="1.5" {...detail} />
+          <path d="M 98.5 46.5 L 98.5 57.5" {...detail} />
         </>
       );
     },

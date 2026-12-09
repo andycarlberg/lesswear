@@ -689,10 +689,23 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotKey: "accessories-bag",
     garmentType: "bag",
     season: "Year-Round",
-    titleSuffix: "Bag",
+    titleSuffix: "Messenger Bag",
     notes:
-      "Heavy 18oz waxed canvas with reinforced leather handles for daily carry or overnight trips.",
-    slotSequence: ["blueAnchor"],
+      "Structured leather or heavyweight waxed-canvas messenger or laptop bag sized for daily commute essentials.",
+    slotSequence: ["leatherPrimary", "darkNeutralAnchor", "blueAnchor"],
+  },
+  {
+    slotKey: "accessories-sling",
+    garmentType: "sling",
+    season: "Year-Round",
+    titleSuffix: "Sling Bag",
+    notes:
+      "Compact water-resistant nylon or waxed-canvas sling with matte hardware for everyday errands and transit.",
+    slotSequence: ["earthAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequenceByAppetite: {
+      minimal: ["darkNeutralAnchor", "earthAnchor", "blueAnchor"],
+      rich: ["accentPrimary", "earthAnchor", "blueAnchor"],
+    },
   },
   {
     slotKey: "accessories-tie",
@@ -1254,7 +1267,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Year-Round",
     titleSuffix: "Crossbody Bag",
     notes:
-      "Compact hands-free leather crossbody with minimal hardware for weekend errands, travel, and smart-casual dinners.",
+      "Compact hands-free leather crossbody with minimal hardware for weekend errands and smart-casual dinners.",
     slotSequence: ["leatherSecondary", "earthAnchor", "leatherPrimary"],
     slotSequenceByAppetite: {
       minimal: ["leatherSecondary", "darkNeutralAnchor", "leatherPrimary"],
@@ -1765,20 +1778,20 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     season: "Year-Round",
     titleSuffix: "Tote",
     notes:
-      "Structured heavyweight waxed canvas or leather carryall sized for a laptop and daily layers.",
+      "Structured heavyweight waxed canvas or leather work tote sized for a laptop and commute essentials.",
     slotSequence: ["blueAnchor", "leatherPrimary", "darkNeutralAnchor"],
   },
   {
-    slotKey: "accessories-crossbody",
-    garmentType: "crossbody",
+    slotKey: "accessories-sling",
+    garmentType: "sling",
     season: "Year-Round",
-    titleSuffix: "Crossbody Bag",
+    titleSuffix: "Sling Bag",
     notes:
-      "Compact hands-free everyday sling or crossbody pouch with clean matte hardware for errands and transit.",
-    slotSequence: ["leatherSecondary", "earthAnchor", "leatherPrimary"],
+      "Compact water-resistant nylon or waxed-canvas sling with matte hardware for everyday errands and transit.",
+    slotSequence: ["earthAnchor", "darkNeutralAnchor", "blueAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["leatherSecondary", "darkNeutralAnchor", "leatherPrimary"],
-      rich: ["accentPrimary", "leatherSecondary", "blueAnchor"],
+      minimal: ["darkNeutralAnchor", "earthAnchor", "blueAnchor"],
+      rich: ["accentPrimary", "earthAnchor", "blueAnchor"],
     },
   },
   {
