@@ -49,6 +49,7 @@ import {
   LEGACY_STORAGE_KEY,
   loadAppState,
   STORAGE_KEY,
+  saveAppState,
   validateAppState,
 } from "../src/lib/storage";
 import {
@@ -118,9 +119,9 @@ function collectSourceFiles(dir: string): string[] {
 }
 
 describe("domain invariants", () => {
-  it("defines 52 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
-    expect(GARMENT_TYPES).toHaveLength(52);
-    expect(new Set(GARMENT_TYPES).size).toBe(52);
+  it("defines 53 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
+    expect(GARMENT_TYPES).toHaveLength(53);
+    expect(new Set(GARMENT_TYPES).size).toBe(53);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     const validTracks = new Set<string>(WARDROBE_TRACKS);
@@ -135,6 +136,13 @@ describe("domain invariants", () => {
         expect(validTracks.has(track)).toBe(true);
       }
     }
+  });
+
+  it("maps every garment type to a unique display label", () => {
+    const labels = GARMENT_TYPES.map((type) =>
+      GARMENT_LABEL_BY_TYPE[type].trim(),
+    );
+    expect(new Set(labels).size).toBe(GARMENT_TYPES.length);
   });
 
   it("maps DRESS_TIER_OPTIONS cleanly to DRESS_TIERS and keeps VIVID_ELIGIBLE_GARMENT_TYPES valid", () => {
@@ -240,7 +248,7 @@ describe("domain invariants", () => {
     }
   });
 
-  it("builds valid hex-free https search URLs across all 52 garments, tracks, and search engines", () => {
+  it("builds valid hex-free https search URLs across all 53 garments, tracks, and search engines", () => {
     for (const garmentType of GARMENT_TYPES) {
       const label = GARMENT_LABEL_BY_TYPE[garmentType];
       for (const track of WARDROBE_TRACKS) {
@@ -545,7 +553,7 @@ describe("legal pages", () => {
   });
 });
 
-describe("garment 52 SVG contract", () => {
+describe("garment 53 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -5047,6 +5055,290 @@ describe("3-track UI & silhouette filtering invariants", () => {
     } finally {
       unmount();
       window.localStorage.clear();
+    }
+  });
+
+  it("preserves existing gender-neutral crossbody items through reload, track filtering, ItemDetailSheet editing, and routine reconciliation", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const ownedCrossbody: WardrobeItem = {
+        id: "legacy-neutral-crossbody-owned",
+        title: "Custom Olive Crossbody",
+        category: "Accessories",
+        garmentType: "crossbody",
+        colorName: "Olive",
+        colorHex: "#556B2F",
+        season: "Warm",
+        status: "Owned",
+        notes: "Daily errands strap",
+      };
+      const needCrossbody: WardrobeItem = {
+        id: "legacy-neutral-crossbody-need",
+        title: "Stone Crossbody Bag",
+        category: "Accessories",
+        garmentType: "crossbody",
+        colorName: "Stone",
+        colorHex: "#C7C0B3",
+        season: "Year-Round",
+        status: "Need",
+        notes: "Legacy starter item",
+      };
+      const initialItems = [
+        ...buildStarterCapsule(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          "gender-neutral",
+        ),
+        ownedCrossbody,
+        needCrossbody,
+      ];
+      const savedState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: initialItems,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "gender-neutral",
+          starterRoutine: DEFAULT_STARTER_ROUTINE,
+        },
+      };
+      expect(saveAppState(savedState).ok).toBe(true);
+
+      // 1. Persistence validation preserves both existing gender-neutral crossbody items
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      expect(
+        loaded.state.items.find((item) => item.id === ownedCrossbody.id),
+      ).toEqual(ownedCrossbody);
+      expect(
+        loaded.state.items.find((item) => item.id === needCrossbody.id),
+      ).toEqual(needCrossbody);
+
+      // 2. Track filtering & ItemDetailSheet keep crossbody visible and editable on gender-neutral
+      render(createElement(App));
+      const ownedCardButton = screen.getByRole("button", {
+        name: "Custom Olive Crossbody",
+      });
+      expect(
+        screen.getByRole("button", { name: "Stone Crossbody Bag" }),
+      ).toBeTruthy();
+      expect(ownedCardButton).toBeTruthy();
+      fireEvent.click(ownedCardButton);
+
+      const silhouetteGroup = screen.getByRole("group", {
+        name: "Silhouette",
+      });
+      const crossbodyButton = within(silhouetteGroup).getByRole("button", {
+        name: GARMENT_LABEL_BY_TYPE.crossbody,
+      });
+      expect(crossbodyButton.getAttribute("aria-pressed")).toBe("true");
+
+      const notesInput = screen.getByLabelText("Notes");
+      fireEvent.change(notesInput, { target: { value: "Updated strap note" } });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+      const afterEdit = loadAppState();
+      expect(afterEdit.storageError).toBeNull();
+      expect(
+        afterEdit.state.items.find((item) => item.id === ownedCrossbody.id),
+      ).toEqual({
+        ...ownedCrossbody,
+        notes: "Updated strap note",
+      });
+
+      // 3. Routine reconciliation preserves Owned crossbody with user-edited fields intact
+      const syncPlan = planRoutineSync(
+        afterEdit.state.items,
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        undefined,
+        "gender-neutral",
+      );
+      expect(syncPlan.toRemoveIds).not.toContain(ownedCrossbody.id);
+      expect(syncPlan.toRemoveIds).toContain(needCrossbody.id);
+      expect(
+        syncPlan.nextItems.find((item) => item.id === ownedCrossbody.id),
+      ).toEqual({
+        ...ownedCrossbody,
+        notes: "Updated strap note",
+      });
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("accepts and preserves every garment type across every wardrobe track in persistence, routine sync, and off-track ItemDetailSheet editing", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+
+    for (const track of WARDROBE_TRACKS) {
+      const baseState = createDefaultState("mid-cool");
+      const ownedAndUpgradeItems: WardrobeItem[] = GARMENT_TYPES.flatMap(
+        (garmentType) => [
+          {
+            id: `all-tracks-${track}-${garmentType}-owned`,
+            title: `Owned ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+            category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+            garmentType,
+            colorName: "Navy",
+            colorHex: "#1E2A3A",
+            season: "Year-Round",
+            status: "Owned",
+            notes: `Saved owned ${garmentType} on ${track}`,
+          },
+          {
+            id: `all-tracks-${track}-${garmentType}-upgrade`,
+            title: `Upgrade ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+            category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+            garmentType,
+            colorName: "Charcoal",
+            colorHex: "#2F353B",
+            season: "Warm",
+            status: "Upgrade",
+            notes: `Saved upgrade ${garmentType} on ${track}`,
+          },
+        ],
+      );
+      const needItems: WardrobeItem[] = GARMENT_TYPES.map((garmentType) => ({
+        id: `all-tracks-${track}-${garmentType}-need`,
+        title: `Need ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+        category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+        garmentType,
+        colorName: "Stone",
+        colorHex: "#C7C0B3",
+        season: "Cold",
+        status: "Need",
+        notes: `Saved need ${garmentType} on ${track}`,
+      }));
+
+      const persisted = validateAppState({
+        ...baseState,
+        seeded: true,
+        items: [...ownedAndUpgradeItems, ...needItems],
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: track,
+          starterRoutine: DEFAULT_STARTER_ROUTINE,
+        },
+      });
+      expect(persisted.ok, `${track} failed validateAppState`).toBe(true);
+
+      const syncPlan = planRoutineSync(
+        ownedAndUpgradeItems,
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        undefined,
+        track,
+      );
+      const removedIds = new Set(syncPlan.toRemoveIds);
+      const nextById = new Map(
+        syncPlan.nextItems.map((item) => [item.id, item]),
+      );
+      for (const item of ownedAndUpgradeItems) {
+        expect(removedIds.has(item.id)).toBe(false);
+        expect(nextById.get(item.id)).toEqual(item);
+      }
+    }
+
+    const offTrackUiCases: ReadonlyArray<{
+      track: WardrobeTrack;
+      item: WardrobeItem;
+    }> = [
+      {
+        track: "menswear",
+        item: {
+          id: "offtrack-menswear-crossbody",
+          title: "Navy Crossbody Bag",
+          category: "Accessories",
+          garmentType: "crossbody",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "Original crossbody note",
+        },
+      },
+      {
+        track: "womenswear",
+        item: {
+          id: "offtrack-womenswear-bag",
+          title: "Dark Brown Messenger Bag",
+          category: "Accessories",
+          garmentType: "bag",
+          colorName: "Dark Brown",
+          colorHex: "#4A3428",
+          season: "Year-Round",
+          status: "Upgrade",
+          notes: "Original messenger note",
+        },
+      },
+      {
+        track: "gender-neutral",
+        item: {
+          id: "offtrack-neutral-overshirt",
+          title: "Olive Overshirt",
+          category: "Layers & Outerwear",
+          garmentType: "overshirt",
+          colorName: "Olive",
+          colorHex: "#556B2F",
+          season: "Cold",
+          status: "Owned",
+          notes: "Original overshirt note",
+        },
+      },
+    ];
+
+    for (const { track, item } of offTrackUiCases) {
+      expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).not.toContain(track);
+      const onUpdateItem = vi.fn();
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item,
+          activePalette,
+          wardrobeTrack: track,
+          onSaveNew: () => {},
+          onUpdateItem,
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      try {
+        const silhouetteGroup = screen.getByRole("group", {
+          name: "Silhouette",
+        });
+        const selectedButton = within(silhouetteGroup).getByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[item.garmentType],
+        });
+        expect(selectedButton.getAttribute("aria-pressed")).toBe("true");
+
+        const notesInput = screen.getByLabelText("Notes");
+        fireEvent.change(notesInput, { target: { value: "Edited note" } });
+        fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+        expect(onUpdateItem).toHaveBeenCalledTimes(1);
+        expect(onUpdateItem).toHaveBeenCalledWith(
+          item.id,
+          expect.objectContaining({
+            category: item.category,
+            garmentType: item.garmentType,
+            notes: "Edited note",
+          }),
+        );
+      } finally {
+        unmount();
+      }
     }
   });
 });

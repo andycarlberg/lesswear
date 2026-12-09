@@ -313,6 +313,7 @@ function createZeroCounts(): Record<GarmentType, number> {
     bag: 0,
     tote: 0,
     crossbody: 0,
+    sling: 0,
     clutch: 0,
     scarf: 0,
     tie: 0,
@@ -552,7 +553,7 @@ function computeMenswearCounts(
         ? 2
         : 1,
     sunglasses: 1,
-    bag: 1,
+    bag: 0,
     tie: isActive(formal) ? (f >= 5 ? Math.min(4, Math.ceil(f / 3)) : 1) : 0,
     "pocket-square": isActive(formal) ? (f >= 5 ? 2 : 1) : 0,
   };
@@ -733,7 +734,7 @@ function computeWomenswearCounts(
     "trench-coat": trenchCoat,
 
     // Accessories
-    tote: isActive(everyday) || isActive(smart) || isActive(biz) ? 1 : 0,
+    tote: isRegular(smart) || isActive(biz) ? 1 : 0,
     crossbody: isActive(everyday) || isActive(smart) ? 1 : 0,
     belt: computeBeltCount(routine),
     scarf:
@@ -906,9 +907,8 @@ function computeGenderNeutralCounts(
         ? 2
         : 1,
     sunglasses: 1,
-    tote: isActive(everyday) || isActive(smart) || isActive(biz) ? 1 : 0,
-    crossbody:
-      isActive(lounge) || isActive(everyday) || isActive(smart) ? 1 : 0,
+    tote: isRegular(biz) ? 1 : 0,
+    sling: isActive(everyday) ? 1 : 0,
     scarf:
       (cold && (isActive(everyday) || isActive(smart) || isActive(biz))) ||
       isActive(formal)

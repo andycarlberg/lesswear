@@ -31,6 +31,7 @@ import {
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_LABEL_BY_TYPE,
   GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
@@ -540,8 +541,11 @@ describe("schedule-driven starter sizing", () => {
           ),
         ),
       );
+      const MANUAL_ONLY_GARMENT_TYPES = new Set<GarmentType>(["bag"]);
       for (const garmentType of GARMENT_TYPES) {
-        expect(reachableTypes.has(garmentType)).toBe(true);
+        expect(reachableTypes.has(garmentType)).toBe(
+          !MANUAL_ONLY_GARMENT_TYPES.has(garmentType),
+        );
       }
     }
   });
@@ -2174,7 +2178,7 @@ describe("schedule-driven starter sizing", () => {
     };
     const wfhWarmCounts = computeStarterCounts(wfhWarmRoutine, "womenswear");
     expect(summarizeStarterCapsule(wfhWarmRoutine, "womenswear").total).toBe(
-      33,
+      32,
     );
     expect(wfhWarmCounts["day-dress"]).toBe(2);
     expect(wfhWarmCounts.leggings).toBe(3);
@@ -2329,6 +2333,7 @@ describe("schedule-driven starter sizing", () => {
       "quarter-zip",
       "overshirt",
       "bag",
+      "crossbody",
       "pocket-square",
     ];
 
@@ -2881,5 +2886,282 @@ describe("schedule-driven starter sizing", () => {
       "menswear",
     );
     expect(mensFormalOnly.jacket).toBe(0);
+  });
+
+  it("enforces Issue #41 bag labels, track mappings, and cross-track bag seeding rules", () => {
+    expect(GARMENT_LABEL_BY_TYPE.bag).toBe("Messenger Bag");
+    expect(GARMENT_LABEL_BY_TYPE.sling).toBe("Sling Bag");
+    expect(GARMENT_TRACKS_BY_TYPE.bag).toEqual(["menswear"]);
+    expect(GARMENT_TRACKS_BY_TYPE.sling).toEqual([
+      "menswear",
+      "gender-neutral",
+    ]);
+    expect(GARMENT_TRACKS_BY_TYPE.crossbody).toEqual(["womenswear"]);
+    expect(GARMENT_TRACKS_BY_TYPE.tote).toEqual([
+      "womenswear",
+      "gender-neutral",
+    ]);
+
+    const menswearRoutines: readonly StarterRoutine[] = [
+      DEFAULT_STARTER_ROUTINE,
+      {
+        coverage: {
+          lounge: "2-weeks",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "2-weeks",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "2-weeks",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "2-weeks",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "2-weeks",
+        },
+        climate: "four-season",
+      },
+    ];
+    for (const routine of menswearRoutines) {
+      const counts = computeStarterCounts(routine, "menswear");
+      expect(counts.bag).toBe(0);
+      expect(counts.sling).toBe(0);
+    }
+
+    const womensEverydayOnly = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "3-5-days",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "womenswear",
+    );
+    expect(womensEverydayOnly.tote).toBe(0);
+    expect(womensEverydayOnly.crossbody).toBe(1);
+
+    const womensSmartRarely = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "rarely",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "womenswear",
+    );
+    expect(womensSmartRarely.tote).toBe(0);
+    expect(womensSmartRarely.crossbody).toBe(1);
+
+    const womensSmartRegular = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "1-2-days",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "womenswear",
+    );
+    expect(womensSmartRegular.tote).toBe(1);
+    expect(womensSmartRegular.crossbody).toBe(1);
+
+    const womensBizRarely = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "rarely",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "womenswear",
+    );
+    expect(womensBizRarely.tote).toBe(1);
+
+    const womensFormalOnly = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "rarely",
+        },
+        climate: "four-season",
+      },
+      "womenswear",
+    );
+    expect(womensFormalOnly.clutch).toBe(1);
+    expect(womensFormalOnly.tote).toBe(0);
+    expect(womensFormalOnly.crossbody).toBe(0);
+
+    const neutralLoungeOnly = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "2-weeks",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralLoungeOnly.sling).toBe(0);
+    expect(neutralLoungeOnly.tote).toBe(0);
+
+    const neutralFormalOnly = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "2-weeks",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralFormalOnly.sling).toBe(0);
+    expect(neutralFormalOnly.tote).toBe(0);
+
+    const neutralEveryday = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "rarely",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralEveryday.sling).toBe(1);
+    expect(neutralEveryday.tote).toBe(0);
+
+    const neutralSmart = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "rarely",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralSmart.sling).toBe(0);
+    expect(neutralSmart.tote).toBe(0);
+
+    const neutralEverydayRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "rarely",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const midCoolNeutralSling = buildStarterCapsule(
+      "mid-cool",
+      neutralEverydayRoutine,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    ).find((item) => item.garmentType === "sling");
+    expect(midCoolNeutralSling?.colorName).toBe("Olive");
+
+    const deepWarmNeutralSling = buildStarterCapsule(
+      "deep-warm",
+      neutralEverydayRoutine,
+      "balanced",
+      undefined,
+      "gender-neutral",
+    ).find((item) => item.garmentType === "sling");
+    expect(deepWarmNeutralSling?.colorName).toBe("Forest Green");
+
+    const neutralBizRarely = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "rarely",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralBizRarely.sling).toBe(0);
+    expect(neutralBizRarely.tote).toBe(0);
+
+    const neutralBizRegular = computeStarterCounts(
+      {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "1-2-days",
+          formal: "never",
+        },
+        climate: "four-season",
+      },
+      "gender-neutral",
+    );
+    expect(neutralBizRegular.tote).toBe(1);
   });
 });

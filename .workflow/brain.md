@@ -7,7 +7,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
-- All 52 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
+- All 53 garment silhouettes share `viewBox="0 0 120 120"` and stay inside the `12..108` frame with a uniform `1.85px` solid `#1F2428` outline across all statuses (no dashed/dotted strokes on filled garment contours).
 - All statuses (`Owned`, `Upgrade`, and `Need`) render full target color (`fillOpacity: 1`) with luminance-aware interior detail strokes (`rgba(255,255,255,0.45)` on dark fabrics, `rgba(31,36,40,0.42)` on light/mid fabrics). Status distinction lives outside `<svg>` via dashed recessed card framing and clean solid-hairline `Need` / `Upgrade` pills.
 
 ## Domain & UX Guardrails
@@ -44,5 +44,9 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 
 ## Issue #12 Notes (Item Search)
 - **Restrained shopping link boundary:** Online item search stays a passive user-initiated `target="_blank"` link inside `ItemDetailSheet` edit mode only for `Need` and `Upgrade` items (never on `Owned` items, add mode, or `WardrobeView` grid cards), defaults to `DuckDuckGo` (`duckduckgo` / `google` / `amazon` only, no affiliate params or in-app search requests), and omits `#RRGGBB` hex tokens from queries.
+
+## Issue #41 Notes (Bag Seeding & Carry Silhouettes)
+- **Manual-only carry restraint:** Keep menswear `bag` (`"Messenger Bag"`) manual-add only (`bag: 0` in starter sizing) rather than cluttering clothing capsules, and never seed bags from `lounge`-only routines (`tote` reserved for `smart-casual` `1-2-days`+ or `business-casual` needs, `sling` for `gender-neutral` `everyday` only, `crossbody` `womenswear`-only, and `clutch` `womenswear` `formal`-only).
+- **Carry silhouette distinction:** Keep the four carry silhouettes distinct at card size—horizontal flap `bag` with twin buckle straps, vertical open-top `tote`, compact structured purse `crossbody` with thin arch strap, and compact horizontal zip `sling` pouch with wide side-mounted webbing straps and quick-release buckle.
 
 

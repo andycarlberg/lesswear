@@ -94,6 +94,7 @@ export const GARMENT_TYPES = [
   "bag",
   "tote",
   "crossbody",
+  "sling",
   "clutch",
   "scarf",
   "tie",
@@ -151,6 +152,7 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   bag: "Accessories",
   tote: "Accessories",
   crossbody: "Accessories",
+  sling: "Accessories",
   clutch: "Accessories",
   scarf: "Accessories",
   tie: "Accessories",
@@ -203,9 +205,10 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   belt: "Belt",
   watch: "Watch",
   sunglasses: "Sunglasses",
-  bag: "Bag",
+  bag: "Messenger Bag",
   tote: "Tote",
   crossbody: "Crossbody Bag",
+  sling: "Sling Bag",
   clutch: "Clutch",
   scarf: "Scarf",
   tie: "Tie",
@@ -218,6 +221,10 @@ const ALL_WARDROBE_TRACKS: readonly WardrobeTrack[] = [
   "gender-neutral",
 ];
 const MENSWEAR_ONLY_TRACKS: readonly WardrobeTrack[] = ["menswear"];
+const MENS_AND_NEUTRAL_TRACKS: readonly WardrobeTrack[] = [
+  "menswear",
+  "gender-neutral",
+];
 const WOMENS_AND_NEUTRAL_TRACKS: readonly WardrobeTrack[] = [
   "womenswear",
   "gender-neutral",
@@ -270,7 +277,7 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   "trench-coat": WOMENS_AND_NEUTRAL_TRACKS,
   sandals: WOMENS_AND_NEUTRAL_TRACKS,
   tote: WOMENS_AND_NEUTRAL_TRACKS,
-  crossbody: WOMENS_AND_NEUTRAL_TRACKS,
+  sling: MENS_AND_NEUTRAL_TRACKS,
   scarf: WOMENS_AND_NEUTRAL_TRACKS,
   blouse: WOMENSWEAR_ONLY_TRACKS,
   "midi-skirt": WOMENSWEAR_ONLY_TRACKS,
@@ -279,6 +286,7 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   "formal-dress": WOMENSWEAR_ONLY_TRACKS,
   flats: WOMENSWEAR_ONLY_TRACKS,
   heels: WOMENSWEAR_ONLY_TRACKS,
+  crossbody: WOMENSWEAR_ONLY_TRACKS,
   clutch: WOMENSWEAR_ONLY_TRACKS,
 };
 
