@@ -27,6 +27,13 @@ import {
 export type NewWardrobeItem = Omit<WardrobeItem, "id">;
 export type WardrobeItemPatch = Partial<Omit<WardrobeItem, "id">>;
 
+export interface ItemColorUpdate {
+  readonly id: string;
+  readonly colorName: string;
+  readonly colorHex: string;
+  readonly title?: string | undefined;
+}
+
 interface StoreInternalState {
   state: AppState;
   storageError: string | null;
@@ -59,6 +66,7 @@ type StoreAction =
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
+  | { type: "RECOLOR_ITEMS"; updates: readonly ItemColorUpdate[] }
   | { type: "DELETE_ITEM"; id: string }
   | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
   | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
@@ -235,6 +243,36 @@ function storeReducer(
         ),
       });
 
+    case "RECOLOR_ITEMS": {
+      if (action.updates.length === 0) {
+        return current;
+      }
+      const updatesById = new Map<string, ItemColorUpdate>(
+        action.updates.map((update) => [update.id, update]),
+      );
+      let hasMatch = false;
+      const nextItems = current.state.items.map((item) => {
+        const update = updatesById.get(item.id);
+        if (update === undefined) {
+          return item;
+        }
+        hasMatch = true;
+        return {
+          ...item,
+          colorName: update.colorName,
+          colorHex: update.colorHex,
+          ...(update.title !== undefined ? { title: update.title } : {}),
+        };
+      });
+      if (!hasMatch) {
+        return current;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        items: nextItems,
+      });
+    }
+
     case "DELETE_ITEM":
       return applyMutation(current, {
         ...current.state,
@@ -392,6 +430,13 @@ export function useWardrobeStore() {
     [],
   );
 
+  const recolorItems = useCallback(
+    (updates: readonly ItemColorUpdate[]): void => {
+      dispatch({ type: "RECOLOR_ITEMS", updates });
+    },
+    [],
+  );
+
   const deleteItem = useCallback((id: string): void => {
     dispatch({ type: "DELETE_ITEM", id });
   }, []);
@@ -457,6 +502,7 @@ export function useWardrobeStore() {
     startEmpty,
     addItem,
     updateItem,
+    recolorItems,
     deleteItem,
     setItemStatus,
     updateProfile,

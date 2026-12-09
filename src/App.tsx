@@ -13,7 +13,10 @@ import { ReferenceView } from "@/components/ReferenceView";
 import { WardrobeView } from "@/components/WardrobeView";
 import { resolvePalette } from "@/data/palettes";
 import { useStorageSync } from "@/hooks/useStorageSync";
-import { useWardrobeStore } from "@/hooks/useWardrobeStore";
+import {
+  useWardrobeStore,
+  type WardrobeItemPatch,
+} from "@/hooks/useWardrobeStore";
 import { cn } from "@/lib/utils";
 import {
   DEFAULT_SEARCH_ENGINE,
@@ -101,6 +104,7 @@ function WardrobeApp() {
     startEmpty,
     addItem,
     updateItem,
+    recolorItems,
     deleteItem,
     setItemStatus,
     updateProfile,
@@ -115,6 +119,7 @@ function WardrobeApp() {
   const [activeTab, setActiveTab] = useState<AppTab>("wardrobe");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [sheetMode, setSheetMode] = useState<SheetMode>("closed");
+  const [triageQueueIds, setTriageQueueIds] = useState<string[]>([]);
 
   const activePalette = resolvePalette(
     state.profile.activePaletteId,
@@ -134,20 +139,61 @@ function WardrobeApp() {
   const isSheetOpen =
     sheetMode === "create" || (sheetMode === "edit" && selectedItem !== null);
 
+  const activeTriageQueue = triageQueueIds.filter((id) =>
+    state.items.some((entry) => entry.id === id),
+  );
+  const currentTriageIndex =
+    selectedItemId !== null ? activeTriageQueue.indexOf(selectedItemId) : -1;
+  const nextTriageItemId =
+    currentTriageIndex >= 0
+      ? (activeTriageQueue[currentTriageIndex + 1] ?? null)
+      : null;
+  const triagePosition =
+    currentTriageIndex >= 0
+      ? {
+          current: currentTriageIndex + 1,
+          total: activeTriageQueue.length,
+          hasNext: nextTriageItemId !== null,
+        }
+      : undefined;
+
   function handleSelectItem(item: WardrobeItem) {
     setSelectedItemId(item.id);
     setSheetMode("edit");
+    setTriageQueueIds([]);
+  }
+
+  function handleSelectOffPaletteItem(
+    item: WardrobeItem,
+    queueIds?: readonly string[],
+  ) {
+    setSelectedItemId(item.id);
+    setSheetMode("edit");
+    setTriageQueueIds(queueIds ? [...queueIds] : []);
   }
 
   function handleAddItem() {
     setSelectedItemId(null);
     setSheetMode("create");
+    setTriageQueueIds([]);
   }
 
   function handleSheetOpenChange(open: boolean) {
     if (!open) {
       setSheetMode("closed");
       setSelectedItemId(null);
+      setTriageQueueIds([]);
+    }
+  }
+
+  function handleSaveAndNext(id: string, updates: WardrobeItemPatch) {
+    updateItem(id, updates);
+    if (nextTriageItemId !== null) {
+      setSelectedItemId(nextTriageItemId);
+    } else {
+      setSheetMode("closed");
+      setSelectedItemId(null);
+      setTriageQueueIds([]);
     }
   }
 
@@ -283,6 +329,8 @@ function WardrobeApp() {
               onSyncRoutine={syncRoutine}
               onExportJson={exportJson}
               onImportJson={importJson}
+              onSelectItem={handleSelectOffPaletteItem}
+              onRecolorItems={recolorItems}
               storageSync={storageSync}
             />
           </div>
@@ -303,8 +351,10 @@ function WardrobeApp() {
         wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
         searchEngine={state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE}
         categorySizes={state.profile.categorySizes}
+        triagePosition={triagePosition}
         onSaveNew={addItem}
         onUpdateItem={updateItem}
+        onSaveAndNext={triagePosition?.hasNext ? handleSaveAndNext : undefined}
         onSetStatus={setItemStatus}
         onDeleteItem={deleteItem}
       />

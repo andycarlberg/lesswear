@@ -306,6 +306,68 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     await page.keyboard.press("Escape");
     await page.getByRole("alertdialog").waitFor({ state: "detached" });
 
+    // Switch to Warm Earth so off-palette disclosure (including 1 Owned + Need items) renders
+    await page.getByRole("button", { name: /^Warm Earth/i }).click();
+    const offPaletteToggle = page.getByRole("button", {
+      name: /items? outside Warm Earth/i,
+    });
+    await offPaletteToggle.waitFor();
+    await offPaletteToggle.click();
+    await assertNoAxeViolations(
+      page,
+      `${label}: profile off-palette disclosure`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile off-palette disclosure`,
+      );
+    }
+
+    // Open and audit bulk Need re-color AlertDialog
+    await page
+      .getByRole("button", { name: /Update \d+ unbought Need/i })
+      .click();
+    await page.getByRole("alertdialog").waitFor();
+    await assertNoAxeViolations(
+      page,
+      `${label}: profile bulk need recolor alertdialog`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile bulk need recolor alertdialog`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+
+    // Open and audit ItemDetailSheet in Profile triage mode (Save & next)
+    await page
+      .getByRole("button", { name: /Review|Hide/i })
+      .locator("..")
+      .getByRole("list")
+      .getByRole("button")
+      .first()
+      .click();
+    await page
+      .getByRole("button", { name: "Save & next", exact: true })
+      .waitFor();
+    await assertNoAxeViolations(
+      page,
+      `${label}: profile off-palette triage sheet`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile off-palette triage sheet`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("heading", { name: "Edit Item", exact: true })
+      .waitFor({ state: "detached" });
+
     // 7. Garment contact sheet
     await gotoAndInjectAxe(page, `${baseUrl}/?preview=garments`);
     await page.getByRole("heading", { level: 1 }).waitFor();

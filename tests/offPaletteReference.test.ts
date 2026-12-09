@@ -1,0 +1,1010 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { createElement, useState } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
+import { ReferenceView } from "../src/components/ReferenceView";
+import { resolvePalette } from "../src/data/palettes";
+import { buildStarterCapsule } from "../src/data/starterCapsule";
+import { getCatalogSwatch } from "../src/data/swatchCatalog";
+import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
+import {
+  findOffPaletteItems,
+  planNeedRecolor,
+  suggestOffPaletteReplacement,
+} from "../src/lib/paletteCohesion";
+import {
+  clearSavedAppState,
+  createDefaultState,
+  loadAppState,
+  STORAGE_KEY,
+} from "../src/lib/storage";
+import type {
+  AppState,
+  ReferenceProfile,
+  WardrobeItem,
+} from "../src/types/wardrobe";
+
+afterEach(() => {
+  cleanup();
+  clearSavedAppState();
+});
+
+function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+  const navy = getCatalogSwatch("navy");
+  return {
+    id: "item-1",
+    title: "Navy Trousers",
+    category: "Bottoms",
+    garmentType: "chinos",
+    colorName: navy.name,
+    colorHex: navy.hex,
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+    ...overrides,
+  };
+}
+
+function hexToRgbString(hex: string): string {
+  const clean = hex.trim().replace("#", "");
+  const r = Number.parseInt(clean.slice(0, 2), 16);
+  const g = Number.parseInt(clean.slice(2, 4), 16);
+  const b = Number.parseInt(clean.slice(4, 6), 16);
+  return `rgb(${r}, ${g}, ${b})`;
+}
+
+function assertNoHexCodesInSubtree(root: Element): void {
+  expect(root.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  for (const el of root.querySelectorAll("[aria-label], [title]")) {
+    expect(el.getAttribute("aria-label") ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(el.getAttribute("title") ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  }
+}
+
+function StatefulReferenceHarness({
+  initialState,
+  onSelectItem,
+  onRecolorItemsSpy,
+}: {
+  initialState: AppState;
+  onSelectItem?:
+    | ((item: WardrobeItem, triageQueueIds?: readonly string[]) => void)
+    | undefined;
+  onRecolorItemsSpy?:
+    | ((updates: readonly ItemColorUpdate[]) => void)
+    | undefined;
+}) {
+  const [state, setState] = useState<AppState>(initialState);
+  const handleUpdateProfile = (updates: Partial<ReferenceProfile>) => {
+    setState((prev) => ({
+      ...prev,
+      profile: {
+        ...prev.profile,
+        ...updates,
+      },
+    }));
+  };
+  const handleRecolorItems = (updates: readonly ItemColorUpdate[]) => {
+    onRecolorItemsSpy?.(updates);
+    const byId = new Map(updates.map((update) => [update.id, update]));
+    setState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) => {
+        const match = byId.get(item.id);
+        return match
+          ? { ...item, colorName: match.colorName, colorHex: match.colorHex }
+          : item;
+      }),
+    }));
+  };
+
+  return createElement(ReferenceView, {
+    state,
+    onUpdateProfile: handleUpdateProfile,
+    onResetAndReseed: vi.fn(),
+    onSyncRoutine: vi.fn(),
+    onExportJson: () => "{}",
+    onImportJson: () => ({ ok: true as const, state }),
+    onSelectItem,
+    onRecolorItems: onRecolorItemsSpy ? handleRecolorItems : undefined,
+  });
+}
+
+describe("ReferenceView off-palette disclosure", () => {
+  it("omits the off-palette disclosure when items are empty or all match activePalette", () => {
+    const emptyState = createDefaultState("mid-cool");
+    const { rerender } = render(
+      createElement(ReferenceView, {
+        state: emptyState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: emptyState }),
+      }),
+    );
+
+    expect(screen.queryByText(/outside Classic Cool/i)).toBeNull();
+
+    const matchingState: AppState = {
+      ...emptyState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: matchingState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: matchingState }),
+      }),
+    );
+
+    expect(screen.queryByText(/outside Classic Cool/i)).toBeNull();
+  });
+
+  it("renders singular and plural readouts collapsed by default and reveals items on expand", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = getCatalogSwatch("rust");
+    const camel = getCatalogSwatch("camel");
+    const navy = getCatalogSwatch("navy");
+
+    const singleOffItem = makeItem({
+      id: "off-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const inPaletteItem = makeItem({
+      id: "in-1",
+      title: "Navy Chinos",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+
+    const singleState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [inPaletteItem, singleOffItem],
+    };
+
+    const { container, rerender } = render(
+      createElement(ReferenceView, {
+        state: singleState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: singleState }),
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /1 item outside Classic Cool/i,
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.classList.contains("min-h-11")).toBe(true);
+    const panelId = toggle.getAttribute("aria-controls");
+    expect(panelId).toBeTruthy();
+    expect(panelId ? document.getElementById(panelId) : null).toBeNull();
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    expect(panel).not.toBeNull();
+    if (!panel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+
+    expect(
+      within(panel).getByText("Items stay untouched when you switch palettes."),
+    ).toBeTruthy();
+    expect(within(panel).getByText("Rust Overshirt")).toBeTruthy();
+    expect(within(panel).getByText("Rust")).toBeTruthy();
+    expect(within(panel).getByText("Owned")).toBeTruthy();
+    expect(within(panel).queryByRole("button")).toBeNull();
+    expect(panel.querySelector("svg")).not.toBeNull();
+
+    const chip = panel.querySelector(
+      'span[aria-hidden="true"][style]',
+    ) as HTMLElement | null;
+    expect(chip).not.toBeNull();
+    expect(chip?.style.backgroundColor).toBe(hexToRgbString(rust.hex));
+    assertNoHexCodesInSubtree(container);
+
+    const secondOffItem = makeItem({
+      id: "off-2",
+      title: "Camel Coat",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      status: "Upgrade",
+    });
+    const thirdOffItem = makeItem({
+      id: "off-3",
+      title: "Mustard Scarf",
+      colorName: "Mustard",
+      colorHex: "#C4912C",
+      status: "Need",
+    });
+    const pluralState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [inPaletteItem, singleOffItem, secondOffItem, thirdOffItem],
+    };
+
+    const onSelectItem = vi.fn();
+    rerender(
+      createElement(ReferenceView, {
+        state: pluralState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: pluralState }),
+        onSelectItem,
+      }),
+    );
+
+    const pluralToggle = screen.getByRole("button", {
+      name: /3 items outside Classic Cool/i,
+    });
+    expect(pluralToggle.getAttribute("aria-expanded")).toBe("true");
+    const updatedPanel = panelId ? document.getElementById(panelId) : null;
+    expect(updatedPanel).not.toBeNull();
+    if (!updatedPanel) {
+      throw new Error("Expected updated off-palette panel");
+    }
+
+    expect(
+      within(updatedPanel).getByText(
+        "Items stay untouched when you switch palettes. Select any piece to re-color it or mark it Upgrade.",
+      ),
+    ).toBeTruthy();
+
+    const filterGroup = within(updatedPanel).getByRole("group", {
+      name: "Filter off-palette items by status",
+    });
+    expect(
+      within(filterGroup).getByRole("button", { name: "All (3)" }),
+    ).toBeTruthy();
+    expect(
+      within(filterGroup).getByRole("button", { name: "Owned (1)" }),
+    ).toBeTruthy();
+    expect(
+      within(filterGroup).getByRole("button", { name: "Upgrade (1)" }),
+    ).toBeTruthy();
+    expect(
+      within(filterGroup).getByRole("button", { name: "Need (1)" }),
+    ).toBeTruthy();
+
+    const itemList = within(updatedPanel).getByRole("list");
+    expect(within(itemList).getByText("Need")).toBeTruthy();
+    expect(within(itemList).getByText("Owned")).toBeTruthy();
+    expect(within(itemList).getByText("Upgrade")).toBeTruthy();
+
+    const rowButtons = within(itemList).getAllByRole("button");
+    expect(rowButtons).toHaveLength(3);
+    for (const rowButton of rowButtons) {
+      expect(rowButton.classList.contains("min-h-11")).toBe(true);
+    }
+
+    fireEvent.click(
+      within(filterGroup).getByRole("button", { name: "Owned (1)" }),
+    );
+    expect(within(itemList).getAllByRole("button")).toHaveLength(1);
+    expect(within(itemList).getByText("Rust Overshirt")).toBeTruthy();
+    expect(within(itemList).queryByText("Camel Coat")).toBeNull();
+
+    fireEvent.click(
+      within(filterGroup).getByRole("button", { name: "All (3)" }),
+    );
+    expect(within(itemList).getAllByRole("button")).toHaveLength(3);
+
+    fireEvent.click(
+      within(itemList).getByRole("button", { name: /Camel Coat/i }),
+    );
+    expect(onSelectItem).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).toHaveBeenCalledWith(secondOffItem, [
+      "off-1",
+      "off-2",
+      "off-3",
+    ]);
+    assertNoHexCodesInSubtree(container);
+  });
+
+  it("updates the off-palette readout without mutating items when switching palettes", () => {
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool");
+    const itemsSnapshot = structuredClone(items);
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items,
+    };
+
+    const { container } = render(
+      createElement(StatefulReferenceHarness, { initialState }),
+    );
+
+    expect(screen.queryByText(/outside Classic Cool/i)).toBeNull();
+
+    const paletteGroup = screen.getByRole("group", { name: "Color palettes" });
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Warm Earth/i }),
+    );
+
+    const expectedOffPalette = findOffPaletteItems(
+      itemsSnapshot,
+      resolvePalette("mid-warm", "balanced"),
+    );
+    expect(expectedOffPalette.length).toBeGreaterThan(0);
+
+    const toggle = screen.getByRole("button", {
+      name: new RegExp(
+        `${expectedOffPalette.length} items? outside Warm Earth`,
+        "i",
+      ),
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(initialState.items).toEqual(itemsSnapshot);
+    assertNoHexCodesInSubtree(container);
+  });
+
+  it("opens ItemDetailSheet from Profile off-palette disclosure in App and updates count/status live", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const baseState = createDefaultState("mid-cool");
+      const starterItems = buildStarterCapsule("mid-cool");
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: starterItems,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+
+      render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+
+      const paletteGroup = screen.getByRole("group", {
+        name: "Color palettes",
+      });
+      fireEvent.click(
+        within(paletteGroup).getByRole("button", { name: /^Warm Earth/i }),
+      );
+
+      const warmEarthPalette = resolvePalette("mid-warm", "balanced");
+      const initialOffPalette = findOffPaletteItems(
+        starterItems,
+        warmEarthPalette,
+      );
+      expect(initialOffPalette.length).toBeGreaterThan(1);
+      const targetItem = initialOffPalette[0];
+      const secondItem = initialOffPalette[1];
+      if (!targetItem || !secondItem) {
+        throw new Error("Expected at least two off-palette items");
+      }
+
+      const toggle = screen.getByRole("button", {
+        name: new RegExp(
+          `${initialOffPalette.length} items outside Warm Earth`,
+          "i",
+        ),
+      });
+      fireEvent.click(toggle);
+
+      const panelId = toggle.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      expect(panel).not.toBeNull();
+      if (!panel) {
+        throw new Error("Expected off-palette panel in DOM");
+      }
+
+      fireEvent.click(
+        within(panel).getByRole("button", {
+          name: new RegExp(targetItem.title, "i"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByLabelText("Title")).toHaveProperty(
+        "value",
+        targetItem.title,
+      );
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+      const replacementSwatch = warmEarthPalette.swatches[0];
+      if (!replacementSwatch) {
+        throw new Error("Expected Warm Earth swatch");
+      }
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: replacementSwatch.name }),
+      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Save" }));
+
+      const updatedCount = initialOffPalette.length - 1;
+      expect(
+        screen.getByRole("button", {
+          name: new RegExp(
+            `${updatedCount} ${updatedCount === 1 ? "item" : "items"} outside Warm Earth`,
+            "i",
+          ),
+        }),
+      ).toBeTruthy();
+
+      fireEvent.click(
+        within(panel).getByRole("button", {
+          name: new RegExp(secondItem.title, "i"),
+        }),
+      );
+      const secondDialog = screen.getByRole("dialog");
+      fireEvent.click(
+        within(secondDialog).getByRole("button", { name: "Upgrade" }),
+      );
+      fireEvent.click(
+        within(secondDialog).getByRole("button", { name: "Save" }),
+      );
+
+      const secondRow = within(panel).getByRole("button", {
+        name: new RegExp(secondItem.title, "i"),
+      });
+      expect(within(secondRow).getByText("Upgrade")).toBeTruthy();
+
+      const persisted = loadAppState().state.items;
+      const untouchedItems = starterItems.filter(
+        (item) => item.id !== targetItem.id && item.id !== secondItem.id,
+      );
+      for (const untouched of untouchedItems) {
+        expect(persisted.find((item) => item.id === untouched.id)).toEqual(
+          untouched,
+        );
+      }
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("previews and applies bulk Need re-color to activePalette without touching Owned or Upgrade items", () => {
+    const baseState = createDefaultState("mid-cool");
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = getCatalogSwatch("rust");
+    const camel = getCatalogSwatch("camel");
+    const navy = getCatalogSwatch("navy");
+
+    const needRust = makeItem({
+      id: "need-rust",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+      notes: "Tailored fit",
+    });
+    const needCamel = makeItem({
+      id: "need-camel",
+      title: "Camel Sweater",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      status: "Need",
+      notes: "Merino",
+    });
+    const ownedRust = makeItem({
+      id: "owned-rust",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+      notes: "Keep as-is",
+    });
+    const upgradeCamel = makeItem({
+      id: "upgrade-camel",
+      title: "Camel Coat",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      status: "Upgrade",
+      notes: "Replace later",
+    });
+    const inPaletteNeed = makeItem({
+      id: "in-navy",
+      title: "Navy Tee",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [needRust, ownedRust, needCamel, upgradeCamel, inPaletteNeed],
+    };
+    const expectedPlan = planNeedRecolor(initialState.items, classicCool, {
+      colorAppetite: "balanced",
+      tuning: { vibrancy: "muted", harmony: "balanced" },
+      wardrobeTrack: "menswear",
+    });
+    expect(expectedPlan).toHaveLength(2);
+
+    const onRecolorItemsSpy = vi.fn();
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onRecolorItemsSpy,
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /4 items outside Classic Cool/i }),
+    );
+
+    const triggerButton = screen.getByRole("button", {
+      name: "Update 2 unbought Need pieces to Classic Cool",
+    });
+    expect(triggerButton.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(triggerButton);
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Update 2 unbought Need pieces to Classic Cool?",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        /Assigns each unbought Need piece the highest-priority missing color for its style in Classic Cool\. Default color-prefixed titles update to match, while custom titles, Owned and Upgrade pieces, and notes stay untouched\./i,
+      ),
+    ).toBeTruthy();
+
+    for (const change of expectedPlan) {
+      expect(within(dialog).getByText(change.item.title)).toBeTruthy();
+      expect(within(dialog).getByText(change.item.colorName)).toBeTruthy();
+      expect(within(dialog).getByText(change.targetSwatch.name)).toBeTruthy();
+    }
+    expect(within(dialog).queryByText("Rust Overshirt")).toBeNull();
+    expect(within(dialog).queryByText("Camel Coat")).toBeNull();
+    expect(within(dialog).queryByText("Navy Tee")).toBeNull();
+    assertNoHexCodesInSubtree(document.body);
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Update Need items" }),
+    );
+
+    expect(onRecolorItemsSpy).toHaveBeenCalledTimes(1);
+    expect(onRecolorItemsSpy).toHaveBeenCalledWith(
+      expectedPlan.map(({ item, targetSwatch, nextTitle }) => ({
+        id: item.id,
+        colorName: targetSwatch.name,
+        colorHex: targetSwatch.hex,
+        ...(nextTitle !== undefined ? { title: nextTitle } : {}),
+      })),
+    );
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /2 items outside Classic Cool/i }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", {
+        name: /Update \d+ unbought Need/i,
+      }),
+    ).toBeNull();
+    expect(screen.getByText("Rust Overshirt")).toBeTruthy();
+    expect(screen.getByText("Camel Coat")).toBeTruthy();
+    assertNoHexCodesInSubtree(document.body);
+  });
+
+  it("shows closest-swatch suggestion for off-palette items in ItemDetailSheet edit mode", () => {
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = getCatalogSwatch("rust");
+    const offItem = makeItem({
+      id: "off-sheet-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const expectedSuggestion = suggestOffPaletteReplacement(
+      offItem,
+      classicCool,
+      [offItem],
+      { wardrobeTrack: "menswear" },
+    );
+    if (!expectedSuggestion) {
+      throw new Error("Expected closest swatch in Classic Cool");
+    }
+    const expectedClosest = expectedSuggestion.swatch;
+
+    const onUpdateItem = vi.fn();
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: offItem,
+        activePalette: classicCool,
+        onSaveNew: vi.fn(),
+        onUpdateItem,
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Outside Classic Cool")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        (_content, element) =>
+          element?.tagName === "SPAN" &&
+          element.textContent ===
+            `Closest in Classic Cool: ${expectedClosest.name}`,
+      ),
+    ).toBeTruthy();
+
+    const useButton = within(dialog).getByRole("button", {
+      name: `Use ${expectedClosest.name}`,
+    });
+    expect(useButton.classList.contains("min-h-11")).toBe(true);
+    assertNoHexCodesInSubtree(document.body);
+
+    fireEvent.click(useButton);
+
+    expect(within(dialog).queryByText("Outside Classic Cool")).toBeNull();
+    expect(within(dialog).getByText("Classic Cool")).toBeTruthy();
+    expect(
+      within(dialog).queryByRole("button", {
+        name: `Use ${expectedClosest.name}`,
+      }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    expect(onUpdateItem).toHaveBeenCalledWith(
+      offItem.id,
+      expect.objectContaining({
+        colorName: expectedClosest.name,
+        colorHex: expectedClosest.hex.toUpperCase(),
+      }),
+    );
+  });
+
+  it("suggests curated slot and updates untouched default title for Need jeans without suggesting Pine Green", () => {
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const forestGreen = getCatalogSwatch("forest-green");
+    const needJeans = makeItem({
+      id: "need-jeans-1",
+      title: "Forest Green Jeans",
+      garmentType: "jeans",
+      colorName: forestGreen.name,
+      colorHex: forestGreen.hex,
+      status: "Need",
+    });
+
+    const onUpdateItem = vi.fn();
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: needJeans,
+        activePalette: classicCool,
+        existingItems: [needJeans],
+        wardrobeTrack: "menswear",
+        onSaveNew: vi.fn(),
+        onUpdateItem,
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).queryByRole("button", { name: "Use Pine Green" }),
+    ).toBeNull();
+    const useButton = within(dialog).getByRole("button", { name: "Use Navy" });
+    fireEvent.click(useButton);
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+
+    expect(onUpdateItem).toHaveBeenCalledWith(
+      needJeans.id,
+      expect.objectContaining({
+        title: "Navy Jeans",
+        colorName: "Navy",
+      }),
+    );
+  });
+
+  it("supports Save & next triage flow from Profile off-palette disclosure through App", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const warmEarth = resolvePalette("mid-warm", "balanced");
+      const navy = getCatalogSwatch("navy");
+      const charcoal = getCatalogSwatch("charcoal");
+      const slate = getCatalogSwatch("slate-blue");
+      const olive = getCatalogSwatch("warm-olive");
+
+      const firstOff = makeItem({
+        id: "triage-1",
+        title: "Navy Blazer",
+        colorName: navy.name,
+        colorHex: navy.hex,
+        status: "Owned",
+      });
+      const secondOff = makeItem({
+        id: "triage-2",
+        title: "Charcoal Trousers",
+        colorName: charcoal.name,
+        colorHex: charcoal.hex,
+        status: "Owned",
+      });
+      const thirdOff = makeItem({
+        id: "triage-3",
+        title: "Slate Shirt",
+        colorName: slate.name,
+        colorHex: slate.hex,
+        status: "Need",
+      });
+      const inPaletteItem = makeItem({
+        id: "in-warm",
+        title: "Olive Chinos",
+        colorName: olive.name,
+        colorHex: olive.hex,
+        status: "Owned",
+      });
+
+      const baseState = createDefaultState("mid-warm");
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: [firstOff, secondOff, thirdOff, inPaletteItem],
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+
+      render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const toggle = screen.getByRole("button", {
+        name: /3 items outside Warm Earth/i,
+      });
+      fireEvent.click(toggle);
+
+      const panelId = toggle.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (!panel) {
+        throw new Error("Expected off-palette panel");
+      }
+
+      fireEvent.click(
+        within(panel).getByRole("button", { name: /Navy Blazer/i }),
+      );
+
+      const closestFirst = suggestOffPaletteReplacement(
+        firstOff,
+        warmEarth,
+        seededState.items,
+        {
+          colorAppetite: "balanced",
+          tuning: { vibrancy: "muted", harmony: "balanced" },
+          wardrobeTrack: "menswear",
+        },
+      )?.swatch;
+      if (!closestFirst) {
+        throw new Error("Expected closest swatch for Navy Blazer");
+      }
+
+      const dialog1 = screen.getByRole("dialog");
+      expect(
+        within(dialog1).getByText("Off-palette review · 1 of 3"),
+      ).toBeTruthy();
+      expect(within(dialog1).getByLabelText("Title")).toHaveProperty(
+        "value",
+        "Navy Blazer",
+      );
+      const saveButton1 = within(dialog1).getByRole("button", { name: "Save" });
+      const saveAndNextButton1 = within(dialog1).getByRole("button", {
+        name: "Save & next",
+      });
+      expect(saveButton1.classList.contains("min-h-11")).toBe(true);
+      expect(saveAndNextButton1.classList.contains("min-h-11")).toBe(true);
+
+      fireEvent.click(
+        within(dialog1).getByRole("button", {
+          name: `Use ${closestFirst.name}`,
+        }),
+      );
+      fireEvent.click(saveAndNextButton1);
+
+      const dialog2 = screen.getByRole("dialog");
+      expect(document.activeElement).toBe(
+        within(dialog2).getByLabelText("Title"),
+      );
+      expect(
+        within(dialog2).getByText("Off-palette review · 2 of 3"),
+      ).toBeTruthy();
+      expect(within(dialog2).getByLabelText("Title")).toHaveProperty(
+        "value",
+        "Charcoal Trousers",
+      );
+      fireEvent.click(within(dialog2).getByRole("button", { name: "Upgrade" }));
+      fireEvent.click(
+        within(dialog2).getByRole("button", { name: "Save & next" }),
+      );
+
+      const dialog3 = screen.getByRole("dialog");
+      expect(
+        within(dialog3).getByText("Off-palette review · 3 of 3"),
+      ).toBeTruthy();
+      expect(within(dialog3).getByLabelText("Title")).toHaveProperty(
+        "value",
+        "Slate Shirt",
+      );
+      expect(
+        within(dialog3).queryByRole("button", { name: "Save & next" }),
+      ).toBeNull();
+
+      const closestThird = suggestOffPaletteReplacement(
+        thirdOff,
+        warmEarth,
+        seededState.items,
+        {
+          colorAppetite: "balanced",
+          tuning: { vibrancy: "muted", harmony: "balanced" },
+          wardrobeTrack: "menswear",
+        },
+      )?.swatch;
+      if (!closestThird) {
+        throw new Error("Expected closest swatch for Slate Shirt");
+      }
+      fireEvent.click(
+        within(dialog3).getByRole("button", {
+          name: `Use ${closestThird.name}`,
+        }),
+      );
+      fireEvent.click(
+        within(dialog3).getByRole("button", { name: "Save changes" }),
+      );
+
+      expect(screen.queryByRole("dialog")).toBeNull();
+      expect(
+        screen.getByRole("button", { name: /1 item outside Warm Earth/i }),
+      ).toBeTruthy();
+
+      const persisted = loadAppState().state.items;
+      expect(persisted.find((item) => item.id === "triage-1")?.colorHex).toBe(
+        closestFirst.hex.toUpperCase(),
+      );
+      expect(persisted.find((item) => item.id === "triage-2")?.status).toBe(
+        "Upgrade",
+      );
+      expect(persisted.find((item) => item.id === "triage-3")?.colorHex).toBe(
+        closestThird.hex.toUpperCase(),
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("clears stale recolorDialogOpen when plan empties and keeps focus inside Profile after last confirm", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = getCatalogSwatch("rust");
+    const navy = getCatalogSwatch("navy");
+
+    const needRust = makeItem({
+      id: "need-rust-only",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const inPalette = makeItem({
+      id: "in-navy",
+      title: "Navy Chinos",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [needRust, inPalette],
+    };
+
+    const { rerender } = render(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Update 1 unbought Need piece to Classic Cool",
+      }),
+    );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+
+    // External state restore clears all off-palette items while dialog was open
+    const restoredMatching: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [inPalette],
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: restoredMatching,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: restoredMatching }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // Later state with off-palette Need items must NOT auto-open the stale dialog
+    rerender(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+
+    // Confirming the last Need recolor moves focus to Active Color Palette heading (not document.body)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Update 1 unbought Need piece to Classic Cool",
+      }),
+    );
+    const confirmDialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Update Need items" }),
+    );
+    rerender(
+      createElement(ReferenceView, {
+        state: restoredMatching,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: restoredMatching }),
+        onRecolorItems: vi.fn(),
+      }),
+    );
+    expect(document.activeElement).not.toBe(document.body);
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Active Color Palette" }),
+    );
+  });
+});

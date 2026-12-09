@@ -1,5 +1,5 @@
 import { Check, ExternalLink, Search } from "lucide-react";
-import { type FormEvent, useId, useRef, useState } from "react";
+import { type FormEvent, useEffect, useId, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -32,6 +32,10 @@ import {
   getSearchEngineLabel,
   shouldShowItemSearch,
 } from "@/lib/itemSearch";
+import {
+  isItemInPalette,
+  suggestOffPaletteReplacement,
+} from "@/lib/paletteCohesion";
 import { cn } from "@/lib/utils";
 import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
@@ -68,8 +72,18 @@ export interface ItemDetailSheetProps {
   categorySizes?: CategorySizes | undefined;
   wardrobeTrack?: WardrobeTrack | undefined;
   searchEngine?: SearchEngine | undefined;
+  triagePosition?:
+    | {
+        readonly current: number;
+        readonly total: number;
+        readonly hasNext: boolean;
+      }
+    | undefined;
   onSaveNew: (item: NewWardrobeItem) => void;
   onUpdateItem: (id: string, updates: WardrobeItemPatch) => void;
+  onSaveAndNext?:
+    | ((id: string, updates: WardrobeItemPatch) => void)
+    | undefined;
   onSetStatus: (id: string, status: ItemStatus) => void;
   onDeleteItem: (id: string) => void;
 }
@@ -225,8 +239,10 @@ export function ItemDetailSheet({
   categorySizes,
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
+  triagePosition,
   onSaveNew,
   onUpdateItem,
+  onSaveAndNext,
   onSetStatus,
   onDeleteItem,
 }: ItemDetailSheetProps) {
@@ -251,6 +267,15 @@ export function ItemDetailSheet({
   const [colorTouched, setColorTouched] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
+  const pendingTriageFocusRef = useRef(false);
+
+  const currentItemId = item?.id;
+  useEffect(() => {
+    if (open && currentItemId !== undefined && pendingTriageFocusRef.current) {
+      pendingTriageFocusRef.current = false;
+      titleInputRef.current?.focus();
+    }
+  }, [open, currentItemId]);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
@@ -283,6 +308,26 @@ export function ItemDetailSheet({
   const errorId = `${fieldIdPrefix}-error`;
 
   const isEditMode = item !== null;
+  const isDraftInPalette = isItemInPalette(
+    { colorHex: draft.colorHex },
+    activePalette,
+  );
+  const offPaletteSuggestion =
+    isEditMode && item !== null && !isDraftInPalette
+      ? suggestOffPaletteReplacement(
+          {
+            id: item.id,
+            title: draft.title,
+            garmentType: draft.garmentType,
+            colorName: draft.colorName,
+            colorHex: draft.colorHex,
+            status: draft.status,
+          },
+          activePalette,
+          existingItems,
+          { colorAppetite, tuning: paletteMood, wardrobeTrack },
+        )
+      : null;
   const { silhouettes: silhouettesInCategory, hasHiddenStyles } =
     getVisibleSilhouettes(
       draft.category,
@@ -448,9 +493,7 @@ export function ItemDetailSheet({
     });
   }
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-
+  function validateAndBuildPayload(): NewWardrobeItem | null {
     const trimmedTitle = draft.title.trim();
     const trimmedColorName = draft.colorName.trim();
 
@@ -460,7 +503,7 @@ export function ItemDetailSheet({
         message: "Enter a title for this item.",
       });
       titleInputRef.current?.focus();
-      return;
+      return null;
     }
 
     if (trimmedColorName.length === 0) {
@@ -476,10 +519,10 @@ export function ItemDetailSheet({
           colorNameInputRef.current?.focus();
         });
       }
-      return;
+      return null;
     }
 
-    const payload: NewWardrobeItem = {
+    return {
       title: trimmedTitle,
       category: draft.category,
       garmentType: draft.garmentType,
@@ -489,6 +532,15 @@ export function ItemDetailSheet({
       status: draft.status,
       notes: draft.notes,
     };
+  }
+
+  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+
+    const payload = validateAndBuildPayload();
+    if (payload === null) {
+      return;
+    }
 
     if (item === null) {
       onSaveNew(payload);
@@ -496,6 +548,20 @@ export function ItemDetailSheet({
       onUpdateItem(item.id, payload);
     }
     onOpenChange(false);
+  }
+
+  function handleSaveAndNext() {
+    if (item === null || onSaveAndNext === undefined) {
+      return;
+    }
+
+    const payload = validateAndBuildPayload();
+    if (payload === null) {
+      return;
+    }
+
+    pendingTriageFocusRef.current = true;
+    onSaveAndNext(item.id, payload);
   }
 
   function handleConfirmDelete() {
@@ -511,6 +577,17 @@ export function ItemDetailSheet({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
         <SheetHeader>
+          {isEditMode && triagePosition !== undefined ? (
+            <p
+              aria-live="polite"
+              aria-atomic="true"
+              className="text-xs font-medium text-ink-muted"
+            >
+              Off-palette review · {triagePosition.current} of{" "}
+              {triagePosition.total}
+              <span className="sr-only"> — {draft.title}</span>
+            </p>
+          ) : null}
           <SheetTitle>{isEditMode ? "Edit Item" : "Add Item"}</SheetTitle>
           <SheetDescription>
             {isEditMode
@@ -757,7 +834,9 @@ export function ItemDetailSheet({
                     </p>
                     <p className="truncate text-xs text-ink-muted">
                       {isEditMode
-                        ? activePalette.name
+                        ? isDraftInPalette
+                          ? activePalette.name
+                          : `Outside ${activePalette.name}`
                         : colorTouched
                           ? `${activePalette.name} · Manual`
                           : `Suggested for ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
@@ -775,6 +854,48 @@ export function ItemDetailSheet({
                   {colorPickerOpen ? "Done" : "Change"}
                 </button>
               </div>
+
+              {isEditMode &&
+              !isDraftInPalette &&
+              offPaletteSuggestion !== null ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 rounded-full border border-ink/15"
+                      style={{
+                        backgroundColor: offPaletteSuggestion.swatch.hex,
+                      }}
+                    />
+                    <span className="truncate">
+                      {offPaletteSuggestion.reason === "curated-need"
+                        ? `Suggested in ${activePalette.name}:`
+                        : `Closest in ${activePalette.name}:`}{" "}
+                      <span className="font-medium text-ink">
+                        {offPaletteSuggestion.swatch.name}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft((prev) => ({
+                        ...prev,
+                        colorHex: offPaletteSuggestion.swatch.hex,
+                        colorName: offPaletteSuggestion.swatch.name,
+                        ...(offPaletteSuggestion.nextTitle !== undefined
+                          ? { title: offPaletteSuggestion.nextTitle }
+                          : {}),
+                      }));
+                      setValidationError(null);
+                      setColorPickerOpen(false);
+                    }}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Use {offPaletteSuggestion.swatch.name}
+                  </button>
+                </div>
+              ) : null}
 
               {colorPickerOpen ? (
                 <div
@@ -921,7 +1042,7 @@ export function ItemDetailSheet({
               <span />
             )}
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
@@ -929,12 +1050,30 @@ export function ItemDetailSheet({
               >
                 Cancel
               </button>
-              <button
-                type="submit"
-                className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90"
-              >
-                {isEditMode ? "Save changes" : "Add item"}
-              </button>
+              {isEditMode && triagePosition?.hasNext && onSaveAndNext ? (
+                <>
+                  <button
+                    type="submit"
+                    className="inline-flex min-h-11 items-center justify-center rounded-md border border-hairline bg-surface px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSaveAndNext}
+                    className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90"
+                  >
+                    Save &amp; next
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="submit"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md bg-ink px-5 py-2 text-sm font-medium text-surface transition-opacity hover:opacity-90"
+                >
+                  {isEditMode ? "Save changes" : "Add item"}
+                </button>
+              )}
             </div>
           </div>
         </form>

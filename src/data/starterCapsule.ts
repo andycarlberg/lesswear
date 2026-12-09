@@ -1,3 +1,4 @@
+import { isValidHex } from "../lib/color";
 import {
   DEFAULT_PALETTE_HARMONY,
   DEFAULT_PALETTE_VIBRANCY,
@@ -16,6 +17,7 @@ import {
   type ColorSwatch,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
   type PaletteId,
@@ -1881,16 +1883,16 @@ function resolveStatementCanonicalName(
 ): string | null {
   if (colorHex !== undefined) {
     const normalizedHex = colorHex.trim().toUpperCase();
-    const paletteHexMatch = palette.swatches.find(
-      (entry) =>
-        entry.isStatement === true && entry.hex.toUpperCase() === normalizedHex,
-    );
-    if (paletteHexMatch) {
-      return paletteHexMatch.name;
-    }
-    const catalogHexName = VIVID_CATALOG_HEX_TO_NAME.get(normalizedHex);
-    if (catalogHexName !== undefined) {
-      return catalogHexName;
+    if (isValidHex(normalizedHex)) {
+      const paletteHexMatch = palette.swatches.find(
+        (entry) =>
+          entry.isStatement === true &&
+          entry.hex.toUpperCase() === normalizedHex,
+      );
+      if (paletteHexMatch) {
+        return paletteHexMatch.name;
+      }
+      return VIVID_CATALOG_HEX_TO_NAME.get(normalizedHex) ?? null;
     }
   }
   const swatch = palette.swatches.find((entry) => entry.name === colorName);
@@ -2827,4 +2829,238 @@ export function planRoutineSync(
   const nextItems = [...survivingItems, ...toAdd];
 
   return { toAdd, toRemoveIds, protectedSurplusCount, nextItems };
+}
+
+export interface CuratedNeedColorAssignment {
+  readonly item: WardrobeItem;
+  readonly targetSwatch: ColorSwatch;
+  readonly nextTitle?: string | undefined;
+}
+
+export interface CuratedNeedColorOptions {
+  readonly colorAppetite?: ColorAppetite | undefined;
+  readonly tuning?: PaletteMoodTuning | undefined;
+  readonly wardrobeTrack?: WardrobeTrack | undefined;
+}
+
+function findTemplateForGarmentType(
+  garmentType: GarmentType,
+  preferredTrack: WardrobeTrack,
+): StarterTemplate | undefined {
+  const trackCollections: readonly (readonly StarterTemplate[])[] = [
+    getStarterTemplates(preferredTrack),
+    MENSWEAR_TEMPLATES,
+    WOMENSWEAR_TEMPLATES,
+    GENDER_NEUTRAL_TEMPLATES,
+  ];
+  for (const templates of trackCollections) {
+    const match = templates.find(
+      (template) => template.garmentType === garmentType,
+    );
+    if (match !== undefined) {
+      return match;
+    }
+  }
+  return undefined;
+}
+
+function resolveUpdatedDefaultTitle(
+  item: Pick<WardrobeItem, "title" | "colorName" | "garmentType">,
+  targetColorName: string,
+  preferredTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): string | undefined {
+  const candidateSuffixes = new Set<string>();
+  const trackCollections: readonly (readonly StarterTemplate[])[] = [
+    getStarterTemplates(preferredTrack),
+    MENSWEAR_TEMPLATES,
+    WOMENSWEAR_TEMPLATES,
+    GENDER_NEUTRAL_TEMPLATES,
+  ];
+  for (const templates of trackCollections) {
+    for (const template of templates) {
+      if (template.garmentType === item.garmentType) {
+        candidateSuffixes.add(template.titleSuffix);
+      }
+    }
+  }
+  candidateSuffixes.add(GARMENT_LABEL_BY_TYPE[item.garmentType]);
+
+  for (const suffix of candidateSuffixes) {
+    if (item.title === `${item.colorName} ${suffix}`) {
+      return `${targetColorName} ${suffix}`;
+    }
+  }
+  return undefined;
+}
+
+export function getEligibleSwatchesForGarment(
+  garmentType: GarmentType,
+  palette: ColorPalette,
+  options?: CuratedNeedColorOptions,
+): readonly ColorSwatch[] {
+  if (palette.swatches.length === 0) {
+    return [];
+  }
+  const colorAppetite = options?.colorAppetite ?? DEFAULT_COLOR_APPETITE;
+  const track = options?.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const isDefaultMood =
+    (options?.tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+      DEFAULT_PALETTE_VIBRANCY &&
+    (options?.tuning?.harmony ?? DEFAULT_PALETTE_HARMONY) ===
+      DEFAULT_PALETTE_HARMONY;
+  const template = findTemplateForGarmentType(garmentType, track);
+  if (template === undefined) {
+    return palette.swatches;
+  }
+
+  const colorList = getColorSequence(
+    template,
+    palette.id,
+    palette,
+    colorAppetite,
+    isDefaultMood,
+  );
+  const swatchByName = new Map(
+    palette.swatches.map((swatch) => [swatch.name, swatch]),
+  );
+  const eligible: ColorSwatch[] = [];
+  const seenHexes = new Set<string>();
+  for (const colorName of colorList) {
+    const swatch = swatchByName.get(colorName);
+    if (swatch === undefined) {
+      continue;
+    }
+    const normalizedHex = swatch.hex.trim().toUpperCase();
+    if (!seenHexes.has(normalizedHex)) {
+      seenHexes.add(normalizedHex);
+      eligible.push(swatch);
+    }
+  }
+  return eligible.length > 0 ? eligible : palette.swatches;
+}
+
+export function updateDefaultItemTitle(
+  title: string,
+  oldColorName: string,
+  newColorName: string,
+  garmentType: GarmentType,
+  wardrobeTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): string | undefined {
+  return resolveUpdatedDefaultTitle(
+    {
+      title,
+      colorName: oldColorName,
+      garmentType,
+    },
+    newColorName,
+    wardrobeTrack,
+  );
+}
+
+/**
+ * Assigns each off-palette `Need` item the highest-priority missing curated color
+ * for its silhouette in `palette`, accounting for `Owned`, `Upgrade`, and in-palette
+ * `Need` items already covering slots. Updates `title` only when it matches an
+ * untouched default `"{colorName} {silhouette}"` title.
+ */
+export function planCuratedNeedColors(
+  items: readonly WardrobeItem[],
+  offPaletteNeedItems: readonly WardrobeItem[],
+  palette: ColorPalette,
+  options?: CuratedNeedColorOptions,
+): CuratedNeedColorAssignment[] {
+  if (offPaletteNeedItems.length === 0 || palette.swatches.length === 0) {
+    return [];
+  }
+
+  const colorAppetite = options?.colorAppetite ?? DEFAULT_COLOR_APPETITE;
+  const track = options?.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const isDefaultMood =
+    (options?.tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+      DEFAULT_PALETTE_VIBRANCY &&
+    (options?.tuning?.harmony ?? DEFAULT_PALETTE_HARMONY) ===
+      DEFAULT_PALETTE_HARMONY;
+
+  const swatchByHex = new Map<string, ColorSwatch>(
+    palette.swatches.map((swatch) => [swatch.hex.trim().toUpperCase(), swatch]),
+  );
+  const offPaletteNeedIds = new Set(offPaletteNeedItems.map((item) => item.id));
+  const survivingItems = items.filter(
+    (item) => !offPaletteNeedIds.has(item.id),
+  );
+  const tracker = createVividTracker(palette, survivingItems);
+
+  const offPaletteByType = new Map<GarmentType, WardrobeItem[]>();
+  for (const item of offPaletteNeedItems) {
+    const group = offPaletteByType.get(item.garmentType);
+    if (group !== undefined) {
+      group.push(item);
+    } else {
+      offPaletteByType.set(item.garmentType, [item]);
+    }
+  }
+
+  const assignmentById = new Map<string, CuratedNeedColorAssignment>();
+
+  for (const [garmentType, group] of offPaletteByType) {
+    const template = findTemplateForGarmentType(garmentType, track);
+    if (template === undefined) {
+      continue;
+    }
+
+    const inPaletteKeptOfType: WardrobeItem[] = [];
+    for (const kept of survivingItems) {
+      if (kept.garmentType !== garmentType) {
+        continue;
+      }
+      const matchedSwatch = swatchByHex.get(kept.colorHex.trim().toUpperCase());
+      if (matchedSwatch !== undefined) {
+        inPaletteKeptOfType.push(
+          kept.colorName === matchedSwatch.name
+            ? kept
+            : { ...kept, colorName: matchedSwatch.name },
+        );
+      }
+    }
+
+    const missingColors = pickMissingColors(
+      template,
+      palette.id,
+      palette,
+      colorAppetite,
+      inPaletteKeptOfType,
+      inPaletteKeptOfType.length + group.length,
+      tracker,
+      isDefaultMood,
+    );
+
+    const fallbackColor = palette.swatches[0]?.name ?? "";
+    for (let index = 0; index < group.length; index += 1) {
+      const item = group[index];
+      if (item === undefined) {
+        continue;
+      }
+      const colorName = missingColors[index] ?? fallbackColor;
+      const targetSwatch = resolveSwatch(palette, colorName);
+      const nextTitle = resolveUpdatedDefaultTitle(
+        item,
+        targetSwatch.name,
+        track,
+      );
+      assignmentById.set(item.id, {
+        item,
+        targetSwatch,
+        ...(nextTitle !== undefined ? { nextTitle } : {}),
+      });
+    }
+  }
+
+  const assignments: CuratedNeedColorAssignment[] = [];
+  for (const item of offPaletteNeedItems) {
+    const assignment = assignmentById.get(item.id);
+    if (assignment !== undefined) {
+      assignments.push(assignment);
+    }
+  }
+  return assignments;
 }
