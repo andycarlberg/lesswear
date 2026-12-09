@@ -49,6 +49,7 @@ import {
   LEGACY_STORAGE_KEY,
   loadAppState,
   STORAGE_KEY,
+  saveAppState,
   validateAppState,
 } from "../src/lib/storage";
 import {
@@ -5108,7 +5109,7 @@ describe("3-track UI & silhouette filtering invariants", () => {
           starterRoutine: DEFAULT_STARTER_ROUTINE,
         },
       };
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(savedState));
+      expect(saveAppState(savedState).ok).toBe(true);
 
       // 1. Persistence validation preserves both existing gender-neutral crossbody items
       const loaded = loadAppState();
