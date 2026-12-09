@@ -775,4 +775,80 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       within(getSwatchButton("Olive")).getByText("Suggested"),
     ).toBeTruthy();
   });
+
+  it("refreshes untouched defaults when recommendation inputs update while open in Create mode and preserves touched fields", () => {
+    const { rerender } = renderSheet();
+
+    const titleInput = screen.getByLabelText("Title") as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "My Daily Tee" } });
+
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe("Soft White");
+    expect(
+      within(getSwatchButton("Soft White")).getByText("Suggested"),
+    ).toBeTruthy();
+
+    // Simulate async wardrobe load adding a Soft White Crewneck Tee while the sheet remains open.
+    const nextExistingItems = [
+      makeItem({
+        id: "imported-tee-1",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+      }),
+    ];
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: null,
+        activePalette,
+        existingItems: nextExistingItems,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    expect(titleInput.value).toBe("My Daily Tee");
+    expect(colorLabelInput.value).toBe("Stone");
+    expect(
+      within(getSwatchButton("Stone")).getByText("Suggested"),
+    ).toBeTruthy();
+
+    // Manually pick a color and verify a subsequent existingItems change preserves it.
+    fireEvent.click(getSwatchButton("Navy"));
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: null,
+        activePalette,
+        existingItems: [
+          ...nextExistingItems,
+          makeItem({
+            id: "imported-tee-2",
+            category: "Base Tops",
+            garmentType: "crewneck-tee",
+            colorName: "Stone",
+            colorHex: "#B9B8B2",
+          }),
+        ],
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    expect(colorLabelInput.value).toBe("Navy");
+  });
 });

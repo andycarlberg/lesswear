@@ -304,10 +304,17 @@ export function ItemDetailSheet({
         searchEngine,
       )
     : null;
+  const suggestedSeason = !isEditMode
+    ? getDefaultSeasonForGarment(draft.garmentType, wardrobeTrack)
+    : null;
+  const effectiveSeason =
+    !isEditMode && !seasonTouched && suggestedSeason !== null
+      ? suggestedSeason
+      : draft.season;
   const suggestedSwatch = !isEditMode
     ? recommendNextColorForGarment({
         garmentType: draft.garmentType,
-        season: draft.season,
+        season: effectiveSeason,
         activePalette,
         existingItems,
         wardrobeTrack,
@@ -315,9 +322,34 @@ export function ItemDetailSheet({
         paletteMood,
       })
     : null;
-  const suggestedSeason = !isEditMode
-    ? getDefaultSeasonForGarment(draft.garmentType, wardrobeTrack)
-    : null;
+
+  if (
+    open &&
+    !isEditMode &&
+    ((!seasonTouched &&
+      suggestedSeason !== null &&
+      draft.season !== suggestedSeason) ||
+      (!colorTouched &&
+        suggestedSwatch !== null &&
+        (draft.colorName !== suggestedSwatch.name ||
+          draft.colorHex.toUpperCase() !== suggestedSwatch.hex.toUpperCase())))
+  ) {
+    setDraft((prev) => ({
+      ...prev,
+      season:
+        !seasonTouched && suggestedSeason !== null
+          ? suggestedSeason
+          : prev.season,
+      colorName:
+        !colorTouched && suggestedSwatch !== null
+          ? suggestedSwatch.name
+          : prev.colorName,
+      colorHex:
+        !colorTouched && suggestedSwatch !== null
+          ? suggestedSwatch.hex
+          : prev.colorHex,
+    }));
+  }
 
   function applyCreateGarmentDefaults(
     prev: ItemDraft,

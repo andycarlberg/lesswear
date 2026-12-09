@@ -50,6 +50,6 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Carry silhouette distinction:** Keep the four carry silhouettes distinct at card size—horizontal flap `bag` with twin buckle straps, vertical open-top `tote`, compact structured purse `crossbody` with thin arch strap, and compact horizontal zip `sling` pouch with wide side-mounted webbing straps and quick-release buckle.
 
 ## Issue #15 Notes (Smart Item Defaults)
-- **Soft suggestions without hidden locks or filters:** In `ItemDetailSheet` Create mode, placing `Category` → `Silhouette` before `Season` drives natural season defaults and same-garment color rotation (with seasonal Munsell value tie-breaking), while keeping every silhouette visible regardless of `Season`, keeping every palette swatch clickable even past vivid caps, halting auto-updates once `Season` or `Color` is touched, and keeping Edit mode free of `Suggested` cues or automatic overwrites.
+- **Soft suggestions without hidden locks:** Smart defaults in `ItemDetailSheet` should coach users toward natural seasons and cohesive palette rotation without ever hiding silhouettes or locking swatches, and without cluttering Edit mode.
 
 
