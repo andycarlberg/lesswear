@@ -145,10 +145,20 @@ function OnboardingFooter() {
         aria-label="About Lesswear"
         className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted"
       >
-        <a href="./about" className={FOOTER_LINK_CLASS}>
+        <a
+          href="./about"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={FOOTER_LINK_CLASS}
+        >
           About
         </a>
-        <a href="./privacy" className={FOOTER_LINK_CLASS}>
+        <a
+          href="./privacy"
+          target="_blank"
+          rel="noopener noreferrer"
+          className={FOOTER_LINK_CLASS}
+        >
           Privacy
         </a>
         <a
@@ -417,8 +427,8 @@ export function OnboardingView({
               What you&apos;re building
             </h2>
             <p className="text-xs text-ink-muted">
-              A visual grid of your capsule—tap any piece to mark it Owned,
-              Need, or Upgrade.
+              Example cards—once your roadmap is loaded, tap any piece to mark
+              it Owned, Need, or Upgrade.
             </p>
           </div>
           <div className="mt-3 grid grid-cols-3 gap-2.5 sm:gap-3">
