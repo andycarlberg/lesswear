@@ -5245,4 +5245,35 @@ describe("item search UI & persistence invariants (#12)", () => {
       window.localStorage.clear();
     }
   });
+
+  it("never throws URIError on unpaired UTF-16 surrogates in title or colorName across all search engines", () => {
+    const malformedInputs = [
+      {
+        title: "\ud800",
+        colorName: "Navy",
+        garmentType: "jeans" as const,
+      },
+      {
+        title: "Jeans \udfff",
+        colorName: "\ud800",
+        garmentType: "jeans" as const,
+      },
+      {
+        title: "\udc00Oxford\ud800",
+        colorName: "Soft\udfff White",
+        garmentType: "ocbd" as const,
+      },
+    ];
+
+    for (const input of malformedInputs) {
+      for (const engine of SEARCH_ENGINES) {
+        const url = buildItemSearchUrl(
+          { ...input, wardrobeTrack: "menswear" },
+          engine,
+        );
+        expect(url.startsWith("https://")).toBe(true);
+        expect(decodeURIComponent(url)).toContain("\uFFFD");
+      }
+    }
+  });
 });

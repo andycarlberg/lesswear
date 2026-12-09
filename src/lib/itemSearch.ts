@@ -58,20 +58,61 @@ const HEX_COLOR_TOKEN_RE = /#(?:[0-9a-fA-F]{6}|[0-9a-fA-F]{3})\b/g;
 const MENSWEAR_QUALIFIER_RE = /\b(?:men'?s|menswear)\b/i;
 const WOMENSWEAR_QUALIFIER_RE = /\b(?:women'?s|womenswear)\b/i;
 
+function replaceUnpairedSurrogates(value: string): string {
+  let result = "";
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = i + 1 < value.length ? value.charCodeAt(i + 1) : 0;
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        result += value.slice(i, i + 2);
+        i += 1;
+      } else {
+        result += "\uFFFD";
+      }
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      result += "\uFFFD";
+    } else {
+      result += value[i];
+    }
+  }
+  return result;
+}
+
 function sanitizeSearchText(value: string): string {
-  return value.replace(HEX_COLOR_TOKEN_RE, "").replace(/\s+/g, " ").trim();
+  return replaceUnpairedSurrogates(value)
+    .replace(HEX_COLOR_TOKEN_RE, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function containsColorToken(baseTitle: string, colorName: string): boolean {
+function containsColorToken(baseTitle: string, colorToken: string): boolean {
   const pattern = new RegExp(
-    `(^|[^\\p{L}\\p{N}])${escapeRegExp(colorName)}($|[^\\p{L}\\p{N}])`,
+    `(^|[^\\p{L}\\p{N}])${escapeRegExp(colorToken)}($|[^\\p{L}\\p{N}])`,
     "iu",
   );
   return pattern.test(baseTitle);
+}
+
+function getMissingColorPrefix(baseTitle: string, colorName: string): string {
+  if (colorName.length === 0) {
+    return "";
+  }
+  const missingTokens: string[] = [];
+  const seenTokens = new Set<string>();
+  for (const token of colorName.split(" ")) {
+    const normalized = token.toLocaleLowerCase();
+    if (seenTokens.has(normalized) || containsColorToken(baseTitle, token)) {
+      continue;
+    }
+    seenTokens.add(normalized);
+    missingTokens.push(token);
+  }
+  return missingTokens.join(" ");
 }
 
 export function buildItemSearchQuery(input: ItemSearchQueryInput): string {
@@ -82,9 +123,10 @@ export function buildItemSearchQuery(input: ItemSearchQueryInput): string {
       ? sanitizedTitle
       : GARMENT_LABEL_BY_TYPE[input.garmentType];
 
+  const missingColorPrefix = getMissingColorPrefix(baseTitle, sanitizedColor);
   let query =
-    sanitizedColor.length > 0 && !containsColorToken(baseTitle, sanitizedColor)
-      ? `${sanitizedColor} ${baseTitle}`
+    missingColorPrefix.length > 0
+      ? `${missingColorPrefix} ${baseTitle}`
       : baseTitle;
 
   if (

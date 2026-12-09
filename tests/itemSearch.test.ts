@@ -114,6 +114,26 @@ describe("buildItemSearchQuery", () => {
     ).toBe("men's Dark Brown Boots");
   });
 
+  it("deduplicates overlapping color tokens while preserving word boundaries", () => {
+    expect(
+      buildItemSearchQuery({
+        title: "White Oxford Shirt",
+        colorName: "Soft White",
+        garmentType: "ocbd",
+        wardrobeTrack: "gender-neutral",
+      }),
+    ).toBe("Soft White Oxford Shirt");
+
+    expect(
+      buildItemSearchQuery({
+        title: "White Oxford Shirt",
+        colorName: "Soft White",
+        garmentType: "ocbd",
+        wardrobeTrack: "menswear",
+      }),
+    ).toBe("men's Soft White Oxford Shirt");
+  });
+
   it("prepends colorName when absent from title", () => {
     expect(
       buildItemSearchQuery({
@@ -276,6 +296,38 @@ describe("buildItemSearchUrl", () => {
     expect(getSearchEngineLabel("google")).toBe("Google");
     expect(getSearchEngineLabel("amazon")).toBe("Amazon");
     expect(SEARCH_ENGINE_OPTIONS).toHaveLength(3);
+  });
+
+  it("replaces unpaired surrogates in title and colorName before URI encoding while preserving valid pairs", () => {
+    const titleWithLoneHigh = buildItemSearchUrl({
+      title: "\ud800",
+      colorName: "Navy",
+      garmentType: "jeans",
+      wardrobeTrack: "gender-neutral",
+    });
+    expect(titleWithLoneHigh).toBe(
+      `https://duckduckgo.com/?q=${encodeURIComponent("Navy \uFFFD")}`,
+    );
+
+    const colorWithLoneLow = buildItemSearchUrl({
+      title: "Oxford Shirt",
+      colorName: "Navy \udc00",
+      garmentType: "ocbd",
+      wardrobeTrack: "gender-neutral",
+    });
+    expect(colorWithLoneLow).toBe(
+      `https://duckduckgo.com/?q=${encodeURIComponent("Navy \uFFFD Oxford Shirt")}`,
+    );
+
+    const validPairUrl = buildItemSearchUrl({
+      title: "Tee \ud83d\udc55",
+      colorName: "Soft White",
+      garmentType: "crewneck-tee",
+      wardrobeTrack: "gender-neutral",
+    });
+    expect(validPairUrl).toBe(
+      `https://duckduckgo.com/?q=${encodeURIComponent("Soft White Tee \ud83d\udc55")}`,
+    );
   });
 });
 
