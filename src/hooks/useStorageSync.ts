@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ValidationResult } from "@/lib/storage";
+import type { SaveResult, ValidationResult } from "@/lib/storage";
 import { STORAGE_PROVIDERS } from "@/lib/storageProviders";
 import { DEFAULT_FILE_NAME } from "@/lib/storageProviders/googleDrive";
 import {
@@ -59,7 +59,7 @@ export interface StorageSyncController {
   readonly remoteFiles: readonly RemoteFileRef[] | null;
   readonly conflict: StorageSyncConflict | null;
   connect(): Promise<void>;
-  disconnect(): void;
+  disconnect(): SaveResult;
   saveToProvider(options?: SaveToProviderOptions): Promise<void>;
   openFromProvider(ref: RemoteFileRef): Promise<void>;
   refreshStatus(): Promise<void>;
@@ -345,7 +345,7 @@ export function useStorageSync(
     [busyAction, online, provider, reportError],
   );
 
-  const disconnect = useCallback((): void => {
+  const disconnect = useCallback((): SaveResult => {
     provider?.disconnect();
     const cleared = clearSyncMetadata();
     if (!cleared.ok) {
@@ -359,6 +359,7 @@ export function useStorageSync(
     setConflict(null);
     snapshotRef.current = null;
     snapshotPendingRef.current = false;
+    return cleared;
   }, [provider]);
 
   const refreshStatus = useCallback(async (): Promise<void> => {

@@ -368,6 +368,26 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .getByRole("heading", { name: "Edit Item", exact: true })
       .waitFor({ state: "detached" });
 
+    // Open and audit hard-reset AlertDialog
+    await page
+      .getByRole("button", { name: "Reset all data", exact: true })
+      .click();
+    const resetDialog = page.getByRole("alertdialog");
+    await resetDialog.waitFor();
+    await resetDialog.getByRole("checkbox").waitFor();
+    await assertNoAxeViolations(
+      page,
+      `${label}: profile hard reset alertdialog`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile hard reset alertdialog`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await page.getByRole("alertdialog").waitFor({ state: "detached" });
+
     // 7. Garment contact sheet
     await gotoAndInjectAxe(page, `${baseUrl}/?preview=garments`);
     await page.getByRole("heading", { level: 1 }).waitFor();

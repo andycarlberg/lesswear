@@ -18,6 +18,7 @@ import {
   importStateJson,
   LEGACY_STORAGE_KEY,
   loadAppState,
+  RESET_GENERATION_KEY,
   STORAGE_KEY,
   saveAppState,
   validateAppState,
@@ -1365,6 +1366,450 @@ describe("useWardrobeStore", () => {
       unknownVersionPayload,
     );
     expect(result.current.persistenceBlocked).toBe(true);
+  });
+
+  it("resetAllData removes primary and legacy storage keys, resets to clean default state without re-persisting, and returns ok", () => {
+    const populatedState = makeSampleState({
+      profile: {
+        activePaletteId: "deep-warm",
+        sizingNotes: "Tops: L",
+        sockRules: "Navy wool",
+        customRules: "Natural fibers only",
+        wardrobeTrack: "womenswear",
+        searchEngine: "google",
+        colorAppetite: "rich",
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+        starterRoutine: {
+          coverage: {
+            lounge: "3-5-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "rarely",
+            formal: "never",
+          },
+          climate: "mostly-warm",
+        },
+        paletteGuideAnswers: {
+          skinDepth: "deep",
+          hairColor: "dark-black",
+          eyeColor: "dark-brown",
+          undertone: "warm",
+          blackWhiteTest: "sharp",
+          colorAppetite: "rich",
+        },
+        categorySizes: {
+          "Base Tops": "M",
+        },
+      },
+    });
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(populatedState));
+    window.localStorage.setItem(
+      LEGACY_STORAGE_KEY,
+      exportStateJson(makeSampleState()),
+    );
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.state.items.length).toBeGreaterThan(0);
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult).toEqual({ ok: true });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(RESET_GENERATION_KEY)).not.toBeNull();
+
+    const expectedDefault = createDefaultState();
+    expect(result.current.state).toEqual(expectedDefault);
+    expect(result.current.state.seeded).toBe(false);
+    expect(result.current.state.items).toEqual([]);
+    for (const optionalKey of [
+      "wardrobeTrack",
+      "starterRoutine",
+      "paletteGuideAnswers",
+      "categorySizes",
+      "searchEngine",
+      "colorAppetite",
+      "paletteVibrancy",
+      "paletteHarmony",
+    ] as const) {
+      expect(optionalKey in result.current.state.profile).toBe(false);
+    }
+    expect(result.current.storageError).toBeNull();
+    expect(result.current.persistenceBlocked).toBe(false);
+  });
+
+  it("resetAllData clears persistenceBlocked and storageError after a failed load so subsequent mutations persist", () => {
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, "{legacy-corrupt");
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+    expect(result.current.storageError).not.toBeNull();
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult).toEqual({ ok: true });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    expect(result.current.state).toEqual(createDefaultState());
+
+    act(() => {
+      result.current.loadStarterCapsule("mid-cool");
+    });
+
+    expect(result.current.state.seeded).toBe(true);
+    expect(result.current.persistenceBlocked).toBe(false);
+    expect(result.current.storageError).toBeNull();
+    const saved = window.localStorage.getItem(STORAGE_KEY);
+    expect(saved).not.toBeNull();
+    expect(loadAppState()).toEqual({
+      state: result.current.state,
+      storageError: null,
+    });
+  });
+
+  it("resetAllData fails fast with storageError and preserves state and persistenceBlocked when localStorage.removeItem throws", () => {
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    const cleanHook = renderHook(() => useWardrobeStore());
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(() => {
+        throw new Error("SecurityError");
+      });
+
+    let cleanResetResult:
+      | ReturnType<typeof cleanHook.result.current.resetAllData>
+      | undefined;
+    act(() => {
+      cleanResetResult = cleanHook.result.current.resetAllData();
+    });
+
+    expect(cleanResetResult?.ok).toBe(false);
+    if (cleanResetResult && !cleanResetResult.ok) {
+      expect(cleanResetResult.error).toContain("SecurityError");
+    }
+    expect(cleanHook.result.current.storageError).toContain("SecurityError");
+    expect(cleanHook.result.current.state).toEqual(initialState);
+    expect(cleanHook.result.current.persistenceBlocked).toBe(false);
+
+    removeSpy.mockRestore();
+
+    // Also verify persistenceBlocked: true is preserved on removeItem failure
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt-json");
+    const blockedHook = renderHook(() => useWardrobeStore());
+    expect(blockedHook.result.current.persistenceBlocked).toBe(true);
+    const stateBeforeBlockedReset = structuredClone(
+      blockedHook.result.current.state,
+    );
+
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("PermissionDenied");
+    });
+
+    let blockedResetResult:
+      | ReturnType<typeof blockedHook.result.current.resetAllData>
+      | undefined;
+    act(() => {
+      blockedResetResult = blockedHook.result.current.resetAllData();
+    });
+
+    expect(blockedResetResult?.ok).toBe(false);
+    if (blockedResetResult && !blockedResetResult.ok) {
+      expect(blockedResetResult.error).toContain("PermissionDenied");
+    }
+    expect(blockedHook.result.current.storageError).toContain(
+      "PermissionDenied",
+    );
+    expect(blockedHook.result.current.persistenceBlocked).toBe(true);
+    expect(blockedHook.result.current.state).toEqual(stateBeforeBlockedReset);
+  });
+
+  it("preserves the current saved wardrobe if removing LEGACY_STORAGE_KEY fails", () => {
+    const currentState = makeSampleState();
+    const legacyState: AppState = {
+      ...createDefaultState("mid-warm"),
+      seeded: true,
+      items: [],
+    };
+    const currentJson = exportStateJson(currentState);
+    const legacyJson = exportStateJson(legacyState);
+    window.localStorage.setItem(STORAGE_KEY, currentJson);
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, legacyJson);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    const originalRemoveItem = Storage.prototype.removeItem;
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(function (
+      this: Storage,
+      key: string,
+    ) {
+      if (key === LEGACY_STORAGE_KEY) {
+        throw new Error("LegacyRemoveFailed");
+      }
+      originalRemoveItem.call(this, key);
+    });
+
+    let resetResult: ReturnType<typeof result.current.resetAllData> | undefined;
+    act(() => {
+      resetResult = result.current.resetAllData();
+    });
+
+    expect(resetResult?.ok).toBe(false);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(currentJson);
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(legacyJson);
+    expect(loadAppState()).toEqual({
+      state: currentState,
+      storageError: null,
+    });
+  });
+
+  it("prevents a stale tab or hook from restoring the cleared wardrobe after reset, while allowing fresh onboarding afterward", () => {
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    const tabA = renderHook(() => useWardrobeStore());
+    const tabB = renderHook(() => useWardrobeStore());
+
+    expect(tabA.result.current.state.items).toHaveLength(
+      initialState.items.length,
+    );
+    expect(tabB.result.current.state.items).toHaveLength(
+      initialState.items.length,
+    );
+
+    act(() => {
+      tabA.result.current.resetAllData();
+    });
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+
+    // Stale tabB mutates before observing a storage event; must not restore old data.
+    const firstItemId = initialState.items[0]?.id;
+    expect(firstItemId).toBeDefined();
+    if (firstItemId) {
+      act(() => {
+        tabB.result.current.setItemStatus(firstItemId, "Owned");
+      });
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(tabB.result.current.state).toEqual(createDefaultState());
+
+    // Once tabB has observed the reset, it can persist a fresh wardrobe.
+    act(() => {
+      tabB.result.current.loadStarterCapsule("mid-cool");
+    });
+    expect(tabB.result.current.state.seeded).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).not.toBeNull();
+
+    // Cross-tab storage event on an idle tab also resets it.
+    act(() => {
+      window.localStorage.removeItem(STORAGE_KEY);
+      window.dispatchEvent(
+        new StorageEvent("storage", {
+          key: STORAGE_KEY,
+          newValue: null,
+        }),
+      );
+    });
+    expect(tabB.result.current.state).toEqual(createDefaultState());
+  });
+
+  it("prevents separate JS realms (tabs) from restoring cleared legacy-only or re-seeded wardrobes", async () => {
+    // Case A: Both realms load only LEGACY_STORAGE_KEY; realm A resets; realm B mutates.
+    const v1Raw = readStorageFixture("v1-legacy-palette.json");
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, v1Raw);
+
+    vi.resetModules();
+    const realmAModule = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmBModule = await import("@/hooks/useWardrobeStore");
+
+    const realmA = renderHook(() => realmAModule.useWardrobeStore());
+    const realmB = renderHook(() => realmBModule.useWardrobeStore());
+    expect(realmB.result.current.state.items.length).toBeGreaterThan(0);
+
+    act(() => {
+      realmA.result.current.resetAllData();
+    });
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+
+    const legacyItemId = realmB.result.current.state.items[0]?.id;
+    expect(legacyItemId).toBeDefined();
+    if (legacyItemId) {
+      act(() => {
+        realmB.result.current.setItemStatus(legacyItemId, "Owned");
+      });
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB.result.current.state).toEqual(createDefaultState());
+
+    // Case B: Realm A resets AND immediately saves a fresh wardrobe before Realm B observes any storage event.
+    window.localStorage.clear();
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA2Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB2Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA2 = renderHook(() => realmA2Module.useWardrobeStore());
+    const realmB2 = renderHook(() => realmB2Module.useWardrobeStore());
+
+    act(() => {
+      realmA2.result.current.resetAllData();
+    });
+    act(() => {
+      realmA2.result.current.loadStarterCapsule("mid-warm");
+    });
+    const freshPersisted = window.localStorage.getItem(STORAGE_KEY);
+    expect(freshPersisted).toContain("mid-warm");
+
+    const oldItemId = initialState.items[0]?.id;
+    expect(oldItemId).toBeDefined();
+    if (oldItemId) {
+      act(() => {
+        realmB2.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    // Realm B2 must not overwrite Realm A2's fresh wardrobe
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(freshPersisted);
+    expect(realmB2.result.current.state).toEqual(createDefaultState());
+
+    // Case C: Interleaved reset between Realm B3's pre-check and its setItem write.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA3Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB3Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA3 = renderHook(() => realmA3Module.useWardrobeStore());
+    const realmB3 = renderHook(() => realmB3Module.useWardrobeStore());
+
+    const originalSetItem = Storage.prototype.setItem;
+    let interleavedReset = false;
+    const setItemSpy = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key: string, value: string) {
+        if (key === STORAGE_KEY && !interleavedReset) {
+          interleavedReset = true;
+          // Simulate Realm A3 completing a reset after Realm B3 passed its pre-check
+          // and right before Realm B3's setItem executes.
+          setItemSpy.mockRestore();
+          realmA3.result.current.resetAllData();
+        }
+        originalSetItem.call(this, key, value);
+      });
+
+    if (oldItemId) {
+      act(() => {
+        realmB3.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    expect(interleavedReset).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB3.result.current.state).toEqual(createDefaultState());
+
+    // Case D: Pause between Realm A4's generation bump and key removal; Realm B4 mutates during that pause.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA4Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB4Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA4 = renderHook(() => realmA4Module.useWardrobeStore());
+    const realmB4 = renderHook(() => realmB4Module.useWardrobeStore());
+
+    const origRemoveItem = Storage.prototype.removeItem;
+    let pausedBeforeKeyRemoval = false;
+    const removeSpy = vi
+      .spyOn(Storage.prototype, "removeItem")
+      .mockImplementation(function (this: Storage, key: string) {
+        if (key === STORAGE_KEY && !pausedBeforeKeyRemoval) {
+          pausedBeforeKeyRemoval = true;
+          removeSpy.mockRestore();
+          if (oldItemId) {
+            realmB4.result.current.setItemStatus(oldItemId, "Owned");
+          }
+        }
+        origRemoveItem.call(this, key);
+      });
+
+    act(() => {
+      realmA4.result.current.resetAllData();
+    });
+    expect(pausedBeforeKeyRemoval).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB4.result.current.state).toEqual(createDefaultState());
+
+    // Also verify RESET_GENERATION_KEY is restored if clearSavedAppState fails.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+    window.localStorage.setItem(RESET_GENERATION_KEY, "gen-before-fail");
+    vi.resetModules();
+    const failRealmModule = await import("@/hooks/useWardrobeStore");
+    const failRealm = renderHook(() => failRealmModule.useWardrobeStore());
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => {
+      throw new Error("RemoveFailedAfterBump");
+    });
+    act(() => {
+      const failRes = failRealm.result.current.resetAllData();
+      expect(failRes.ok).toBe(false);
+    });
+    expect(window.localStorage.getItem(RESET_GENERATION_KEY)).toBe(
+      "gen-before-fail",
+    );
+    vi.restoreAllMocks();
+
+    // Case E: Fresh wardrobe written by Realm A5 between Realm B5's stale write and its post-write cleanup.
+    window.localStorage.clear();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA5Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB5Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA5 = renderHook(() => realmA5Module.useWardrobeStore());
+    const realmB5 = renderHook(() => realmB5Module.useWardrobeStore());
+
+    const origSetItem5 = Storage.prototype.setItem;
+    let wroteFreshAfterStaleSet = false;
+    const setItemSpy5 = vi
+      .spyOn(Storage.prototype, "setItem")
+      .mockImplementation(function (this: Storage, key: string, value: string) {
+        origSetItem5.call(this, key, value);
+        if (key === STORAGE_KEY && !wroteFreshAfterStaleSet) {
+          wroteFreshAfterStaleSet = true;
+          setItemSpy5.mockRestore();
+          realmA5.result.current.resetAllData();
+          // Persist fresh wardrobe synchronously via saveAppState or loadStarterCapsule
+          realmA5.result.current.loadStarterCapsule("mid-warm");
+        }
+      });
+
+    if (oldItemId) {
+      act(() => {
+        realmB5.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    expect(wroteFreshAfterStaleSet).toBe(true);
+    expect(window.localStorage.getItem(STORAGE_KEY)).toContain("mid-warm");
+    expect(realmB5.result.current.state).toEqual(createDefaultState());
   });
 });
 

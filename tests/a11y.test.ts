@@ -95,7 +95,7 @@ function createStorageSyncController(
     remoteFiles: [DRIVE_FILE],
     conflict: null,
     connect: async () => {},
-    disconnect: () => {},
+    disconnect: () => ({ ok: true }),
     saveToProvider: async () => {},
     openFromProvider: async () => {},
     refreshStatus: async () => {},
@@ -660,6 +660,58 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     fireEvent.click(recolorTrigger);
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core and touch-target checks in ReferenceView hard-reset AlertDialog", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onResetAllData: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      ),
+    );
+
+    const triggerButton = screen.getByRole("button", {
+      name: "Reset all data",
+    });
+    expect(triggerButton.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(triggerButton);
+
+    const dialog = screen.getByRole("alertdialog");
+    const backupButton = within(dialog).getByRole("button", {
+      name: "Download backup JSON",
+    });
+    const ackCheckbox = within(dialog).getByRole("checkbox", {
+      name: /permanently clears all local Lesswear data/i,
+    });
+    const ackLabel = ackCheckbox.closest("label");
+    const cancelButton = within(dialog).getByRole("button", { name: "Cancel" });
+    const confirmButton = within(dialog).getByRole("button", {
+      name: "Reset all data",
+    });
+
+    expect(backupButton.classList.contains("min-h-11")).toBe(true);
+    expect(ackLabel?.classList.contains("min-h-11")).toBe(true);
+    expect(cancelButton.classList.contains("min-h-11")).toBe(true);
+    expect(confirmButton.classList.contains("min-h-11")).toBe(true);
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
     await expectNoA11yViolations(document.body);
   });
 
