@@ -24,6 +24,10 @@ import type {
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
 import {
+  getDefaultSeasonForGarment,
+  recommendNextColorForGarment,
+} from "@/lib/itemDefaults";
+import {
   buildItemSearchUrl,
   getSearchEngineLabel,
   shouldShowItemSearch,
@@ -33,6 +37,7 @@ import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
   type Category,
   type CategorySizes,
+  type ColorAppetite,
   type ColorPalette,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
@@ -44,6 +49,7 @@ import {
   type GarmentType,
   ITEM_STATUSES,
   type ItemStatus,
+  type PaletteMoodTuning,
   SEASONS,
   type SearchEngine,
   type Season,
@@ -56,6 +62,9 @@ export interface ItemDetailSheetProps {
   onOpenChange: (open: boolean) => void;
   item: WardrobeItem | null;
   activePalette: ColorPalette;
+  existingItems?: readonly WardrobeItem[] | undefined;
+  colorAppetite?: ColorAppetite | undefined;
+  paletteMood?: PaletteMoodTuning | undefined;
   categorySizes?: CategorySizes | undefined;
   wardrobeTrack?: WardrobeTrack | undefined;
   searchEngine?: SearchEngine | undefined;
@@ -80,11 +89,6 @@ interface ValidationError {
   field: "title" | "colorName";
   message: string;
 }
-
-const FALLBACK_SWATCH = {
-  name: "Navy",
-  hex: "#1E2A3A",
-} as const;
 
 const GARMENT_TYPES_BY_CATEGORY: Record<Category, readonly GarmentType[]> = {
   Bottoms: GARMENT_TYPES.filter(
@@ -160,6 +164,9 @@ function createDraft(
   item: WardrobeItem | null,
   activePalette: ColorPalette,
   wardrobeTrack: WardrobeTrack,
+  existingItems: readonly WardrobeItem[],
+  colorAppetite: ColorAppetite | undefined,
+  paletteMood: PaletteMoodTuning | undefined,
 ): ItemDraft {
   if (item !== null) {
     return {
@@ -175,15 +182,32 @@ function createDraft(
   }
 
   const defaultCategory = GARMENT_CATEGORIES[0];
-  const defaultSwatch = activePalette.swatches[0] ?? FALLBACK_SWATCH;
+  const initialGarmentType = getFirstGarmentType(
+    defaultCategory,
+    wardrobeTrack,
+    false,
+  );
+  const initialSeason = getDefaultSeasonForGarment(
+    initialGarmentType,
+    wardrobeTrack,
+  );
+  const defaultSwatch = recommendNextColorForGarment({
+    garmentType: initialGarmentType,
+    season: initialSeason,
+    activePalette,
+    existingItems,
+    wardrobeTrack,
+    colorAppetite,
+    paletteMood,
+  });
 
   return {
     title: "",
     category: defaultCategory,
-    garmentType: getFirstGarmentType(defaultCategory, wardrobeTrack, false),
+    garmentType: initialGarmentType,
     colorName: defaultSwatch.name,
     colorHex: defaultSwatch.hex,
-    season: SEASONS[0],
+    season: initialSeason,
     status: "Need",
     notes: "",
   };
@@ -195,6 +219,9 @@ export function ItemDetailSheet({
   onOpenChange,
   item,
   activePalette,
+  existingItems = [],
+  colorAppetite,
+  paletteMood,
   categorySizes,
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
@@ -206,25 +233,43 @@ export function ItemDetailSheet({
   const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
   const [draft, setDraft] = useState<ItemDraft>(() =>
-    createDraft(item, activePalette, wardrobeTrack),
+    createDraft(
+      item,
+      activePalette,
+      wardrobeTrack,
+      existingItems,
+      colorAppetite,
+      paletteMood,
+    ),
   );
   const [validationError, setValidationError] =
     useState<ValidationError | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
   const [showAllStyles, setShowAllStyles] = useState(false);
+  const [seasonTouched, setSeasonTouched] = useState(false);
+  const [colorTouched, setColorTouched] = useState(false);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
 
   if (resetKey !== prevResetKey) {
     setPrevResetKey(resetKey);
     if (open) {
-      const nextDraft = createDraft(item, activePalette, wardrobeTrack);
+      const nextDraft = createDraft(
+        item,
+        activePalette,
+        wardrobeTrack,
+        existingItems,
+        colorAppetite,
+        paletteMood,
+      );
       setDraft(nextDraft);
       setValidationError(null);
       setDeleteDialogOpen(false);
       setColorPickerOpen(item === null);
       setShowAllStyles(false);
+      setSeasonTouched(false);
+      setColorTouched(false);
     }
   }
 
@@ -259,6 +304,91 @@ export function ItemDetailSheet({
         searchEngine,
       )
     : null;
+  const suggestedSeason = !isEditMode
+    ? getDefaultSeasonForGarment(draft.garmentType, wardrobeTrack)
+    : null;
+  const effectiveSeason =
+    !isEditMode && !seasonTouched && suggestedSeason !== null
+      ? suggestedSeason
+      : draft.season;
+  const suggestedSwatch = !isEditMode
+    ? recommendNextColorForGarment({
+        garmentType: draft.garmentType,
+        season: effectiveSeason,
+        activePalette,
+        existingItems,
+        wardrobeTrack,
+        colorAppetite,
+        paletteMood,
+      })
+    : null;
+
+  if (
+    open &&
+    !isEditMode &&
+    ((!seasonTouched &&
+      suggestedSeason !== null &&
+      draft.season !== suggestedSeason) ||
+      (!colorTouched &&
+        suggestedSwatch !== null &&
+        (draft.colorName !== suggestedSwatch.name ||
+          draft.colorHex.toUpperCase() !== suggestedSwatch.hex.toUpperCase())))
+  ) {
+    setDraft((prev) => ({
+      ...prev,
+      season:
+        !seasonTouched && suggestedSeason !== null
+          ? suggestedSeason
+          : prev.season,
+      colorName:
+        !colorTouched && suggestedSwatch !== null
+          ? suggestedSwatch.name
+          : prev.colorName,
+      colorHex:
+        !colorTouched && suggestedSwatch !== null
+          ? suggestedSwatch.hex
+          : prev.colorHex,
+    }));
+  }
+
+  function applyCreateGarmentDefaults(
+    prev: ItemDraft,
+    nextCategory: Category,
+    nextGarmentType: GarmentType,
+  ): ItemDraft {
+    if (isEditMode) {
+      return {
+        ...prev,
+        category: nextCategory,
+        garmentType: nextGarmentType,
+      };
+    }
+
+    const nextSeason = seasonTouched
+      ? prev.season
+      : getDefaultSeasonForGarment(nextGarmentType, wardrobeTrack);
+    const nextSwatch = colorTouched
+      ? null
+      : recommendNextColorForGarment({
+          garmentType: nextGarmentType,
+          season: nextSeason,
+          activePalette,
+          existingItems,
+          wardrobeTrack,
+          colorAppetite,
+          paletteMood,
+        });
+
+    return {
+      ...prev,
+      category: nextCategory,
+      garmentType: nextGarmentType,
+      season: nextSeason,
+      ...(nextSwatch !== null
+        ? { colorName: nextSwatch.name, colorHex: nextSwatch.hex }
+        : {}),
+    };
+  }
 
   function handleStatusSelect(nextStatus: ItemStatus) {
     setDraft((prev) => ({ ...prev, status: nextStatus }));
@@ -271,12 +401,49 @@ export function ItemDetailSheet({
     setDraft((prev) => {
       const belongsToNext =
         GARMENT_CATEGORY_BY_TYPE[prev.garmentType] === nextCategory;
+      if (belongsToNext) {
+        return {
+          ...prev,
+          category: nextCategory,
+        };
+      }
+      const nextGarmentType = getFirstGarmentType(
+        nextCategory,
+        wardrobeTrack,
+        showAllStyles,
+      );
+      return applyCreateGarmentDefaults(prev, nextCategory, nextGarmentType);
+    });
+  }
+
+  function handleSilhouetteSelect(nextGarmentType: GarmentType) {
+    setDraft((prev) =>
+      applyCreateGarmentDefaults(prev, prev.category, nextGarmentType),
+    );
+  }
+
+  function handleSeasonChange(nextSeason: Season) {
+    if (!isEditMode) {
+      setSeasonTouched(true);
+    }
+    setDraft((prev) => {
+      if (isEditMode || colorTouched) {
+        return { ...prev, season: nextSeason };
+      }
+      const nextSwatch = recommendNextColorForGarment({
+        garmentType: prev.garmentType,
+        season: nextSeason,
+        activePalette,
+        existingItems,
+        wardrobeTrack,
+        colorAppetite,
+        paletteMood,
+      });
       return {
         ...prev,
-        category: nextCategory,
-        garmentType: belongsToNext
-          ? prev.garmentType
-          : getFirstGarmentType(nextCategory, wardrobeTrack, showAllStyles),
+        season: nextSeason,
+        colorName: nextSwatch.name,
+        colorHex: nextSwatch.hex,
       };
     });
   }
@@ -467,55 +634,27 @@ export function ItemDetailSheet({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={categoryId}
-                  className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
-                >
-                  Category
-                </label>
-                <select
-                  id={categoryId}
-                  value={draft.category}
-                  onChange={(event) =>
-                    handleCategoryChange(event.target.value as Category)
-                  }
-                  className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  {GARMENT_CATEGORIES.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="space-y-1.5">
-                <label
-                  htmlFor={seasonId}
-                  className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
-                >
-                  Season
-                </label>
-                <select
-                  id={seasonId}
-                  value={draft.season}
-                  onChange={(event) =>
-                    setDraft((prev) => ({
-                      ...prev,
-                      season: event.target.value as Season,
-                    }))
-                  }
-                  className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
-                >
-                  {SEASONS.map((season) => (
-                    <option key={season} value={season}>
-                      {season}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            <div className="space-y-1.5">
+              <label
+                htmlFor={categoryId}
+                className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+              >
+                Category
+              </label>
+              <select
+                id={categoryId}
+                value={draft.category}
+                onChange={(event) =>
+                  handleCategoryChange(event.target.value as Category)
+                }
+                className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
+              >
+                {GARMENT_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <fieldset className="space-y-2">
@@ -530,9 +669,7 @@ export function ItemDetailSheet({
                       key={garmentType}
                       type="button"
                       aria-pressed={isSelected}
-                      onClick={() =>
-                        setDraft((prev) => ({ ...prev, garmentType }))
-                      }
+                      onClick={() => handleSilhouetteSelect(garmentType)}
                       className={cn(
                         "flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border px-2 py-2 text-center transition-colors",
                         isSelected
@@ -568,6 +705,40 @@ export function ItemDetailSheet({
               ) : null}
             </fieldset>
 
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor={seasonId}
+                  className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+                >
+                  Season
+                </label>
+                {!isEditMode ? (
+                  <span className="text-2xs font-medium text-ink-muted">
+                    {seasonTouched
+                      ? "Manual"
+                      : `Suggested for ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
+                  </span>
+                ) : null}
+              </div>
+              <select
+                id={seasonId}
+                value={draft.season}
+                onChange={(event) =>
+                  handleSeasonChange(event.target.value as Season)
+                }
+                className="min-h-11 w-full rounded-md border border-border-control bg-surface px-3 py-2 text-sm text-ink"
+              >
+                {SEASONS.map((season) => (
+                  <option key={season} value={season}>
+                    {suggestedSeason === season
+                      ? `${season} (Suggested)`
+                      : season}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <fieldset className="space-y-3">
               <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
                 Color
@@ -585,7 +756,11 @@ export function ItemDetailSheet({
                       {trimmedColorLabel || "Selected color"}
                     </p>
                     <p className="truncate text-xs text-ink-muted">
-                      {activePalette.name}
+                      {isEditMode
+                        ? activePalette.name
+                        : colorTouched
+                          ? `${activePalette.name} · Manual`
+                          : `Suggested for ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
                     </p>
                   </div>
                 </div>
@@ -612,12 +787,20 @@ export function ItemDetailSheet({
                         draft.colorHex.toUpperCase() ===
                           swatch.hex.toUpperCase() &&
                         draft.colorName.trim() === swatch.name;
+                      const isSuggested =
+                        suggestedSwatch !== null &&
+                        swatch.name === suggestedSwatch.name &&
+                        swatch.hex.toUpperCase() ===
+                          suggestedSwatch.hex.toUpperCase();
                       return (
                         <button
                           key={`${swatch.name}-${swatch.hex}`}
                           type="button"
                           aria-pressed={isSelected}
                           onClick={() => {
+                            if (!isEditMode) {
+                              setColorTouched(true);
+                            }
                             setDraft((prev) => ({
                               ...prev,
                               colorHex: swatch.hex,
@@ -649,6 +832,11 @@ export function ItemDetailSheet({
                           <span className="text-xs leading-tight text-ink">
                             {swatch.name}
                           </span>
+                          {isSuggested ? (
+                            <span className="text-2xs leading-none font-medium text-ink-muted">
+                              Suggested
+                            </span>
+                          ) : null}
                         </button>
                       );
                     })}
@@ -667,6 +855,9 @@ export function ItemDetailSheet({
                       type="text"
                       value={draft.colorName}
                       onChange={(event) => {
+                        if (!isEditMode) {
+                          setColorTouched(true);
+                        }
                         setDraft((prev) => ({
                           ...prev,
                           colorName: event.target.value,

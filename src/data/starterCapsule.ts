@@ -22,6 +22,7 @@ import {
   type PaletteMoodTuning,
   type Season,
   type StarterRoutine,
+  WARDROBE_TRACKS,
   type WardrobeItem,
   type WardrobeTrack,
 } from "../types/wardrobe";
@@ -212,7 +213,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
 
 type SlotSequence = readonly [SemanticColorSlot, ...SemanticColorSlot[]];
 
-interface StarterTemplate {
+export interface StarterTemplate {
   readonly slotKey: string;
   readonly garmentType: GarmentType;
   readonly season: Season;
@@ -701,10 +702,20 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sling Bag",
     notes:
       "Compact water-resistant nylon or waxed-canvas sling with matte hardware for everyday errands and transit.",
-    slotSequence: ["earthAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequence: [
+      "darkNeutralAnchor",
+      "leatherPrimary",
+      "earthAnchor",
+      "blueAnchor",
+    ],
     slotSequenceByAppetite: {
-      minimal: ["darkNeutralAnchor", "earthAnchor", "blueAnchor"],
-      rich: ["accentPrimary", "earthAnchor", "blueAnchor"],
+      minimal: ["darkNeutralAnchor", "leatherPrimary", "blueAnchor"],
+      rich: [
+        "darkNeutralAnchor",
+        "leatherPrimary",
+        "earthAnchor",
+        "accentPrimary",
+      ],
     },
   },
   {
@@ -1788,10 +1799,20 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sling Bag",
     notes:
       "Compact water-resistant nylon or waxed-canvas sling with matte hardware for everyday errands and transit.",
-    slotSequence: ["earthAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequence: [
+      "darkNeutralAnchor",
+      "leatherPrimary",
+      "earthAnchor",
+      "blueAnchor",
+    ],
     slotSequenceByAppetite: {
-      minimal: ["darkNeutralAnchor", "earthAnchor", "blueAnchor"],
-      rich: ["accentPrimary", "earthAnchor", "blueAnchor"],
+      minimal: ["darkNeutralAnchor", "leatherPrimary", "blueAnchor"],
+      rich: [
+        "darkNeutralAnchor",
+        "leatherPrimary",
+        "earthAnchor",
+        "accentPrimary",
+      ],
     },
   },
   {
@@ -1821,6 +1842,36 @@ export function getStarterTemplates(
     case "menswear":
       return MENSWEAR_TEMPLATES;
   }
+}
+
+/**
+ * Finds the starter template for a garment type, preferring the active track
+ * and falling back across remaining tracks so all garment types resolve.
+ */
+export function getStarterTemplateForGarment(
+  garmentType: GarmentType,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): StarterTemplate | undefined {
+  const primaryMatch = getStarterTemplates(track).find(
+    (template) => template.garmentType === garmentType,
+  );
+  if (primaryMatch !== undefined) {
+    return primaryMatch;
+  }
+
+  for (const fallbackTrack of WARDROBE_TRACKS) {
+    if (fallbackTrack === track) {
+      continue;
+    }
+    const fallbackMatch = getStarterTemplates(fallbackTrack).find(
+      (template) => template.garmentType === garmentType,
+    );
+    if (fallbackMatch !== undefined) {
+      return fallbackMatch;
+    }
+  }
+
+  return undefined;
 }
 
 function resolveStatementCanonicalName(
@@ -2080,6 +2131,82 @@ function getColorSequence(
     return [fallbackColor];
   }
   return [first, ...deduped.slice(1)];
+}
+
+/**
+ * Returns the ordered candidate swatches for a garment type, respecting
+ * starter template slot order and vivid statement limits.
+ */
+export function getGarmentColorRotation(params: {
+  garmentType: GarmentType;
+  activePalette: ColorPalette;
+  existingItems?: readonly WardrobeItem[] | undefined;
+  wardrobeTrack?: WardrobeTrack | undefined;
+  colorAppetite?: ColorAppetite | undefined;
+  paletteMood?: PaletteMoodTuning | undefined;
+}): readonly ColorSwatch[] {
+  const template = getStarterTemplateForGarment(
+    params.garmentType,
+    params.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+  );
+
+  let candidates: readonly ColorSwatch[];
+  if (template === undefined) {
+    candidates = params.activePalette.swatches;
+  } else {
+    const isDefaultMood =
+      (params.paletteMood?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+        DEFAULT_PALETTE_VIBRANCY &&
+      (params.paletteMood?.harmony ?? DEFAULT_PALETTE_HARMONY) ===
+        DEFAULT_PALETTE_HARMONY;
+    const sequence = getColorSequence(
+      template,
+      params.activePalette.id,
+      params.activePalette,
+      params.colorAppetite ?? DEFAULT_COLOR_APPETITE,
+      isDefaultMood,
+    );
+    const seenNames = new Set<string>();
+    const mapped: ColorSwatch[] = [];
+    for (const colorName of sequence) {
+      if (seenNames.has(colorName)) {
+        continue;
+      }
+      const match = params.activePalette.swatches.find(
+        (swatch) => swatch.name === colorName,
+      );
+      if (match !== undefined) {
+        seenNames.add(colorName);
+        mapped.push(match);
+      }
+    }
+    candidates = mapped;
+  }
+
+  const tracker = createVividTracker(
+    params.activePalette,
+    params.existingItems ?? [],
+  );
+  const statementAllowed = isStatementAllowed(
+    params.garmentType,
+    GARMENT_CATEGORY_BY_TYPE[params.garmentType],
+    tracker,
+  );
+
+  if (!statementAllowed) {
+    const filtered = candidates.filter((swatch) => swatch.isStatement !== true);
+    if (filtered.length > 0) {
+      return filtered;
+    }
+    const nonStatementPaletteSwatches = params.activePalette.swatches.filter(
+      (swatch) => swatch.isStatement !== true,
+    );
+    return nonStatementPaletteSwatches.length > 0
+      ? nonStatementPaletteSwatches
+      : params.activePalette.swatches;
+  }
+
+  return candidates;
 }
 
 function resolveSwatch(palette: ColorPalette, colorName: string): ColorSwatch {

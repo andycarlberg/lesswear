@@ -3122,7 +3122,7 @@ describe("schedule-driven starter sizing", () => {
       undefined,
       "gender-neutral",
     ).find((item) => item.garmentType === "sling");
-    expect(midCoolNeutralSling?.colorName).toBe("Olive");
+    expect(midCoolNeutralSling?.colorName).toBe("Charcoal");
 
     const deepWarmNeutralSling = buildStarterCapsule(
       "deep-warm",
@@ -3131,7 +3131,7 @@ describe("schedule-driven starter sizing", () => {
       undefined,
       "gender-neutral",
     ).find((item) => item.garmentType === "sling");
-    expect(deepWarmNeutralSling?.colorName).toBe("Forest Green");
+    expect(deepWarmNeutralSling?.colorName).toBe("Espresso");
 
     const neutralBizRarely = computeStarterCounts(
       {
