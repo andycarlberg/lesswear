@@ -619,6 +619,50 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it("passes axe-core in ReferenceView with expanded off-palette disclosure, interactive item rows, and bulk Need re-color AlertDialog", async () => {
+    const defaultState = createDefaultState("mid-warm");
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+
+    const { container } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+          onSelectItem: vi.fn(),
+          onRecolorItems: vi.fn(),
+        }),
+      ),
+    );
+
+    const disclosureToggle = screen.getByRole("button", {
+      name: /items? outside Warm Earth/i,
+    });
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(disclosureToggle);
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    await expectNoA11yViolations(container);
+
+    const recolorTrigger = screen.getByRole("button", {
+      name: /Update \d+ unbought Need/i,
+    });
+    fireEvent.click(recolorTrigger);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
   it("passes axe-core on GarmentContactSheet and contains <main>", async () => {
     const { container } = render(createElement(GarmentContactSheet));
     expect(container.querySelector("main")).toBeTruthy();

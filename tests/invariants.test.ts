@@ -40,6 +40,11 @@ import {
 } from "../src/lib/itemSearch";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
+  findClosestPaletteSwatch,
+  findOffPaletteItems,
+  planNeedRecolor,
+} from "../src/lib/paletteCohesion";
+import {
   computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
   DRESS_TIER_OPTIONS,
@@ -824,6 +829,7 @@ describe("palette & starter-capsule integrity", () => {
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
+            expect(findOffPaletteItems(items, palette)).toEqual([]);
 
             const shoppingMarkdown = buildShoppingContextMarkdown({
               schemaVersion: SCHEMA_VERSION,
@@ -1065,6 +1071,7 @@ describe("palette & starter-capsule integrity", () => {
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
+            expect(findOffPaletteItems(items, palette)).toEqual([]);
 
             const shoppingMarkdown = buildShoppingContextMarkdown({
               schemaVersion: SCHEMA_VERSION,
@@ -5974,6 +5981,327 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
       expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
       unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+});
+
+describe("off-palette review boundaries (#20)", () => {
+  it("keeps WardrobeView cards free of off-palette badges and hex codes when activePalette is provided", () => {
+    const midCoolPalette = getPalette("mid-cool");
+    const items: WardrobeItem[] = [
+      {
+        id: "wardrobe-in-palette",
+        title: "Navy Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      },
+      {
+        id: "wardrobe-off-palette",
+        title: "Rust Overshirt",
+        category: "Layers & Outerwear",
+        garmentType: "overshirt",
+        colorName: "Rust",
+        colorHex: "#9E4B32",
+        season: "Cold",
+        status: "Need",
+        notes: "",
+      },
+    ];
+
+    expect(findOffPaletteItems(items, midCoolPalette)).toHaveLength(1);
+
+    const { container } = render(
+      createElement(WardrobeView, {
+        items,
+        activePalette: midCoolPalette,
+        onSelectItem: () => {},
+        onAddItem: () => {},
+        onSetStatus: () => {},
+      }),
+    );
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    const cards = Array.from(container.querySelectorAll("article"));
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      const buttons = card.querySelectorAll("button");
+      expect(buttons).toHaveLength(2);
+      const cardText = card.textContent ?? "";
+      expect(cardText).not.toMatch(/\b(?:off-palette|outside)\b/i);
+    }
+  });
+
+  it("updates ReferenceView off-palette disclosure when colorAppetite or mood dials narrow active swatches without mutating items", () => {
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "rich",
+    );
+    const itemsSnapshot = structuredClone(items);
+    const richState: AppState = {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        colorAppetite: "rich",
+      },
+    };
+
+    const minimalPalette = resolvePalette("mid-cool", "minimal");
+    const expectedAfterMinimal = findOffPaletteItems(
+      itemsSnapshot,
+      minimalPalette,
+    );
+    expect(expectedAfterMinimal.length).toBeGreaterThan(0);
+
+    const { container } = render(
+      createElement(StatefulReferenceTrackHarness, {
+        initialState: richState,
+        onProfileUpdate: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+      }),
+    );
+
+    expect(screen.queryByText(/items? outside Classic Cool/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Mostly neutrals/i }));
+
+    const toggle = screen.getByRole("button", {
+      name: new RegExp(
+        `${expectedAfterMinimal.length} items? outside Classic Cool`,
+        "i",
+      ),
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(richState.items).toEqual(itemsSnapshot);
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("keeps planNeedRecolor Need-only across all 8x8 palette pairs and resolves every active swatch to itself via findClosestPaletteSwatch", () => {
+    for (const id of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const palette = resolvePalette(id, appetite, {
+              vibrancy,
+              harmony,
+            });
+            for (const swatch of palette.swatches) {
+              expect(
+                findClosestPaletteSwatch({ colorHex: swatch.hex }, palette),
+              ).toEqual(swatch);
+            }
+          }
+        }
+      }
+    }
+
+    const statuses: readonly ItemStatus[] = ["Need", "Owned", "Upgrade"];
+    for (const sourceId of PALETTE_IDS) {
+      const baseItems = buildStarterCapsule(sourceId);
+      const mixedItems: WardrobeItem[] = baseItems.map((item, index) => ({
+        ...item,
+        status: statuses[index % statuses.length] ?? "Need",
+      }));
+
+      for (const targetId of PALETTE_IDS) {
+        const targetPalette = resolvePalette(targetId, "balanced");
+        const plan = planNeedRecolor(mixedItems, targetPalette);
+        const plannedById = new Map(
+          plan.map((change) => [change.item.id, change]),
+        );
+
+        for (const change of plan) {
+          expect(change.item.status).toBe("Need");
+          expect(targetPalette.swatches).toContain(change.targetSwatch);
+          expect(change.targetSwatch.hex).toMatch(HEX_SWATCH_PATTERN);
+        }
+
+        const recoloredItems = mixedItems.map((item) => {
+          const change = plannedById.get(item.id);
+          return change
+            ? {
+                ...item,
+                colorName: change.targetSwatch.name,
+                colorHex: change.targetSwatch.hex,
+              }
+            : item;
+        });
+
+        for (const [index, original] of mixedItems.entries()) {
+          if (original.status !== "Need") {
+            expect(plannedById.has(original.id)).toBe(false);
+            expect(recoloredItems[index]).toEqual(original);
+          }
+        }
+
+        const remainingOffPalette = findOffPaletteItems(
+          recoloredItems,
+          targetPalette,
+        );
+        expect(
+          remainingOffPalette.every((item) => item.status !== "Need"),
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("isolates Save & next triage to Profile off-palette review and keeps Add Item free of triage and closest-swatch controls", () => {
+    const warmEarth = resolvePalette("mid-warm", "balanced");
+    const addSheet = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: warmEarth,
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+    const addDialog = screen.getByRole("dialog");
+    expect(within(addDialog).queryByText(/Off-palette review/i)).toBeNull();
+    expect(
+      within(addDialog).queryByRole("button", { name: "Save & next" }),
+    ).toBeNull();
+    expect(within(addDialog).queryByText(/Outside Warm Earth/i)).toBeNull();
+    expect(within(addDialog).queryByText(/Closest in Warm Earth/i)).toBeNull();
+    expect(addDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    addSheet.unmount();
+
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    window.localStorage.clear();
+
+    try {
+      const baseState = createDefaultState("mid-warm");
+      const coolItems = buildStarterCapsule("mid-cool");
+      const offPaletteItems = findOffPaletteItems(coolItems, warmEarth);
+      expect(offPaletteItems.length).toBeGreaterThan(1);
+      const firstOff = offPaletteItems[0];
+      if (!firstOff) {
+        throw new Error("Expected at least one off-palette item");
+      }
+
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: coolItems,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+
+      const appRender = render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+
+      const toggle = screen.getByRole("button", {
+        name: new RegExp(
+          `${offPaletteItems.length} items outside Warm Earth`,
+          "i",
+        ),
+      });
+      fireEvent.click(toggle);
+
+      const panelId = toggle.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      expect(panel).not.toBeNull();
+      if (!panel) {
+        throw new Error("Expected off-palette disclosure panel");
+      }
+
+      const firstPanelRow = within(panel).getAllByRole("button", {
+        name: new RegExp(firstOff.title, "i"),
+      })[0];
+      expect(firstPanelRow).toBeTruthy();
+      if (!firstPanelRow) {
+        throw new Error("Expected off-palette item row button");
+      }
+      fireEvent.click(firstPanelRow);
+
+      const triageDialog = screen.getByRole("dialog");
+      expect(
+        within(triageDialog).getByText(
+          `Off-palette review · 1 of ${offPaletteItems.length}`,
+        ),
+      ).toBeTruthy();
+      expect(
+        within(triageDialog).getByRole("button", { name: "Save & next" }),
+      ).toBeTruthy();
+      fireEvent.click(
+        within(triageDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      const cardButton = screen
+        .getAllByText(firstOff.title)
+        .map((el) => el.closest("button"))
+        .find((button): button is HTMLButtonElement => button !== null);
+      expect(cardButton).toBeTruthy();
+      if (!cardButton) {
+        throw new Error("Expected WardrobeView card button");
+      }
+      fireEvent.click(cardButton);
+
+      const wardrobeEditDialog = screen.getByRole("dialog");
+      expect(
+        within(wardrobeEditDialog).queryByText(/Off-palette review/i),
+      ).toBeNull();
+      expect(
+        within(wardrobeEditDialog).queryByRole("button", {
+          name: "Save & next",
+        }),
+      ).toBeNull();
+      expect(
+        within(wardrobeEditDialog).getByRole("button", {
+          name: "Save changes",
+        }),
+      ).toBeTruthy();
+      expect(
+        within(wardrobeEditDialog).getByText("Outside Warm Earth"),
+      ).toBeTruthy();
+      expect(
+        within(wardrobeEditDialog).getByText(
+          /(Suggested|Closest) in Warm Earth:/i,
+        ),
+      ).toBeTruthy();
+      expect(wardrobeEditDialog.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
+      fireEvent.click(
+        within(wardrobeEditDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      const wardrobeAddDialog = screen.getByRole("dialog");
+      expect(
+        within(wardrobeAddDialog).queryByText(/Off-palette review/i),
+      ).toBeNull();
+      expect(
+        within(wardrobeAddDialog).queryByRole("button", {
+          name: "Save & next",
+        }),
+      ).toBeNull();
+      expect(
+        within(wardrobeAddDialog).queryByText(/Outside Warm Earth/i),
+      ).toBeNull();
+      expect(
+        within(wardrobeAddDialog).queryByText(/Closest in Warm Earth/i),
+      ).toBeNull();
+      expect(appRender.container.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
     } finally {
       scrollToSpy.mockRestore();
       window.localStorage.clear();

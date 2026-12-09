@@ -52,4 +52,8 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 ## Issue #15 Notes (Smart Item Defaults)
 - **Soft suggestions without hidden locks:** Smart defaults in `ItemDetailSheet` should coach users toward natural seasons and cohesive palette rotation without ever hiding silhouettes or locking swatches, and without cluttering Edit mode.
 
+## Issue #20 Notes (Off-Palette Disclosure)
+- **Calm, Profile-only off-palette review:** Off-palette items surface solely as a collapsed-by-default neutral disclosure (`Review` -> `ItemDetailSheet`) inside Profile's Active Color Palette section and omit completely when empty—never add warning icons, red/amber nags, wardrobe health scores, silent/unconfirmed auto-recolor actions, or off-palette badges onto `WardrobeView` grid cards.
+- **Hex-authoritative cohesion:** Match palette membership by normalized `colorHex` rather than `colorName` (`src/lib/paletteCohesion.ts`) so same-name swatches across temperatures (e.g., cool vs. warm `Olive`) and custom user labels stay distinct while keeping `#RRGGBB` strings hidden from UI.
+- **Explicit Need-only remediation & edit-mode triage:** Bulk palette re-coloring (`planNeedRecolor` / `RECOLOR_ITEMS`) requires an explicit `AlertDialog` swatch-mapping preview inside Profile's expanded off-palette disclosure and strictly leaves `Owned` and `Upgrade` items untouched; `ItemDetailSheet` edit mode shows at most a single neutral OKLab closest-swatch hint (`findClosestPaletteSwatch`), and `Save & next` triage only appears when launched from Profile's off-palette list (never from `WardrobeView` or Add Item).
 

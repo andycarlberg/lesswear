@@ -1,0 +1,653 @@
+import { act, renderHook } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resolvePalette } from "@/data/palettes";
+import { buildStarterCapsule } from "@/data/starterCapsule";
+import { getCatalogSwatch } from "@/data/swatchCatalog";
+import { useWardrobeStore } from "@/hooks/useWardrobeStore";
+import {
+  findClosestPaletteSwatch,
+  findOffPaletteItems,
+  isItemInPalette,
+  planNeedRecolor,
+  suggestOffPaletteReplacement,
+} from "@/lib/paletteCohesion";
+import { STORAGE_KEY } from "@/lib/storage";
+import type { ColorSwatch, ItemStatus, WardrobeItem } from "@/types/wardrobe";
+
+function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+  const navy = getCatalogSwatch("navy");
+  return {
+    id: "item-1",
+    title: "Navy Crewneck Tee",
+    category: "Base Tops",
+    garmentType: "crewneck-tee",
+    colorName: navy.name,
+    colorHex: navy.hex,
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+    ...overrides,
+  };
+}
+
+describe("paletteCohesion", () => {
+  it("treats all starter capsule items from mid-cool as in-palette for mid-cool", () => {
+    const items = buildStarterCapsule("mid-cool");
+    const palette = resolvePalette("mid-cool");
+
+    expect(items.length).toBeGreaterThan(0);
+    expect(findOffPaletteItems(items, palette)).toEqual([]);
+    for (const item of items) {
+      expect(isItemInPalette(item, palette)).toBe(true);
+    }
+  });
+
+  it("returns only non-matching mid-cool items in original order across Need, Owned, and Upgrade", () => {
+    const starter = buildStarterCapsule("mid-cool");
+    const statuses: readonly ItemStatus[] = ["Need", "Owned", "Upgrade"];
+    const items = starter.map((item, index) => ({
+      ...item,
+      status: statuses[index % statuses.length] ?? "Need",
+    }));
+
+    const warmPalette = resolvePalette("mid-warm");
+    const warmHexes = new Set(
+      warmPalette.swatches.map((swatch) => swatch.hex.trim().toUpperCase()),
+    );
+
+    const expectedOffPalette = items.filter(
+      (item) => !warmHexes.has(item.colorHex.trim().toUpperCase()),
+    );
+
+    const result = findOffPaletteItems(items, warmPalette);
+
+    expect(expectedOffPalette.length).toBeGreaterThan(0);
+    expect(result).toEqual(expectedOffPalette);
+    expect(result.map((item) => item.id)).toEqual(
+      expectedOffPalette.map((item) => item.id),
+    );
+    expect(new Set(result.map((item) => item.status))).toEqual(
+      new Set(["Need", "Owned", "Upgrade"]),
+    );
+  });
+
+  it("distinguishes same-name swatches with different hexes (cool-olive vs warm-olive)", () => {
+    const coolOlive = getCatalogSwatch("cool-olive");
+    const warmOlive = getCatalogSwatch("warm-olive");
+
+    expect(coolOlive.name).toBe("Olive");
+    expect(warmOlive.name).toBe("Olive");
+    expect(coolOlive.hex).toBe("#555D4D");
+    expect(warmOlive.hex).toBe("#5D6142");
+
+    const midCoolPalette = resolvePalette("mid-cool");
+    const midWarmPalette = resolvePalette("mid-warm");
+
+    const coolOliveItem = makeItem({
+      id: "cool-olive-item",
+      colorName: coolOlive.name,
+      colorHex: coolOlive.hex,
+    });
+    const warmOliveItem = makeItem({
+      id: "warm-olive-item",
+      colorName: warmOlive.name,
+      colorHex: warmOlive.hex,
+    });
+
+    expect(isItemInPalette(coolOliveItem, midCoolPalette)).toBe(true);
+    expect(isItemInPalette(warmOliveItem, midCoolPalette)).toBe(false);
+    expect(
+      findOffPaletteItems([coolOliveItem, warmOliveItem], midCoolPalette),
+    ).toEqual([warmOliveItem]);
+
+    expect(isItemInPalette(warmOliveItem, midWarmPalette)).toBe(true);
+    expect(isItemInPalette(coolOliveItem, midWarmPalette)).toBe(false);
+    expect(
+      findOffPaletteItems([coolOliveItem, warmOliveItem], midWarmPalette),
+    ).toEqual([coolOliveItem]);
+  });
+
+  it("matches hexes case-insensitively and trims surrounding whitespace", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const item = makeItem({
+      colorName: "Navy",
+      colorHex: " #1e2a3a ",
+    });
+
+    expect(isItemInPalette(item, midCoolPalette)).toBe(true);
+    expect(findOffPaletteItems([item], midCoolPalette)).toEqual([]);
+
+    const customSwatchPalette = {
+      swatches: [{ name: "Navy", hex: "  #1e2a3a\t", role: "anchor" as const }],
+    };
+    expect(isItemInPalette({ colorHex: "#1E2A3A" }, customSwatchPalette)).toBe(
+      true,
+    );
+  });
+
+  it("matches strictly by hex regardless of custom or misleading colorName", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const navy = getCatalogSwatch("navy");
+
+    const renamedInPaletteItem = makeItem({
+      id: "renamed-in-palette",
+      colorName: "Custom Midnight",
+      colorHex: navy.hex,
+    });
+    const offPaletteHexWithPaletteName = makeItem({
+      id: "off-palette-hex",
+      colorName: navy.name,
+      colorHex: "#FF00AA",
+    });
+
+    expect(isItemInPalette(renamedInPaletteItem, midCoolPalette)).toBe(true);
+    expect(isItemInPalette(offPaletteHexWithPaletteName, midCoolPalette)).toBe(
+      false,
+    );
+    expect(
+      findOffPaletteItems(
+        [renamedInPaletteItem, offPaletteHexWithPaletteName],
+        midCoolPalette,
+      ),
+    ).toEqual([offPaletteHexWithPaletteName]);
+  });
+
+  it("flags items as off-palette when colorAppetite or mood tuning drops their swatches", () => {
+    const richPalette = resolvePalette("mid-cool", "rich");
+    const minimalPalette = resolvePalette("mid-cool", "minimal");
+
+    const dustyTeal = getCatalogSwatch("dusty-teal");
+    const burgundy = getCatalogSwatch("burgundy");
+    const slateBlue = getCatalogSwatch("slate-blue");
+
+    const firstAccentItem = makeItem({
+      id: "accent-1",
+      colorName: dustyTeal.name,
+      colorHex: dustyTeal.hex,
+    });
+    const secondAccentItem = makeItem({
+      id: "accent-2",
+      colorName: burgundy.name,
+      colorHex: burgundy.hex,
+    });
+    const thirdAccentItem = makeItem({
+      id: "accent-3",
+      colorName: slateBlue.name,
+      colorHex: slateBlue.hex,
+    });
+
+    const items = [firstAccentItem, secondAccentItem, thirdAccentItem];
+
+    expect(findOffPaletteItems(items, richPalette)).toEqual([]);
+    expect(findOffPaletteItems(items, minimalPalette)).toEqual([
+      secondAccentItem,
+      thirdAccentItem,
+    ]);
+
+    const pastelPalette = resolvePalette("mid-cool", "balanced", {
+      vibrancy: "pastel",
+      harmony: "balanced",
+    });
+    expect(isItemInPalette(firstAccentItem, pastelPalette)).toBe(false);
+    expect(findOffPaletteItems(items, pastelPalette)).toEqual(items);
+  });
+
+  it("returns an empty array for empty items and never mutates inputs", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    expect(findOffPaletteItems([], midCoolPalette)).toEqual([]);
+
+    const navy = getCatalogSwatch("navy");
+    const first = Object.freeze(
+      makeItem({
+        id: "frozen-1",
+        colorName: navy.name,
+        colorHex: " #1e2a3a ",
+        status: "Owned",
+      }),
+    );
+    const second = Object.freeze(
+      makeItem({
+        id: "frozen-2",
+        colorName: "Rust",
+        colorHex: "#A64B2A",
+        status: "Upgrade",
+      }),
+    );
+    const inputItems = Object.freeze([first, second]);
+    const snapshot = structuredClone([...inputItems]);
+
+    const result = findOffPaletteItems(inputItems, midCoolPalette);
+
+    expect(result).toEqual([second]);
+    expect(result).not.toBe(inputItems);
+    expect(inputItems).toEqual(snapshot);
+  });
+});
+
+describe("findClosestPaletteSwatch", () => {
+  it("matches perceptually closest swatches in OKLab (espresso -> dark brown over navy, cream -> soft white)", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const espresso = getCatalogSwatch("espresso");
+    const darkBrown = getCatalogSwatch("dark-brown");
+    const cream = getCatalogSwatch("cream");
+    const softWhite = getCatalogSwatch("soft-white");
+
+    const espressoMatch = findClosestPaletteSwatch(
+      { colorHex: espresso.hex },
+      midCoolPalette,
+    );
+    expect(espressoMatch?.hex).toBe(darkBrown.hex);
+    expect(espressoMatch?.name).toBe(darkBrown.name);
+
+    const creamMatch = findClosestPaletteSwatch(
+      { colorHex: ` ${cream.hex.toLowerCase()} ` },
+      midCoolPalette,
+    );
+    expect(creamMatch?.hex).toBe(softWhite.hex);
+    expect(creamMatch?.name).toBe(softWhite.name);
+  });
+
+  it("returns null for empty swatches, invalid item hexes, or palettes with no valid swatch hexes", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+
+    expect(
+      findClosestPaletteSwatch({ colorHex: "#1E2A3A" }, { swatches: [] }),
+    ).toBeNull();
+    expect(
+      findClosestPaletteSwatch({ colorHex: "navy" }, midCoolPalette),
+    ).toBeNull();
+    expect(
+      findClosestPaletteSwatch({ colorHex: "#12345" }, midCoolPalette),
+    ).toBeNull();
+    expect(
+      findClosestPaletteSwatch({ colorHex: "" }, midCoolPalette),
+    ).toBeNull();
+    expect(
+      findClosestPaletteSwatch(
+        { colorHex: "#1E2A3A" },
+        { swatches: [{ name: "Broken", hex: "not-a-hex", role: "anchor" }] },
+      ),
+    ).toBeNull();
+  });
+
+  it("breaks exact distance ties deterministically in favor of the earlier swatch", () => {
+    const firstBlack: ColorSwatch = {
+      name: "First Black",
+      hex: "#000000",
+      role: "anchor",
+    };
+    const duplicateBlack: ColorSwatch = {
+      name: "Second Black",
+      hex: "#000000",
+      role: "top",
+    };
+    const white: ColorSwatch = {
+      name: "White",
+      hex: "#FFFFFF",
+      role: "top",
+    };
+
+    expect(
+      findClosestPaletteSwatch(
+        { colorHex: "#000000" },
+        { swatches: [white, firstBlack, duplicateBlack] },
+      ),
+    ).toBe(firstBlack);
+
+    // Gray equidistant in lightness/chromacity: verify strict `<` keeps first tie winner.
+    const lowChannel: ColorSwatch = {
+      name: "Low",
+      hex: "#7F7F7F",
+      role: "anchor",
+    };
+    const sameChannel: ColorSwatch = {
+      name: "Low Duplicate",
+      hex: "#7F7F7F",
+      role: "top",
+    };
+    expect(
+      findClosestPaletteSwatch(
+        { colorHex: "#808080" },
+        { swatches: [lowChannel, sameChannel] },
+      ),
+    ).toBe(lowChannel);
+  });
+});
+
+describe("planNeedRecolor", () => {
+  it("targets only off-palette Need items in input order without mutating inputs", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const navy = getCatalogSwatch("navy");
+    const espresso = getCatalogSwatch("espresso");
+    const cream = getCatalogSwatch("cream");
+    const stone = getCatalogSwatch("stone");
+    const coolOlive = getCatalogSwatch("cool-olive");
+
+    const inPaletteNeed = Object.freeze(
+      makeItem({
+        id: "in-palette-need",
+        garmentType: "chinos",
+        colorName: navy.name,
+        colorHex: navy.hex,
+        status: "Need",
+      }),
+    );
+    const offPaletteOwned = Object.freeze(
+      makeItem({
+        id: "off-palette-owned",
+        garmentType: "chinos",
+        colorName: espresso.name,
+        colorHex: espresso.hex,
+        status: "Owned",
+      }),
+    );
+    const offPaletteNeedFirst = Object.freeze(
+      makeItem({
+        id: "off-palette-need-1",
+        title: `${espresso.name} Chinos`,
+        garmentType: "chinos",
+        colorName: espresso.name,
+        colorHex: espresso.hex,
+        status: "Need",
+      }),
+    );
+    const offPaletteUpgrade = Object.freeze(
+      makeItem({
+        id: "off-palette-upgrade",
+        garmentType: "chinos",
+        colorName: cream.name,
+        colorHex: cream.hex,
+        status: "Upgrade",
+      }),
+    );
+    const offPaletteNeedSecond = Object.freeze(
+      makeItem({
+        id: "off-palette-need-2",
+        title: "Goodfellow & Co Chinos in Cream",
+        garmentType: "chinos",
+        colorName: cream.name,
+        colorHex: cream.hex,
+        status: "Need",
+      }),
+    );
+
+    const inputItems = Object.freeze([
+      inPaletteNeed,
+      offPaletteOwned,
+      offPaletteNeedFirst,
+      offPaletteUpgrade,
+      offPaletteNeedSecond,
+    ]);
+    const snapshot = structuredClone([...inputItems]);
+
+    const plan = planNeedRecolor(inputItems, midCoolPalette);
+
+    expect(plan).toHaveLength(2);
+    expect(plan.map((change) => change.item.id)).toEqual([
+      "off-palette-need-1",
+      "off-palette-need-2",
+    ]);
+    // Highest-priority missing curated slots for chinos in mid-cool (skipping Navy already in-palette)
+    expect(plan[0]?.targetSwatch.hex).toBe(stone.hex);
+    expect(plan[0]?.nextTitle).toBe("Stone Chinos");
+    expect(plan[1]?.targetSwatch.hex).toBe(coolOlive.hex);
+    expect(plan[1]?.nextTitle).toBeUndefined();
+    for (const change of plan) {
+      expect(midCoolPalette.swatches).toContain(change.targetSwatch);
+    }
+    expect(inputItems).toEqual(snapshot);
+  });
+
+  it("skips off-palette Need items when swatches are empty or minimal swatch-only hex is invalid", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const invalidHexNeed = makeItem({
+      id: "invalid-hex-need",
+      colorName: "Mystery",
+      colorHex: "invalid",
+      status: "Need",
+    });
+
+    expect(
+      planNeedRecolor([invalidHexNeed], { swatches: midCoolPalette.swatches }),
+    ).toEqual([]);
+    expect(
+      planNeedRecolor(
+        [makeItem({ id: "valid-off", colorHex: "#FF00AA", status: "Need" })],
+        { swatches: [] },
+      ),
+    ).toEqual([]);
+  });
+
+  it("updates only exact default color-prefixed titles and preserves custom titles", () => {
+    const warmEarth = resolvePalette("mid-warm");
+    const navy = getCatalogSwatch("navy");
+    const lightBlue = getCatalogSwatch("light-blue");
+
+    const defaultTitledTee = makeItem({
+      id: "default-tee",
+      title: "Navy Crewneck Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+    const customTitledTee = makeItem({
+      id: "custom-tee",
+      title: "Goodfellow & Co Crewneck tee in Navy",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: lightBlue.name,
+      colorHex: lightBlue.hex,
+      status: "Need",
+    });
+
+    const plan = planNeedRecolor(
+      [defaultTitledTee, customTitledTee],
+      warmEarth,
+    );
+    expect(plan).toHaveLength(2);
+    expect(plan[0]?.nextTitle).toBe(
+      `${plan[0]?.targetSwatch.name} Crewneck Tee`,
+    );
+    expect(plan[1]?.nextTitle).toBeUndefined();
+  });
+});
+
+describe("useWardrobeStore recolorItems", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    vi.restoreAllMocks();
+  });
+
+  it("updates only colorName and colorHex for matching item IDs and preserves all other fields", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+
+    let firstId = "";
+    let secondId = "";
+    act(() => {
+      firstId = result.current.addItem({
+        title: "Custom Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Espresso",
+        colorHex: "#3B261D",
+        season: "Cold",
+        status: "Need",
+        notes: "Slim tapered fit",
+      }).id;
+      secondId = result.current.addItem({
+        title: "Owned OCBD",
+        category: "Base Tops",
+        garmentType: "ocbd",
+        colorName: "Cream",
+        colorHex: "#EAE2D0",
+        season: "Warm",
+        status: "Owned",
+        notes: "Keep as is",
+      }).id;
+    });
+
+    act(() => {
+      result.current.recolorItems([
+        {
+          id: firstId,
+          colorName: "Dark Brown",
+          colorHex: "#4A372D",
+          title: "Dark Brown Chinos",
+        },
+        { id: "missing-id", colorName: "Navy", colorHex: "#1E2A3A" },
+      ]);
+    });
+
+    const updatedFirst = result.current.state.items.find(
+      (item) => item.id === firstId,
+    );
+    const untouchedSecond = result.current.state.items.find(
+      (item) => item.id === secondId,
+    );
+
+    expect(updatedFirst).toEqual({
+      id: firstId,
+      title: "Dark Brown Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Dark Brown",
+      colorHex: "#4A372D",
+      season: "Cold",
+      status: "Need",
+      notes: "Slim tapered fit",
+    });
+    expect(untouchedSecond).toEqual({
+      id: secondId,
+      title: "Owned OCBD",
+      category: "Base Tops",
+      garmentType: "ocbd",
+      colorName: "Cream",
+      colorHex: "#EAE2D0",
+      season: "Warm",
+      status: "Owned",
+      notes: "Keep as is",
+    });
+  });
+
+  it("no-ops on empty updates or unmatched IDs without rewriting localStorage", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+
+    act(() => {
+      result.current.loadStarterCapsule("mid-cool");
+    });
+
+    const initialItems = result.current.state.items;
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+
+    act(() => {
+      result.current.recolorItems([]);
+      result.current.recolorItems([
+        { id: "non-existent", colorName: "Navy", colorHex: "#1E2A3A" },
+      ]);
+    });
+
+    expect(result.current.state.items).toBe(initialItems);
+    expect(setItemSpy).not.toHaveBeenCalled();
+  });
+
+  it("respects persistenceBlocked when storage failed to load", () => {
+    const corrupt = "{corrupt-json";
+    window.localStorage.setItem(STORAGE_KEY, corrupt);
+
+    const { result } = renderHook(() => useWardrobeStore());
+    expect(result.current.persistenceBlocked).toBe(true);
+
+    let addedId = "";
+    act(() => {
+      addedId = result.current.addItem({
+        title: "Need Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Cream",
+        colorHex: "#EAE2D0",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      }).id;
+    });
+
+    act(() => {
+      result.current.recolorItems([
+        { id: addedId, colorName: "Soft White", colorHex: "#EFEDE8" },
+      ]);
+    });
+
+    expect(
+      result.current.state.items.find((item) => item.id === addedId)?.colorHex,
+    ).toBe("#EFEDE8");
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(corrupt);
+  });
+});
+
+describe("suggestOffPaletteReplacement", () => {
+  it("never suggests Pine Green for menswear jeans (Need or Owned) and skips covered slots for Need", () => {
+    const classicCool = resolvePalette("mid-cool");
+    const forestGreen = getCatalogSwatch("forest-green");
+    const navy = getCatalogSwatch("navy");
+
+    const needJeans = makeItem({
+      id: "need-jeans",
+      title: "Forest Green Jeans",
+      garmentType: "jeans",
+      colorName: forestGreen.name,
+      colorHex: forestGreen.hex,
+      status: "Need",
+    });
+
+    const needSuggestion = suggestOffPaletteReplacement(
+      needJeans,
+      classicCool,
+      [],
+      { wardrobeTrack: "menswear" },
+    );
+    expect(needSuggestion?.reason).toBe("curated-need");
+    expect(needSuggestion?.swatch.name).toBe("Navy");
+    expect(needSuggestion?.nextTitle).toBe("Navy Jeans");
+
+    const ownedNavyJeans = makeItem({
+      id: "owned-navy-jeans",
+      title: "Navy Jeans",
+      garmentType: "jeans",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Owned",
+    });
+    const secondNeedSuggestion = suggestOffPaletteReplacement(
+      needJeans,
+      classicCool,
+      [ownedNavyJeans, needJeans],
+      { wardrobeTrack: "menswear" },
+    );
+    expect(secondNeedSuggestion?.reason).toBe("curated-need");
+    expect(secondNeedSuggestion?.swatch.name).toBe("Charcoal");
+    expect(secondNeedSuggestion?.nextTitle).toBe("Charcoal Jeans");
+
+    const customOwnedJeans = makeItem({
+      id: "owned-forest-jeans",
+      title: "Goodfellow & Co Jeans in Forest Green",
+      garmentType: "jeans",
+      colorName: forestGreen.name,
+      colorHex: forestGreen.hex,
+      status: "Owned",
+    });
+    const ownedSuggestion = suggestOffPaletteReplacement(
+      customOwnedJeans,
+      classicCool,
+      [customOwnedJeans],
+      { wardrobeTrack: "menswear" },
+    );
+    expect(ownedSuggestion?.reason).toBe("closest-match");
+    expect(ownedSuggestion?.swatch.name).not.toBe("Pine Green");
+    expect(["Navy", "Charcoal", "Stone"]).toContain(
+      ownedSuggestion?.swatch.name,
+    );
+    expect(ownedSuggestion?.nextTitle).toBeUndefined();
+  });
+});

@@ -1,6 +1,9 @@
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   RefreshCw,
@@ -8,6 +11,7 @@ import {
   Upload,
 } from "lucide-react";
 import { type ChangeEvent, useId, useRef, useState } from "react";
+import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
@@ -26,8 +30,10 @@ import {
 import { PALETTES, resolvePalette } from "@/data/palettes";
 import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
+import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
+import { findOffPaletteItems, planNeedRecolor } from "@/lib/paletteCohesion";
 import { recommendPalette } from "@/lib/paletteRecommender";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
@@ -47,6 +53,7 @@ import {
   type ColorSwatch,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
+  type ItemStatus,
   type PaletteId,
   type PaletteMoodTuning,
   type ReferenceProfile,
@@ -54,6 +61,7 @@ import {
   type SizableCategory,
   type StarterRoutine,
   type SwatchRole,
+  type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
 
@@ -64,6 +72,10 @@ export interface ReferenceViewProps {
   onSyncRoutine: (routine: StarterRoutine) => void;
   onExportJson: () => string;
   onImportJson: (raw: string) => ValidationResult;
+  onSelectItem?:
+    | ((item: WardrobeItem, triageQueueIds?: readonly string[]) => void)
+    | undefined;
+  onRecolorItems?: ((updates: readonly ItemColorUpdate[]) => void) | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
   storageSync?: StorageSyncController;
 }
@@ -93,6 +105,13 @@ const SIZING_NOTES_PLACEHOLDERS_BY_TRACK: Record<WardrobeTrack, string> = {
 
 const SOCKS_HOSIERY_PLACEHOLDER =
   "e.g., Charcoal/navy merino crew; sheer black tights; no-show for sneakers/flats...";
+
+const OFF_PALETTE_STATUS_ORDER: readonly ItemStatus[] = [
+  "Owned",
+  "Upgrade",
+  "Need",
+];
+const MAX_OFF_PALETTE_SWATCH_DOTS = 6;
 
 const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
   { role: "anchor", label: "Anchors" },
@@ -149,6 +168,8 @@ export function ReferenceView({
   onSyncRoutine,
   onExportJson,
   onImportJson,
+  onSelectItem,
+  onRecolorItems,
   storageSync,
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
@@ -162,6 +183,11 @@ export function ReferenceView({
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
   const [reseedConfirmed, setReseedConfirmed] = useState(false);
   const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
+  const [offPaletteOpen, setOffPaletteOpen] = useState(false);
+  const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
+  const [offPaletteStatusFilter, setOffPaletteStatusFilter] = useState<
+    "All" | ItemStatus
+  >("All");
 
   const totalItemCount = state.items.length;
   const ownedItemCount = state.items.filter(
@@ -196,6 +222,54 @@ export function ReferenceView({
     activeColorAppetite,
     activeTuning,
   );
+  const activeTrack = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const offPaletteItems = findOffPaletteItems(state.items, activePalette);
+  const needRecolorPlan = planNeedRecolor(state.items, activePalette, {
+    colorAppetite: activeColorAppetite,
+    tuning: activeTuning,
+    wardrobeTrack: activeTrack,
+  });
+  const offPalettePanelId = `${fieldIdPrefix}-off-palette-panel`;
+  const offPaletteSwatches: string[] = [];
+  const seenOffPaletteHexes = new Set<string>();
+  const offPaletteStatusCounts: Record<ItemStatus, number> = {
+    Need: 0,
+    Owned: 0,
+    Upgrade: 0,
+  };
+  for (const item of offPaletteItems) {
+    offPaletteStatusCounts[item.status] += 1;
+    const normalizedHex = item.colorHex.trim().toUpperCase();
+    if (!seenOffPaletteHexes.has(normalizedHex)) {
+      seenOffPaletteHexes.add(normalizedHex);
+      offPaletteSwatches.push(item.colorHex);
+    }
+  }
+  const presentOffPaletteStatuses = OFF_PALETTE_STATUS_ORDER.filter(
+    (status) => offPaletteStatusCounts[status] > 0,
+  );
+  const offPaletteBreakdown = presentOffPaletteStatuses
+    .map((status) => `${offPaletteStatusCounts[status]} ${status}`)
+    .join(" · ");
+  const effectiveOffPaletteStatusFilter =
+    offPaletteStatusFilter !== "All" &&
+    offPaletteStatusCounts[offPaletteStatusFilter] > 0
+      ? offPaletteStatusFilter
+      : "All";
+  const filteredOffPaletteItems =
+    effectiveOffPaletteStatusFilter === "All"
+      ? offPaletteItems
+      : offPaletteItems.filter(
+          (item) => item.status === effectiveOffPaletteStatusFilter,
+        );
+  const visibleOffPaletteSwatches = offPaletteSwatches.slice(
+    0,
+    MAX_OFF_PALETTE_SWATCH_DOTS,
+  );
+  const overflowOffPaletteSwatchCount = Math.max(
+    0,
+    offPaletteSwatches.length - MAX_OFF_PALETTE_SWATCH_DOTS,
+  );
   const savedGuideAnswers = state.profile.paletteGuideAnswers;
   const savedRecommendation = savedGuideAnswers
     ? recommendPalette(
@@ -206,7 +280,6 @@ export function ReferenceView({
         activeTuning,
       )
     : null;
-  const activeTrack = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const activeSearchEngine =
     state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE;
   const sizePlaceholders = getCategorySizePlaceholders(activeTrack);
@@ -513,6 +586,301 @@ export function ReferenceView({
             </AlertDialogContent>
           </AlertDialog>
         </div>
+
+        {offPaletteItems.length > 0 ? (
+          <div className="mt-3 rounded-lg border border-hairline bg-canvas/60">
+            <button
+              type="button"
+              aria-expanded={offPaletteOpen}
+              aria-controls={offPalettePanelId}
+              onClick={() => setOffPaletteOpen((prev) => !prev)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-muted/50 sm:px-4"
+            >
+              <span className="min-w-0 space-y-1">
+                <span className="block text-xs font-medium text-ink">
+                  {offPaletteItems.length}{" "}
+                  {offPaletteItems.length === 1 ? "item" : "items"} outside{" "}
+                  {activePalette.name}
+                </span>
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center gap-1"
+                  >
+                    {visibleOffPaletteSwatches.map((hex) => (
+                      <span
+                        key={hex}
+                        className="h-3.5 w-3.5 rounded-full border border-ink/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    {overflowOffPaletteSwatchCount > 0 ? (
+                      <span className="text-2xs font-medium text-ink-muted">
+                        +{overflowOffPaletteSwatchCount}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-ink-muted">
+                    {offPaletteBreakdown}
+                  </span>
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span>{offPaletteOpen ? "Hide" : "Review"}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform",
+                    offPaletteOpen && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+
+            {offPaletteOpen ? (
+              <div
+                id={offPalettePanelId}
+                className="border-t border-hairline px-3.5 py-3 sm:px-4"
+              >
+                <p className="text-xs leading-relaxed text-ink-muted">
+                  {onSelectItem
+                    ? "Items stay untouched when you switch palettes. Select any piece to re-color it or mark it Upgrade."
+                    : "Items stay untouched when you switch palettes."}
+                </p>
+
+                {presentOffPaletteStatuses.length > 1 ? (
+                  <fieldset className="mt-3 flex flex-wrap gap-1.5 border-0 p-0">
+                    <legend className="sr-only">
+                      Filter off-palette items by status
+                    </legend>
+                    <button
+                      type="button"
+                      aria-pressed={effectiveOffPaletteStatusFilter === "All"}
+                      onClick={() => setOffPaletteStatusFilter("All")}
+                      className={cn(
+                        "inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium transition-colors",
+                        effectiveOffPaletteStatusFilter === "All"
+                          ? "border-ink bg-surface-muted text-ink"
+                          : "border-hairline bg-surface text-ink-muted hover:text-ink",
+                      )}
+                    >
+                      All ({offPaletteItems.length})
+                    </button>
+                    {presentOffPaletteStatuses.map((status) => {
+                      const isActive =
+                        effectiveOffPaletteStatusFilter === status;
+                      return (
+                        <button
+                          key={status}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => setOffPaletteStatusFilter(status)}
+                          className={cn(
+                            "inline-flex min-h-11 items-center rounded-lg border px-3 text-xs font-medium transition-colors",
+                            isActive
+                              ? "border-ink bg-surface-muted text-ink"
+                              : "border-hairline bg-surface text-ink-muted hover:text-ink",
+                          )}
+                        >
+                          {status} ({offPaletteStatusCounts[status]})
+                        </button>
+                      );
+                    })}
+                  </fieldset>
+                ) : null}
+
+                {needRecolorPlan.length > 0 && onRecolorItems ? (
+                  <div className="mt-3">
+                    <AlertDialog
+                      open={recolorDialogOpen}
+                      onOpenChange={setRecolorDialogOpen}
+                    >
+                      <AlertDialogTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                        >
+                          Update {needRecolorPlan.length} unbought Need{" "}
+                          {needRecolorPlan.length === 1 ? "piece" : "pieces"} to{" "}
+                          {activePalette.name}
+                        </button>
+                      </AlertDialogTrigger>
+
+                      <AlertDialogContent className="sm:max-w-lg">
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Update {needRecolorPlan.length} unbought Need{" "}
+                            {needRecolorPlan.length === 1 ? "piece" : "pieces"}{" "}
+                            to {activePalette.name}?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Assigns each unbought Need piece the
+                            highest-priority missing color for its style in{" "}
+                            {activePalette.name}. Default color-prefixed titles
+                            update to match, while custom titles, Owned and
+                            Upgrade pieces, and notes stay untouched.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+
+                        <ul className="mt-3 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-hairline bg-canvas/60 p-2.5">
+                          {needRecolorPlan.map((change) => (
+                            <li
+                              key={change.item.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-2 text-xs"
+                            >
+                              <span className="min-w-0 truncate font-medium text-ink">
+                                {change.item.title}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1.5 text-ink-muted">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                                    style={{
+                                      backgroundColor: change.item.colorHex,
+                                    }}
+                                  />
+                                  <span>{change.item.colorName}</span>
+                                </span>
+                                <ArrowRight
+                                  className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                  aria-hidden="true"
+                                />
+                                <span className="sr-only">to</span>
+                                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                                    style={{
+                                      backgroundColor: change.targetSwatch.hex,
+                                    }}
+                                  />
+                                  <span>{change.targetSwatch.name}</span>
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() =>
+                              onRecolorItems(
+                                needRecolorPlan.map(
+                                  ({ item, targetSwatch, nextTitle }) => ({
+                                    id: item.id,
+                                    colorName: targetSwatch.name,
+                                    colorHex: targetSwatch.hex,
+                                    ...(nextTitle !== undefined
+                                      ? { title: nextTitle }
+                                      : {}),
+                                  }),
+                                ),
+                              )
+                            }
+                          >
+                            Update Need items
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                ) : null}
+
+                <div className="mt-3 max-h-96 overflow-y-auto pr-0.5">
+                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {filteredOffPaletteItems.map((item) => {
+                      const statusBadge =
+                        item.status === "Owned" ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-muted px-2 py-0.5 text-2xs font-medium text-ink">
+                            <Check
+                              className="h-3 w-3 shrink-0"
+                              aria-hidden="true"
+                            />
+                            <span>Owned</span>
+                          </span>
+                        ) : item.status === "Upgrade" ? (
+                          <span className="rounded-full border border-ink/25 bg-surface px-2 py-0.5 text-2xs font-medium text-ink">
+                            Upgrade
+                          </span>
+                        ) : (
+                          <span className="rounded-full border border-dashed border-hairline bg-canvas px-2 py-0.5 text-2xs font-medium text-ink-muted">
+                            Need
+                          </span>
+                        );
+
+                      const rowContent = (
+                        <>
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <span
+                              aria-hidden="true"
+                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas p-1"
+                            >
+                              <GarmentIllustration
+                                garmentType={item.garmentType}
+                                fillHex={item.colorHex}
+                              />
+                            </span>
+                            <span className="min-w-0">
+                              <span className="block truncate text-sm font-medium text-ink">
+                                {item.title}
+                              </span>
+                              <span className="mt-0.5 flex items-center gap-1.5">
+                                <span
+                                  aria-hidden="true"
+                                  className="h-3 w-3 shrink-0 rounded-full border border-ink/15"
+                                  style={{ backgroundColor: item.colorHex }}
+                                />
+                                <span className="truncate text-xs text-ink-muted">
+                                  {item.colorName}
+                                </span>
+                              </span>
+                            </span>
+                          </span>
+                          <span className="flex shrink-0 items-center gap-1.5">
+                            {statusBadge}
+                            {onSelectItem ? (
+                              <ChevronRight
+                                className="h-4 w-4 shrink-0 text-ink-muted"
+                                aria-hidden="true"
+                              />
+                            ) : null}
+                          </span>
+                        </>
+                      );
+
+                      return (
+                        <li key={item.id}>
+                          {onSelectItem ? (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onSelectItem(
+                                  item,
+                                  filteredOffPaletteItems.map(
+                                    (entry) => entry.id,
+                                  ),
+                                )
+                              }
+                              className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+                            >
+                              {rowContent}
+                            </button>
+                          ) : (
+                            <div className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2">
+                              {rowContent}
+                            </div>
+                          )}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-5">
           <PaletteRecommender
