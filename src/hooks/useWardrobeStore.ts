@@ -6,7 +6,9 @@ import {
   createDefaultState,
   exportStateJson,
   importStateJson,
+  LEGACY_STORAGE_KEY,
   loadAppState,
+  RESET_GENERATION_KEY,
   type SaveResult,
   STORAGE_KEY,
   saveAppState,
@@ -43,18 +45,43 @@ interface StoreInternalState {
   preservedLoadError: string | null;
   persistenceBlocked: boolean;
   shouldPersist: boolean;
-  knownResetGeneration: number;
+  knownResetGeneration: string | null;
   hasPersistedOrLoaded: boolean;
 }
 
-let currentResetGeneration = 0;
+function readResetGeneration(): string | null {
+  try {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    return window.localStorage.getItem(RESET_GENERATION_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function writeNextResetGeneration(): string | null {
+  const next = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  try {
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(RESET_GENERATION_KEY, next);
+      return next;
+    }
+  } catch {
+    // Best-effort: wardrobe keys are already cleared; fall back to null.
+  }
+  return null;
+}
 
 function hasSavedStorageKey(): boolean | null {
   try {
     if (typeof window === "undefined") {
       return null;
     }
-    return window.localStorage.getItem(STORAGE_KEY) !== null;
+    return (
+      window.localStorage.getItem(STORAGE_KEY) !== null ||
+      window.localStorage.getItem(LEGACY_STORAGE_KEY) !== null
+    );
   } catch {
     return null;
   }
@@ -88,10 +115,10 @@ type StoreAction =
   | { type: "DELETE_ITEM"; id: string }
   | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
   | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
-  | { type: "IMPORT_STATE"; state: AppState; generation: number }
+  | { type: "IMPORT_STATE"; state: AppState; generation: string | null }
   | { type: "CLEAR_STORAGE_ERROR" }
   | { type: "RESOLVE_LOAD_ERROR" }
-  | { type: "RESET_ALL_DATA"; generation: number }
+  | { type: "RESET_ALL_DATA"; generation: string | null }
   | { type: "SET_STORAGE_ERROR"; error: string }
   | { type: "MARK_PERSISTED" };
 
@@ -113,7 +140,7 @@ function initStore(): StoreInternalState {
     preservedLoadError: storageError,
     persistenceBlocked: storageError !== null,
     shouldPersist: false,
-    knownResetGeneration: currentResetGeneration,
+    knownResetGeneration: readResetGeneration(),
     hasPersistedOrLoaded:
       storageError === null && hasSavedStorageKey() === true,
   };
@@ -381,13 +408,17 @@ export function useWardrobeStore() {
       return;
     }
     const handleStorageChange = (event: StorageEvent) => {
-      if (
-        (event.key === STORAGE_KEY || event.key === null) &&
-        event.newValue === null
-      ) {
+      const resetKeyChanged =
+        event.key === RESET_GENERATION_KEY && event.newValue !== null;
+      const wardrobeKeyCleared =
+        (event.key === STORAGE_KEY ||
+          event.key === LEGACY_STORAGE_KEY ||
+          event.key === null) &&
+        event.newValue === null;
+      if (resetKeyChanged || wardrobeKeyCleared) {
         dispatch({
           type: "RESET_ALL_DATA",
-          generation: currentResetGeneration,
+          generation: readResetGeneration(),
         });
       }
     };
@@ -402,13 +433,15 @@ export function useWardrobeStore() {
       return;
     }
 
-    // Prevent a stale tab/hook with pre-reset state from writing its old
-    // wardrobe back to localStorage after another tab or hook reset it.
+    // Prevent a stale tab/realm with pre-reset state from writing its old
+    // wardrobe back to localStorage after another tab reset it (even if the
+    // other tab already started a fresh wardrobe).
+    const persistedGeneration = readResetGeneration();
     if (
-      store.knownResetGeneration !== currentResetGeneration ||
+      persistedGeneration !== store.knownResetGeneration ||
       (store.hasPersistedOrLoaded && hasSavedStorageKey() === false)
     ) {
-      dispatch({ type: "RESET_ALL_DATA", generation: currentResetGeneration });
+      dispatch({ type: "RESET_ALL_DATA", generation: persistedGeneration });
       return;
     }
 
@@ -530,7 +563,7 @@ export function useWardrobeStore() {
       dispatch({
         type: "IMPORT_STATE",
         state: result.state,
-        generation: currentResetGeneration,
+        generation: readResetGeneration(),
       });
     }
     return result;
@@ -574,8 +607,8 @@ export function useWardrobeStore() {
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
       return result;
     }
-    currentResetGeneration += 1;
-    dispatch({ type: "RESET_ALL_DATA", generation: currentResetGeneration });
+    const nextGeneration = writeNextResetGeneration();
+    dispatch({ type: "RESET_ALL_DATA", generation: nextGeneration });
     return result;
   }, []);
 

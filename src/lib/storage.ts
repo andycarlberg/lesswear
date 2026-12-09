@@ -53,6 +53,7 @@ import {
 // Versioning lives inside payload `schemaVersion`, not the storage key.
 export const STORAGE_KEY = "lesswear:state";
 export const LEGACY_STORAGE_KEY = "lesswear:state:v1";
+export const RESET_GENERATION_KEY = "lesswear:resetGeneration";
 
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
 const VALID_CATEGORIES = new Set<string>(GARMENT_CATEGORIES);

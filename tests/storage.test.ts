@@ -18,6 +18,7 @@ import {
   importStateJson,
   LEGACY_STORAGE_KEY,
   loadAppState,
+  RESET_GENERATION_KEY,
   STORAGE_KEY,
   saveAppState,
   validateAppState,
@@ -1420,7 +1421,7 @@ describe("useWardrobeStore", () => {
     expect(resetResult).toEqual({ ok: true });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
-    expect(window.localStorage.length).toBe(0);
+    expect(window.localStorage.getItem(RESET_GENERATION_KEY)).not.toBeNull();
 
     const expectedDefault = createDefaultState();
     expect(result.current.state).toEqual(expectedDefault);
@@ -1621,6 +1622,69 @@ describe("useWardrobeStore", () => {
       );
     });
     expect(tabB.result.current.state).toEqual(createDefaultState());
+  });
+
+  it("prevents separate JS realms (tabs) from restoring cleared legacy-only or re-seeded wardrobes", async () => {
+    // Case A: Both realms load only LEGACY_STORAGE_KEY; realm A resets; realm B mutates.
+    const v1Raw = readStorageFixture("v1-legacy-palette.json");
+    window.localStorage.setItem(LEGACY_STORAGE_KEY, v1Raw);
+
+    vi.resetModules();
+    const realmAModule = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmBModule = await import("@/hooks/useWardrobeStore");
+
+    const realmA = renderHook(() => realmAModule.useWardrobeStore());
+    const realmB = renderHook(() => realmBModule.useWardrobeStore());
+    expect(realmB.result.current.state.items.length).toBeGreaterThan(0);
+
+    act(() => {
+      realmA.result.current.resetAllData();
+    });
+    expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+
+    const legacyItemId = realmB.result.current.state.items[0]?.id;
+    expect(legacyItemId).toBeDefined();
+    if (legacyItemId) {
+      act(() => {
+        realmB.result.current.setItemStatus(legacyItemId, "Owned");
+      });
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
+    expect(realmB.result.current.state).toEqual(createDefaultState());
+
+    // Case B: Realm A resets AND immediately saves a fresh wardrobe before Realm B observes any storage event.
+    window.localStorage.clear();
+    const initialState = makeSampleState();
+    window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+
+    vi.resetModules();
+    const realmA2Module = await import("@/hooks/useWardrobeStore");
+    vi.resetModules();
+    const realmB2Module = await import("@/hooks/useWardrobeStore");
+
+    const realmA2 = renderHook(() => realmA2Module.useWardrobeStore());
+    const realmB2 = renderHook(() => realmB2Module.useWardrobeStore());
+
+    act(() => {
+      realmA2.result.current.resetAllData();
+    });
+    act(() => {
+      realmA2.result.current.loadStarterCapsule("mid-warm");
+    });
+    const freshPersisted = window.localStorage.getItem(STORAGE_KEY);
+    expect(freshPersisted).toContain("mid-warm");
+
+    const oldItemId = initialState.items[0]?.id;
+    expect(oldItemId).toBeDefined();
+    if (oldItemId) {
+      act(() => {
+        realmB2.result.current.setItemStatus(oldItemId, "Owned");
+      });
+    }
+    // Realm B2 must not overwrite Realm A2's fresh wardrobe
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(freshPersisted);
+    expect(realmB2.result.current.state).toEqual(createDefaultState());
   });
 });
 
