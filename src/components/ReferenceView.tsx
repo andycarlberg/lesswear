@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  Coffee,
   Copy,
   Download,
   RefreshCw,
@@ -16,6 +17,7 @@ import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
+import { SUPPORT_URL } from "@/components/SiteFooter";
 import { StorageSyncSection } from "@/components/StorageSyncSection";
 import {
   AlertDialog,
@@ -1656,6 +1658,37 @@ export function ReferenceView({
           </div>
         </section>
       ) : null}
+
+      <section
+        aria-labelledby={`${fieldIdPrefix}-support-heading`}
+        className="rounded-xl border border-hairline bg-surface p-5 sm:p-6"
+      >
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2
+              id={`${fieldIdPrefix}-support-heading`}
+              className="text-base font-semibold tracking-tight text-ink"
+            >
+              Support Lesswear
+            </h2>
+            <p className="mt-1 text-sm text-ink-muted">
+              Lesswear is free and open source, with no accounts or tracking. If
+              it has been useful, you can chip in toward domain and hosting
+              costs.
+            </p>
+          </div>
+
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+          >
+            <Coffee className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Buy me a coffee</span>
+          </a>
+        </div>
+      </section>
     </div>
   );
 }

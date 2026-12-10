@@ -261,7 +261,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
 
     const footer = screen.getByRole("contentinfo");
     const footerLinks = within(footer).getAllByRole("link");
-    expect(footerLinks).toHaveLength(3);
+    expect(footerLinks).toHaveLength(4);
     for (const link of footerLinks) {
       expect(link.classList.contains("min-h-11")).toBe(true);
     }
@@ -281,7 +281,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
 
     const footer = screen.getByRole("contentinfo");
     const footerLinks = within(footer).getAllByRole("link");
-    expect(footerLinks).toHaveLength(3);
+    expect(footerLinks).toHaveLength(4);
     for (const link of footerLinks) {
       expect(link.classList.contains("min-h-11")).toBe(true);
     }
