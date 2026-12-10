@@ -65,3 +65,6 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 - **Understated first-visit framing:** Keep onboarding Step 1 free of marketing hero clutter, feature grids, or modal tours—pair a single-line plain trust summary and a compact, non-interactive 3-card `What you're building` preview (`Owned`, `Need`, `Upgrade` synced to the selected track and palette) with a quiet top-level `About · Privacy · GitHub` footer outside `<main>`, and route deeper explanation to `public/about.html`.
 - **Self-contained, non-precached public pages:** Keep `public/about.html` and `public/og-image.png` aligned with the warm-paper editorial palette (`#F7F6F3` / `#1F2428` / `#E2DFD7`) and plain layperson wardrobe copy, without leaking `legal/privacy.html` (official-instance-only via `build:site`) into `public/` or adding non-app assets to the offline SW precache.
 
+## Issue #55 Notes (Garment Wear Purpose)
+- **Derived read-only dress-tier guidance:** Compute `Wear for:` solely at display time from `(garmentType, wardrobeTrack)` inside `ItemDetailSheet`'s preview card—never persist per-item dress tiers in `SCHEMA_VERSION`, add an editable tier control, or surface `Wear for:` badges on `WardrobeView` grid cards, onboarding previews, or Markdown shopping exports.
+

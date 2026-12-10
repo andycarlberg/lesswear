@@ -23,6 +23,7 @@ import type {
   WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
+import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
   recommendNextColorForGarment,
@@ -337,6 +338,10 @@ export function ItemDetailSheet({
     );
   const trimmedColorLabel = draft.colorName.trim();
   const savedCategorySize = getCategorySize(categorySizes, draft.category);
+  const wearPurposeSummary = formatGarmentDressTiers(
+    draft.garmentType,
+    wardrobeTrack,
+  );
   const showItemSearch = shouldShowItemSearch(isEditMode, draft.status);
   const itemSearchUrl = showItemSearch
     ? buildItemSearchUrl(
@@ -666,6 +671,12 @@ export function ItemDetailSheet({
                   </span>
                 </p>
               ) : null}
+              <p className="mt-1 text-center text-xs text-ink-muted">
+                <span>Wear for: </span>
+                <span className="font-medium text-ink">
+                  {wearPurposeSummary}
+                </span>
+              </p>
               {itemSearchUrl !== null ? (
                 <a
                   href={itemSearchUrl}

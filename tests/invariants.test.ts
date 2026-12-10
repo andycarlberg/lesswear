@@ -32,6 +32,11 @@ import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
 import {
+  DRESS_TIER_LABEL_BY_TIER,
+  formatGarmentDressTiers,
+  getGarmentDressTiers,
+} from "../src/lib/garmentPurpose";
+import {
   getDefaultSeasonForGarment,
   recommendNextColorForGarment,
 } from "../src/lib/itemDefaults";
@@ -61,6 +66,7 @@ import {
   getDressTierOptions,
   getGarmentPools,
   summarizeStarterCapsule,
+  TIER_COVERAGE_OPTIONS,
 } from "../src/lib/scheduleSizing";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
@@ -7305,5 +7311,225 @@ describe("hard reset and async-race boundaries (#48)", () => {
     expect(confirmButton.disabled).toBe(false);
     fireEvent.click(confirmButton);
     expect(onResetAllData).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("garment dress-tier purpose invariants (#55)", () => {
+  it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
+    expect(GARMENT_TYPES).toHaveLength(53);
+    expect(
+      DRESS_TIER_OPTIONS.map((option) => [option.value, option.label]),
+    ).toEqual(Object.entries(DRESS_TIER_LABEL_BY_TIER));
+
+    const tierIndexByValue = new Map(
+      DRESS_TIERS.map((tier, index) => [tier, index]),
+    );
+    const activeCoverages = TIER_COVERAGE_OPTIONS.map(
+      (option) => option.value,
+    ).filter((coverage) => coverage !== "never");
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const garmentType of GARMENT_TYPES) {
+        const tiers = getGarmentDressTiers(garmentType, track);
+        expect(tiers.length).toBeGreaterThan(0);
+        expect(new Set(tiers).size).toBe(tiers.length);
+
+        let previousIndex = -1;
+        for (const tier of tiers) {
+          const index = tierIndexByValue.get(tier);
+          expect(index).toBeDefined();
+          if (index !== undefined) {
+            expect(index).toBeGreaterThan(previousIndex);
+            previousIndex = index;
+          }
+        }
+
+        const expectedFormatted = tiers
+          .map((tier) => DRESS_TIER_LABEL_BY_TIER[tier])
+          .join(", ");
+        expect(formatGarmentDressTiers(garmentType, track)).toBe(
+          expectedFormatted,
+        );
+      }
+
+      for (const tier of DRESS_TIERS) {
+        for (const climate of CLIMATES) {
+          for (const coverage of activeCoverages) {
+            const routine: StarterRoutine = {
+              climate,
+              coverage: {
+                lounge: tier === "lounge" ? coverage : "never",
+                everyday: tier === "everyday" ? coverage : "never",
+                "smart-casual": tier === "smart-casual" ? coverage : "never",
+                "business-casual":
+                  tier === "business-casual" ? coverage : "never",
+                formal: tier === "formal" ? coverage : "never",
+              },
+            };
+            const counts = computeStarterCounts(routine, track);
+            for (const garmentType of GARMENT_TYPES) {
+              if (counts[garmentType] > 0) {
+                expect(
+                  getGarmentDressTiers(garmentType, track),
+                  `${track}/${climate}/${tier}/${coverage} seeded ${garmentType}`,
+                ).toContain(tier);
+              }
+            }
+          }
+        }
+
+        const fourSeasonMaxRoutine: StarterRoutine = {
+          climate: "four-season",
+          coverage: {
+            lounge: tier === "lounge" ? "2-weeks" : "never",
+            everyday: tier === "everyday" ? "2-weeks" : "never",
+            "smart-casual": tier === "smart-casual" ? "2-weeks" : "never",
+            "business-casual": tier === "business-casual" ? "2-weeks" : "never",
+            formal: tier === "formal" ? "2-weeks" : "never",
+          },
+        };
+        const maxCounts = computeStarterCounts(fourSeasonMaxRoutine, track);
+        const poolsByGarment = new Map<GarmentType, readonly GarmentType[]>();
+        for (const pool of getGarmentPools(track)) {
+          const first = pool.types[0];
+          if (first !== undefined) {
+            const firstTiers = getGarmentDressTiers(first, track);
+            for (const peer of pool.types) {
+              expect(
+                getGarmentDressTiers(peer, track),
+                `${track} pool ${pool.id} peer ${peer} must match dress tiers`,
+              ).toEqual(firstTiers);
+              poolsByGarment.set(peer, pool.types);
+            }
+          }
+        }
+
+        for (const garmentType of GARMENT_TYPES) {
+          const isInTrack = GARMENT_TRACKS_BY_TYPE[garmentType].includes(track);
+          const isManualOnlyMenswearCarry =
+            track === "menswear" &&
+            (garmentType === "bag" || garmentType === "sling");
+          if (!isInTrack || isManualOnlyMenswearCarry) {
+            continue;
+          }
+          if (getGarmentDressTiers(garmentType, track).includes(tier)) {
+            const poolPeers = poolsByGarment.get(garmentType) ?? [garmentType];
+            const poolSeededCount = poolPeers.reduce(
+              (sum, peer) => sum + maxCounts[peer],
+              0,
+            );
+            expect(
+              poolSeededCount,
+              `${track} ${garmentType} lists ${tier} in garmentPurpose but never seeds in computeStarterCounts`,
+            ).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("propagates profile.wardrobeTrack from App into ItemDetailSheet Wear for summary while keeping cards and Markdown export free of Wear for copy", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    window.localStorage.clear();
+
+    try {
+      const onboardingRender = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+      expect(screen.queryByText(/Wear for:/i)).toBeNull();
+      onboardingRender.unmount();
+
+      const baseState = createDefaultState("mid-cool");
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "gender-neutral",
+        },
+        items: [
+          {
+            id: "trousers-track-test",
+            title: "Charcoal Trousers",
+            category: "Bottoms",
+            garmentType: "trousers",
+            colorName: "Charcoal",
+            colorHex: "#36383A",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          },
+        ],
+      };
+
+      expect(buildShoppingContextMarkdown(seededState)).not.toMatch(
+        /Wear for:/i,
+      );
+
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+      const appRender = render(createElement(App));
+
+      const cards = Array.from(appRender.container.querySelectorAll("article"));
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.textContent ?? "").not.toMatch(/Wear for:/i);
+
+      const cardButton = screen
+        .getByText("Charcoal Trousers")
+        .closest("button");
+      expect(cardButton).not.toBeNull();
+      if (!cardButton) {
+        return;
+      }
+      fireEvent.click(cardButton);
+
+      const neutralDialog = screen.getByRole("dialog");
+      expect(
+        within(neutralDialog)
+          .getByText(/Wear for:/)
+          .closest("p")?.textContent,
+      ).toBe("Wear for: Everyday, Smart Casual, Business Casual");
+      expect(neutralDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      fireEvent.click(
+        within(neutralDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const trackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      fireEvent.click(
+        within(trackGroup).getByRole("button", { name: /^Menswear/i }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      const updatedCardButton = screen
+        .getByText("Charcoal Trousers")
+        .closest("button");
+      expect(updatedCardButton).not.toBeNull();
+      if (!updatedCardButton) {
+        return;
+      }
+      fireEvent.click(updatedCardButton);
+
+      const menswearDialog = screen.getByRole("dialog");
+      expect(
+        within(menswearDialog)
+          .getByText(/Wear for:/)
+          .closest("p")?.textContent,
+      ).toBe("Wear for: Smart Casual, Business Casual");
+      expect(appRender.container.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
+      appRender.unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
   });
 });
