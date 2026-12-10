@@ -1,5 +1,7 @@
 import { cn } from "@/lib/utils";
 
+export const SUPPORT_URL = "https://ko-fi.com/andycarlberg";
+
 const FOOTER_LINK_CLASS =
   "inline-flex min-h-11 items-center underline-offset-4 transition-colors hover:text-ink hover:underline";
 
@@ -34,6 +36,14 @@ export function SiteFooter({ className }: SiteFooterProps) {
             className={FOOTER_LINK_CLASS}
           >
             GitHub
+          </a>
+          <a
+            href={SUPPORT_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={FOOTER_LINK_CLASS}
+          >
+            Tip jar
           </a>
         </nav>
         <p className="inline-flex min-h-11 items-center text-xs text-ink-muted">

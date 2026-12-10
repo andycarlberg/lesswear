@@ -800,6 +800,7 @@ describe("public positioning and deployment invariants", () => {
     expect(hrefs.has("./")).toBe(true);
     expect(hrefs.has("./privacy")).toBe(true);
     expect(hrefs.has("https://github.com/andycarlberg/lesswear")).toBe(true);
+    expect(hrefs.has("https://ko-fi.com/andycarlberg")).toBe(true);
   });
 
   it("configures /about.html permanent redirect and /about rewrite in vercel.json", () => {
@@ -833,7 +834,7 @@ describe("public positioning and deployment invariants", () => {
     }
   });
 
-  it("unifies sticky brand header, design tokens, and canonical 3-link Site footer across OnboardingView, App, public/about.html, and legal/privacy.html", () => {
+  it("unifies sticky brand header, design tokens, and canonical 4-link Site footer across OnboardingView, App, public/about.html, and legal/privacy.html", () => {
     const assertCanonicalFooter = (
       footer: Element,
       expectedCurrentLabel: "About" | "Privacy" | null,
@@ -845,6 +846,7 @@ describe("public positioning and deployment invariants", () => {
         "About",
         "Privacy",
         "GitHub",
+        "Tip jar",
       ]);
 
       const currentItems = items.filter(
@@ -874,6 +876,13 @@ describe("public positioning and deployment invariants", () => {
           .querySelector('a[href="https://github.com/andycarlberg/lesswear"]')
           ?.getAttribute("target"),
       ).toBe("_blank");
+      const supportLink = footer.querySelector(
+        'a[href="https://ko-fi.com/andycarlberg"]',
+      );
+      expect(supportLink?.getAttribute("target")).toBe("_blank");
+      const supportRel = supportLink?.getAttribute("rel") ?? "";
+      expect(supportRel).toContain("noopener");
+      expect(supportRel).toContain("noreferrer");
     };
 
     const { container: onboardingContainer, unmount: unmountOnboarding } =
@@ -968,6 +977,33 @@ describe("public positioning and deployment invariants", () => {
         }
       }
     }
+  });
+
+  it("renders a quiet Support Lesswear card in ReferenceView with a 44px+ Ko-fi link", () => {
+    const state = createDefaultState("mid-cool");
+    render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Support Lesswear" }),
+    ).toBeTruthy();
+    const supportLink = screen.getByRole("link", { name: /Buy me a coffee/i });
+    expect(supportLink.getAttribute("href")).toBe(
+      "https://ko-fi.com/andycarlberg",
+    );
+    expect(supportLink.getAttribute("target")).toBe("_blank");
+    const rel = supportLink.getAttribute("rel") ?? "";
+    expect(rel).toContain("noopener");
+    expect(rel).toContain("noreferrer");
+    expect(supportLink.classList.contains("min-h-11")).toBe(true);
   });
 
   it("persists OnboardingView draft to sessionStorage across remounts and clears it on completion or hard reset", () => {
@@ -2202,7 +2238,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
       const assertFooterLinks = () => {
         const footer = screen.getByRole("contentinfo");
         const links = within(footer).getAllByRole("link");
-        expect(links).toHaveLength(3);
+        expect(links).toHaveLength(4);
         for (const link of links) {
           expect(link.classList.contains("min-h-11")).toBe(true);
         }
@@ -2212,6 +2248,7 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
             "./about",
             "./privacy",
             "https://github.com/andycarlberg/lesswear",
+            "https://ko-fi.com/andycarlberg",
           ]),
         );
       };

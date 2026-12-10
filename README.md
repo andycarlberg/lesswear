@@ -18,6 +18,8 @@
     <a href="#what-lesswear-intentionally-doesnt-do">Philosophy</a>
     &nbsp;&nbsp;·&nbsp;&nbsp;
     <a href="#local-development--testing">Local Dev</a>
+    &nbsp;&nbsp;·&nbsp;&nbsp;
+    <a href="https://ko-fi.com/andycarlberg">Tip jar</a>
   </p>
 
   <p>
@@ -98,6 +100,10 @@ Bug reports, UX refinements, and pull requests are welcome via [GitHub Issues](h
 ## Built With
 
 Lesswear stands on open-source tools including [React](https://react.dev/), [TypeScript](https://www.typescriptlang.org/), [Vite](https://vite.dev/), [Tailwind CSS](https://tailwindcss.com/), [Radix UI](https://www.radix-ui.com/), [Lucide Icons](https://lucide.dev/), [vite-plugin-pwa](https://vite-pwa-org.netlify.app/) / Workbox, [Biome](https://biomejs.dev/), [Vitest](https://vitest.dev/), and [Testing Library](https://testing-library.com/). The repository also includes a lightweight 4-wave `.workflow/` orchestrator ([.workflow/brain.md](.workflow/brain.md), [.workflow/run.py](.workflow/run.py), with gitignored `.workflow/orders.json` runtime state) inspired by [Noodle](https://github.com/poteto/noodle).
+
+## Support
+
+Lesswear is free and open-source with no accounts or tracking. If it has been useful, you can [buy me a coffee on Ko-fi](https://ko-fi.com/andycarlberg) to help cover domain renewals and keep small independent tools running.
 
 ## License
 
