@@ -1,11 +1,49 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
+import type { Plugin, ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
+
+const STATIC_PAGE_REWRITES: Record<string, string> = {
+  "/about": resolve("public/about.html"),
+  "/about.html": resolve("public/about.html"),
+  "/privacy": resolve("legal/privacy.html"),
+  "/privacy.html": resolve("legal/privacy.html"),
+};
+
+function attachStaticPageMiddleware(middlewares: ViteDevServer["middlewares"]) {
+  middlewares.use((req, res, next) => {
+    const rawUrl = (req as { url?: string }).url ?? "/";
+    const pathname = rawUrl.split("?")[0] ?? "/";
+    const filePath = STATIC_PAGE_REWRITES[pathname];
+    if (!filePath || !existsSync(filePath)) {
+      next();
+      return;
+    }
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.end(readFileSync(filePath, "utf8"));
+  });
+}
+
+function staticPagesRewritePlugin(): Plugin {
+  return {
+    name: "lesswear-static-pages-rewrite",
+    configureServer(server) {
+      attachStaticPageMiddleware(server.middlewares);
+    },
+    configurePreviewServer(server) {
+      attachStaticPageMiddleware(server.middlewares);
+    },
+  };
+}
 
 export default defineConfig({
   base: "./",
   plugins: [
+    staticPagesRewritePlugin(),
     react(),
     tailwindcss(),
     VitePWA({
