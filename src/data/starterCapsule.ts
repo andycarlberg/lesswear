@@ -47,7 +47,6 @@ export const VIVID_ELIGIBLE_GARMENT_TYPES: ReadonlySet<GarmentType> = new Set([
   "overshirt",
   "jacket",
   "sneakers",
-  "flats",
   "tote",
   "scarf",
 ]);
@@ -63,6 +62,42 @@ const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
     (entry) => [entry.hex.toUpperCase(), entry.name],
   ),
 );
+
+/**
+ * Deep, saturated accent names that stay credible on formal event pieces
+ * (ties, pocket squares, evening clutches, formal dresses) when a mood-tuned
+ * palette drops the seeded formalAccent swatch.
+ */
+const FORMAL_SAFE_ACCENT_NAMES: ReadonlySet<string> = new Set([
+  "Burgundy",
+  "Plum",
+  "Deep Teal",
+  "Pine Green",
+  "Forest Green",
+  "Emerald",
+  "Royal Blue",
+  "Cobalt",
+  "Crimson",
+  "Violet",
+]);
+
+/**
+ * Light-to-mid neutral swatch names preferred when a mood-tuned palette drops
+ * the seeded lightNeutralAnchor/earthAnchor swatch, so bottoms and outerwear
+ * never fall back onto a blind anchors[2] index (which can be a dark or
+ * saturated anchor like Olive or Dark Indigo).
+ */
+const LIGHT_MID_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+  "Taupe",
+  "Stone",
+  "Sand",
+  "Khaki",
+  "Camel",
+  "Pewter",
+  "Light Gray",
+  "Warm Gray",
+  "Oatmeal",
+]);
 
 export type SemanticColorSlot =
   | "blueAnchor"
@@ -89,15 +124,15 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     lightNeutralAnchor: "Stone",
     earthAnchor: "Olive",
     leatherPrimary: "Dark Brown",
-    leatherSecondary: "Charcoal",
+    leatherSecondary: "Burgundy",
     lightBaseTop: "Soft White",
     midNeutralTop: "Stone",
     lightBlueTop: "Light Blue",
     layerMid: "Pine Green",
     formalAccent: "Burgundy",
-    accentPrimary: "Dusty Teal",
-    accentSecondary: "Burgundy",
-    accentTertiary: "Slate Blue",
+    accentPrimary: "Burgundy",
+    accentSecondary: "Slate Blue",
+    accentTertiary: "Plum",
   },
   "light-cool": {
     blueAnchor: "Slate Blue",
@@ -105,43 +140,43 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     lightNeutralAnchor: "Taupe",
     earthAnchor: "Sage",
     leatherPrimary: "Dark Brown",
-    leatherSecondary: "Taupe",
+    leatherSecondary: "Burgundy",
     lightBaseTop: "Soft White",
     midNeutralTop: "Light Gray",
     lightBlueTop: "Dusty Blue",
-    layerMid: "Dusty Blue",
-    formalAccent: "Plum",
-    accentPrimary: "Dusty Teal",
-    accentSecondary: "Plum",
-    accentTertiary: "Pine Green",
+    layerMid: "Sage",
+    formalAccent: "Burgundy",
+    accentPrimary: "Burgundy",
+    accentSecondary: "Dusty Teal",
+    accentTertiary: "Plum",
   },
   "deep-cool": {
     blueAnchor: "Navy",
     darkNeutralAnchor: "Charcoal",
-    lightNeutralAnchor: "Slate Blue",
+    lightNeutralAnchor: "Taupe",
     earthAnchor: "Olive",
     leatherPrimary: "Dark Brown",
-    leatherSecondary: "Charcoal",
+    leatherSecondary: "Burgundy",
     lightBaseTop: "Soft White",
     midNeutralTop: "Light Gray",
     lightBlueTop: "Slate Blue",
     layerMid: "Olive",
     formalAccent: "Burgundy",
-    accentPrimary: "Deep Teal",
-    accentSecondary: "Burgundy",
-    accentTertiary: "Plum",
+    accentPrimary: "Burgundy",
+    accentSecondary: "Plum",
+    accentTertiary: "Deep Teal",
   },
   "crisp-cool": {
     blueAnchor: "Navy",
     darkNeutralAnchor: "Black",
-    lightNeutralAnchor: "Charcoal",
-    earthAnchor: "Charcoal",
+    lightNeutralAnchor: "Pewter",
+    earthAnchor: "Pewter",
     leatherPrimary: "Black",
-    leatherSecondary: "Charcoal",
+    leatherSecondary: "Burgundy",
     lightBaseTop: "Crisp White",
     midNeutralTop: "Light Gray",
     lightBlueTop: "Light Blue",
-    layerMid: "Charcoal",
+    layerMid: "Slate Blue",
     formalAccent: "Burgundy",
     accentPrimary: "Burgundy",
     accentSecondary: "Emerald",
@@ -149,19 +184,19 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
   },
   "light-warm": {
     blueAnchor: "Navy",
-    darkNeutralAnchor: "Navy",
+    darkNeutralAnchor: "Chocolate Brown",
     lightNeutralAnchor: "Sand",
     earthAnchor: "Tan",
     leatherPrimary: "Tan",
-    leatherSecondary: "Sand",
+    leatherSecondary: "Chocolate Brown",
     lightBaseTop: "Off-White",
-    midNeutralTop: "Sage",
+    midNeutralTop: "Oatmeal",
     lightBlueTop: "Sky Blue",
     layerMid: "Sage",
-    formalAccent: "Teal",
+    formalAccent: "Burgundy",
     accentPrimary: "Terracotta",
-    accentSecondary: "Teal",
-    accentTertiary: "Amber",
+    accentSecondary: "Burgundy",
+    accentTertiary: "Teal",
   },
   "mid-warm": {
     blueAnchor: "Dark Indigo",
@@ -169,14 +204,14 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     lightNeutralAnchor: "Khaki",
     earthAnchor: "Olive",
     leatherPrimary: "Chocolate Brown",
-    leatherSecondary: "Khaki",
+    leatherSecondary: "Burgundy",
     lightBaseTop: "Cream",
     midNeutralTop: "Taupe",
     lightBlueTop: "Chambray Blue",
     layerMid: "Forest Green",
-    formalAccent: "Forest Green",
+    formalAccent: "Burgundy",
     accentPrimary: "Rust",
-    accentSecondary: "Mustard",
+    accentSecondary: "Burgundy",
     accentTertiary: "Deep Teal",
   },
   "deep-warm": {
@@ -185,7 +220,7 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     lightNeutralAnchor: "Camel",
     earthAnchor: "Forest Green",
     leatherPrimary: "Espresso",
-    leatherSecondary: "Camel",
+    leatherSecondary: "Tan",
     lightBaseTop: "Ivory",
     midNeutralTop: "Warm Gray",
     lightBlueTop: "Chambray Blue",
@@ -193,23 +228,23 @@ export const PALETTE_SEEDING_SLOTS: Readonly<Record<PaletteId, SlotMap>> = {
     formalAccent: "Burgundy",
     accentPrimary: "Burgundy",
     accentSecondary: "Deep Teal",
-    accentTertiary: "Amber",
+    accentTertiary: "Rust",
   },
   "crisp-warm": {
     blueAnchor: "Navy",
     darkNeutralAnchor: "Chocolate Brown",
     lightNeutralAnchor: "Camel",
     earthAnchor: "Olive",
-    leatherPrimary: "Camel",
-    leatherSecondary: "Chocolate Brown",
+    leatherPrimary: "Chocolate Brown",
+    leatherSecondary: "Tan",
     lightBaseTop: "Ivory",
-    midNeutralTop: "Camel",
+    midNeutralTop: "Sand",
     lightBlueTop: "Sky Blue",
     layerMid: "Olive",
     formalAccent: "Emerald",
     accentPrimary: "Terracotta",
     accentSecondary: "Emerald",
-    accentTertiary: "Amber",
+    accentTertiary: "Royal Blue",
   },
 };
 
@@ -289,11 +324,11 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Soft French terry or lightweight cotton-blend drawstring shorts with a relaxed 6-to-7-inch inseam.",
     slotSequence: [
-      "darkNeutralAnchor",
+      "midNeutralTop",
       "blueAnchor",
+      "darkNeutralAnchor",
       "lightNeutralAnchor",
       "earthAnchor",
-      "midNeutralTop",
       "darkNeutralAnchor",
       "blueAnchor",
     ],
@@ -442,7 +477,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: ["midNeutralTop", "accentSecondary"],
     slotSequenceByAppetite: {
       minimal: ["midNeutralTop", "blueAnchor"],
-      rich: ["accentTertiary", "midNeutralTop"],
+      rich: ["midNeutralTop", "accentTertiary"],
     },
   },
   {
@@ -501,14 +536,20 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Open-weave cotton piqué or fine-gauge knit with a structured collar that stays crisp.",
     slotSequence: [
-      "accentSecondary",
       "blueAnchor",
       "lightBaseTop",
+      "accentSecondary",
       "midNeutralTop",
     ],
     slotSequenceByAppetite: {
       minimal: ["blueAnchor", "lightBaseTop", "midNeutralTop", "accentPrimary"],
-      rich: ["accentSecondary", "accentTertiary", "blueAnchor", "lightBaseTop"],
+      rich: [
+        "blueAnchor",
+        "lightBaseTop",
+        "accentSecondary",
+        "accentTertiary",
+        "midNeutralTop",
+      ],
     },
   },
   {
@@ -604,7 +645,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: ["darkNeutralAnchor", "accentPrimary", "lightNeutralAnchor"],
     slotSequenceByAppetite: {
       minimal: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
-      rich: ["accentTertiary", "darkNeutralAnchor", "lightNeutralAnchor"],
+      rich: ["darkNeutralAnchor", "accentTertiary", "lightNeutralAnchor"],
     },
   },
   {
@@ -614,10 +655,10 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Overshirt",
     notes:
       "Heavy 9-11oz brushed cotton twill cut slightly boxy to layer cleanly over knitwear.",
-    slotSequence: ["blueAnchor", "layerMid", "accentPrimary"],
+    slotSequence: ["earthAnchor", "layerMid", "blueAnchor"],
     slotSequenceByAppetite: {
       minimal: ["blueAnchor", "earthAnchor", "lightNeutralAnchor"],
-      rich: ["blueAnchor", "accentTertiary", "earthAnchor"],
+      rich: ["earthAnchor", "accentTertiary", "blueAnchor"],
     },
   },
   {
@@ -659,7 +700,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Mid-thigh tailored melton wool coat sized to skim comfortably over a blazer or knit.",
-    slotSequence: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
+    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
   },
   {
     slotKey: "accessories-belt",
@@ -677,7 +718,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
-    slotSequence: ["midNeutralTop", "leatherPrimary", "leatherSecondary"],
+    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
   },
   {
     slotKey: "accessories-sunglasses",
@@ -686,7 +727,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sunglasses",
     notes:
       "Medium-scale keyhole bridge frame in cured cellulose acetate with polarized lenses.",
-    slotSequence: ["darkNeutralAnchor"],
+    slotSequence: ["darkNeutralAnchor", "leatherPrimary"],
   },
   {
     slotKey: "accessories-bag",
@@ -762,7 +803,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Jeans",
     notes:
       "Mid-to-high-rise straight or relaxed denim with zero distressing so it pairs with flats, sneakers, or blazers.",
-    slotSequence: ["blueAnchor", "midNeutralTop", "darkNeutralAnchor"],
+    slotSequence: ["blueAnchor", "darkNeutralAnchor", "lightBaseTop"],
   },
   {
     slotKey: "bottoms-trousers",
@@ -802,10 +843,10 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Soft organic cotton jersey or French terry pull-on shorts with a relaxed rise for warm at-home days.",
     slotSequence: [
+      "midNeutralTop",
+      "blueAnchor",
       "darkNeutralAnchor",
       "lightNeutralAnchor",
-      "blueAnchor",
-      "midNeutralTop",
       "earthAnchor",
     ],
   },
@@ -887,6 +928,9 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Fluid evening midi or floor-skimming silhouette in matte silk or crepe tailored for weddings and formal occasions.",
     slotSequence: ["formalAccent", "darkNeutralAnchor", "blueAnchor"],
+    slotSequenceByAppetite: {
+      minimal: ["darkNeutralAnchor", "blueAnchor", "formalAccent"],
+    },
   },
   {
     slotKey: "shoes-sneakers",
@@ -904,10 +948,9 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Flats",
     notes:
       "Supple almond-toe leather ballet flats or slingbacks that anchor work dresses, trousers, and cropped jeans.",
-    slotSequence: ["lightNeutralAnchor", "midNeutralTop", "leatherPrimary"],
+    slotSequence: ["leatherPrimary", "lightNeutralAnchor", "darkNeutralAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["lightNeutralAnchor", "leatherPrimary", "darkNeutralAnchor"],
-      rich: ["accentSecondary", "midNeutralTop", "lightNeutralAnchor"],
+      rich: ["leatherPrimary", "lightNeutralAnchor", "accentPrimary"],
     },
   },
   {
@@ -917,7 +960,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sandals",
     notes:
       "Minimal flat leather slide or ankle-strap sandals with cushioned footbeds for warm-weather dresses and linen.",
-    slotSequence: ["midNeutralTop", "lightNeutralAnchor", "leatherSecondary"],
+    slotSequence: ["leatherPrimary", "leatherSecondary", "lightNeutralAnchor"],
   },
   {
     slotKey: "shoes-loafers",
@@ -926,11 +969,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Loafers",
     notes:
       "Structured leather penny or horsebit loafers that bring polished structure to trousers, midi skirts, and denim.",
-    slotSequence: ["leatherSecondary", "blueAnchor", "leatherPrimary"],
-    slotSequenceByAppetite: {
-      minimal: ["leatherPrimary", "leatherSecondary"],
-      rich: ["blueAnchor", "leatherSecondary", "leatherPrimary"],
-    },
+    slotSequence: ["leatherPrimary", "leatherSecondary", "darkNeutralAnchor"],
   },
   {
     slotKey: "shoes-boots",
@@ -1069,6 +1108,12 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     ],
     slotSequenceByAppetite: {
       minimal: ["midNeutralTop", "blueAnchor", "lightBaseTop", "layerMid"],
+      balanced: [
+        "midNeutralTop",
+        "accentSecondary",
+        "blueAnchor",
+        "lightBaseTop",
+      ],
       rich: [
         "accentSecondary",
         "midNeutralTop",
@@ -1108,6 +1153,12 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     ],
     slotSequenceByAppetite: {
       minimal: ["lightBaseTop", "lightBlueTop", "midNeutralTop", "layerMid"],
+      balanced: [
+        "lightBaseTop",
+        "accentPrimary",
+        "accentSecondary",
+        "lightBlueTop",
+      ],
       rich: [
         "lightBaseTop",
         "accentPrimary",
@@ -1217,7 +1268,8 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     ],
     slotSequenceByAppetite: {
       minimal: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
-      rich: ["accentTertiary", "darkNeutralAnchor", "lightNeutralAnchor"],
+      balanced: ["darkNeutralAnchor", "accentSecondary", "lightNeutralAnchor"],
+      rich: ["darkNeutralAnchor", "accentTertiary", "lightNeutralAnchor"],
     },
   },
   {
@@ -1254,7 +1306,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Tailored below-the-knee wool wrap or double-breasted coat sized to skim smoothly over blazers and chunky knits.",
-    slotSequence: ["darkNeutralAnchor", "lightNeutralAnchor", "blueAnchor"],
+    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
   },
   {
     slotKey: "layers-trench-coat",
@@ -1296,8 +1348,8 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Slim envelope or frame evening bag sized for essentials when dressing for weddings and formal occasions.",
     slotSequence: ["formalAccent", "leatherSecondary", "darkNeutralAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["darkNeutralAnchor", "leatherPrimary", "formalAccent"],
-      rich: ["accentSecondary", "formalAccent", "leatherSecondary"],
+      minimal: ["darkNeutralAnchor", "blueAnchor", "formalAccent"],
+      rich: ["formalAccent", "darkNeutralAnchor", "leatherPrimary"],
     },
   },
   {
@@ -1329,7 +1381,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sunglasses",
     notes:
       "Balanced medium-scale acetate frames with polarized lenses suited to year-round daylight.",
-    slotSequence: ["darkNeutralAnchor"],
+    slotSequence: ["darkNeutralAnchor", "leatherPrimary"],
   },
   {
     slotKey: "accessories-watch",
@@ -1338,7 +1390,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "Clean low-profile 34mm watch case on a leather or mesh strap that blends with everyday and tailored pieces.",
-    slotSequence: ["midNeutralTop", "leatherPrimary", "leatherSecondary"],
+    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
   },
 ];
 
@@ -1350,7 +1402,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Jeans",
     notes:
       "Midweight 12-13oz non-distressed denim with a clean straight or relaxed cut that pairs across tees and blazers.",
-    slotSequence: ["blueAnchor", "midNeutralTop", "darkNeutralAnchor"],
+    slotSequence: ["blueAnchor", "darkNeutralAnchor", "lightBaseTop"],
   },
   {
     slotKey: "bottoms-trousers",
@@ -1390,11 +1442,11 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     notes:
       "Soft French terry drawstring shorts with an easy relaxed cut for home and warm off-duty days.",
     slotSequence: [
-      "darkNeutralAnchor",
+      "midNeutralTop",
       "blueAnchor",
+      "darkNeutralAnchor",
       "lightNeutralAnchor",
       "earthAnchor",
-      "midNeutralTop",
     ],
   },
   {
@@ -1451,7 +1503,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Loafers",
     notes:
       "Polished full-grain leather penny loafers structured enough for tailored trousers and formal suiting yet easy with denim.",
-    slotSequence: ["leatherSecondary", "blueAnchor", "leatherPrimary"],
+    slotSequence: ["leatherPrimary", "leatherSecondary", "darkNeutralAnchor"],
   },
   {
     slotKey: "shoes-sandals",
@@ -1460,7 +1512,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sandals",
     notes:
       "Minimalist two-strap leather sandals with a contoured footbed for hot days and relaxed summer trousers.",
-    slotSequence: ["midNeutralTop", "lightNeutralAnchor", "leatherSecondary"],
+    slotSequence: ["leatherPrimary", "leatherSecondary", "lightNeutralAnchor"],
   },
   {
     slotKey: "base-tops-crewneck-tee",
@@ -1581,6 +1633,12 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     ],
     slotSequenceByAppetite: {
       minimal: ["midNeutralTop", "blueAnchor", "lightBaseTop", "layerMid"],
+      balanced: [
+        "midNeutralTop",
+        "accentSecondary",
+        "blueAnchor",
+        "lightBaseTop",
+      ],
       rich: [
         "accentSecondary",
         "midNeutralTop",
@@ -1705,7 +1763,8 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     ],
     slotSequenceByAppetite: {
       minimal: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
-      rich: ["accentTertiary", "darkNeutralAnchor", "lightNeutralAnchor"],
+      balanced: ["darkNeutralAnchor", "accentSecondary", "lightNeutralAnchor"],
+      rich: ["darkNeutralAnchor", "accentTertiary", "lightNeutralAnchor"],
     },
   },
   {
@@ -1747,7 +1806,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Straight-cut mid-thigh wool overcoat tailored with generous sleeve room to glide over blazers and hoodies.",
-    slotSequence: ["darkNeutralAnchor", "blueAnchor", "lightNeutralAnchor"],
+    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
   },
   {
     slotKey: "layers-trench-coat",
@@ -1774,7 +1833,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
-    slotSequence: ["midNeutralTop", "leatherPrimary", "leatherSecondary"],
+    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
   },
   {
     slotKey: "accessories-sunglasses",
@@ -1783,7 +1842,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sunglasses",
     notes:
       "Balanced keyhole-bridge acetate frames with polarized lenses suited to year-round glare.",
-    slotSequence: ["darkNeutralAnchor"],
+    slotSequence: ["darkNeutralAnchor", "leatherPrimary"],
   },
   {
     slotKey: "accessories-tote",
@@ -2021,6 +2080,14 @@ function resolveSlotColor(
     palette.swatches[0]?.name ??
     "";
 
+  // Missing accent slots fall back to the same neutral slots the default
+  // mood uses (layerMid, then blueAnchor) instead of collapsing onto
+  // palette.accents[0], which flooded minimal/non-default-mood capsules
+  // with a single repeated accent (audit P1-4).
+  const neutralAccentFallback = activeNames.has(slotMap.layerMid)
+    ? slotMap.layerMid
+    : slotMap.blueAnchor;
+
   if (
     slot === "accentPrimary" ||
     slot === "accentSecondary" ||
@@ -2031,17 +2098,15 @@ function resolveSlotColor(
       if (activeNames.has(staticName)) {
         return staticName;
       }
-      return activeNames.has(slotMap.layerMid)
-        ? slotMap.layerMid
-        : slotMap.blueAnchor;
+      return neutralAccentFallback;
     }
     if (slot === "accentPrimary") {
       return palette.accents[0] ?? anyFallback;
     }
     if (slot === "accentSecondary") {
-      return palette.accents[1] ?? palette.accents[0] ?? anyFallback;
+      return palette.accents[1] ?? neutralAccentFallback;
     }
-    return palette.accents[2] ?? palette.accents[0] ?? anyFallback;
+    return palette.accents[2] ?? neutralAccentFallback;
   }
 
   const staticName = slotMap[slot];
@@ -2060,8 +2125,14 @@ function resolveSlotColor(
     case "darkNeutralAnchor":
       return anchors[1] ?? anchorFallback;
     case "lightNeutralAnchor":
-    case "earthAnchor":
-      return anchors[2] ?? anchors[1] ?? anchorFallback;
+    case "earthAnchor": {
+      const lightMidNeutral = palette.swatches.find(
+        (swatch) =>
+          (swatch.role === "anchor" || swatch.role === "top") &&
+          LIGHT_MID_NEUTRAL_NAMES.has(swatch.name),
+      )?.name;
+      return lightMidNeutral ?? anchors[2] ?? anchors[1] ?? anchorFallback;
+    }
     case "leatherPrimary":
       return anchors[anchors.length - 1] ?? anchorFallback;
     case "leatherSecondary":
@@ -2074,15 +2145,15 @@ function resolveSlotColor(
       return tops[2] ?? tops[1] ?? topFallback;
     case "layerMid":
       return tops[3] ?? tops[2] ?? tops[1] ?? topFallback;
-    case "formalAccent":
-      return (
-        palette.swatches.find(
-          (swatch) => swatch.role === "accent" && swatch.isStatement !== true,
-        )?.name ??
-        tops[3] ??
-        tops[2] ??
-        anchorFallback
-      );
+    case "formalAccent": {
+      const formalSafeAccent = palette.swatches.find(
+        (swatch) =>
+          swatch.role === "accent" &&
+          swatch.isStatement !== true &&
+          FORMAL_SAFE_ACCENT_NAMES.has(swatch.name),
+      )?.name;
+      return formalSafeAccent ?? anchors[1] ?? anchors[0] ?? anyFallback;
+    }
   }
 }
 

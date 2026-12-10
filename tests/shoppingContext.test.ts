@@ -220,7 +220,7 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
     expect(deepWarmRichMd).toContain(
-      "- **Accents:** Burgundy, Deep Teal, Amber\n",
+      "- **Accents:** Burgundy, Deep Teal, Rust\n",
     );
   });
 
@@ -353,7 +353,7 @@ describe("buildShoppingContextMarkdown", () => {
     );
     expect(defaultExplicitMd).not.toContain("Color Feel");
     expect(defaultExplicitMd).toContain(
-      "- **Accents:** Dusty Teal, Burgundy\n",
+      "- **Accents:** Burgundy, Slate Blue\n",
     );
 
     const vividContrastMd = buildShoppingContextMarkdown(

@@ -250,6 +250,7 @@ describe("recommendPalette", () => {
       blackWhiteTest: "harsh",
     });
     expect(redheadNeutral.temperature).toBe("warm");
+    expect(redheadNeutral.isWarmLeaningNeutral).toBe(true);
 
     const silverNeutral = deriveColorProfile({
       skinDepth: "fair",
@@ -259,6 +260,62 @@ describe("recommendPalette", () => {
       blackWhiteTest: "harsh",
     });
     expect(silverNeutral.temperature).toBe("cool");
+    expect(silverNeutral.isWarmLeaningNeutral).toBe(false);
+  });
+
+  it("soft-leans neutral red-auburn warm so a cool palette surfaces as a close runner-up", () => {
+    const result = recommendPalette({
+      skinDepth: "fair",
+      hairColor: "red-auburn",
+      eyeColor: "soft-muted",
+      undertone: "neutral",
+      blackWhiteTest: "harsh",
+      colorAppetite: "balanced",
+    });
+
+    expect(result.derivedProfile.temperature).toBe("warm");
+    expect(result.derivedProfile.isWarmLeaningNeutral).toBe(true);
+    expect(result.primary.palette.id).toBe("light-warm");
+    expect(result.runnerUp.palette.id).toBe("light-cool");
+    expect(result.runnerUp.score).toBeGreaterThan(0);
+    expect(result.isRunnerUpClose).toBe(true);
+  });
+
+  it("equalizes temperature for high-contrast cool-olive profiles so a cool palette can match", () => {
+    const result = recommendPalette({
+      skinDepth: "deep",
+      hairColor: "dark-black",
+      eyeColor: "bright-light",
+      undertone: "olive",
+      blackWhiteTest: "sharp",
+      colorAppetite: "balanced",
+    });
+
+    expect(result.derivedProfile.isOlive).toBe(true);
+    expect(result.derivedProfile.contrast).toBe("high");
+    expect(result.primary.palette.id).toBe("crisp-cool");
+    expect(result.runnerUp.score).toBeGreaterThan(0);
+  });
+
+  it("gates the bright-light contrast bonus so fair medium-brown unsure stays medium contrast", () => {
+    const unsureBrightLight = deriveColorProfile({
+      skinDepth: "fair",
+      hairColor: "medium-brown",
+      eyeColor: "bright-light",
+      undertone: "neutral",
+      blackWhiteTest: "unsure",
+    });
+    expect(unsureBrightLight.contrast).toBe("medium");
+    expect(unsureBrightLight.depth).toBe("light");
+
+    const darkHairBrightLight = deriveColorProfile({
+      skinDepth: "fair",
+      hairColor: "dark-black",
+      eyeColor: "bright-light",
+      undertone: "neutral",
+      blackWhiteTest: "unsure",
+    });
+    expect(darkHairBrightLight.contrast).toBe("high");
   });
 
   it("slices active accents via Q6 without changing the matched biological core", () => {

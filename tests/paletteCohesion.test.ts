@@ -156,24 +156,24 @@ describe("paletteCohesion", () => {
     const richPalette = resolvePalette("mid-cool", "rich");
     const minimalPalette = resolvePalette("mid-cool", "minimal");
 
-    const dustyTeal = getCatalogSwatch("dusty-teal");
     const burgundy = getCatalogSwatch("burgundy");
     const slateBlue = getCatalogSwatch("slate-blue");
+    const plum = getCatalogSwatch("plum");
 
     const firstAccentItem = makeItem({
       id: "accent-1",
-      colorName: dustyTeal.name,
-      colorHex: dustyTeal.hex,
-    });
-    const secondAccentItem = makeItem({
-      id: "accent-2",
       colorName: burgundy.name,
       colorHex: burgundy.hex,
     });
-    const thirdAccentItem = makeItem({
-      id: "accent-3",
+    const secondAccentItem = makeItem({
+      id: "accent-2",
       colorName: slateBlue.name,
       colorHex: slateBlue.hex,
+    });
+    const thirdAccentItem = makeItem({
+      id: "accent-3",
+      colorName: plum.name,
+      colorHex: plum.hex,
     });
 
     const items = [firstAccentItem, secondAccentItem, thirdAccentItem];
@@ -709,7 +709,9 @@ describe("suggestOffPaletteReplacement", () => {
       },
     );
     expect(plan).toHaveLength(1);
-    expect(plan[0]?.targetSwatch.name).toBe("Hyper Magenta");
+    // Vivid-mode polo #1 now leads with blueAnchor (Navy); the hex-authoritative
+    // vivid-slot accounting itself is unchanged.
+    expect(plan[0]?.targetSwatch.name).toBe("Navy");
   });
 
   it("falls back to closest-swatch matching for swatch-only objects that include id", () => {

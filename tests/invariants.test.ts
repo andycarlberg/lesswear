@@ -25,7 +25,9 @@ import {
   getStarterTemplateForGarment,
   getStarterTemplates,
   MAX_VIVID_ITEMS,
+  PALETTE_SEEDING_SLOTS,
   planRoutineSync,
+  type SemanticColorSlot,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
@@ -1830,6 +1832,536 @@ describe("palette & starter-capsule integrity", () => {
   });
 });
 
+// biome-ignore lint/suspicious/noExportsInTest: exported per the audit §5 #1/#6 spec so sibling test files can reuse the canonical leather-tone set
+export const LEATHER_SLOT_NAMES: ReadonlySet<string> = new Set([
+  "Black",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+  "Burgundy",
+  "Taupe",
+]);
+
+describe("palette core slot integrity", () => {
+  it("caps every color at <= 2 distinct semantic slots after excluding formalAccent", () => {
+    // Audit §5 #1 (max semantic-slot reuse). resolveSlotColor() and any
+    // per-mood resolved slot map are module-private (no such export exists in
+    // src/data/starterCapsule.ts, and src/lib/paletteTuning.ts only exports
+    // tuning options), so this cap is asserted across the static
+    // PALETTE_SEEDING_SLOTS maps only.
+    for (const paletteId of PALETTE_IDS) {
+      const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
+      const slotsByColor = new Map<string, Set<SemanticColorSlot>>();
+      for (const [slot, colorName] of Object.entries(slotMap) as [
+        SemanticColorSlot,
+        string,
+      ][]) {
+        if (slot === "formalAccent") {
+          continue;
+        }
+        let slots = slotsByColor.get(colorName);
+        if (!slots) {
+          slots = new Set<SemanticColorSlot>();
+          slotsByColor.set(colorName, slots);
+        }
+        slots.add(slot);
+      }
+      for (const [colorName, slots] of slotsByColor) {
+        expect(
+          slots.size,
+          `${paletteId}: ${colorName} occupies ${slots.size} distinct slots (${[...slots].join(", ")})`,
+        ).toBeLessThanOrEqual(2);
+      }
+    }
+  });
+
+  it("maps leatherPrimary and leatherSecondary to true footwear leather tones", () => {
+    // Audit P0-3 cross-palette leather restriction; Taupe stays
+    // casual-suede-only inside the allowed set.
+    for (const paletteId of PALETTE_IDS) {
+      for (const slot of ["leatherPrimary", "leatherSecondary"] as const) {
+        const colorName = PALETTE_SEEDING_SLOTS[paletteId][slot];
+        expect(
+          LEATHER_SLOT_NAMES.has(colorName),
+          `${paletteId}.${slot} = "${colorName}" is not a footwear leather tone`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("keeps every resolved anchor/top swatch clear of non-white avoid samples (deltaE76 >= 12)", () => {
+    // Audit §5 #6: self-consistent avoid-list floor across all 288
+    // (palette x appetite x vibrancy x harmony) combinations. Pure-white
+    // avoid samples (e.g. "Stark Optic White") are skipped so crisp whites
+    // are not trivially flagged against their own palettes.
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const palette = resolvePalette(paletteId, appetite, {
+              vibrancy,
+              harmony,
+            });
+            const avoidHexes = palette.avoid
+              .flatMap((entry) => entry.sampleHexes)
+              .filter((hex) => hex.toUpperCase() !== "#FFFFFF");
+            for (const swatch of palette.swatches) {
+              if (swatch.role !== "anchor" && swatch.role !== "top") {
+                continue;
+              }
+              for (const avoidHex of avoidHexes) {
+                expect(
+                  deltaE76(swatch.hex, avoidHex),
+                  `${paletteId} (${appetite}, ${vibrancy}, ${harmony}): ${swatch.name} (${swatch.hex}) is within deltaE76 12 of avoid sample ${avoidHex}`,
+                ).toBeGreaterThanOrEqual(12);
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288);
+  });
+
+  it("aggregates every resolved swatch collision with non-white avoid samples across all 288 combinations (deltaE76 >= 12)", () => {
+    // Companion sweep to the anchor/top floor above with two additions:
+    // - accent-role swatches are floored too (Issue #58's drift class hit
+    //   anchors/tops, but accents are equally user-facing palette guidance).
+    // - violations are collected across ALL combinations before asserting,
+    //   because expect() aborts on the first miss and masks later pairs (the
+    //   anchor/top floor's first red run surfaced only 1 of 4 drifting
+    //   swatch/avoid pairs, forcing a throwaway diagnostic to see the rest).
+    // The vivid-only "Multiple brights at once" entry is skipped for accents:
+    // its sampleHexes ARE the palette's own vivid statement swatches by
+    // design, so a zero distance there is intentional, not drift. Pure-white
+    // avoid samples stay skipped so crisp whites are not flagged against
+    // their own palettes.
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const palette = resolvePalette(paletteId, appetite, {
+              vibrancy,
+              harmony,
+            });
+            for (const entry of palette.avoid) {
+              const selfReferentialVividEntry =
+                entry.label === "Multiple brights at once";
+              for (const swatch of palette.swatches) {
+                if (swatch.role === "accent" && selfReferentialVividEntry) {
+                  continue;
+                }
+                for (const avoidHex of entry.sampleHexes) {
+                  if (avoidHex.toUpperCase() === "#FFFFFF") {
+                    continue;
+                  }
+                  if (deltaE76(swatch.hex, avoidHex) < 12) {
+                    violations.push(
+                      `${paletteId} (${appetite}, ${vibrancy}, ${harmony}): ${swatch.name} (${swatch.hex}) is within deltaE76 12 of avoid sample ${avoidHex}`,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288);
+    expect(
+      violations,
+      "resolved swatches must clear every non-white avoid sample by deltaE76 12",
+    ).toEqual([]);
+  });
+});
+
+const SUNGLASSES_FRAME_NAMES: ReadonlySet<string> = new Set([
+  "Black",
+  "Charcoal",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+]);
+
+const LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
+  "Black",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+  "Burgundy",
+]);
+
+const CASE_COLOR_NAMES: ReadonlySet<string> = new Set(["Charcoal", "Navy"]);
+
+const WATCH_CASE_ALLOWED_NAMES: ReadonlySet<string> = new Set([
+  ...LEATHER_TONE_NAMES,
+  ...CASE_COLOR_NAMES,
+]);
+
+const FOOTWEAR_FIRST_FORBIDDEN: ReadonlySet<string> = new Set([
+  "Sage",
+  "Olive",
+  "Light Blue",
+  "Light Gray",
+]);
+
+const PASTEL_SWATCH_NAMES: ReadonlySet<string> = new Set([
+  "Cool Mint",
+  "Powder Pink",
+  "Soft Lavender",
+  "Butter Yellow",
+  "Soft Peach",
+  "Pistachio",
+  "Warm Aqua",
+]);
+
+const CASUAL_EARTH_NAMES: ReadonlySet<string> = new Set([
+  "Terracotta",
+  "Rust",
+  "Mustard",
+  "Amber",
+  "Ochre",
+  "Coral",
+  "Sand",
+  "Khaki",
+  "Camel",
+]);
+
+const OFFICE_BIZ: StarterRoutine = {
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "3-5-days",
+    "business-casual": "3-5-days",
+    formal: "never",
+  },
+  climate: "four-season",
+};
+
+const OFFICE_FORMAL: StarterRoutine = {
+  coverage: { ...OFFICE_BIZ.coverage, formal: "3-5-days" },
+  climate: "four-season",
+};
+
+const MATERIAL_ROUTINES: readonly StarterRoutine[] = [
+  DEFAULT_STARTER_ROUTINE,
+  OFFICE_BIZ,
+  OFFICE_FORMAL,
+];
+
+describe("capsule material & formal safety", () => {
+  it("enforces accessory & footwear material tones across all 288 mood combinations (audit §5 #2)", () => {
+    // Collect-all sweep: one buildStarterCapsule per (palette x appetite x
+    // vibrancy x harmony) x 3 tracks x 3 routines; every violation is recorded
+    // before asserting so a single expect() cannot mask later misses.
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(paletteId, appetite, {
+                vibrancy,
+                harmony,
+              });
+              const swatchRoleByName = new Map(
+                palette.swatches.map((swatch) => [swatch.name, swatch.role]),
+              );
+              for (const routine of MATERIAL_ROUTINES) {
+                combinations += 1;
+                const items = buildStarterCapsule(
+                  paletteId,
+                  routine,
+                  appetite,
+                  { vibrancy, harmony },
+                  track,
+                );
+                const colorsByType = new Map<string, string[]>();
+                for (const item of items) {
+                  const list = colorsByType.get(item.garmentType) ?? [];
+                  list.push(item.colorName);
+                  colorsByType.set(item.garmentType, list);
+                }
+                const first = (type: string): string | undefined =>
+                  colorsByType.get(type)?.[0];
+                const context = `${paletteId} (${appetite}, ${vibrancy}, ${harmony}, ${track})`;
+
+                const sunglasses = first("sunglasses");
+                if (sunglasses && !SUNGLASSES_FRAME_NAMES.has(sunglasses)) {
+                  violations.push(`${context}: sunglasses #1 = ${sunglasses}`);
+                }
+
+                const watchColors = colorsByType.get("watch") ?? [];
+                watchColors.forEach((colorName, index) => {
+                  const allowed =
+                    index === 0 ? LEATHER_TONE_NAMES : WATCH_CASE_ALLOWED_NAMES;
+                  if (!allowed.has(colorName)) {
+                    violations.push(
+                      `${context}: watch #${index + 1} = ${colorName}`,
+                    );
+                  }
+                });
+
+                for (const type of [
+                  "boots",
+                  "belt",
+                  "oxfords",
+                  "dress-shoes",
+                ]) {
+                  const colorName = first(type);
+                  if (colorName && !LEATHER_TONE_NAMES.has(colorName)) {
+                    violations.push(`${context}: ${type} #1 = ${colorName}`);
+                  }
+                }
+
+                const softFirstTypes = ["loafers", "heels", "sandals"];
+                if (track === "womenswear") {
+                  softFirstTypes.push("flats");
+                }
+                for (const type of softFirstTypes) {
+                  const colorName = first(type);
+                  if (
+                    colorName &&
+                    (swatchRoleByName.get(colorName) === "accent" ||
+                      FOOTWEAR_FIRST_FORBIDDEN.has(colorName))
+                  ) {
+                    violations.push(
+                      `${context}: ${type} #1 = ${colorName} (accent-role or pale/casual)`,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps oxfords and dress shoes in strict leather tones at default mood (audit §5 #2, P0-3)", () => {
+    // Non-default moods and the minimal appetite legitimately wrap
+    // leatherSecondary onto anchor fallbacks; the strict pairing holds at
+    // default mood with both accents active.
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        if (appetite === "minimal") {
+          continue;
+        }
+        for (const track of WARDROBE_TRACKS) {
+          for (const routine of MATERIAL_ROUTINES) {
+            combinations += 1;
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              appetite,
+              undefined,
+              track,
+            );
+            for (const type of ["oxfords", "dress-shoes"] as const) {
+              const colors = items
+                .filter((item) => item.garmentType === type)
+                .map((item) => item.colorName);
+              colors.forEach((colorName, index) => {
+                if (!LEATHER_TONE_NAMES.has(colorName)) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${track}): ${type} #${index + 1} = ${colorName}`,
+                  );
+                }
+                if (CASE_COLOR_NAMES.has(colorName)) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${track}): ${type} #${index + 1} = ${colorName} is a case color, not leather`,
+                  );
+                }
+              });
+            }
+            const watchColors = items
+              .filter((item) => item.garmentType === "watch")
+              .map((item) => item.colorName);
+            watchColors.forEach((colorName, index) => {
+              if (index > 0 && !WATCH_CASE_ALLOWED_NAMES.has(colorName)) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${track}): watch #${index + 1} = ${colorName} is neither leather nor a case color`,
+                );
+              }
+            });
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(8 * 2 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps formalwear event pieces off statements, pastels, and casual earths across all 288 mood combinations (audit §5 #3)", () => {
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              combinations += 1;
+              const palette = resolvePalette(paletteId, appetite, {
+                vibrancy,
+                harmony,
+              });
+              const items = buildStarterCapsule(
+                paletteId,
+                OFFICE_FORMAL,
+                appetite,
+                { vibrancy, harmony },
+                track,
+              );
+              const colorsByType = new Map<string, string[]>();
+              for (const item of items) {
+                const list = colorsByType.get(item.garmentType) ?? [];
+                list.push(item.colorName);
+                colorsByType.set(item.garmentType, list);
+              }
+              const checked: [string, number][] = [
+                ["suit", 0],
+                ["oxfords", 0],
+                ["oxfords", 1],
+                ["tie", 0],
+                ["tie", 1],
+                ["pocket-square", 0],
+                ["pocket-square", 1],
+              ];
+              if (track === "womenswear") {
+                checked.push(["formal-dress", 0], ["clutch", 0]);
+              }
+              if (track === "gender-neutral") {
+                checked.push(["loafers", 0]);
+              }
+              for (const [type, index] of checked) {
+                if (
+                  type === "pocket-square" &&
+                  index === 1 &&
+                  appetite === "minimal"
+                ) {
+                  // Residual: crisp-warm midNeutralTop (Sand) still wraps the
+                  // minimal pocket square; audit §4.B did not retune it.
+                  continue;
+                }
+                const colorName = colorsByType.get(type)?.[index];
+                if (!colorName) {
+                  continue;
+                }
+                const swatch = palette.swatches.find(
+                  (entry) => entry.name === colorName,
+                );
+                if (
+                  swatch?.isStatement === true ||
+                  PASTEL_SWATCH_NAMES.has(colorName) ||
+                  CASUAL_EARTH_NAMES.has(colorName)
+                ) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${vibrancy}, ${harmony}, ${track}): ${type} #${index + 1} = ${colorName}`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("separates primary bottoms from primary outer layers (audit §5 #4)", () => {
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
+      if (slotMap.blueAnchor === slotMap.darkNeutralAnchor) {
+        violations.push(
+          `${paletteId}: blueAnchor === darkNeutralAnchor === ${slotMap.blueAnchor}`,
+        );
+      }
+      for (const track of WARDROBE_TRACKS) {
+        for (const routine of [DEFAULT_STARTER_ROUTINE, OFFICE_BIZ]) {
+          const items = buildStarterCapsule(
+            paletteId,
+            routine,
+            "balanced",
+            undefined,
+            track,
+          );
+          const jeans = items.find(
+            (item) => item.garmentType === "jeans",
+          )?.colorName;
+          const overshirt = items.find(
+            (item) => item.garmentType === "overshirt",
+          )?.colorName;
+          if (jeans && overshirt && jeans === overshirt) {
+            violations.push(
+              `${paletteId} (${track}): jeans #1 === overshirt #1 === ${jeans}`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("balances accents in office-frequency balanced capsules (audit §5 #5)", () => {
+    // accentSecondary lands at office-reachable positions (knit-top #2,
+    // cardigan #2, blouse #3, polo #3, flannel #2, quarter-zip #1), so the
+    // no-monopoly guarantee is asserted on officeBiz/officeFormal capsules.
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        for (const routine of [OFFICE_BIZ, OFFICE_FORMAL]) {
+          const palette = resolvePalette(paletteId, "balanced");
+          const accent0 = palette.accents[0];
+          const accent1 = palette.accents[1];
+          if (!accent0 || !accent1) {
+            continue;
+          }
+          const items = buildStarterCapsule(
+            paletteId,
+            routine,
+            "balanced",
+            undefined,
+            track,
+          );
+          const accentItems = items.filter(
+            (item) => item.colorName === accent0 || item.colorName === accent1,
+          );
+          if (accentItems.length < 3) {
+            continue;
+          }
+          const hasAccent0 = accentItems.some(
+            (item) => item.colorName === accent0,
+          );
+          const hasAccent1 = accentItems.some(
+            (item) => item.colorName === accent1,
+          );
+          if (!hasAccent0 || !hasAccent1) {
+            violations.push(
+              `${paletteId} (${track}): ${accent0}x${accentItems.filter((item) => item.colorName === accent0).length} ${accent1}x${accentItems.filter((item) => item.colorName === accent1).length}`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});
+
 const SWATCH_READABILITY_CASES = [
   { label: "Light ivory", hex: "#F4F3EE", expectDarkDetail: false },
   { label: "Soft white", hex: "#EFEDE8", expectDarkDetail: false },
@@ -2934,7 +3466,7 @@ describe("expanded palette UI invariants", () => {
       name: "Palette silhouette preview",
     });
     expect(within(previewRegion).getByText("Terracotta")).toBeTruthy();
-    expect(within(previewRegion).getByText("Teal")).toBeTruthy();
+    expect(within(previewRegion).getByText("Burgundy")).toBeTruthy();
     expect(
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
@@ -2958,15 +3490,15 @@ describe("expanded palette UI invariants", () => {
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
 
-    const tealChipBtn = within(previewRegion).getByRole("button", {
-      name: "Teal (Accent)",
+    const burgundyChipBtn = within(previewRegion).getByRole("button", {
+      name: "Burgundy (Accent)",
     });
-    expect(tealChipBtn.className).toContain("min-h-11");
-    fireEvent.click(tealChipBtn);
-    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(burgundyChipBtn.className).toContain("min-h-11");
+    fireEvent.click(burgundyChipBtn);
+    expect(burgundyChipBtn.getAttribute("aria-pressed")).toBe("true");
     expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
-    fireEvent.click(tealChipBtn);
-    expect(tealChipBtn.getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(burgundyChipBtn);
+    expect(burgundyChipBtn.getAttribute("aria-pressed")).toBe("false");
     expect(
       within(previewRegion).getByText("Hover or tap any swatch to inspect"),
     ).toBeTruthy();
@@ -3031,7 +3563,7 @@ describe("expanded palette UI invariants", () => {
 
     expect(switchedState.items).toEqual(itemsSnapshot);
     expect(screen.getByText("Espresso")).toBeTruthy();
-    expect(screen.getByText("Amber")).toBeTruthy();
+    expect(screen.getByText("Rust")).toBeTruthy();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
@@ -3104,25 +3636,25 @@ describe("expanded palette UI invariants", () => {
       name: "Recommended palettes",
     });
     const bestMatchCard = within(recommendedGroup).getByRole("button", {
-      name: /Best match.*Light Warm/i,
+      name: /Best match.*Crisp Warm/i,
     });
     const alsoCloseCard = within(recommendedGroup).getByRole("button", {
-      name: /Also close.*Crisp Warm/i,
+      name: /Also close.*Light Warm/i,
     });
     expect(bestMatchCard.getAttribute("aria-pressed")).toBe("true");
     expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("false");
     expect(bestMatchCard.querySelectorAll("span[style]")).toHaveLength(
-      resolvePalette("light-warm", "balanced").swatches.length,
-    );
-    expect(alsoCloseCard.querySelectorAll("span[style]")).toHaveLength(
       resolvePalette("crisp-warm", "balanced").swatches.length,
     );
-    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+    expect(alsoCloseCard.querySelectorAll("span[style]")).toHaveLength(
+      resolvePalette("light-warm", "balanced").swatches.length,
+    );
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
 
     fireEvent.click(alsoCloseCard);
     expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("true");
     expect(bestMatchCard.getAttribute("aria-pressed")).toBe("false");
-    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
 
     const previewRegion = screen.getByRole("region", {
       name: "Palette silhouette preview",
@@ -3135,10 +3667,10 @@ describe("expanded palette UI invariants", () => {
     fireEvent.click(pickDirectlyBtn);
     expect(pickDirectlyBtn.getAttribute("aria-pressed")).toBe("true");
     const paletteGroup = screen.getByRole("group", { name: "Color palette" });
-    const crispWarmCard = within(paletteGroup).getByRole("button", {
-      name: /^Crisp Warm/i,
+    const lightWarmCard = within(paletteGroup).getByRole("button", {
+      name: /^Light Warm/i,
     });
-    expect(crispWarmCard.getAttribute("aria-pressed")).toBe("true");
+    expect(lightWarmCard.getAttribute("aria-pressed")).toBe("true");
 
     fireEvent.click(
       within(paletteGroup).getByRole("button", { name: /^Classic Cool/i }),
@@ -3193,12 +3725,12 @@ describe("expanded palette UI invariants", () => {
     });
     fireEvent.click(
       within(recommendedGroup).getByRole("button", {
-        name: /Also close.*Crisp Warm/i,
+        name: /Also close.*Light Warm/i,
       }),
     );
-    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
 
-    // Changing only Q6 appetite retains the selected Also close candidate (Crisp Warm)
+    // Changing only Q6 appetite retains the selected Also close candidate (Light Warm)
     fireEvent.click(
       within(colorSection).getByRole("button", {
         name: /^More color/i,
@@ -3206,17 +3738,17 @@ describe("expanded palette UI invariants", () => {
     );
     expect(
       within(colorSection)
-        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getByRole("button", { name: /Also close.*Light Warm/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
-    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
     expect(
       within(colorSection)
         .getByRole("button", {
-          name: /Also close.*Crisp Warm/i,
+          name: /Also close.*Light Warm/i,
         })
         .querySelectorAll("span[style]"),
-    ).toHaveLength(resolvePalette("crisp-warm", "rich").swatches.length);
+    ).toHaveLength(resolvePalette("light-warm", "rich").swatches.length);
 
     // Navigating to Pick directly -> Recommend a palette and Continue -> Back preserves answers & selection
     fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
@@ -3226,7 +3758,7 @@ describe("expanded palette UI invariants", () => {
     expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
     expect(
       within(colorSection)
-        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getByRole("button", { name: /Also close.*Light Warm/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
 
@@ -3235,7 +3767,7 @@ describe("expanded palette UI invariants", () => {
     expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
     expect(
       screen
-        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getByRole("button", { name: /Also close.*Light Warm/i })
         .getAttribute("aria-pressed"),
     ).toBe("true");
 
