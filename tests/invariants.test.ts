@@ -42,6 +42,11 @@ import {
 } from "../src/lib/itemSearch";
 import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
+  clearOnboardingDraft,
+  loadOnboardingDraft,
+  ONBOARDING_DRAFT_KEY,
+} from "../src/lib/onboardingDraft";
+import {
   findClosestPaletteSwatch,
   findOffPaletteItems,
   planNeedRecolor,
@@ -116,7 +121,10 @@ import {
   type WardrobeTrack,
 } from "../src/types/wardrobe";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  clearOnboardingDraft();
+});
 
 const ROOT_DIR = resolve(".");
 const SRC_DIR = join(ROOT_DIR, "src");
@@ -818,6 +826,197 @@ describe("public positioning and deployment invariants", () => {
     if (precachedUrls) {
       expect(precachedUrls.has("about.html")).toBe(false);
       expect(precachedUrls.has("og-image.png")).toBe(false);
+    }
+  });
+
+  it("unifies sticky brand header, design tokens, and canonical 3-link Site footer across OnboardingView, App, public/about.html, and legal/privacy.html", () => {
+    const assertCanonicalFooter = (
+      footer: Element,
+      expectedCurrentLabel: "About" | "Privacy" | null,
+    ) => {
+      const nav = footer.querySelector('nav[aria-label="Site"]');
+      expect(nav).not.toBeNull();
+      const items = Array.from(nav?.querySelectorAll("a, span") ?? []);
+      expect(items.map((el) => el.textContent?.trim())).toEqual([
+        "About",
+        "Privacy",
+        "GitHub",
+      ]);
+
+      const currentItems = items.filter(
+        (el) => el.getAttribute("aria-current") === "page",
+      );
+      if (expectedCurrentLabel === null) {
+        expect(currentItems).toHaveLength(0);
+      } else {
+        expect(currentItems).toHaveLength(1);
+        expect(currentItems[0]?.textContent?.trim()).toBe(expectedCurrentLabel);
+      }
+      expect(footer.textContent ?? "").toContain(
+        "© 2026 the lesswear.app team · GPL-3.0-or-later",
+      );
+      if (expectedCurrentLabel !== "About") {
+        const aboutLink = footer.querySelector('a[href="./about"]');
+        expect(aboutLink).not.toBeNull();
+        expect(aboutLink?.getAttribute("target")).toBeNull();
+      }
+      if (expectedCurrentLabel !== "Privacy") {
+        const privacyLink = footer.querySelector('a[href="./privacy"]');
+        expect(privacyLink).not.toBeNull();
+        expect(privacyLink?.getAttribute("target")).toBeNull();
+      }
+      expect(
+        footer
+          .querySelector('a[href="https://github.com/andycarlberg/lesswear"]')
+          ?.getAttribute("target"),
+      ).toBe("_blank");
+    };
+
+    const { container: onboardingContainer, unmount: unmountOnboarding } =
+      render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+    try {
+      expect(
+        onboardingContainer.querySelector('header img[src="./favicon.svg"]'),
+      ).not.toBeNull();
+      expect(
+        onboardingContainer.querySelector(
+          'header nav[aria-label="Primary navigation"] a[href="./about"]',
+        ),
+      ).not.toBeNull();
+      assertCanonicalFooter(screen.getByRole("contentinfo"), null);
+    } finally {
+      unmountOnboarding();
+    }
+
+    const seededState = createDefaultState("mid-cool");
+    saveAppState({
+      ...seededState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+    });
+    const { container: appContainer, unmount: unmountApp } = render(
+      createElement(App),
+    );
+    try {
+      expect(
+        appContainer.querySelector('header img[src="./favicon.svg"]'),
+      ).not.toBeNull();
+      expect(
+        appContainer.querySelector(
+          'header nav[aria-label="Primary navigation"] a[href="./about"]',
+        ),
+      ).toBeNull();
+      assertCanonicalFooter(screen.getByRole("contentinfo"), null);
+    } finally {
+      unmountApp();
+      clearSavedAppState();
+    }
+
+    for (const [filePath, currentLabel, expectCcNote] of [
+      [join(ROOT_DIR, "public", "about.html"), "About", false],
+      [join(LEGAL_DIR, "privacy.html"), "Privacy", true],
+    ] as const) {
+      const html = readFileSync(filePath, "utf8");
+      for (const token of [
+        "#f7f6f3",
+        "#ffffff",
+        "#1f2428",
+        "#596066",
+        "#e2dfd7",
+        "max-width: 56rem",
+      ]) {
+        expect(html, `${filePath} missing design token ${token}`).toContain(
+          token,
+        );
+      }
+
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      const headerBrandLink = doc.querySelector('header a[href="./"]');
+      expect(
+        headerBrandLink,
+        `${filePath} missing header brand link`,
+      ).not.toBeNull();
+      expect(
+        headerBrandLink?.querySelector("svg"),
+        `${filePath} missing inline SVG logo in header brand link`,
+      ).not.toBeNull();
+      expect(
+        doc.querySelector(
+          'header nav[aria-label="Primary navigation"] a[href="./"]',
+        ),
+        `${filePath} missing Open Lesswear link in header`,
+      ).not.toBeNull();
+      const footer = doc.querySelector("footer");
+      expect(footer, `${filePath} missing footer`).not.toBeNull();
+      if (footer) {
+        assertCanonicalFooter(footer, currentLabel);
+        const note = footer.querySelector(".footer-note");
+        if (expectCcNote) {
+          expect(note?.textContent ?? "").toContain("CC BY 4.0");
+        } else {
+          expect(note).toBeNull();
+        }
+      }
+    }
+  });
+
+  it("persists OnboardingView draft to sessionStorage across remounts and clears it on completion or hard reset", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const first = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+
+      fireEvent.click(
+        within(
+          screen.getByRole("group", { name: "Starting wardrobe" }),
+        ).getByRole("button", { name: /^Womenswear/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+
+      const saved = loadOnboardingDraft();
+      expect(saved?.step).toBe("routine");
+      expect(saved?.selectedTrack).toBe("womenswear");
+
+      first.unmount();
+
+      render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+      );
+      expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+
+      saveAppState(createDefaultState("mid-cool"));
+      window.sessionStorage.setItem(
+        ONBOARDING_DRAFT_KEY,
+        JSON.stringify(saved),
+      );
+      clearSavedAppState();
+      expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
     }
   });
 });

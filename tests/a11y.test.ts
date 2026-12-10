@@ -16,6 +16,7 @@ import { ReferenceView } from "../src/components/ReferenceView";
 import { resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
+import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -144,6 +145,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
   afterEach(() => {
     cleanup();
     clearSavedAppState();
+    clearOnboardingDraft();
   });
 
   it("passes axe-core and single-control swatch invariants in OnboardingView Step 1 (Recommend and Browse)", async () => {

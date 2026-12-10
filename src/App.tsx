@@ -10,6 +10,7 @@ import { GarmentContactSheet } from "@/components/GarmentContactSheet";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
+import { SiteFooter } from "@/components/SiteFooter";
 import { WardrobeView } from "@/components/WardrobeView";
 import { resolvePalette } from "@/data/palettes";
 import { useStorageSync } from "@/hooks/useStorageSync";
@@ -378,6 +379,8 @@ function WardrobeApp() {
           </div>
         )}
       </main>
+
+      <SiteFooter className="mx-auto w-full max-w-6xl px-4 pb-safe-6 sm:px-6" />
 
       <ItemDetailSheet
         open={isSheetOpen}

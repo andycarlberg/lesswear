@@ -3,6 +3,7 @@ import {
   isRecord,
   migrateAppState,
 } from "@/lib/migrations";
+import { clearOnboardingDraft } from "@/lib/onboardingDraft";
 import {
   type AppState,
   BLACK_WHITE_RESULTS,
@@ -643,6 +644,7 @@ export function clearSavedAppState(): SaveResult {
     // active saved copy intact.
     storage.removeItem(LEGACY_STORAGE_KEY);
     storage.removeItem(STORAGE_KEY);
+    clearOnboardingDraft();
     return { ok: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
