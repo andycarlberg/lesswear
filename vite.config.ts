@@ -6,18 +6,21 @@ import type { Plugin, ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
 import { defineConfig } from "vitest/config";
 
-const STATIC_PAGE_REWRITES: Record<string, string> = {
+const DEV_STATIC_PAGE_REWRITES: Record<string, string> = {
   "/about": resolve("public/about.html"),
   "/about.html": resolve("public/about.html"),
   "/privacy": resolve("legal/privacy.html"),
   "/privacy.html": resolve("legal/privacy.html"),
 };
 
-function attachStaticPageMiddleware(middlewares: ViteDevServer["middlewares"]) {
+function attachStaticPageMiddleware(
+  middlewares: ViteDevServer["middlewares"],
+  pagesByPath: Record<string, string>,
+) {
   middlewares.use((req, res, next) => {
     const rawUrl = (req as { url?: string }).url ?? "/";
     const pathname = rawUrl.split("?")[0] ?? "/";
-    const filePath = STATIC_PAGE_REWRITES[pathname];
+    const filePath = pagesByPath[pathname];
     if (!filePath || !existsSync(filePath)) {
       next();
       return;
@@ -32,10 +35,16 @@ function staticPagesRewritePlugin(): Plugin {
   return {
     name: "lesswear-static-pages-rewrite",
     configureServer(server) {
-      attachStaticPageMiddleware(server.middlewares);
+      attachStaticPageMiddleware(server.middlewares, DEV_STATIC_PAGE_REWRITES);
     },
     configurePreviewServer(server) {
-      attachStaticPageMiddleware(server.middlewares);
+      const outDir = resolve(server.config.build.outDir);
+      attachStaticPageMiddleware(server.middlewares, {
+        "/about": resolve(outDir, "about.html"),
+        "/about.html": resolve(outDir, "about.html"),
+        "/privacy": resolve(outDir, "privacy.html"),
+        "/privacy.html": resolve(outDir, "privacy.html"),
+      });
     },
   };
 }

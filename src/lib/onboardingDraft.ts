@@ -22,6 +22,7 @@ import {
 } from "@/types/wardrobe";
 
 export const ONBOARDING_DRAFT_KEY = "lesswear:onboarding-draft";
+export const ONBOARDING_DRAFT_RESET_KEY = "lesswear:onboarding-draft-reset";
 
 export type OnboardingRecommenderDraft = {
   readonly [K in keyof RecommenderAnswers]?: RecommenderAnswers[K] | undefined;
@@ -132,6 +133,45 @@ function getSessionStorage(): Storage | null {
   }
 }
 
+function getLocalStorage(): Storage | null {
+  if (typeof window === "undefined") {
+    return null;
+  }
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+function readDraftResetEpoch(): string | null {
+  const storage = getLocalStorage();
+  if (!storage) {
+    return null;
+  }
+  try {
+    return storage.getItem(ONBOARDING_DRAFT_RESET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/** Records a new cross-tab reset marker so pre-reset drafts in other tabs are ignored. */
+export function markOnboardingDraftReset(): void {
+  const storage = getLocalStorage();
+  if (!storage) {
+    return;
+  }
+  try {
+    storage.setItem(
+      ONBOARDING_DRAFT_RESET_KEY,
+      `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
 /** Loads and validates an in-progress onboarding draft from sessionStorage. */
 export function loadOnboardingDraft(): OnboardingDraft | null {
   const storage = getSessionStorage();
@@ -146,6 +186,14 @@ export function loadOnboardingDraft(): OnboardingDraft | null {
     }
     const parsed: unknown = JSON.parse(raw);
     if (!isPlainRecord(parsed)) {
+      return null;
+    }
+
+    const currentEpoch = readDraftResetEpoch();
+    const draftEpoch =
+      typeof parsed.resetEpoch === "string" ? parsed.resetEpoch : null;
+    if (draftEpoch !== currentEpoch) {
+      clearOnboardingDraft();
       return null;
     }
 
@@ -194,7 +242,13 @@ export function saveOnboardingDraft(draft: OnboardingDraft): void {
     return;
   }
   try {
-    storage.setItem(ONBOARDING_DRAFT_KEY, JSON.stringify(draft));
+    storage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({
+        ...draft,
+        resetEpoch: readDraftResetEpoch(),
+      }),
+    );
   } catch {
     // Ignore storage quota or private-mode errors for non-critical draft state.
   }

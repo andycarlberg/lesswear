@@ -44,7 +44,10 @@ import { MIGRATIONS, migrateAppState } from "../src/lib/migrations";
 import {
   clearOnboardingDraft,
   loadOnboardingDraft,
+  markOnboardingDraftReset,
   ONBOARDING_DRAFT_KEY,
+  ONBOARDING_DRAFT_RESET_KEY,
+  saveOnboardingDraft,
 } from "../src/lib/onboardingDraft";
 import {
   findClosestPaletteSwatch,
@@ -124,6 +127,7 @@ import {
 afterEach(() => {
   cleanup();
   clearOnboardingDraft();
+  window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
 });
 
 const ROOT_DIR = resolve(".");
@@ -1015,6 +1019,18 @@ describe("public positioning and deployment invariants", () => {
       );
       clearSavedAppState();
       expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+
+      // Cross-tab reset: a draft saved in another tab before reset must be
+      // rejected even if that tab's sessionStorage was never directly cleared,
+      // while a draft saved after the reset must restore normally.
+      if (saved) {
+        saveOnboardingDraft(saved);
+        markOnboardingDraftReset();
+        expect(loadOnboardingDraft()).toBeNull();
+
+        saveOnboardingDraft(saved);
+        expect(loadOnboardingDraft()).toEqual(saved);
+      }
     } finally {
       scrollToSpy.mockRestore();
     }
