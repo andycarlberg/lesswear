@@ -23,6 +23,7 @@ import {
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
+import { PwaInstallSection } from "@/components/PwaInstallSection";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SUPPORT_URL } from "@/components/SiteFooter";
 import { StorageSyncSection } from "@/components/StorageSyncSection";
@@ -1903,6 +1904,8 @@ export function ReferenceView({
           ) : null}
         </div>
       </section>
+
+      <PwaInstallSection />
 
       {storageSync ? (
         <StorageSyncSection sync={storageSync} onExportJson={onExportJson} />
