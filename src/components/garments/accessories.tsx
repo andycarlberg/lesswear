@@ -1,9 +1,22 @@
+import { getSmokedLensHex } from "@/lib/color";
 import type {
   GarmentDetailProps,
   GarmentFillProps,
   GarmentGeometry,
   GarmentOutlineProps,
 } from "./types";
+
+/**
+ * Fixed hardware material for non-wearable accessory parts (watch case/crown,
+ * belt buckle): a brushed warm-neutral metal between Profile's "Brushed Silver"
+ * and "Soft Gold" guidance. Hardware fills omit `fill-opacity` so the
+ * user-color fill contract (every `[fill-opacity]` element carries `fill`)
+ * stays enforceable.
+ */
+export const HARDWARE_METAL_HEX = "#D8D5CC";
+
+/** Fixed ink detail stroke for constant metal regions (watch dial, belt buckle). */
+const HARDWARE_DETAIL_STROKE = "rgba(31,36,40,0.42)";
 
 function getOutlineProps({
   stroke,
@@ -36,6 +49,10 @@ const BELT_STRAP_PATH =
 const WATCH_SILHOUETTE_PATH =
   "M 50 16 Q 50 13 53 13 L 67 13 Q 70 13 70 16 L 70 40.4 A 22 22 0 0 1 81.72 56.5 L 85 56.5 Q 86.5 56.5 86.5 58 L 86.5 62 Q 86.5 63.5 85 63.5 L 81.72 63.5 A 22 22 0 0 1 70 79.6 L 70 104 Q 70 107 67 107 L 53 107 Q 50 107 50 104 L 50 79.6 A 22 22 0 0 1 50 40.4 Z";
 
+/** Metal crown shape, inset from the silhouette so the ink outline frames it. */
+const WATCH_CROWN_HARDWARE_PATH =
+  "M 80 56.5 L 84.9 56.5 Q 86.4 56.5 86.4 58 L 86.4 62 Q 86.4 63.5 84.9 63.5 L 80 63.5 Z";
+
 const SUNGLASSES_FRONT_PATH =
   "M 16 49 Q 16 47 20 47 L 52 47 Q 60 46 68 47 L 100 47 Q 104 47 104 49 L 104 54 Q 104 56 102 57 L 100 71 Q 98 78 90 78 L 76 78 Q 68 78 66 68 L 66 59 Q 64 56 64 54.5 A 4 3.2 0 0 0 56 54.5 Q 56 56 54 59 L 54 68 Q 52 78 44 78 L 30 78 Q 22 78 20 71 L 18 57 Q 16 56 16 54 Z";
 
@@ -47,6 +64,12 @@ const SUNGLASSES_RIGHT_TEMPLE_PATH =
 
 const SUNGLASSES_UNIFIED_FILL_PATH =
   "M 16 49 Q 16 47 19 47 L 29 36 Q 31.5 33.5 34.5 35 L 36.5 36.5 Q 37.5 37.5 35.5 39 L 32 37.5 L 23.5 47 L 52 47 Q 60 46 68 47 L 96.5 47 L 88 37.5 L 84.5 39 Q 82.5 37.5 83.5 36.5 L 85.5 35 Q 88.5 33.5 91 36 L 101 47 Q 104 47 104 49 L 104 54 Q 104 56 102 57 L 100 71 Q 98 78 90 78 L 76 78 Q 68 78 66 68 L 66 59 Q 64 56 64 54.5 A 4 3.2 0 0 0 56 54.5 Q 56 56 54 59 L 54 68 Q 52 78 44 78 L 30 78 Q 22 78 20 71 L 18 57 Q 16 56 16 54 Z";
+
+const SUNGLASSES_LEFT_LENS_PATH =
+  "M 21 53 Q 21 50.5 24 50.5 L 48 50.5 Q 51 50.5 51 53.5 L 50 67 Q 49 74 42 74 L 30 74 Q 24 74 22.5 67 Z";
+
+const SUNGLASSES_RIGHT_LENS_PATH =
+  "M 99 53 Q 99 50.5 96 50.5 L 72 50.5 Q 69 50.5 69 53.5 L 70 67 Q 71 74 78 74 L 90 74 Q 96 74 97.5 67 Z";
 
 const BAG_BODY_PATH =
   "M 21 44 L 99 44 Q 103 44 103 48 L 103 90 Q 103 95 98 95 L 22 95 Q 17 95 17 90 L 17 48 Q 17 44 21 44 Z";
@@ -103,12 +126,23 @@ type AccessoryType =
 export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
   belt: {
     renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
-      <path
-        d={BELT_STRAP_PATH}
-        fill={fill}
-        fillOpacity={fillOpacity}
-        stroke="none"
-      />
+      <>
+        <path
+          d={BELT_STRAP_PATH}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke="none"
+        />
+        <rect
+          x="14.5"
+          y="49.5"
+          width="15"
+          height="21"
+          rx="2.5"
+          fill={HARDWARE_METAL_HEX}
+          stroke="none"
+        />
+      </>
     ),
     renderOutline: (props: GarmentOutlineProps) => {
       const outline = getOutlineProps(props);
@@ -121,10 +155,13 @@ export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
     },
     renderDetail: (props: GarmentDetailProps) => {
       const detail = getDetailProps(props);
+      const hardware = { ...detail, stroke: HARDWARE_DETAIL_STROKE };
       return (
         <>
-          <rect x="18" y="53" width="9" height="14" rx="1.5" {...detail} />
-          <path d="M 28 60 L 16 60" {...detail} />
+          {/* buckle hardware: fixed ink on metal */}
+          <rect x="18" y="53" width="9" height="14" rx="1.5" {...hardware} />
+          <path d="M 28 60 L 16 60" {...hardware} />
+          {/* strap leather: luminance-aware detail strokes */}
           <rect x="36" y="49.5" width="6" height="17" rx="1.5" {...detail} />
           <path d="M 33 55 L 33 65" {...detail} />
           <circle cx="80" cy="56.3" r="1.2" {...detail} />
@@ -137,32 +174,50 @@ export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
   },
   watch: {
     renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
-      <path
-        d={WATCH_SILHOUETTE_PATH}
-        fill={fill}
-        fillOpacity={fillOpacity}
-        stroke="none"
-      />
+      <>
+        <path
+          d={WATCH_SILHOUETTE_PATH}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke="none"
+        />
+        {/* metal case + crown over the band; r=21.4 tucks under the 1.85px ink outline */}
+        <circle
+          cx="60"
+          cy="60"
+          r="21.4"
+          fill={HARDWARE_METAL_HEX}
+          stroke="none"
+        />
+        <path
+          d={WATCH_CROWN_HARDWARE_PATH}
+          fill={HARDWARE_METAL_HEX}
+          stroke="none"
+        />
+      </>
     ),
     renderOutline: (props: GarmentOutlineProps) => (
       <path d={WATCH_SILHOUETTE_PATH} {...getOutlineProps(props)} />
     ),
     renderDetail: (props: GarmentDetailProps) => {
       const detail = getDetailProps(props);
+      const hardware = { ...detail, stroke: HARDWARE_DETAIL_STROKE };
       return (
         <>
-          <path d="M 50 40.4 A 22 22 0 0 1 70 40.4" {...detail} />
-          <path d="M 70 79.6 A 22 22 0 0 1 50 79.6" {...detail} />
-          <circle cx="60" cy="60" r="17.5" {...detail} />
+          {/* case hardware: fixed ink on metal */}
+          <path d="M 50 40.4 A 22 22 0 0 1 70 40.4" {...hardware} />
+          <path d="M 70 79.6 A 22 22 0 0 1 50 79.6" {...hardware} />
+          <circle cx="60" cy="60" r="17.5" {...hardware} />
           <path
             d="M 60 44.5 L 60 47.5 M 75.5 60 L 72.5 60 M 60 75.5 L 60 72.5 M 44.5 60 L 47.5 60"
-            {...detail}
+            {...hardware}
           />
-          <circle cx="60" cy="60" r="1.4" {...detail} />
+          <circle cx="60" cy="60" r="1.4" {...hardware} />
           <path
             d="M 58.9 59.1 L 52.5 53.8 M 61.1 59.1 L 69.5 51.5"
-            {...detail}
+            {...hardware}
           />
+          {/* strap fabric: luminance-aware detail strokes */}
           <path d="M 50 23 L 70 23 M 50 27 L 70 27" {...detail} />
           <circle cx="60" cy="92" r="1.1" {...detail} />
           <circle cx="60" cy="98" r="1.1" {...detail} />
@@ -172,12 +227,25 @@ export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
   },
   sunglasses: {
     renderFill: ({ fill, fillOpacity }: GarmentFillProps) => (
-      <path
-        d={SUNGLASSES_UNIFIED_FILL_PATH}
-        fill={fill}
-        fillOpacity={fillOpacity}
-        stroke="none"
-      />
+      <>
+        <path
+          d={SUNGLASSES_UNIFIED_FILL_PATH}
+          fill={fill}
+          fillOpacity={fillOpacity}
+          stroke="none"
+        />
+        {/* lenses are smoked glass tinted toward the frame hue, not more frame plastic */}
+        <path
+          d={SUNGLASSES_LEFT_LENS_PATH}
+          fill={getSmokedLensHex(fill)}
+          stroke="none"
+        />
+        <path
+          d={SUNGLASSES_RIGHT_LENS_PATH}
+          fill={getSmokedLensHex(fill)}
+          stroke="none"
+        />
+      </>
     ),
     renderOutline: (props: GarmentOutlineProps) => {
       const outline = getOutlineProps(props);
@@ -193,14 +261,8 @@ export const ACCESSORIES_GEOMETRY: Record<AccessoryType, GarmentGeometry> = {
       const detail = getDetailProps(props);
       return (
         <>
-          <path
-            d="M 21 53 Q 21 50.5 24 50.5 L 48 50.5 Q 51 50.5 51 53.5 L 50 67 Q 49 74 42 74 L 30 74 Q 24 74 22.5 67 Z"
-            {...detail}
-          />
-          <path
-            d="M 99 53 Q 99 50.5 96 50.5 L 72 50.5 Q 69 50.5 69 53.5 L 70 67 Q 71 74 78 74 L 90 74 Q 96 74 97.5 67 Z"
-            {...detail}
-          />
+          <path d={SUNGLASSES_LEFT_LENS_PATH} {...detail} />
+          <path d={SUNGLASSES_RIGHT_LENS_PATH} {...detail} />
           <path d="M 18 51.5 L 20 51.5 M 100 51.5 L 102 51.5" {...detail} />
         </>
       );
