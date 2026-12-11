@@ -1268,7 +1268,12 @@ describe("schedule-driven starter sizing", () => {
       const balanced = countAccents("balanced");
       const rich = countAccents("rich");
 
-      expect(minimal.distinctNames).toEqual(new Set([fullPalette.accents[0]]));
+      expect(minimal.distinctNames).toEqual(new Set<string>());
+      // Wave-2 retune: minimal flannel leads darkNeutralAnchor (pastel/cold-
+      // season guard) and every other count-1 minimal template leads a neutral
+      // slot, so the minimal default-routine capsule seeds zero accent-color
+      // items; accent reach moves entirely to balanced/rich appetites.
+      expect(minimal.total).toBe(0);
       // Balanced reach of accents[1] moves to office-frequency counts after the
       // polo/knit-top accentSecondary reorderings (audit P1-1/P1-2), so the
       // default routine's balanced capsule still concentrates on accents[0];

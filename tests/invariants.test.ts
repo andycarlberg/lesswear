@@ -28,6 +28,7 @@ import {
   PALETTE_SEEDING_SLOTS,
   planRoutineSync,
   type SemanticColorSlot,
+  type StarterTemplate,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
@@ -1979,6 +1980,341 @@ describe("palette core slot integrity", () => {
       "resolved swatches must clear every non-white avoid sample by deltaE76 12",
     ).toEqual([]);
   });
+
+  it("keeps bottoms and outer-layer lead slots collision-free or explicitly allowlisted (re-audit §5 #1)", () => {
+    // Static (no capsule build) lead-slot anti-collision: for every pair of
+    // Bottoms / Layers & Outerwear templates in a track whose base
+    // slotSequence[0] entries are the same SemanticColorSlot, the pair is
+    // exempt when the two templates' seasons are disjoint (Warm vs Cold);
+    // otherwise it must appear in LEAD_SLOT_ALLOWLIST with a justification
+    // derived from the two templates' notes fields. Re-audit §5 #1.
+    const LEAD_SLOT_ALLOWLIST: ReadonlyMap<string, string> = new Map([
+      // jeans#1 == blazer#1 == coat#1 (all blueAnchor after the wave-2
+      // coat reorder): navy denim / hopsack / melton, texture-differentiated,
+      // canonical navy-on-navy.
+      [
+        "menswear bottoms-jeans|layers-blazer",
+        "Navy denim jeans under a hopsack blazer — cotton twill vs open-weave wool, texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "menswear bottoms-jeans|layers-coat",
+        "Navy denim under a melton wool overcoat — denim vs felted melton, texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "menswear layers-blazer|layers-coat",
+        "Hopsack blazer layered beneath the melton coat — open-weave vs felted wool, texture-differentiated",
+      ],
+      [
+        "womenswear bottoms-jeans|layers-blazer",
+        "Denim under a seasonless wool/crepe blazer — texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "womenswear bottoms-jeans|layers-coat",
+        "Denim under a tailored wool wrap coat — texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "womenswear layers-blazer|layers-coat",
+        "Wool/crepe blazer sits beneath the wrap coat — a deliberate layered pairing, not competing outer surfaces",
+      ],
+      [
+        "gender-neutral bottoms-jeans|layers-blazer",
+        "Non-distressed denim under a breathable hopsack blazer — texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "gender-neutral bottoms-jeans|layers-coat",
+        "Denim under a straight-cut wool overcoat — texture-differentiated (canonical navy-on-navy)",
+      ],
+      [
+        "gender-neutral layers-blazer|layers-coat",
+        "Hopsack blazer under a wool overcoat — open-weave vs melton, texture-differentiated",
+      ],
+      // trousers#1 == suit#1 (both darkNeutralAnchor): separate worsted
+      // trousers vs matched suiting.
+      [
+        "menswear bottoms-trousers|layers-suit",
+        "Separate worsted trousers vs a locked two-piece suit — standalone drape vs matched unit",
+      ],
+      [
+        "womenswear bottoms-trousers|layers-suit",
+        "Separate tailored trousers vs a matched two-piece suit — standalone drape vs matched unit",
+      ],
+      [
+        "gender-neutral bottoms-trousers|layers-suit",
+        "Separate tailored trousers vs a matched two-piece suit — standalone drape vs matched unit",
+      ],
+      // midi-skirt#1 == suit#1 (womenswear): bias-cut satin vs matched suiting.
+      [
+        "womenswear bottoms-midi-skirt|layers-suit",
+        "Bias-cut satin midi skirt vs matched worsted suiting — fluid satin drape vs tailored wool",
+      ],
+      // trousers/suit #1 == jacket#1 (menswear, created by the wave-2 jacket
+      // reorder): jacket is canvas/nylon/shell per its notes vs worsted wool,
+      // texture-differentiated.
+      [
+        "menswear bottoms-trousers|layers-jacket",
+        "Worsted wool trousers vs a cotton canvas/nylon utility shell — texture-differentiated per the jacket notes",
+      ],
+      [
+        "menswear layers-suit|layers-jacket",
+        "Matched worsted suit vs a canvas/nylon utility shell — tailored vs technical, texture-differentiated",
+      ],
+      // Dark-neutral bottoms vs dark-neutral casual layers: each pairing is
+      // fabric-differentiated per the two templates' notes.
+      [
+        "menswear bottoms-trousers|layers-quarter-zip",
+        "Four-season worsted wool trousers vs merino/cotton quarter-zip knit — tailored drape vs knit",
+      ],
+      [
+        "menswear bottoms-joggers|layers-quarter-zip",
+        "French terry joggers vs merino quarter-zip knit — lounge terry vs knit",
+      ],
+      [
+        "menswear layers-hoodie|layers-quarter-zip",
+        "French terry hoodie vs merino/cotton quarter-zip — fleece vs knit families",
+      ],
+      [
+        "menswear layers-quarter-zip|layers-cardigan",
+        "Merino quarter-zip vs lambswool cardigan — knit-family layers with distinct silhouettes",
+      ],
+      [
+        "menswear layers-quarter-zip|layers-suit",
+        "Casual merino quarter-zip vs structured worsted suit — casual knit vs tailored, never worn together",
+      ],
+      [
+        "menswear layers-quarter-zip|layers-jacket",
+        "Merino quarter-zip layers beneath the canvas/nylon shell per both templates' notes",
+      ],
+      [
+        "menswear bottoms-trousers|layers-hoodie",
+        "Four-season worsted wool trousers vs loopback French terry hoodie — tailored drape vs knit fleece",
+      ],
+      [
+        "menswear bottoms-trousers|layers-cardigan",
+        "Worsted wool trousers vs substantial lambswool knit — tailored drape vs soft knit",
+      ],
+      [
+        "menswear bottoms-joggers|layers-hoodie",
+        "Matching heavyweight French terry lounge set — joggers and hoodie form one deliberate sweatsuit pairing",
+      ],
+      [
+        "menswear bottoms-joggers|layers-cardigan",
+        "French terry joggers vs lambswool knit cardigan — different fabric families",
+      ],
+      [
+        "menswear bottoms-joggers|layers-suit",
+        "French terry joggers vs structured worsted suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "menswear bottoms-joggers|layers-jacket",
+        "French terry joggers vs a weather-resistant canvas/nylon shell — different fabric families",
+      ],
+      [
+        "menswear layers-hoodie|layers-cardigan",
+        "Loopback terry hoodie vs lambswool cardigan — fleece vs knit families, both casual cold layers",
+      ],
+      [
+        "menswear layers-hoodie|layers-suit",
+        "French terry hoodie vs structured worsted suit — lounge vs tailored, never worn together",
+      ],
+      [
+        "menswear layers-hoodie|layers-jacket",
+        "French terry hoodie layers beneath the canvas/nylon shell per both templates' notes",
+      ],
+      [
+        "menswear layers-cardigan|layers-suit",
+        "Lambswool cardigan vs structured suit — indoor knit layer vs tailored unit",
+      ],
+      [
+        "menswear layers-cardigan|layers-jacket",
+        "Lambswool cardigan layers beneath the utility shell per both templates' notes",
+      ],
+      [
+        "womenswear bottoms-trousers|layers-hoodie",
+        "Tailored wide-leg trousers vs French terry pullover — drape tailoring vs loopback knit",
+      ],
+      [
+        "womenswear bottoms-trousers|layers-cardigan",
+        "Tailored trousers vs soft fine-knit cardigan — drape tailoring vs knit",
+      ],
+      [
+        "womenswear bottoms-joggers|layers-hoodie",
+        "Matching French terry lounge set — joggers and hoodie form one deliberate sweatsuit pairing",
+      ],
+      [
+        "womenswear bottoms-joggers|layers-cardigan",
+        "French terry joggers vs fine-knit button cardigan — different fabric families",
+      ],
+      [
+        "womenswear bottoms-joggers|layers-suit",
+        "French terry joggers vs fluid suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "womenswear bottoms-leggings|layers-hoodie",
+        "Compression-knit leggings are a lounge base layer worn under tunics and knits per their notes, not a competing outer surface",
+      ],
+      [
+        "womenswear bottoms-leggings|layers-cardigan",
+        "Compression-knit leggings base layer vs button cardigan — base layer vs outer knit",
+      ],
+      [
+        "womenswear bottoms-leggings|layers-suit",
+        "Compression-knit lounge leggings vs tailored suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "womenswear bottoms-midi-skirt|layers-hoodie",
+        "Bias-cut satin midi skirt vs French terry pullover — fluid satin vs loopback knit",
+      ],
+      [
+        "womenswear bottoms-midi-skirt|layers-cardigan",
+        "Bias-cut satin midi skirt vs soft fine-knit cardigan — a classic skirt-and-cardigan pairing in different fabrics",
+      ],
+      [
+        "womenswear layers-hoodie|layers-cardigan",
+        "Loopback terry hoodie vs fine-knit cardigan — fleece vs knit families",
+      ],
+      [
+        "womenswear layers-hoodie|layers-suit",
+        "French terry hoodie vs fluid suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "womenswear layers-cardigan|layers-suit",
+        "Fine-knit cardigan vs matched suiting — indoor knit layer vs tailored unit",
+      ],
+      [
+        "gender-neutral bottoms-trousers|layers-hoodie",
+        "Tailored pleated trousers vs French terry hoodie — tailoring vs loopback knit",
+      ],
+      [
+        "gender-neutral bottoms-trousers|layers-cardigan",
+        "Tailored trousers vs merino/cotton V-neck cardigan — tailoring vs knit",
+      ],
+      [
+        "gender-neutral bottoms-joggers|layers-hoodie",
+        "Matching French terry lounge set — joggers and hoodie form one deliberate sweatsuit pairing",
+      ],
+      [
+        "gender-neutral bottoms-joggers|layers-cardigan",
+        "French terry joggers vs knit cardigan — different fabric families",
+      ],
+      [
+        "gender-neutral bottoms-joggers|layers-suit",
+        "French terry joggers vs worsted suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "gender-neutral bottoms-leggings|layers-hoodie",
+        "Matte knit leggings are a lounge base layer worn under hoodies and long coats per their notes, not a competing outer surface",
+      ],
+      [
+        "gender-neutral bottoms-leggings|layers-cardigan",
+        "Matte knit leggings base layer vs cardigan — base layer vs outer knit",
+      ],
+      [
+        "gender-neutral bottoms-leggings|layers-suit",
+        "Matte knit lounge leggings vs tailored suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "gender-neutral layers-hoodie|layers-cardigan",
+        "French terry hoodie vs merino/cotton cardigan — fleece vs knit families",
+      ],
+      [
+        "gender-neutral layers-hoodie|layers-suit",
+        "French terry hoodie vs worsted suiting — lounge vs tailored, never worn together",
+      ],
+      [
+        "gender-neutral layers-cardigan|layers-suit",
+        "Merino/cotton cardigan vs matched suiting — indoor knit layer vs tailored unit",
+      ],
+      // Warm bottoms vs Year-Round canvas/denim utility layers (womenswear/GN):
+      // season and fabric differ per the templates' notes. The base leads do
+      // not currently match, but the pairing stays documented so a future
+      // lead reorder cannot reintroduce it silently.
+      [
+        "womenswear bottoms-shorts|layers-jacket",
+        "Warm cotton-linen shorts vs a Year-Round cropped utility/denim jacket — season and fabric differ",
+      ],
+      [
+        "womenswear bottoms-shorts|layers-trench-coat",
+        "Warm cotton-linen shorts vs a Year-Round gabardine trench — season and fabric differ",
+      ],
+      [
+        "womenswear bottoms-lounge-shorts|layers-jacket",
+        "Warm cotton jersey lounge shorts vs a Year-Round utility jacket — season and fabric differ",
+      ],
+      [
+        "womenswear bottoms-lounge-shorts|layers-trench-coat",
+        "Warm cotton jersey lounge shorts vs a Year-Round gabardine trench — season and fabric differ",
+      ],
+      [
+        "gender-neutral bottoms-shorts|layers-jacket",
+        "Warm cotton twill shorts vs a Year-Round chore/shell jacket — season and fabric differ",
+      ],
+      [
+        "gender-neutral bottoms-shorts|layers-trench-coat",
+        "Warm cotton twill shorts vs a Year-Round gabardine trench — season and fabric differ",
+      ],
+      [
+        "gender-neutral bottoms-lounge-shorts|layers-jacket",
+        "Warm French terry lounge shorts vs a Year-Round chore/shell jacket — season and fabric differ",
+      ],
+      [
+        "gender-neutral bottoms-lounge-shorts|layers-trench-coat",
+        "Warm French terry lounge shorts vs a Year-Round gabardine trench — season and fabric differ",
+      ],
+    ]);
+    const violations: string[] = [];
+    for (const track of WARDROBE_TRACKS) {
+      const templates = getStarterTemplates(track);
+      const bottoms = templates.filter(
+        (template) =>
+          GARMENT_CATEGORY_BY_TYPE[template.garmentType] === "Bottoms",
+      );
+      const layers = templates.filter(
+        (template) =>
+          GARMENT_CATEGORY_BY_TYPE[template.garmentType] ===
+          "Layers & Outerwear",
+      );
+      // Pair space: bottoms x outer-layer plus outer-layer x outer-layer
+      // (e.g. the menswear suit/jacket and overshirt/jacket lead pairs);
+      // bottoms x bottoms pairs are out of scope for this lock.
+      const pairs: [StarterTemplate, StarterTemplate][] = [];
+      for (const a of bottoms) {
+        for (const b of layers) {
+          pairs.push([a, b]);
+        }
+      }
+      for (let i = 0; i < layers.length; i += 1) {
+        for (let j = i + 1; j < layers.length; j += 1) {
+          const a = layers[i];
+          const b = layers[j];
+          if (a === undefined || b === undefined) {
+            continue;
+          }
+          pairs.push([a, b]);
+        }
+      }
+      for (const [a, b] of pairs) {
+        const seasonsDisjoint =
+          a.season !== "Year-Round" &&
+          b.season !== "Year-Round" &&
+          a.season !== b.season;
+        if (seasonsDisjoint) {
+          continue;
+        }
+        if (a.slotSequence[0] !== b.slotSequence[0]) {
+          continue;
+        }
+        const justification = LEAD_SLOT_ALLOWLIST.get(
+          `${track} ${a.slotKey}|${b.slotKey}`,
+        );
+        if (justification === undefined) {
+          violations.push(
+            `${track}: ${a.slotKey} #1 == ${b.slotKey} #1 (both lead ${a.slotSequence[0]}) — no allowlist justification`,
+          );
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
 });
 
 const SUNGLASSES_FRAME_NAMES: ReadonlySet<string> = new Set([
@@ -2055,6 +2391,36 @@ const MATERIAL_ROUTINES: readonly StarterRoutine[] = [
   DEFAULT_STARTER_ROUTINE,
   OFFICE_BIZ,
   OFFICE_FORMAL,
+];
+
+/** Max-coverage routine (every tier at 2 weeks) used to stress wrap-around allocation. */
+const MAX_WRAP: StarterRoutine = {
+  coverage: {
+    lounge: "2-weeks",
+    everyday: "2-weeks",
+    "smart-casual": "2-weeks",
+    "business-casual": "2-weeks",
+    formal: "2-weeks",
+  },
+  climate: "four-season",
+};
+
+/** Lounge-heavy everyday routine (audit archetype "wfhCasual"). */
+const WFH_CASUAL: StarterRoutine = {
+  coverage: {
+    lounge: "7-10-days",
+    everyday: "3-5-days",
+    "smart-casual": "1-2-days",
+    "business-casual": "rarely",
+    formal: "never",
+  },
+  climate: "four-season",
+};
+
+const REAUDIT_LEATHER_ROUTINES: readonly StarterRoutine[] = [
+  OFFICE_BIZ,
+  OFFICE_FORMAL,
+  MAX_WRAP,
 ];
 
 describe("capsule material & formal safety", () => {
@@ -2358,6 +2724,176 @@ describe("capsule material & formal safety", () => {
         }
       }
     }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps every leather ordinal and soft-shoe lead in leather tones across appetites, moods, and office/max routines (re-audit §5 #2)", () => {
+    // Extends the default-mood leather sweep above to every appetite and mood:
+    // leatherSecondary must never wrap onto a non-leather anchor (Charcoal on
+    // cool palettes, Olive on mid-warm minimal) — the wave-2
+    // resolveSlotColor() hardening scans palette.anchors for a leather tone
+    // before falling back. Collect-all sweep across 2592 capsule builds.
+    const violations: string[] = [];
+    let builds = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              for (const routine of REAUDIT_LEATHER_ROUTINES) {
+                builds += 1;
+                const items = buildStarterCapsule(
+                  paletteId,
+                  routine,
+                  appetite,
+                  { vibrancy, harmony },
+                  track,
+                );
+                const colorsByType = new Map<string, string[]>();
+                for (const item of items) {
+                  const list = colorsByType.get(item.garmentType) ?? [];
+                  list.push(item.colorName);
+                  colorsByType.set(item.garmentType, list);
+                }
+                const context = `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track})`;
+                for (const type of [
+                  "oxfords",
+                  "dress-shoes",
+                  "boots",
+                  "belt",
+                ] as const) {
+                  (colorsByType.get(type) ?? []).forEach((colorName, index) => {
+                    if (!LEATHER_TONE_NAMES.has(colorName)) {
+                      violations.push(
+                        `${context}: ${type} #${index + 1} = ${colorName}`,
+                      );
+                    }
+                  });
+                }
+                for (const type of [
+                  "loafers",
+                  "sandals",
+                  "flats",
+                  "heels",
+                ] as const) {
+                  if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
+                    continue;
+                  }
+                  const first = colorsByType.get(type)?.[0];
+                  if (first !== undefined && !LEATHER_TONE_NAMES.has(first)) {
+                    violations.push(`${context}: ${type} #1 = ${first}`);
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(builds).toBe(8 * 3 * 12 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps lounge/everyday balanced capsules from monopolizing a single accent (re-audit §5 #3)", () => {
+    // Whenever a balanced, default-mood capsule carries >= 4 accent-color
+    // items, both active accents must appear — no 100% accentPrimary / 0%
+    // accentSecondary monopoly at the frequencies users actually live in.
+    // The threshold sits at 4 (not 3) because the womenswear default-routine
+    // trio (sweater #1, crossbody #1, scarf #1, all Burgundy on cool palettes)
+    // is deliberate design on count-1 templates that the wave-2 fixes do not
+    // touch — the threshold itself excludes it, with no special exemption.
+    const FREQUENCY_ROUTINES: readonly [string, StarterRoutine][] = [
+      ["default", DEFAULT_STARTER_ROUTINE],
+      ["wfhCasual", WFH_CASUAL],
+    ];
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      const accentNames = new Set(
+        resolvePalette(paletteId, "balanced").accents,
+      );
+      for (const track of WARDROBE_TRACKS) {
+        for (const [routineLabel, routine] of FREQUENCY_ROUTINES) {
+          const items = buildStarterCapsule(
+            paletteId,
+            routine,
+            "balanced",
+            undefined,
+            track,
+          );
+          const accentItems = items.filter((item) =>
+            accentNames.has(item.colorName),
+          );
+          if (accentItems.length < 4) {
+            continue;
+          }
+          const distinct = new Set(accentItems.map((item) => item.colorName));
+          if (distinct.size < 2) {
+            violations.push(
+              `${paletteId} (${track}, ${routineLabel}): ${accentItems.length} accent items all ${accentItems[0]?.colorName ?? ""}`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps cold-season flannel and quarter-zip off pastel accents across all 288 mood combinations (re-audit §5 #4)", () => {
+    // Pastel moods must not push Soft Lavender / Cool Mint / Soft Peach /
+    // Butter Yellow onto the cold-season heritage layers that lead accent
+    // slots (flannel #1, quarter-zip #1, menswear). Collect-all sweep.
+    const PASTEL_ACCENT_GUARD_NAMES: ReadonlySet<string> = new Set([
+      "Soft Lavender",
+      "Cool Mint",
+      "Powder Pink",
+      "Soft Peach",
+      "Butter Yellow",
+      "Pistachio",
+    ]);
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              combinations += 1;
+              const items = buildStarterCapsule(
+                paletteId,
+                OFFICE_BIZ,
+                appetite,
+                { vibrancy, harmony },
+                track,
+              );
+              const colorsByType = new Map<string, string[]>();
+              for (const item of items) {
+                const list = colorsByType.get(item.garmentType) ?? [];
+                list.push(item.colorName);
+                colorsByType.set(item.garmentType, list);
+              }
+              for (const type of ["flannel", "quarter-zip"] as const) {
+                if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
+                  continue;
+                }
+                const first = colorsByType.get(type)?.[0];
+                if (first === undefined) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): officeBiz does not seed ${type}`,
+                  );
+                  continue;
+                }
+                if (PASTEL_ACCENT_GUARD_NAMES.has(first)) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${type} #1 = ${first} (pastel accent on a cold-season heritage layer)`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288 * 3);
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });

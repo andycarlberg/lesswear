@@ -397,6 +397,110 @@ describe("buildShoppingContextMarkdown", () => {
     expect(tonalOnlyMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("merges identical duplicate-title bullets with a ×N count while keeping raw header counts and unmerged distinct items", () => {
+    // Re-audit §5 #7: within the Need (and Upgrade) list separately, items
+    // sharing a title AND an identical rendered bullet collapse into one
+    // `- **<title> ×N**` bullet; items that differ in season or notes stay
+    // unmerged, and `### Need (N)` counts stay raw.
+    const dressShirt = (id: string, overrides: Partial<WardrobeItem> = {}) =>
+      makeItem({
+        id,
+        title: "Soft White Dress Shirt",
+        category: "Base Tops",
+        garmentType: "dress-shirt",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
+        season: "Year-Round",
+        status: "Need",
+        notes: "Spread collar poplin",
+        ...overrides,
+      });
+    const blackWatch = (id: string) =>
+      makeItem({
+        id,
+        title: "Black Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Black",
+        colorHex: "#1C2026",
+        season: "Year-Round",
+        status: "Need",
+        notes: "38mm steel case",
+      });
+
+    const mergedMd = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          dressShirt("need-1"),
+          blackWatch("need-2"),
+          dressShirt("need-3"),
+          blackWatch("need-4"),
+          dressShirt("need-5"),
+        ],
+      }),
+    );
+    expect(mergedMd).toContain("### Need (5)");
+    expect(mergedMd).toContain(
+      "- **Soft White Dress Shirt ×3** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+    );
+    expect(mergedMd).toContain(
+      "- **Black Watch ×2** (Accessories) — Black · Year-Round — 38mm steel case",
+    );
+    expect(
+      mergedMd
+        .split("\n")
+        .filter((line) => line.startsWith("- **Soft White Dress Shirt")),
+    ).toHaveLength(1);
+    expect(
+      mergedMd.split("\n").filter((line) => line.startsWith("- **Black Watch")),
+    ).toHaveLength(1);
+    // Merged bullets keep first-appearance order.
+    expect(mergedMd.indexOf("**Soft White Dress Shirt ×3**")).toBeLessThan(
+      mergedMd.indexOf("**Black Watch ×2**"),
+    );
+
+    const differingSeasonMd = buildShoppingContextMarkdown(
+      makeState({
+        items: [dressShirt("need-a"), dressShirt("need-b", { season: "Cold" })],
+      }),
+    );
+    expect(differingSeasonMd).toContain("### Need (2)");
+    expect(
+      differingSeasonMd
+        .split("\n")
+        .filter((line) => line.startsWith("- **Soft White Dress Shirt")),
+    ).toHaveLength(2);
+    expect(differingSeasonMd).not.toContain("×2");
+    expect(differingSeasonMd).toContain(
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+    );
+    expect(differingSeasonMd).toContain(
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Cold — Spread collar poplin",
+    );
+
+    const differingNotesMd = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          dressShirt("need-c"),
+          dressShirt("need-d", { notes: "Non-iron twill" }),
+        ],
+      }),
+    );
+    expect(differingNotesMd).toContain("### Need (2)");
+    expect(
+      differingNotesMd
+        .split("\n")
+        .filter((line) => line.startsWith("- **Soft White Dress Shirt")),
+    ).toHaveLength(2);
+    expect(differingNotesMd).not.toContain("×2");
+    expect(differingNotesMd).toContain(
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+    );
+    expect(differingNotesMd).toContain(
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Non-iron twill",
+    );
+  });
+
   it("renders formalwear items cleanly under Need and Upgrade with zero #RRGGBB hex codes", () => {
     const md = buildShoppingContextMarkdown(
       makeState({

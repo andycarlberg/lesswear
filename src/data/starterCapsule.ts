@@ -99,6 +99,20 @@ const LIGHT_MID_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
   "Oatmeal",
 ]);
 
+/**
+ * Swatch names that read as shoe/belt leather. When a mood-tuned palette drops
+ * the seeded leatherSecondary swatch, the fallback scans palette.anchors for
+ * one of these tones before falling back onto a blind anchors[1] index, which
+ * could land on a non-leather anchor like Charcoal or Olive (audit P1-2).
+ */
+const LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
+  "Black",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+]);
+
 export type SemanticColorSlot =
   | "blueAnchor"
   | "darkNeutralAnchor"
@@ -504,10 +518,10 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Flannel Shirt",
     notes:
       "Double-brushed cotton flannel with subtle depth; worn buttoned or open over a tee.",
-    slotSequence: ["accentPrimary", "accentSecondary", "layerMid"],
+    slotSequence: ["darkNeutralAnchor", "accentPrimary", "accentSecondary"],
     slotSequenceByAppetite: {
-      minimal: ["accentPrimary", "layerMid", "blueAnchor"],
-      rich: ["accentPrimary", "accentTertiary", "accentSecondary"],
+      minimal: ["darkNeutralAnchor", "layerMid", "blueAnchor"],
+      rich: ["darkNeutralAnchor", "accentPrimary", "accentTertiary"],
     },
   },
   {
@@ -575,9 +589,9 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Mid-to-heavyweight loopback French terry or fleece hoodie (pullover or full-zip) with a clean structured hood.",
     slotSequence: [
       "darkNeutralAnchor",
+      "accentSecondary",
       "accentPrimary",
       "blueAnchor",
-      "earthAnchor",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -629,10 +643,10 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Quarter-Zip",
     notes:
       "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
-    slotSequence: ["accentSecondary", "blueAnchor"],
+    slotSequence: ["darkNeutralAnchor", "accentSecondary", "blueAnchor"],
     slotSequenceByAppetite: {
       minimal: ["darkNeutralAnchor", "blueAnchor"],
-      rich: ["accentPrimary", "accentTertiary"],
+      rich: ["darkNeutralAnchor", "accentPrimary", "accentTertiary"],
     },
   },
   {
@@ -657,7 +671,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Heavy 9-11oz brushed cotton twill cut slightly boxy to layer cleanly over knitwear.",
     slotSequence: ["earthAnchor", "layerMid", "blueAnchor"],
     slotSequenceByAppetite: {
-      minimal: ["blueAnchor", "earthAnchor", "lightNeutralAnchor"],
+      minimal: ["earthAnchor", "blueAnchor", "lightNeutralAnchor"],
       rich: ["earthAnchor", "accentTertiary", "blueAnchor"],
     },
   },
@@ -691,7 +705,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Jacket",
     notes:
       "Weather-resistant outer layer—cotton canvas, nylon, or technical shell with clean utility pockets.",
-    slotSequence: ["earthAnchor", "blueAnchor"],
+    slotSequence: ["darkNeutralAnchor", "earthAnchor", "blueAnchor"],
   },
   {
     slotKey: "layers-coat",
@@ -700,7 +714,7 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Mid-thigh tailored melton wool coat sized to skim comfortably over a blazer or knit.",
-    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequence: ["blueAnchor", "lightNeutralAnchor", "darkNeutralAnchor"],
   },
   {
     slotKey: "accessories-belt",
@@ -1206,9 +1220,9 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Relaxed midweight loopback French terry pullover or zip hoodie sized for easy layering over tees and leggings.",
     slotSequence: [
       "darkNeutralAnchor",
+      "accentSecondary",
       "accentPrimary",
       "blueAnchor",
-      "earthAnchor",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -1306,7 +1320,7 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Tailored below-the-knee wool wrap or double-breasted coat sized to skim smoothly over blazers and chunky knits.",
-    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequence: ["blueAnchor", "lightNeutralAnchor", "darkNeutralAnchor"],
   },
   {
     slotKey: "layers-trench-coat",
@@ -1701,9 +1715,9 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
       "Mid-to-heavyweight French terry hoodie with a clean drape that layers easily under trench coats and wool overcoats.",
     slotSequence: [
       "darkNeutralAnchor",
+      "accentSecondary",
       "accentPrimary",
       "blueAnchor",
-      "earthAnchor",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -1806,7 +1820,7 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Coat",
     notes:
       "Straight-cut mid-thigh wool overcoat tailored with generous sleeve room to glide over blazers and hoodies.",
-    slotSequence: ["lightNeutralAnchor", "darkNeutralAnchor", "blueAnchor"],
+    slotSequence: ["blueAnchor", "lightNeutralAnchor", "darkNeutralAnchor"],
   },
   {
     slotKey: "layers-trench-coat",
@@ -2067,6 +2081,18 @@ function recordAllocatedColor(
   }
 }
 
+/**
+ * True when a tops-and-layers swatch name still reads as a light blue knit or
+ * woven. Mood-tuned palettes can drop the seeded lightBlueTop swatch, so the
+ * fallback prefers any surviving blue-family top before a blind tops[2] index
+ * (audit P2-2); returns false for every non-blue name.
+ */
+function isBlueFamilyTopName(name: string): boolean {
+  return (
+    name.includes("Blue") || name.includes("Cyan") || name.includes("Cobalt")
+  );
+}
+
 function resolveSlotColor(
   slot: SemanticColorSlot,
   slotMap: SlotMap,
@@ -2135,17 +2161,35 @@ function resolveSlotColor(
     }
     case "leatherPrimary":
       return anchors[anchors.length - 1] ?? anchorFallback;
-    case "leatherSecondary":
-      return anchors[1] ?? anchorFallback;
+    case "leatherSecondary": {
+      // Audit P1-2: prefer any leather-tone anchor (Dark Brown, Tan, Black...)
+      // over a blind anchors[1] index, which can be Charcoal or Olive on
+      // mood-tuned palettes and reads as suede-fabric, not shoe leather.
+      const leatherToneAnchor = anchors.find((name) =>
+        LEATHER_TONE_NAMES.has(name),
+      );
+      return leatherToneAnchor ?? anchors[1] ?? anchorFallback;
+    }
     case "lightBaseTop":
       return tops[0] ?? topFallback;
     case "midNeutralTop":
       return tops[1] ?? topFallback;
-    case "lightBlueTop":
-      return tops[2] ?? tops[1] ?? topFallback;
+    case "lightBlueTop": {
+      // Audit P2-2: when the seeded light-blue top swatch is dropped by a
+      // mood, prefer the first surviving blue-family top over a blind
+      // tops[2] index; no-op when no blue-family top remains.
+      const blueFamilyTop = tops.find((name) => isBlueFamilyTopName(name));
+      return blueFamilyTop ?? tops[2] ?? tops[1] ?? topFallback;
+    }
     case "layerMid":
       return tops[3] ?? tops[2] ?? tops[1] ?? topFallback;
     case "formalAccent": {
+      // Audit P2-3 proposed a blueAnchor fallback here, but every tie
+      // sequence also carries a blueAnchor slot, so the fallback color
+      // always collides in getColorSequence's dedupe and promotes
+      // accents[0] (pastel/earth statements) into formal tie #2. The dark
+      // neutral is the event-safe floor; Charcoal-matching-suit ties remain
+      // the documented conservative residual.
       const formalSafeAccent = palette.swatches.find(
         (swatch) =>
           swatch.role === "accent" &&
