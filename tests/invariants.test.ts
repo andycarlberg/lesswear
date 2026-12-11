@@ -32,6 +32,7 @@ import {
   resolveEffectiveSlotMap,
   type SemanticColorSlot,
   type StarterTemplate,
+  updateDefaultItemTitle,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
@@ -74,6 +75,7 @@ import {
   summarizeStarterCapsule,
   TIER_COVERAGE_OPTIONS,
 } from "../src/lib/scheduleSizing";
+import { planSeedDrift } from "../src/lib/seedDrift";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
   clearSavedAppState,
@@ -9106,5 +9108,304 @@ describe("garment dress-tier purpose invariants (#55)", () => {
       scrollToSpy.mockRestore();
       window.localStorage.clear();
     }
+  });
+});
+
+describe("seed drift disclosure boundaries (#63)", () => {
+  const DRIFT_PALETTE_ID = "light-cool" as const;
+  const DRIFT_APPETITE = "rich" as const;
+  const DRIFT_TRACK = "menswear" as const;
+
+  const DRIFT_RECOLORS_BY_ID: Record<string, string> = {
+    "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+    "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
+    "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
+    "starter-light-cool-base-tops-flannel": "Dusty Teal",
+    "starter-light-cool-base-tops-polo": "Plum",
+    "starter-light-cool-layers-sweater": "Plum",
+    "starter-light-cool-layers-overshirt": "Slate Blue",
+    "starter-light-cool-layers-overshirt-2": "Sage",
+    "starter-light-cool-layers-jacket": "Sage",
+    "starter-light-cool-accessories-watch": "Light Gray",
+    "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+    "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
+    "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
+    "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
+  };
+
+  function hexFor(colorName: string): string {
+    const swatch = resolvePalette(
+      DRIFT_PALETTE_ID,
+      DRIFT_APPETITE,
+    ).swatches.find((entry) => entry.name === colorName);
+    if (!swatch) {
+      throw new Error(`Unknown test swatch: ${colorName}`);
+    }
+    return swatch.hex;
+  }
+
+  function buildDriftItems(): WardrobeItem[] {
+    return buildStarterCapsule(
+      DRIFT_PALETTE_ID,
+      DEFAULT_STARTER_ROUTINE,
+      DRIFT_APPETITE,
+      undefined,
+      DRIFT_TRACK,
+    ).map((item) => {
+      const nextColorName = DRIFT_RECOLORS_BY_ID[item.id];
+      if (!nextColorName) {
+        return item;
+      }
+      const nextTitle =
+        updateDefaultItemTitle(
+          item.title,
+          item.colorName,
+          nextColorName,
+          item.garmentType,
+          DRIFT_TRACK,
+        ) ?? item.title;
+      return {
+        ...item,
+        title: nextTitle,
+        colorName: nextColorName,
+        colorHex: hexFor(nextColorName),
+      };
+    });
+  }
+
+  function buildDriftProfileState(items: WardrobeItem[]): AppState {
+    const baseState = createDefaultState(DRIFT_PALETTE_ID);
+    return {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        colorAppetite: DRIFT_APPETITE,
+        wardrobeTrack: DRIFT_TRACK,
+      },
+    };
+  }
+
+  it("keeps WardrobeView cards free of seed-drift badges and 'earlier capsule' copy", () => {
+    const items = buildDriftItems();
+    const driftPalette = resolvePalette(DRIFT_PALETTE_ID, DRIFT_APPETITE);
+
+    const { container } = render(
+      createElement(WardrobeView, {
+        items,
+        activePalette: driftPalette,
+        onSelectItem: () => {},
+        onAddItem: () => {},
+        onSetStatus: () => {},
+      }),
+    );
+
+    expect(container.textContent ?? "").not.toMatch(/earlier capsule/i);
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    const cards = Array.from(container.querySelectorAll("article"));
+    expect(cards.length).toBe(items.length);
+    for (const card of cards) {
+      const cardText = card.textContent ?? "";
+      expect(cardText).not.toMatch(
+        /\b(?:off-palette|outside|seed|drift|outdated|generation)\b/i,
+      );
+    }
+  });
+
+  it("keeps the seed-drift collapsed header and expanded rows free of hex codes", () => {
+    const { container } = render(
+      createElement(StatefulReferenceTrackHarness, {
+        initialState: buildDriftProfileState(buildDriftItems()),
+        onProfileUpdate: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /pieces? match(?:es)? an earlier capsule version/i,
+    });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(
+      screen.getAllByRole("button", { name: /Keep/i }).length,
+    ).toBeGreaterThan(0);
+    expect(
+      screen.getAllByRole("button", { name: /Update color/i }).length,
+    ).toBe(8);
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("omits the seed-drift disclosure and coverage copy when the plan is empty", () => {
+    const freshItems = buildStarterCapsule(
+      DRIFT_PALETTE_ID,
+      DEFAULT_STARTER_ROUTINE,
+      DRIFT_APPETITE,
+      undefined,
+      DRIFT_TRACK,
+    );
+
+    render(
+      createElement(StatefulReferenceTrackHarness, {
+        initialState: buildDriftProfileState(freshItems),
+        onProfileUpdate: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+      }),
+    );
+
+    expect(screen.queryByText(/earlier capsule/i)).toBeNull();
+    expect(screen.queryByText(/not your wardrobe/i)).toBeNull();
+    expect(screen.queryByRole("button", { name: /Review|Hide/i })).toBeNull();
+  });
+
+  it("aggregates seed-drift plan integrity across all 72 (8 palettes x 3 appetites x 3 tracks) combinations", () => {
+    // Promotes both Issue #63 repair-1 bug classes from the crafted
+    // one-palette scenarios in tests/seedDrift.test.ts to a class sweep:
+    // - RECOLOR_ITEMS applies updates through a by-id Map, so a plan that
+    //   assigns one item to two deficit colors silently drops the earlier
+    //   update and the applied result stops matching the preview.
+    // - SET_COLOR_EDITED is the only Keep-dismissal signal, so any
+    //   suggestion path that ignores it resurrects a kept row on reload.
+    // Collapsing every multi-color garment type to its lead color recreates
+    // the duplicate-absorber stress shape (target {A:1, B:1, C:1} against
+    // wardrobe [A, A, A]) on every combination. Violations are collected
+    // across ALL combinations before asserting (Issue #58's aggregate-sweep
+    // discipline: expect() aborts on the first miss and masks later ones).
+    const violations: string[] = [];
+    let combinations = 0;
+    let shapeAPlansWithRows = 0;
+    let shapeBPlansWithRows = 0;
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const track of WARDROBE_TRACKS) {
+          combinations += 1;
+          const target = buildStarterCapsule(
+            paletteId,
+            DEFAULT_STARTER_ROUTINE,
+            appetite,
+            undefined,
+            track,
+          );
+
+          const distinctHexesByType = new Map<GarmentType, Set<string>>();
+          const leadByType = new Map<GarmentType, WardrobeItem>();
+          for (const item of target) {
+            const hexes = distinctHexesByType.get(item.garmentType);
+            if (hexes === undefined) {
+              distinctHexesByType.set(
+                item.garmentType,
+                new Set([item.colorHex]),
+              );
+            } else {
+              hexes.add(item.colorHex);
+            }
+            if (!leadByType.has(item.garmentType)) {
+              leadByType.set(item.garmentType, item);
+            }
+          }
+          const multiColorTypes: GarmentType[] = [];
+          for (const item of target) {
+            if (
+              !multiColorTypes.includes(item.garmentType) &&
+              (distinctHexesByType.get(item.garmentType)?.size ?? 0) >= 2
+            ) {
+              multiColorTypes.push(item.garmentType);
+            }
+          }
+          const multiColorSet = new Set<GarmentType>(multiColorTypes);
+          const collapsed = target.map((item) => {
+            const lead = leadByType.get(item.garmentType);
+            if (!multiColorSet.has(item.garmentType) || lead === undefined) {
+              return item;
+            }
+            return {
+              ...item,
+              colorName: lead.colorName,
+              colorHex: lead.colorHex,
+            };
+          });
+
+          // Shape A — duplicate-absorber stress: one shared multi-unit
+          // surplus per type against every deficit color of that type.
+          const planA = planSeedDrift({
+            items: collapsed,
+            paletteId,
+            routine: DEFAULT_STARTER_ROUTINE,
+            colorAppetite: appetite,
+            track,
+          });
+          const actionableIds: string[] = [];
+          for (const row of planA.suggestions) {
+            if (!row.informational) {
+              actionableIds.push(row.item.id);
+            }
+          }
+          if (actionableIds.length > 0) {
+            shapeAPlansWithRows += 1;
+          }
+          for (const [index, id] of actionableIds.entries()) {
+            if (actionableIds.indexOf(id) !== index) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}): actionable row assigns item ${id} to a second deficit color`,
+              );
+            }
+          }
+
+          // Shape B — Keep-dismissal honor: stamp the first multi-color type
+          // Need+kept and the second Owned+kept. Neither may appear in any
+          // row (absorber scan or protected-row representative), while
+          // unstamped types must keep producing actionable rows so the
+          // exclusion is not vacuous.
+          const keptNeedType = multiColorTypes[0];
+          const keptOwnedType = multiColorTypes[1];
+          const stamped = collapsed.map((item) => {
+            if (item.garmentType === keptNeedType) {
+              return { ...item, colorEdited: true };
+            }
+            if (item.garmentType === keptOwnedType) {
+              return {
+                ...item,
+                colorEdited: true,
+                status: "Owned" as const,
+              };
+            }
+            return item;
+          });
+          const planB = planSeedDrift({
+            items: stamped,
+            paletteId,
+            routine: DEFAULT_STARTER_ROUTINE,
+            colorAppetite: appetite,
+            track,
+          });
+          if (planB.suggestions.some((row) => !row.informational)) {
+            shapeBPlansWithRows += 1;
+          }
+          for (const row of planB.suggestions) {
+            if (row.item.colorEdited === true) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}): ${row.informational ? "informational" : "actionable"} row targets kept item ${row.item.id}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(72);
+    // The sweep must not be vacuous: both stress shapes produce actionable
+    // rows on at least one combination each.
+    expect(shapeAPlansWithRows).toBeGreaterThan(0);
+    expect(shapeBPlansWithRows).toBeGreaterThan(0);
+    expect(
+      violations,
+      "seed-drift plans must keep actionable item ids unique and never surface kept rows",
+    ).toEqual([]);
   });
 });

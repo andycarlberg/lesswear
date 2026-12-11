@@ -28,6 +28,9 @@ playwright/.cache/
 *.local
 .vercel
 
+# Local wardrobe backup exports dropped at the repo root for review
+lesswear-backup-*.json
+
 # OS & editors
 .DS_Store
 Thumbs.db

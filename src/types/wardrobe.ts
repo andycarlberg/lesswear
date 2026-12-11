@@ -300,6 +300,7 @@ export interface WardrobeItem {
   season: Season;
   status: ItemStatus;
   notes: string;
+  colorEdited?: boolean | undefined;
 }
 
 export type SwatchRole = "anchor" | "top" | "accent";
@@ -478,7 +479,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 6 as const;
+export const SCHEMA_VERSION = 7 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

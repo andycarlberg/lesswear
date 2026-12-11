@@ -12,7 +12,14 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type ChangeEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
@@ -43,6 +50,7 @@ import {
   DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
 } from "@/lib/scheduleSizing";
+import { planSeedDrift } from "@/lib/seedDrift";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -81,6 +89,8 @@ export interface ReferenceViewProps {
     | undefined;
   onRecolorItems?: ((updates: readonly ItemColorUpdate[]) => void) | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
+  onMarkColorEdited?: ((id: string) => void) | undefined;
+  /** Present in the app shell; optional so isolated renders (tests) omit it. */
   storageSync?: StorageSyncController;
 }
 
@@ -116,6 +126,7 @@ const OFF_PALETTE_STATUS_ORDER: readonly ItemStatus[] = [
   "Need",
 ];
 const MAX_OFF_PALETTE_SWATCH_DOTS = 6;
+const MAX_SEED_DRIFT_SWATCH_DOTS = 6;
 
 const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
   { role: "anchor", label: "Anchors" },
@@ -165,6 +176,23 @@ function groupSwatchesByRole(
   return swatches.filter((swatch) => swatch.role === role);
 }
 
+function formatCoverageGapCopy(
+  gaps: readonly ColorSwatch[],
+): string | undefined {
+  if (gaps.length === 0) {
+    return undefined;
+  }
+  const names = gaps.map((swatch) => swatch.name);
+  const last = names[names.length - 1];
+  if (last === undefined) {
+    return undefined;
+  }
+  if (names.length === 1) {
+    return `${last} is in your palette but not your wardrobe.`;
+  }
+  return `${names.slice(0, -1).join(", ")} and ${last} are in your palette but not your wardrobe.`;
+}
+
 export function ReferenceView({
   state,
   onUpdateProfile,
@@ -175,13 +203,16 @@ export function ReferenceView({
   onImportJson,
   onSelectItem,
   onRecolorItems,
+  onMarkColorEdited,
   storageSync,
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const paletteHeadingRef = useRef<HTMLHeadingElement>(null);
   const offPaletteToggleRef = useRef<HTMLButtonElement>(null);
+  const seedDriftToggleRef = useRef<HTMLButtonElement>(null);
   const recolorConfirmedRef = useRef(false);
+  const seedDriftResolvedRef = useRef(false);
   const isMountedRef = useRef(true);
   const importEpochRef = useRef(0);
   const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
@@ -213,6 +244,8 @@ export function ReferenceView({
   }, [resetDialogOpen, state]);
   const [offPaletteOpen, setOffPaletteOpen] = useState(false);
   const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
+  const [seedDriftOpen, setSeedDriftOpen] = useState(false);
+  const [seedDriftDialogOpen, setSeedDriftDialogOpen] = useState(false);
   const [offPaletteStatusFilter, setOffPaletteStatusFilter] = useState<
     "All" | ItemStatus
   >("All");
@@ -343,6 +376,86 @@ export function ReferenceView({
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
   const isSyncReady = hasSyncChanges && canSyncRoutine;
+
+  const seedDriftPlan = useMemo(
+    () =>
+      planSeedDrift({
+        items: state.items,
+        paletteId: activePalette.id,
+        routine: currentRoutine,
+        colorAppetite: activeColorAppetite,
+        tuning: { vibrancy: activeVibrancy, harmony: activeHarmony },
+        track: activeTrack,
+      }),
+    [
+      state.items,
+      activePalette.id,
+      currentRoutine,
+      activeColorAppetite,
+      activeVibrancy,
+      activeHarmony,
+      activeTrack,
+    ],
+  );
+  const seedDriftSuggestions = [...seedDriftPlan.suggestions].sort(
+    (first, second) =>
+      OFF_PALETTE_STATUS_ORDER.indexOf(first.item.status) -
+      OFF_PALETTE_STATUS_ORDER.indexOf(second.item.status),
+  );
+  const seedDriftActionableRows = seedDriftSuggestions.filter(
+    (row) => !row.informational,
+  );
+  const seedDriftActionableCount = seedDriftActionableRows.length;
+  const seedDriftGapCopy = formatCoverageGapCopy(seedDriftPlan.coverageGaps);
+  const seedDriftPanelId = `${fieldIdPrefix}-seed-drift-panel`;
+  const seedDriftSwatches: string[] = [];
+  const seenSeedDriftHexes = new Set<string>();
+  const seedDriftStatusCounts: Record<ItemStatus, number> = {
+    Need: 0,
+    Owned: 0,
+    Upgrade: 0,
+  };
+  for (const row of seedDriftSuggestions) {
+    seedDriftStatusCounts[row.item.status] += 1;
+    const normalizedHex = row.toSwatch.hex.trim().toUpperCase();
+    if (!seenSeedDriftHexes.has(normalizedHex)) {
+      seenSeedDriftHexes.add(normalizedHex);
+      seedDriftSwatches.push(row.toSwatch.hex);
+    }
+  }
+  const presentSeedDriftStatuses = OFF_PALETTE_STATUS_ORDER.filter(
+    (status) => seedDriftStatusCounts[status] > 0,
+  );
+  const seedDriftBreakdown = presentSeedDriftStatuses
+    .map((status) => `${seedDriftStatusCounts[status]} ${status}`)
+    .join(" · ");
+  const visibleSeedDriftSwatches = seedDriftSwatches.slice(
+    0,
+    MAX_SEED_DRIFT_SWATCH_DOTS,
+  );
+  const overflowSeedDriftSwatchCount = Math.max(
+    0,
+    seedDriftSwatches.length - MAX_SEED_DRIFT_SWATCH_DOTS,
+  );
+  const seedDriftCount = seedDriftSuggestions.length;
+  const hasSeedDriftDisclosure = seedDriftCount > 0;
+  const hasSeedDriftGapsOnly =
+    seedDriftCount === 0 && seedDriftPlan.coverageGaps.length > 0;
+
+  if (seedDriftDialogOpen && seedDriftActionableCount < 2) {
+    setSeedDriftDialogOpen(false);
+  }
+  useEffect(() => {
+    if (!seedDriftResolvedRef.current) {
+      return;
+    }
+    seedDriftResolvedRef.current = false;
+    if (seedDriftSuggestions.length === 0) {
+      paletteHeadingRef.current?.focus();
+      return;
+    }
+    seedDriftToggleRef.current?.focus();
+  }, [seedDriftSuggestions.length]);
 
   function formatSyncSummary(): string {
     const parts: string[] = [];
@@ -985,6 +1098,282 @@ export function ReferenceView({
                     })}
                   </ul>
                 </div>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+
+        {hasSeedDriftGapsOnly && seedDriftGapCopy !== undefined ? (
+          <div className="mt-3 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-3 sm:px-4">
+            <p className="text-xs leading-relaxed text-ink-muted">
+              {seedDriftGapCopy}
+            </p>
+          </div>
+        ) : null}
+
+        {hasSeedDriftDisclosure ? (
+          <div className="mt-3 rounded-lg border border-hairline bg-canvas/60">
+            <button
+              ref={seedDriftToggleRef}
+              type="button"
+              aria-expanded={seedDriftOpen}
+              aria-controls={seedDriftPanelId}
+              onClick={() => setSeedDriftOpen((prev) => !prev)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-muted/50 sm:px-4"
+            >
+              <span className="min-w-0 space-y-1">
+                <span className="block text-xs font-medium text-ink">
+                  {seedDriftCount}{" "}
+                  {seedDriftCount === 1
+                    ? "piece matches an earlier capsule version"
+                    : "pieces match an earlier capsule version"}
+                </span>
+                <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span
+                    aria-hidden="true"
+                    className="inline-flex items-center gap-1"
+                  >
+                    {visibleSeedDriftSwatches.map((hex) => (
+                      <span
+                        key={hex}
+                        className="h-3.5 w-3.5 rounded-full border border-ink/15"
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                    {overflowSeedDriftSwatchCount > 0 ? (
+                      <span className="text-2xs font-medium text-ink-muted">
+                        +{overflowSeedDriftSwatchCount}
+                      </span>
+                    ) : null}
+                  </span>
+                  <span className="text-xs text-ink-muted">
+                    {seedDriftBreakdown}
+                  </span>
+                </span>
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span>{seedDriftOpen ? "Hide" : "Review"}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform",
+                    seedDriftOpen && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+
+            {seedDriftOpen ? (
+              <div
+                id={seedDriftPanelId}
+                className="border-t border-hairline px-3.5 py-3 sm:px-4"
+              >
+                <ul className="space-y-2">
+                  {seedDriftSuggestions.map((row) => {
+                    const rowCopy = row.informational
+                      ? `${row.item.status} — kept as-is. The current version would seed ${row.toSwatch.name}.`
+                      : `Capsule colors were updated after this piece was added — the current version suggests ${row.toSwatch.name}.`;
+                    const colorUpdate = {
+                      id: row.item.id,
+                      colorName: row.toSwatch.name,
+                      colorHex: row.toSwatch.hex,
+                      ...(row.nextTitle !== undefined
+                        ? { title: row.nextTitle }
+                        : {}),
+                    };
+                    return (
+                      <li
+                        key={`${row.item.id}:${row.toSwatch.hex}`}
+                        className="rounded-lg border border-hairline bg-surface px-3 py-2.5"
+                      >
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                              style={{ backgroundColor: row.item.colorHex }}
+                            />
+                            <span className="text-xs text-ink-muted">
+                              {row.fromName}
+                            </span>
+                            <ArrowRight
+                              className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                              aria-hidden="true"
+                            />
+                            <span className="sr-only">to</span>
+                            <span
+                              aria-hidden="true"
+                              className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                              style={{ backgroundColor: row.toSwatch.hex }}
+                            />
+                            <span className="text-xs font-medium text-ink">
+                              {row.toSwatch.name}
+                            </span>
+                          </span>
+                          <span className="min-w-0 truncate text-sm font-medium text-ink">
+                            {row.item.title}
+                          </span>
+                        </div>
+                        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">
+                          {rowCopy}
+                        </p>
+                        {row.informational ? (
+                          <div className="mt-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                seedDriftResolvedRef.current = true;
+                                onMarkColorEdited?.(row.item.id);
+                              }}
+                              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                seedDriftResolvedRef.current = true;
+                                onRecolorItems?.([colorUpdate]);
+                              }}
+                              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                            >
+                              Update color
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                seedDriftResolvedRef.current = true;
+                                onMarkColorEdited?.(row.item.id);
+                              }}
+                              className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                            >
+                              Keep
+                            </button>
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+
+                {seedDriftActionableCount > 1 ? (
+                  <div className="mt-3">
+                    <AlertDialog
+                      open={seedDriftDialogOpen && seedDriftActionableCount > 1}
+                      onOpenChange={setSeedDriftDialogOpen}
+                    >
+                      <AlertDialogTrigger asChild>
+                        <button
+                          type="button"
+                          className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                        >
+                          Update {seedDriftActionableCount} suggested colors
+                        </button>
+                      </AlertDialogTrigger>
+
+                      <AlertDialogContent
+                        className="sm:max-w-lg"
+                        onCloseAutoFocus={(event) => {
+                          if (!seedDriftResolvedRef.current) {
+                            return;
+                          }
+                          seedDriftResolvedRef.current = false;
+                          event.preventDefault();
+                          paletteHeadingRef.current?.focus();
+                        }}
+                      >
+                        <AlertDialogHeader>
+                          <AlertDialogTitle>
+                            Update {seedDriftActionableCount} suggested colors?
+                          </AlertDialogTitle>
+                          <AlertDialogDescription>
+                            Assigns each unbought piece its suggested palette
+                            color. Default color-prefixed titles update to
+                            match, while custom titles, Owned and Upgrade
+                            pieces, and notes stay untouched.
+                          </AlertDialogDescription>
+                        </AlertDialogHeader>
+
+                        <ul
+                          // biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable region needs keyboard access per axe-core scrollable-region-focusable
+                          tabIndex={0}
+                          aria-label="Planned color updates"
+                          className="mt-3 max-h-64 space-y-2 overflow-y-auto rounded-lg border border-hairline bg-canvas/60 p-2.5 focus:outline-none focus-visible:ring-1 focus-visible:ring-ink"
+                        >
+                          {seedDriftActionableRows.map((row) => (
+                            <li
+                              key={row.item.id}
+                              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-hairline bg-surface px-3 py-2 text-xs"
+                            >
+                              <span className="min-w-0 truncate font-medium text-ink">
+                                {row.item.title}
+                              </span>
+                              <span className="flex shrink-0 items-center gap-1.5 text-ink-muted">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                                    style={{
+                                      backgroundColor: row.item.colorHex,
+                                    }}
+                                  />
+                                  <span>{row.fromName}</span>
+                                </span>
+                                <ArrowRight
+                                  className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                                  aria-hidden="true"
+                                />
+                                <span className="sr-only">to</span>
+                                <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                                  <span
+                                    aria-hidden="true"
+                                    className="h-3.5 w-3.5 shrink-0 rounded-full border border-ink/15"
+                                    style={{
+                                      backgroundColor: row.toSwatch.hex,
+                                    }}
+                                  />
+                                  <span>{row.toSwatch.name}</span>
+                                </span>
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+
+                        <AlertDialogFooter>
+                          <AlertDialogCancel>Cancel</AlertDialogCancel>
+                          <AlertDialogAction
+                            onClick={() => {
+                              seedDriftResolvedRef.current = true;
+                              onRecolorItems?.(
+                                seedDriftActionableRows.map(
+                                  ({ item, toSwatch, nextTitle }) => ({
+                                    id: item.id,
+                                    colorName: toSwatch.name,
+                                    colorHex: toSwatch.hex,
+                                    ...(nextTitle !== undefined
+                                      ? { title: nextTitle }
+                                      : {}),
+                                  }),
+                                ),
+                              );
+                            }}
+                          >
+                            Update suggested colors
+                          </AlertDialogAction>
+                        </AlertDialogFooter>
+                      </AlertDialogContent>
+                    </AlertDialog>
+                  </div>
+                ) : null}
+
+                {seedDriftGapCopy !== undefined ? (
+                  <p className="mt-3 text-xs leading-relaxed text-ink-muted">
+                    {seedDriftGapCopy}
+                  </p>
+                ) : null}
               </div>
             ) : null}
           </div>

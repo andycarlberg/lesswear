@@ -174,20 +174,32 @@ function validateItem(
     return { ok: false, error: `items[${index}].notes must be a string` };
   }
 
-  return {
-    ok: true,
-    item: {
-      id: input.id,
-      title: input.title,
-      category: category.value,
-      garmentType: garmentType.value,
-      colorName: input.colorName,
-      colorHex: input.colorHex,
-      season: season.value,
-      status: status.value,
-      notes: input.notes,
-    },
+  if (
+    input.colorEdited !== undefined &&
+    typeof input.colorEdited !== "boolean"
+  ) {
+    return {
+      ok: false,
+      error: `items[${index}].colorEdited must be a boolean`,
+    };
+  }
+
+  const item: WardrobeItem = {
+    id: input.id,
+    title: input.title,
+    category: category.value,
+    garmentType: garmentType.value,
+    colorName: input.colorName,
+    colorHex: input.colorHex,
+    season: season.value,
+    status: status.value,
+    notes: input.notes,
   };
+  if (input.colorEdited !== undefined) {
+    item.colorEdited = input.colorEdited;
+  }
+
+  return { ok: true, item };
 }
 
 function validateStarterRoutine(

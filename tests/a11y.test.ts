@@ -17,6 +17,7 @@ import { resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
+import { DEFAULT_STARTER_ROUTINE } from "../src/lib/scheduleSizing";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -25,6 +26,7 @@ import {
 import {
   type AppState,
   type CategorySizes,
+  DEFAULT_WARDROBE_TRACK,
   type ReferenceProfile,
   SIZABLE_CATEGORIES,
   type WardrobeItem,
@@ -674,6 +676,109 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       name: /Update \d+ unbought Need/i,
     });
     fireEvent.click(recolorTrigger);
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core on the Profile seed-drift disclosure expanded with rows, Keep/Update controls, and bulk AlertDialog", async () => {
+    const defaultState = createDefaultState("light-cool");
+    const palette = resolvePalette("light-cool", "rich");
+    const swatchByName = new Map(
+      palette.swatches.map((swatch) => [swatch.name, swatch] as const),
+    );
+    const hexFor = (colorName: string) => {
+      const swatch = swatchByName.get(colorName);
+      if (!swatch) {
+        throw new Error(`Unknown test swatch: ${colorName}`);
+      }
+      return swatch.hex;
+    };
+    const recolorsById: Record<string, string> = {
+      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
+      "starter-light-cool-base-tops-flannel": "Dusty Teal",
+      "starter-light-cool-base-tops-polo": "Plum",
+      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-layers-overshirt": "Slate Blue",
+      "starter-light-cool-layers-overshirt-2": "Sage",
+      "starter-light-cool-layers-jacket": "Sage",
+      "starter-light-cool-accessories-watch": "Light Gray",
+      "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+      "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
+      "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
+      "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
+    };
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items: buildStarterCapsule(
+        "light-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "rich",
+        undefined,
+        DEFAULT_WARDROBE_TRACK,
+      ).map((item) => {
+        const nextColorName = recolorsById[item.id];
+        if (!nextColorName) {
+          return item;
+        }
+        return {
+          ...item,
+          colorName: nextColorName,
+          colorHex: hexFor(nextColorName),
+        };
+      }),
+      profile: {
+        ...defaultState.profile,
+        colorAppetite: "rich",
+      },
+    };
+
+    const { container } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+          onSelectItem: vi.fn(),
+          onRecolorItems: vi.fn(),
+          onMarkColorEdited: vi.fn(),
+        }),
+      ),
+    );
+
+    const disclosureToggle = screen.getByRole("button", {
+      name: /pieces? match(?:es)? an earlier capsule version/i,
+    });
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(disclosureToggle.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(disclosureToggle);
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const panelId = disclosureToggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (!panel) {
+      throw new Error("Expected seed-drift panel in DOM");
+    }
+    for (const button of within(panel).getAllByRole("button")) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    await expectNoA11yViolations(container);
+
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: /Update \d+ suggested colors/i,
+      }),
+    );
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
