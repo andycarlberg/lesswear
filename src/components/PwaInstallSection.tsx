@@ -1,5 +1,5 @@
 import { Plus, Share, Smartphone } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import {
   Dialog,
   DialogContent,
@@ -20,6 +20,7 @@ const INSTALL_BUTTON_CLASS =
 export function PwaInstallSection() {
   const { platform, promptInstall } = usePwaInstall();
   const fieldIdPrefix = useId();
+  const openerButtonRef = useRef<HTMLButtonElement | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const headingId = `${fieldIdPrefix}-install-heading`;
@@ -64,6 +65,7 @@ export function PwaInstallSection() {
         ) : (
           <button
             type="button"
+            ref={openerButtonRef}
             onClick={() => {
               setDialogOpen(true);
             }}
@@ -76,7 +78,17 @@ export function PwaInstallSection() {
       </div>
 
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
+            // The dialog has no DialogTrigger (open is a plain onClick
+            // button), so Radix would drop focus to the document body on
+            // close — return it to the button that opened the dialog.
+            // (Explicit, because iOS Safari never focuses buttons on tap,
+            // so Radix's previouslyFocusedElement fallback lands on body.)
+            event.preventDefault();
+            openerButtonRef.current?.focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle>Add Lesswear to your Home Screen</DialogTitle>
             <DialogDescription>Two quick steps in Safari:</DialogDescription>

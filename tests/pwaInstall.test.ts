@@ -369,6 +369,28 @@ describe("PwaInstallSection component", () => {
 
     await expectNoA11yViolations(document.body);
   });
+
+  it("returns focus to the opener button when the iOS dialog closes", async () => {
+    stubUserAgent(IOS_UA);
+    render(createElement(PwaInstallSection));
+
+    const button = screen.getByRole("button", { name: "Add to Home Screen" });
+    // iOS Safari never focuses buttons on tap, so activeElement stays body
+    // when the dialog opens — Radix's previouslyFocusedElement fallback is
+    // useless there and the explicit onCloseAutoFocus must carry it.
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    // Radix FocusScope dispatches onCloseAutoFocus inside setTimeout(…, 0).
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(document.activeElement).toBe(button);
+  });
 });
 
 describe("ReferenceView integration", () => {
