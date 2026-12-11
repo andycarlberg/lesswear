@@ -28,6 +28,7 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "../types/wardrobe";
+import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "./garmentShoppability";
 import { DEFAULT_COLOR_APPETITE, resolvePalette } from "./palettes";
 import { SWATCH_CATALOG_LIST } from "./swatchCatalog";
 
@@ -421,9 +422,9 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "earthAnchor",
       "lightBlueTop",
       "accentPrimary",
+      "accentSecondary",
       "layerMid",
       "darkNeutralAnchor",
-      "accentSecondary",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -491,7 +492,11 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotSequence: ["midNeutralTop", "accentSecondary"],
     slotSequenceByAppetite: {
       minimal: ["midNeutralTop", "blueAnchor"],
-      rich: ["midNeutralTop", "accentTertiary"],
+      // Audit §4.4: the rich appetite's third accent previously rode the
+      // overshirt rich override and demoted behind the canonical-first
+      // shoppability leads; the henley knit carries it instead (accent-
+      // tertiary knits — plum/teal/royal — are retail-real; audit WI-4).
+      rich: ["accentTertiary", "midNeutralTop"],
     },
   },
   {
@@ -786,12 +791,13 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "blueAnchor",
       "formalAccent",
       "darkNeutralAnchor",
+      "lightBlueTop",
       "accentPrimary",
       "accentSecondary",
     ],
     slotSequenceByAppetite: {
       minimal: ["blueAnchor", "darkNeutralAnchor", "formalAccent", "layerMid"],
-      rich: ["blueAnchor", "formalAccent", "accentPrimary", "accentTertiary"],
+      rich: ["blueAnchor", "formalAccent", "lightBlueTop", "accentTertiary"],
     },
   },
   {
@@ -914,7 +920,13 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Day Dress",
     notes:
       "Breathable cotton poplin or linen-blend midi silhouette that works solo with sandals or layered under a cardigan.",
-    slotSequence: ["blueAnchor", "accentPrimary", "earthAnchor", "layerMid"],
+    slotSequence: [
+      "blueAnchor",
+      "accentPrimary",
+      "accentSecondary",
+      "earthAnchor",
+      "layerMid",
+    ],
     slotSequenceByAppetite: {
       minimal: ["blueAnchor", "earthAnchor", "layerMid", "darkNeutralAnchor"],
       rich: ["accentPrimary", "blueAnchor", "accentSecondary", "earthAnchor"],
@@ -1017,9 +1029,9 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "earthAnchor",
       "lightBlueTop",
       "accentPrimary",
+      "accentSecondary",
       "layerMid",
       "darkNeutralAnchor",
-      "accentSecondary",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -1542,9 +1554,9 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
       "earthAnchor",
       "lightBlueTop",
       "accentPrimary",
+      "accentSecondary",
       "layerMid",
       "darkNeutralAnchor",
-      "accentSecondary",
     ],
     slotSequenceByAppetite: {
       minimal: [
@@ -2093,26 +2105,136 @@ function isBlueFamilyTopName(name: string): boolean {
   );
 }
 
+/**
+ * Per-call resolution context for `resolveSlotColor`. Neutral fallbacks are
+ * order-dependent (audit P1-1): the light/earth anchor scan skips the color
+ * `midNeutralTop` resolved to, and the `layerMid` positional chain skips the
+ * color `lightNeutralAnchor` resolved to, so one mood-compressed neutral
+ * cannot silently occupy several co-wearable lead slots. Exclusions apply
+ * only on fallback paths — static-name hits are unchanged.
+ */
+interface SlotResolutionContext {
+  readonly anyFallback: string;
+  readonly midNeutralTopFallback: string;
+  readonly lightNeutralFallback: string;
+  readonly earthAnchorFallback: string;
+  readonly layerMidFallback: string;
+  readonly neutralAccentFallback: string;
+}
+
+function createSlotResolutionContext(
+  slotMap: SlotMap,
+  palette: ColorPalette,
+  activeNames: ReadonlySet<string>,
+): SlotResolutionContext {
+  const anyFallback =
+    palette.topsAndLayers[0] ??
+    palette.anchors[0] ??
+    palette.swatches[0]?.name ??
+    "";
+  const anchors = palette.anchors;
+  const tops = palette.topsAndLayers;
+  const anchorFallback = anchors[0] ?? anyFallback;
+
+  // 1. midNeutralTop: static name when active, else the tops[1] positional.
+  const midNeutralTopColor = activeNames.has(slotMap.midNeutralTop)
+    ? slotMap.midNeutralTop
+    : (tops[1] ?? anyFallback);
+
+  // 2. light/earth anchor fallbacks: the light/mid scan assigns candidates in
+  // swatch order — lightNeutral takes the first that is not the resolved
+  // midNeutralTop color, earthAnchor the next that is neither (audit P1-1:
+  // the two anchor scans must not collapse onto one swatch). Ladder tails
+  // (anchors[2] -> anchors[1]) also skip the lightNeutral resolution.
+  const lightMidCandidates = palette.swatches
+    .filter(
+      (swatch) =>
+        (swatch.role === "anchor" || swatch.role === "top") &&
+        LIGHT_MID_NEUTRAL_NAMES.has(swatch.name) &&
+        swatch.name !== midNeutralTopColor,
+    )
+    .map((swatch) => swatch.name);
+  // Ladder tail: when the scan exhausts (starved pastel/tonal corners), take
+  // the first unclaimed top before dropping to the dark anchors — anchors[2]
+  // is frequently the earth anchor's static color, and landing the light
+  // neutral on it would re-bind a co-wearable lead (audit P1-1).
+  const lightBaseTopColor = activeNames.has(slotMap.lightBaseTop)
+    ? slotMap.lightBaseTop
+    : "";
+  const unclaimedTop = [tops[2], tops[3]].find(
+    (candidate) =>
+      candidate !== undefined &&
+      candidate !== midNeutralTopColor &&
+      candidate !== lightBaseTopColor,
+  );
+  const lightNeutralFallback =
+    lightMidCandidates[0] ??
+    unclaimedTop ??
+    anchors[2] ??
+    anchors[1] ??
+    anchorFallback;
+  const lightNeutralAnchorColor = activeNames.has(slotMap.lightNeutralAnchor)
+    ? slotMap.lightNeutralAnchor
+    : lightNeutralFallback;
+  const earthAnchorFallback =
+    [
+      lightMidCandidates.find((name) => name !== lightNeutralAnchorColor),
+      anchors[2],
+      anchors[1],
+    ].find(
+      (candidate) =>
+        candidate !== undefined && candidate !== lightNeutralAnchorColor,
+    ) ?? anchorFallback;
+
+  // 3. layerMid fallback: tops[3] -> tops[2] -> tops[1], skipping the resolved
+  // lightNeutralAnchor and earthAnchor colors (audit P1-1 exclusion), else
+  // tops[0].
+  const earthAnchorColor = activeNames.has(slotMap.earthAnchor)
+    ? slotMap.earthAnchor
+    : earthAnchorFallback;
+  let layerMidFallback = tops[0] ?? anyFallback;
+  for (const candidate of [tops[3], tops[2], tops[1]]) {
+    if (
+      candidate !== undefined &&
+      candidate !== lightNeutralAnchorColor &&
+      candidate !== earthAnchorColor
+    ) {
+      layerMidFallback = candidate;
+      break;
+    }
+  }
+  const layerMidColor = activeNames.has(slotMap.layerMid)
+    ? slotMap.layerMid
+    : layerMidFallback;
+
+  // Missing accent slots fall back to the effective layerMid neutral (always
+  // an active swatch name, mood-consistent) instead of the static slot name.
+  return {
+    anyFallback,
+    midNeutralTopFallback: tops[1] ?? anyFallback,
+    lightNeutralFallback,
+    earthAnchorFallback,
+    layerMidFallback,
+    neutralAccentFallback: layerMidColor || slotMap.blueAnchor,
+  };
+}
+
 function resolveSlotColor(
   slot: SemanticColorSlot,
   slotMap: SlotMap,
   palette: ColorPalette,
   activeNames: ReadonlySet<string>,
   isDefaultMood: boolean,
+  context: SlotResolutionContext,
 ): string {
-  const anyFallback =
-    palette.topsAndLayers[0] ??
-    palette.anchors[0] ??
-    palette.swatches[0]?.name ??
-    "";
+  const anyFallback = context.anyFallback;
 
   // Missing accent slots fall back to the same neutral slots the default
-  // mood uses (layerMid, then blueAnchor) instead of collapsing onto
-  // palette.accents[0], which flooded minimal/non-default-mood capsules
-  // with a single repeated accent (audit P1-4).
-  const neutralAccentFallback = activeNames.has(slotMap.layerMid)
-    ? slotMap.layerMid
-    : slotMap.blueAnchor;
+  // mood uses (effective layerMid, then blueAnchor) instead of collapsing
+  // onto palette.accents[0], which flooded minimal/non-default-mood capsules
+  // with a single repeated accent (audit P1-4); the effective layerMid keeps
+  // that neutralization mood-consistent (audit P1-1).
+  const neutralAccentFallback = context.neutralAccentFallback;
 
   if (
     slot === "accentPrimary" ||
@@ -2151,14 +2273,15 @@ function resolveSlotColor(
     case "darkNeutralAnchor":
       return anchors[1] ?? anchorFallback;
     case "lightNeutralAnchor":
-    case "earthAnchor": {
-      const lightMidNeutral = palette.swatches.find(
-        (swatch) =>
-          (swatch.role === "anchor" || swatch.role === "top") &&
-          LIGHT_MID_NEUTRAL_NAMES.has(swatch.name),
-      )?.name;
-      return lightMidNeutral ?? anchors[2] ?? anchors[1] ?? anchorFallback;
-    }
+      // Audit P1-1: the scan (precomputed in the context) skips the resolved
+      // midNeutralTop color so one mood-compressed neutral cannot bind
+      // several co-wearable lead slots.
+      return context.lightNeutralFallback;
+    case "earthAnchor":
+      // Audit P1-1: the earth scan additionally skips the resolved
+      // lightNeutralAnchor color — the two anchor fallbacks must not
+      // collapse onto one swatch.
+      return context.earthAnchorFallback;
     case "leatherPrimary":
       return anchors[anchors.length - 1] ?? anchorFallback;
     case "leatherSecondary": {
@@ -2173,7 +2296,7 @@ function resolveSlotColor(
     case "lightBaseTop":
       return tops[0] ?? topFallback;
     case "midNeutralTop":
-      return tops[1] ?? topFallback;
+      return context.midNeutralTopFallback;
     case "lightBlueTop": {
       // Audit P2-2: when the seeded light-blue top swatch is dropped by a
       // mood, prefer the first surviving blue-family top over a blind
@@ -2182,7 +2305,9 @@ function resolveSlotColor(
       return blueFamilyTop ?? tops[2] ?? tops[1] ?? topFallback;
     }
     case "layerMid":
-      return tops[3] ?? tops[2] ?? tops[1] ?? topFallback;
+      // Audit P1-1: the positional chain (precomputed in the context) skips
+      // the resolved lightNeutralAnchor color on fallback paths.
+      return context.layerMidFallback;
     case "formalAccent": {
       // Audit P2-3 proposed a blueAnchor fallback here, but every tie
       // sequence also carries a blueAnchor slot, so the fallback color
@@ -2210,6 +2335,7 @@ function getColorSequence(
 ): readonly [string, ...string[]] {
   const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
   const activeNames = new Set(palette.swatches.map((swatch) => swatch.name));
+  const context = createSlotResolutionContext(slotMap, palette, activeNames);
   const fallbackColor =
     palette.topsAndLayers[0] ??
     palette.anchors[0] ??
@@ -2228,6 +2354,7 @@ function getColorSequence(
       palette,
       activeNames,
       isDefaultMood,
+      context,
     );
     const isIntentionalSlotRepeat = seenSlots.has(slot);
     seenSlots.add(slot);
@@ -2247,7 +2374,60 @@ function getColorSequence(
   if (!first) {
     return [fallbackColor];
   }
-  return [first, ...deduped.slice(1)];
+
+  // Audit §4.4 (shoppability-first seeding rule): for garment classes where
+  // retail commonness is load-bearing, canonical members lead the sequence in
+  // canonical-list priority order and non-canonical resolved colors demote
+  // behind them (never removed — the swatch picker stays free). Without a
+  // canonical list the sequence is unchanged.
+  const canonicalLeads = CANONICAL_LEADS_BY_GARMENT_TYPE[template.garmentType];
+  if (canonicalLeads === undefined || canonicalLeads.length === 0) {
+    return [first, ...deduped.slice(1)];
+  }
+  const canonical = deduped
+    .filter((colorName) => canonicalLeads.includes(colorName))
+    .sort((a, b) => canonicalLeads.indexOf(a) - canonicalLeads.indexOf(b));
+  const nonCanonical = deduped.filter(
+    (colorName) => !canonicalLeads.includes(colorName),
+  );
+  const ordered = [...canonical, ...nonCanonical];
+  const orderedFirst = ordered[0];
+  if (!orderedFirst) {
+    return [fallbackColor];
+  }
+  return [orderedFirst, ...ordered.slice(1)];
+}
+
+/**
+ * Resolves the full 14-slot semantic map for a palette combination using the
+ * same resolution `getColorSequence` uses. Exported for the effective-slot
+ * invariants (audit WI-1) so tests cannot drift from production resolution.
+ */
+export function resolveEffectiveSlotMap(
+  paletteId: PaletteId,
+  colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
+  tuning?: PaletteMoodTuning,
+): Readonly<Record<SemanticColorSlot, string>> {
+  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const slotMap = PALETTE_SEEDING_SLOTS[paletteId];
+  const activeNames = new Set(palette.swatches.map((swatch) => swatch.name));
+  const isDefaultMood =
+    (tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY) ===
+      DEFAULT_PALETTE_VIBRANCY &&
+    (tuning?.harmony ?? DEFAULT_PALETTE_HARMONY) === DEFAULT_PALETTE_HARMONY;
+  const context = createSlotResolutionContext(slotMap, palette, activeNames);
+  const map = {} as Record<SemanticColorSlot, string>;
+  for (const slot of Object.keys(slotMap) as SemanticColorSlot[]) {
+    map[slot] = resolveSlotColor(
+      slot,
+      slotMap,
+      palette,
+      activeNames,
+      isDefaultMood,
+      context,
+    );
+  }
+  return map;
 }
 
 /**
@@ -3025,6 +3205,14 @@ export function getEligibleSwatchesForGarment(
       DEFAULT_PALETTE_HARMONY;
   const template = findTemplateForGarmentType(garmentType, track);
   if (template === undefined) {
+    // Audit P1-2: garments outside VIVID_ELIGIBLE_GARMENT_TYPES never receive
+    // vivid statement swatches, mirroring the seeding/manual-add paths.
+    if (!VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)) {
+      const nonStatement = palette.swatches.filter(
+        (swatch) => swatch.isStatement !== true,
+      );
+      return nonStatement.length > 0 ? nonStatement : palette.swatches;
+    }
     return palette.swatches;
   }
 
@@ -3050,6 +3238,23 @@ export function getEligibleSwatchesForGarment(
       seenHexes.add(normalizedHex);
       eligible.push(swatch);
     }
+  }
+  // Audit P1-2: the closest-match off-palette path must obey the same
+  // statement cap as seeding — bright pieces never land on heritage
+  // tailored/formal silhouettes (tie, sling, crossbody) via eligibility.
+  if (!VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)) {
+    const nonStatement = eligible.filter(
+      (swatch) => swatch.isStatement !== true,
+    );
+    if (nonStatement.length > 0) {
+      return nonStatement;
+    }
+    const nonStatementPalette = palette.swatches.filter(
+      (swatch) => swatch.isStatement !== true,
+    );
+    return nonStatementPalette.length > 0
+      ? nonStatementPalette
+      : palette.swatches;
   }
   return eligible.length > 0 ? eligible : palette.swatches;
 }

@@ -565,6 +565,9 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
+    // Audit P2-9: accentSecondary moves ahead of layerMid in the balanced tee
+    // sequence so everyday-heavy capsules reach both accents (#7 vs the old
+    // #9, which sat past the 7-tee everyday reach).
     expect(tees.slice(0, 9).map((item) => item.colorName)).toEqual([
       "Soft White",
       "Stone",
@@ -572,9 +575,9 @@ describe("schedule-driven starter sizing", () => {
       "Olive",
       "Light Blue",
       "Burgundy",
+      "Slate Blue",
       "Pine Green",
       "Charcoal",
-      "Slate Blue",
     ]);
     expect(tees[9]?.colorName).toBe("Soft White");
     expect(tees[9]?.title).toBe("Soft White Crewneck Tee");
@@ -1370,8 +1373,10 @@ describe("schedule-driven starter sizing", () => {
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
       .map((item) => item.colorName);
-    // Overshirt rich leads earthAnchor (Sage) before accentTertiary (Plum).
-    expect(overshirtColors).toEqual(["Sage", "Plum"]);
+    // Audit P2-12 / WI-4: the shoppability-first rule demotes accentTertiary
+    // (Plum — a narrow woven-layer color) behind the canonical shacket leads;
+    // the henley rich override carries accentTertiary instead.
+    expect(overshirtColors).toEqual(["Sage", "Slate Blue"]);
   });
 
   it("keeps layerMid reachable and avoids non-adjacent slot collisions across all 8 palettes", () => {
@@ -1938,22 +1943,27 @@ describe("schedule-driven starter sizing", () => {
       "crisp-cool",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "tie");
+    // Audit WI-3: the tie sequence inserts lightBlueTop before the accent
+    // slots, so the 4th tie is the shirt-matching blue (the old 4th accent
+    // ordinal is where pastel moods leaked pastel ties).
     expect(crispCoolTies.map((item) => item.colorName)).toEqual([
       "Navy",
       "Burgundy",
       "Black",
-      "Emerald",
+      "Light Blue",
     ]);
 
     const deepWarmTies = buildStarterCapsule(
       "deep-warm",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "tie");
+    // Audit WI-3: lightBlueTop precedes the accent slots (see the crisp-cool
+    // note above).
     expect(deepWarmTies.map((item) => item.colorName)).toEqual([
       "Navy",
       "Burgundy",
       "Espresso",
-      "Deep Teal",
+      "Chambray Blue",
     ]);
   });
 
