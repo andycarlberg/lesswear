@@ -193,12 +193,44 @@ export function migrateV5ToV6(
   };
 }
 
+export function migrateV6ToV7(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (Array.isArray(state.items)) {
+    let normalizedAny = false;
+    const items = state.items.map((item) => {
+      if (
+        !isRecord(item) ||
+        !Object.hasOwn(item, "colorEdited") ||
+        item.colorEdited === true
+      ) {
+        return item;
+      }
+      // Tolerant no-write normalization (Issue #101): only a stored
+      // colorEdited: true is meaningful ("the user explicitly picked or kept
+      // this color"); null/false/0/"yes"/any other junk behaves identically to
+      // an absent key, so normalize it away. Never add the key.
+      normalizedAny = true;
+      const normalized = { ...item };
+      delete normalized.colorEdited;
+      return normalized;
+    });
+
+    if (normalizedAny) {
+      return { ok: true, state: { ...state, items, schemaVersion: 7 } };
+    }
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 7 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
   3: migrateV3ToV4,
   4: migrateV4ToV5,
   5: migrateV5ToV6,
+  6: migrateV6ToV7,
 };
 
 export function runMigrationPipeline(

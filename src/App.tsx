@@ -119,6 +119,7 @@ function WardrobeApp() {
     resetAndReseed,
     resetAllData,
     syncRoutine,
+    markColorEdited,
   } = useWardrobeStore();
 
   const storageSync = useStorageSync({ exportJson, importJson });
@@ -374,6 +375,7 @@ function WardrobeApp() {
               onImportJson={importJson}
               onSelectItem={handleSelectOffPaletteItem}
               onRecolorItems={recolorItems}
+              onMarkColorEdited={markColorEdited}
               storageSync={storageSync}
             />
           </div>

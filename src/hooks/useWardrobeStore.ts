@@ -127,6 +127,7 @@ type StoreAction =
     }
   | { type: "ADD_ITEM"; item: WardrobeItem }
   | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
+  | { type: "SET_COLOR_EDITED"; id: string }
   | { type: "RECOLOR_ITEMS"; updates: readonly ItemColorUpdate[] }
   | { type: "DELETE_ITEM"; id: string }
   | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
@@ -300,13 +301,51 @@ function storeReducer(
         items: [...current.state.items, action.item],
       });
 
-    case "UPDATE_ITEM":
+    case "UPDATE_ITEM": {
+      // Color provenance (Option C tri-state, fail-open): only colorEdited:
+      // true is ever written. A color change (user picked a different swatch
+      // or color label) or an explicit colorEdited: true stamps provenance;
+      // colorEdited: false in a patch is ignored — absence stays absent so
+      // generator-fresh items remain eligible for suggestion. Unchanged
+      // color fields in a full-sheet save do not count as a color edit.
+      const { colorEdited, ...restUpdates } = action.updates;
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) => {
+          if (item.id !== action.id) {
+            return item;
+          }
+          const updated: WardrobeItem = { ...item, ...restUpdates };
+          const shouldStampColorEdited =
+            colorEdited === true ||
+            // Compare hexes case-insensitively: ItemDetailSheet normalizes
+            // colorHex to uppercase on every save, so a case-only diff is not
+            // a color change and must not stamp provenance.
+            (restUpdates.colorHex !== undefined &&
+              restUpdates.colorHex.trim().toUpperCase() !==
+                item.colorHex.trim().toUpperCase()) ||
+            (restUpdates.colorName !== undefined &&
+              restUpdates.colorName !== item.colorName);
+          return shouldStampColorEdited
+            ? { ...updated, colorEdited: true }
+            : updated;
+        }),
+      });
+    }
+
+    case "SET_COLOR_EDITED": {
+      // Keep-dismissal path for the drift disclosure: stamps colorEdited: true
+      // ("the user explicitly kept this color"). No-op for unknown ids.
+      if (!current.state.items.some((item) => item.id === action.id)) {
+        return current;
+      }
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) =>
-          item.id === action.id ? { ...item, ...action.updates } : item,
+          item.id === action.id ? { ...item, colorEdited: true } : item,
         ),
       });
+    }
 
     case "RECOLOR_ITEMS": {
       if (action.updates.length === 0) {
@@ -569,6 +608,10 @@ export function useWardrobeStore() {
     [],
   );
 
+  const markColorEdited = useCallback((id: string): void => {
+    dispatch({ type: "SET_COLOR_EDITED", id });
+  }, []);
+
   const deleteItem = useCallback((id: string): void => {
     dispatch({ type: "DELETE_ITEM", id });
   }, []);
@@ -654,6 +697,7 @@ export function useWardrobeStore() {
     addItem,
     updateItem,
     recolorItems,
+    markColorEdited,
     deleteItem,
     setItemStatus,
     updateProfile,
