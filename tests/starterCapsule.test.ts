@@ -243,7 +243,7 @@ describe("palettes", () => {
       harmony: "tonal",
     });
     expect(crispTonalRich.accents).toEqual([
-      "Cobalt",
+      "Royal Blue",
       "Deep Teal",
       "Dusty Blue",
     ]);
@@ -565,16 +565,19 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
+    // Audit P2-9: accentSecondary moves ahead of layerMid in the balanced tee
+    // sequence so everyday-heavy capsules reach both accents (#7 vs the old
+    // #9, which sat past the 7-tee everyday reach).
     expect(tees.slice(0, 9).map((item) => item.colorName)).toEqual([
       "Soft White",
       "Stone",
       "Navy",
       "Olive",
       "Light Blue",
-      "Dusty Teal",
+      "Burgundy",
+      "Slate Blue",
       "Pine Green",
       "Charcoal",
-      "Burgundy",
     ]);
     expect(tees[9]?.colorName).toBe("Soft White");
     expect(tees[9]?.title).toBe("Soft White Crewneck Tee");
@@ -1221,7 +1224,9 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(addPlan.toAdd.length).toBeGreaterThan(0);
     expect(addPlan.toAdd.every((item) => item.status === "Need")).toBe(true);
-    expect(addPlan.toAdd.some((item) => item.colorName === "Sand")).toBe(true);
+    expect(
+      addPlan.toAdd.some((item) => item.colorName === "Chocolate Brown"),
+    ).toBe(true);
 
     const withUpgrade = addPlan.nextItems.map((item) =>
       item.garmentType === "trousers"
@@ -1266,10 +1271,18 @@ describe("schedule-driven starter sizing", () => {
       const balanced = countAccents("balanced");
       const rich = countAccents("rich");
 
-      expect(minimal.distinctNames).toEqual(new Set([fullPalette.accents[0]]));
-      expect(balanced.distinctNames).toEqual(
-        new Set(fullPalette.accents.slice(0, 2)),
-      );
+      expect(minimal.distinctNames).toEqual(new Set<string>());
+      // Wave-2 retune: minimal flannel leads darkNeutralAnchor (pastel/cold-
+      // season guard) and every other count-1 minimal template leads a neutral
+      // slot, so the minimal default-routine capsule seeds zero accent-color
+      // items; accent reach moves entirely to balanced/rich appetites.
+      expect(minimal.total).toBe(0);
+      // Balanced reach of accents[1] moves to office-frequency counts after the
+      // polo/knit-top accentSecondary reorderings (audit P1-1/P1-2), so the
+      // default routine's balanced capsule still concentrates on accents[0];
+      // the accent-balance invariant in tests/invariants.test.ts covers
+      // officeBiz capsules instead.
+      expect(balanced.distinctNames).toEqual(new Set([fullPalette.accents[0]]));
       expect(rich.distinctNames).toEqual(new Set(fullPalette.accents));
       expect(minimal.total).toBeLessThan(balanced.total);
       expect(balanced.total).toBeLessThan(rich.total);
@@ -1312,15 +1325,19 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(softWhiteTees.length).toBeLessThanOrEqual(2);
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
+    expect(teeColors.has("Burgundy")).toBe(true);
     expect(teeColors.has("Dusty Teal")).toBe(true);
-    expect(teeColors.has("Plum")).toBe(true);
 
-    for (const accentName of ["Dusty Teal", "Plum", "Pine Green"]) {
+    for (const accentName of ["Burgundy", "Dusty Teal"]) {
       const count = items.filter(
         (item) => item.colorName === accentName,
       ).length;
       expect(count).toBeGreaterThanOrEqual(2);
     }
+    // accentTertiary (Plum) is reached once in this routine shape (overshirt #2);
+    // henley rich now leads midNeutralTop before accentTertiary.
+    const plumCount = items.filter((item) => item.colorName === "Plum").length;
+    expect(plumCount).toBeGreaterThanOrEqual(1);
 
     const loungeShorts = items.filter(
       (item) => item.garmentType === "lounge-shorts",
@@ -1347,12 +1364,19 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    expect(warmCollaredColors).toEqual(["Dusty Blue", "Dusty Teal", "Plum"]);
+    expect(warmCollaredColors).toEqual([
+      "Dusty Blue",
+      "Burgundy",
+      "Slate Blue",
+    ]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
       .map((item) => item.colorName);
-    expect(overshirtColors).toEqual(["Slate Blue", "Pine Green"]);
+    // Audit P2-12 / WI-4: the shoppability-first rule demotes accentTertiary
+    // (Plum — a narrow woven-layer color) behind the canonical shacket leads;
+    // the henley rich override carries accentTertiary instead.
+    expect(overshirtColors).toEqual(["Sage", "Slate Blue"]);
   });
 
   it("keeps layerMid reachable and avoids non-adjacent slot collisions across all 8 palettes", () => {
@@ -1420,7 +1444,7 @@ describe("schedule-driven starter sizing", () => {
     )
       .filter((item) => item.garmentType === "chinos")
       .map((item) => item.colorName);
-    expect(crispCoolChinos).toEqual(["Charcoal", "Navy", "Black"]);
+    expect(crispCoolChinos).toEqual(["Pewter", "Navy", "Black"]);
 
     const crispWarmWfh = buildStarterCapsule("crisp-warm", wfhCasual, "rich");
     for (const item of crispWarmWfh.filter(
@@ -1432,7 +1456,7 @@ describe("schedule-driven starter sizing", () => {
     }
     expect(
       crispWarmWfh.find((entry) => entry.garmentType === "watch")?.colorName,
-    ).toBe("Camel");
+    ).toBe("Chocolate Brown");
     const crispWarmFirstNineTees = crispWarmWfh
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
@@ -1558,7 +1582,10 @@ describe("schedule-driven starter sizing", () => {
       new Set(bottoms.map((item) => item.colorName)).size,
     ).toBeGreaterThanOrEqual(3);
 
-    // Vivid items split across distinct vivid swatches and stay on casual/sport/shell garments
+    // Vivid items stay <= 2 total, split across distinct vivid swatches, and
+    // stay on casual/sport/shell garments. With polo #1 leading blueAnchor
+    // after the neutrals-first reorder, the balanced vivid capsule carries one
+    // statement piece (sweater).
     const balancedVivid = buildStarterCapsule(
       "mid-cool",
       DEFAULT_STARTER_ROUTINE,
@@ -1577,10 +1604,10 @@ describe("schedule-driven starter sizing", () => {
     const balancedStatementItems = balancedVivid.filter((item) =>
       vividNames.has(item.colorName),
     );
-    expect(balancedStatementItems.length).toBe(2);
+    expect(balancedStatementItems.length).toBe(1);
     expect(
       new Set(balancedStatementItems.map((item) => item.colorName)).size,
-    ).toBe(2);
+    ).toBe(1);
     for (const item of balancedStatementItems) {
       expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(true);
     }
@@ -1819,7 +1846,7 @@ describe("schedule-driven starter sizing", () => {
     const midWarmTies = buildStarterCapsule("mid-warm", regularFormalRoutine)
       .filter((item) => item.garmentType === "tie")
       .map((item) => item.colorName);
-    expect(midWarmTies).toEqual(["Dark Indigo", "Forest Green"]);
+    expect(midWarmTies).toEqual(["Dark Indigo", "Burgundy"]);
 
     const crispCoolTies = buildStarterCapsule(
       "crisp-cool",
@@ -1836,7 +1863,7 @@ describe("schedule-driven starter sizing", () => {
     )
       .filter((item) => item.garmentType === "tie")
       .map((item) => item.colorName);
-    expect(lightCoolTies).toEqual(["Slate Blue", "Plum"]);
+    expect(lightCoolTies).toEqual(["Slate Blue", "Burgundy"]);
   });
 
   it("seeds 2 watches only when formal is 3-5 days+ alongside a non-formal tier", () => {
@@ -1879,18 +1906,23 @@ describe("schedule-driven starter sizing", () => {
       "mid-cool",
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
+    // Audit review: the case slot is leatherSecondary — a distinct leather
+    // tone from the leatherPrimary lead on every palette, so two-watch
+    // routines never dedupe into identical watches.
     expect(watches.map((item) => item.colorName)).toEqual([
-      PALETTE_SEEDING_SLOTS["mid-cool"].midNeutralTop,
       PALETTE_SEEDING_SLOTS["mid-cool"].leatherPrimary,
+      PALETTE_SEEDING_SLOTS["mid-cool"].leatherSecondary,
     ]);
 
     const crispWarmWatches = buildStarterCapsule(
       "crisp-warm",
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
+    // Watch #1 leads leatherPrimary (Chocolate Brown); #2 is the distinct
+    // leatherSecondary (Tan) instead of the old duplicate Chocolate Brown.
     expect(crispWarmWatches.map((item) => item.colorName)).toEqual([
-      "Camel",
       "Chocolate Brown",
+      "Tan",
     ]);
 
     const twoWeekFormalRoutine: StarterRoutine = {
@@ -1905,31 +1937,36 @@ describe("schedule-driven starter sizing", () => {
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "suit");
     expect(lightWarmSuits.map((item) => item.colorName)).toEqual([
+      "Chocolate Brown",
       "Navy",
       "Sand",
-      "Tan",
     ]);
 
     const crispCoolTies = buildStarterCapsule(
       "crisp-cool",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "tie");
+    // Audit WI-3: the tie sequence inserts lightBlueTop before the accent
+    // slots, so the 4th tie is the shirt-matching blue (the old 4th accent
+    // ordinal is where pastel moods leaked pastel ties).
     expect(crispCoolTies.map((item) => item.colorName)).toEqual([
       "Navy",
       "Burgundy",
       "Black",
-      "Emerald",
+      "Light Blue",
     ]);
 
     const deepWarmTies = buildStarterCapsule(
       "deep-warm",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "tie");
+    // Audit WI-3: lightBlueTop precedes the accent slots (see the crisp-cool
+    // note above).
     expect(deepWarmTies.map((item) => item.colorName)).toEqual([
       "Navy",
       "Burgundy",
       "Espresso",
-      "Deep Teal",
+      "Chambray Blue",
     ]);
   });
 
@@ -2763,7 +2800,7 @@ describe("schedule-driven starter sizing", () => {
     ).toBe(false);
   });
 
-  it("diversifies womenswear shoes and accessories on crisp-cool with rich color appetite and vibrancy", () => {
+  it("seeds leather-first womenswear shoes and accessories on crisp-cool with rich color appetite and vibrancy", () => {
     const items = buildStarterCapsule(
       "crisp-cool",
       {
@@ -2784,19 +2821,35 @@ describe("schedule-driven starter sizing", () => {
     const shoes = items.filter((item) => item.category === "Shoes");
     const accessories = items.filter((item) => item.category === "Accessories");
 
-    expect(
-      new Set(shoes.map((item) => item.colorName)).size,
-    ).toBeGreaterThanOrEqual(4);
-    expect(
-      shoes.filter((item) => item.colorName === "Black").length,
-    ).toBeLessThanOrEqual(2);
+    // Material guardrail (audit §5 #2): flats/sandals/loafers/boots/heels #1
+    // lead with leatherPrimary (Black on crisp-cool); only sneakers stay on a
+    // light top swatch.
+    const firstByType = new Map<string, string>();
+    for (const shoe of shoes) {
+      if (!firstByType.has(shoe.garmentType)) {
+        firstByType.set(shoe.garmentType, shoe.colorName);
+      }
+    }
+    for (const type of [
+      "flats",
+      "sandals",
+      "loafers",
+      "boots",
+      "heels",
+    ] as const) {
+      expect(firstByType.get(type)).toBe("Black");
+    }
+    expect(firstByType.get("sneakers")).toBe("Crisp White");
+    expect(new Set(shoes.map((item) => item.colorName)).size).toBe(2);
 
     expect(
       new Set(accessories.map((item) => item.colorName)).size,
     ).toBeGreaterThanOrEqual(4);
+    // Belt, watch, and sunglasses lead leatherPrimary/darkNeutralAnchor (Black
+    // on crisp-cool); tote/crossbody/clutch/scarf stay off Black.
     expect(
       accessories.filter((item) => item.colorName === "Black").length,
-    ).toBeLessThanOrEqual(2);
+    ).toBeLessThanOrEqual(3);
     for (const type of ["tote", "crossbody", "clutch", "scarf"] as const) {
       expect(
         accessories.find((item) => item.garmentType === type)?.colorName,

@@ -29,10 +29,49 @@ function formatRuleBullet(label: string, rawValue: string): string | null {
   return `- **${label}:**\n${indentedLines}`;
 }
 
-function formatShoppingItem(item: WardrobeItem): string {
-  const base = `- **${item.title}** (${item.category}) — ${item.colorName} · ${item.season}`;
+function formatShoppingItem(item: WardrobeItem, countSuffix = ""): string {
+  const base = `- **${item.title}${countSuffix}** (${item.category}) — ${item.colorName} · ${item.season}`;
   const trimmedNotes = item.notes.trim();
   return trimmedNotes ? `${base} — ${trimmedNotes}` : base;
+}
+
+/**
+ * Renders a Need/Upgrade list, merging duplicate-title bullets: when a title
+ * occurs N > 1 times and every grouped item renders an identical base bullet
+ * (same category, colorName, season, and notes), the group collapses into a
+ * single `- **<title> ×N**` bullet in first-appearance order (audit P2-6).
+ * Titles whose bullets differ stay unmerged; header counts stay raw.
+ */
+function formatShoppingItems(items: readonly WardrobeItem[]): string[] {
+  const groupsByTitle = new Map<string, WardrobeItem[]>();
+  for (const item of items) {
+    const group = groupsByTitle.get(item.title);
+    if (group === undefined) {
+      groupsByTitle.set(item.title, [item]);
+    } else {
+      group.push(item);
+    }
+  }
+
+  const lines: string[] = [];
+  for (const group of groupsByTitle.values()) {
+    const [first, ...rest] = group;
+    if (first === undefined) {
+      continue;
+    }
+    const firstBullet = formatShoppingItem(first);
+    const allBulletsIdentical = rest.every(
+      (item) => formatShoppingItem(item) === firstBullet,
+    );
+    if (group.length > 1 && allBulletsIdentical) {
+      lines.push(formatShoppingItem(first, ` ×${group.length}`));
+    } else {
+      for (const item of group) {
+        lines.push(formatShoppingItem(item));
+      }
+    }
+  }
+  return lines;
 }
 
 export function buildShoppingContextMarkdown(state: AppState): string {
@@ -112,13 +151,13 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     if (needItems.length > 0) {
       listLines.push(
         `### Need (${needItems.length})`,
-        ...needItems.map(formatShoppingItem),
+        ...formatShoppingItems(needItems),
       );
     }
     if (upgradeItems.length > 0) {
       listLines.push(
         `### Upgrade (${upgradeItems.length})`,
-        ...upgradeItems.map(formatShoppingItem),
+        ...formatShoppingItems(upgradeItems),
       );
     }
     sections.push(listLines.join("\n"));

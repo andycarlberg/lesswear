@@ -236,7 +236,7 @@ describe("recommendNextColorForGarment", () => {
   });
 
   it("applies seasonal Munsell value weighting for Warm, Cold, and Year-Round", () => {
-    // Lounge shorts in mid-cool rotate: Charcoal (dark), Navy (dark), Stone (light).
+    // Lounge shorts in mid-cool rotate: Stone (light), Navy (dark), Charcoal (dark), Olive (mid).
     const warmShorts = recommendNextColorForGarment({
       garmentType: "lounge-shorts",
       season: "Warm",
@@ -258,6 +258,7 @@ describe("recommendNextColorForGarment", () => {
     expect(warmJoggers.name).toBe("Olive");
     expect(VALUE_BY_NAME.get(warmJoggers.name.toLowerCase())).toBe("mid");
 
+    // Year-Round weightings lead with the breathable midNeutralTop lead slot.
     const yearRoundShorts = recommendNextColorForGarment({
       garmentType: "lounge-shorts",
       season: "Year-Round",
@@ -265,7 +266,7 @@ describe("recommendNextColorForGarment", () => {
       wardrobeTrack: "menswear",
       colorAppetite: "balanced",
     });
-    expect(yearRoundShorts.name).toBe("Charcoal");
+    expect(yearRoundShorts.name).toBe("Stone");
 
     // Crewneck tee in mid-cool starts with light swatches (Soft White, Stone), then Navy (dark), Olive (mid).
     const yearRoundTee = recommendNextColorForGarment({

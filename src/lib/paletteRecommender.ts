@@ -179,6 +179,8 @@ export const COLOR_APPETITE_OPTIONS: readonly RecommenderOption<ColorAppetite>[]
 export interface DerivedColorProfile {
   readonly temperature: ColorTemperature;
   readonly isOlive: boolean;
+  /** Neutral undertone leaning warm via red-auburn hair — kept soft so cool palettes stay close runner-ups. */
+  readonly isWarmLeaningNeutral: boolean;
   readonly depth: ColorValue;
   readonly contrast: ContrastLevel;
   readonly chroma: ColorChroma;
@@ -325,6 +327,7 @@ export function deriveColorProfile(
 
   let temperature: ColorTemperature = "neutral";
   let isOlive = false;
+  let isWarmLeaningNeutral = false;
   if (answers.undertone === "cool") {
     temperature = "cool";
   } else if (answers.undertone === "warm") {
@@ -334,6 +337,7 @@ export function deriveColorProfile(
     isOlive = true;
   } else if (answers.hairColor === "red-auburn") {
     temperature = "warm";
+    isWarmLeaningNeutral = true;
   } else if (answers.hairColor === "gray-silver") {
     temperature = "cool";
   }
@@ -349,7 +353,10 @@ export function deriveColorProfile(
   const skinHairGap = Math.abs(skin - hair);
   const spread = Math.max(skin, hair, eyes) - Math.min(skin, hair, eyes);
   let contrastScore = skinHairGap * 0.75 + spread * 0.25;
-  if (answers.eyeColor === "bright-light" && hair >= 1.8) {
+  if (
+    answers.eyeColor === "bright-light" &&
+    (hair >= 3.0 || answers.blackWhiteTest === "sharp")
+  ) {
     contrastScore += 0.35;
   }
   if (answers.blackWhiteTest === "sharp") {
@@ -398,6 +405,7 @@ export function deriveColorProfile(
   return {
     temperature,
     isOlive,
+    isWarmLeaningNeutral,
     depth,
     contrast,
     chroma,
@@ -430,6 +438,17 @@ function scorePalette(
   if (derived.temperature === "neutral") {
     tScore = characteristics.temperature === "cool" ? 4 : 3;
   } else if (derived.isOlive) {
+    const highContrastCoolOlive =
+      answers.hairColor === "dark-black" && answers.blackWhiteTest === "sharp";
+    tScore =
+      characteristics.temperature === "warm"
+        ? highContrastCoolOlive
+          ? 4
+          : 5
+        : highContrastCoolOlive
+          ? 4
+          : 3;
+  } else if (derived.isWarmLeaningNeutral) {
     tScore = characteristics.temperature === "warm" ? 5 : 3;
   } else {
     tScore = characteristics.temperature === derived.temperature ? 6 : 0;
