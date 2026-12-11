@@ -2518,7 +2518,21 @@ describe("palette core slot integrity", () => {
       })[1]?.name,
     ).toBe("Slate Blue");
 
-    // No-regression leads — byte-identical except the light-cool coat:
+    // No-regression leads — byte-identical except the light-cool coat. Trench
+    // leads are pinned as literals (independent of PALETTE_SEEDING_SLOTS) so
+    // a future resolution change cannot drift behind the static slot map:
+    // Stone/Taupe/Pewter/Sand/Khaki/Camel are the merge-base leads and stay
+    // byte-identical under the canonical-first trench list.
+    const expectedTrenchLeads: Record<(typeof PALETTE_IDS)[number], string> = {
+      "mid-cool": "Stone",
+      "light-cool": "Taupe",
+      "deep-cool": "Taupe",
+      "crisp-cool": "Pewter",
+      "light-warm": "Sand",
+      "mid-warm": "Khaki",
+      "deep-warm": "Camel",
+      "crisp-warm": "Camel",
+    };
     for (const paletteId of PALETTE_IDS) {
       if (paletteId !== "light-cool") {
         expect(leadOf(paletteId, "coat"), `${paletteId} coat #1`).toBe(
@@ -2528,7 +2542,7 @@ describe("palette core slot integrity", () => {
       expect(
         leadOf(paletteId, "trench-coat", { track: "womenswear" }),
         `${paletteId} trench #1`,
-      ).toBe(PALETTE_SEEDING_SLOTS[paletteId].lightNeutralAnchor);
+      ).toBe(expectedTrenchLeads[paletteId]);
     }
     expect(leadOf("mid-cool", "overshirt")).toBe("Olive");
     expect(leadOf("mid-warm", "overshirt")).toBe("Olive");

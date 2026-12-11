@@ -1906,20 +1906,23 @@ describe("schedule-driven starter sizing", () => {
       "mid-cool",
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
+    // Audit review: the case slot is leatherSecondary — a distinct leather
+    // tone from the leatherPrimary lead on every palette, so two-watch
+    // routines never dedupe into identical watches.
     expect(watches.map((item) => item.colorName)).toEqual([
       PALETTE_SEEDING_SLOTS["mid-cool"].leatherPrimary,
-      PALETTE_SEEDING_SLOTS["mid-cool"].darkNeutralAnchor,
+      PALETTE_SEEDING_SLOTS["mid-cool"].leatherSecondary,
     ]);
 
     const crispWarmWatches = buildStarterCapsule(
       "crisp-warm",
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
-    // Watch leads leatherPrimary (Chocolate Brown); the darkNeutralAnchor case
-    // color dedupes to the same swatch on crisp-warm.
+    // Watch #1 leads leatherPrimary (Chocolate Brown); #2 is the distinct
+    // leatherSecondary (Tan) instead of the old duplicate Chocolate Brown.
     expect(crispWarmWatches.map((item) => item.colorName)).toEqual([
       "Chocolate Brown",
-      "Chocolate Brown",
+      "Tan",
     ]);
 
     const twoWeekFormalRoutine: StarterRoutine = {

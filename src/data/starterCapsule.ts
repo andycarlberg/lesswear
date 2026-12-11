@@ -737,7 +737,10 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
-    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
+    // Audit review: the case slot must resolve to a color distinct from the
+    // leatherPrimary lead — leatherSecondary is a different leather tone on
+    // every palette, so two-watch routines never dedupe into duplicates.
+    slotSequence: ["leatherPrimary", "leatherSecondary"],
   },
   {
     slotKey: "accessories-sunglasses",
@@ -1416,7 +1419,10 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "Clean low-profile 34mm watch case on a leather or mesh strap that blends with everyday and tailored pieces.",
-    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
+    // Audit review: the case slot must resolve to a color distinct from the
+    // leatherPrimary lead — leatherSecondary is a different leather tone on
+    // every palette, so two-watch routines never dedupe into duplicates.
+    slotSequence: ["leatherPrimary", "leatherSecondary"],
   },
 ];
 
@@ -1859,7 +1865,10 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
-    slotSequence: ["leatherPrimary", "darkNeutralAnchor"],
+    // Audit review: the case slot must resolve to a color distinct from the
+    // leatherPrimary lead — leatherSecondary is a different leather tone on
+    // every palette, so two-watch routines never dedupe into duplicates.
+    slotSequence: ["leatherPrimary", "leatherSecondary"],
   },
   {
     slotKey: "accessories-sunglasses",

@@ -712,6 +712,68 @@ describe("suggestOffPaletteReplacement", () => {
     // Vivid-mode polo #1 now leads with blueAnchor (Navy); the hex-authoritative
     // vivid-slot accounting itself is unchanged.
     expect(plan[0]?.targetSwatch.name).toBe("Navy");
+
+    // Audit review hardening: the assertion above passed regardless of whether
+    // the mislabeled tee was counted as a vivid slot (polo #1 is Navy either
+    // way). Cover rotation candidates #1/#2 with in-palette polos so the
+    // recolor reaches the statement ordinal, then discriminate: with the
+    // mislabeled (non-statement hex) tee the hex-authoritative accounting
+    // leaves the vivid caps open and the polo takes Hyper Magenta; with a
+    // genuine statement hex tee the caps close and the polo stays
+    // non-statement.
+    const navy = getCatalogSwatch("navy");
+    const hyperMagenta = getCatalogSwatch("hyper-magenta");
+    const inPalettePolos = [
+      makeItem({
+        id: "owned-navy-polo",
+        title: "Navy Polo",
+        category: "Base Tops",
+        garmentType: "polo",
+        colorName: navy.name,
+        colorHex: navy.hex,
+        status: "Owned",
+      }),
+      makeItem({
+        id: "owned-soft-white-polo",
+        title: "Soft White Polo",
+        category: "Base Tops",
+        garmentType: "polo",
+        colorName: softWhite.name,
+        colorHex: softWhite.hex,
+        status: "Owned",
+      }),
+    ];
+    const planWithMislabeledTee = planNeedRecolor(
+      [...inPalettePolos, customLabeledOwned, offPaletteNeedPolo],
+      vividCool,
+      {
+        colorAppetite: "balanced",
+        tuning: { vibrancy: "vivid", harmony: "balanced" },
+      },
+    );
+    expect(planWithMislabeledTee).toHaveLength(1);
+    expect(planWithMislabeledTee[0]?.targetSwatch.name).toBe("Hyper Magenta");
+    expect(planWithMislabeledTee[0]?.targetSwatch.isStatement).toBe(true);
+
+    const genuineStatementOwned = makeItem({
+      id: "owned-statement-hex",
+      title: "Custom Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: hyperMagenta.name,
+      colorHex: hyperMagenta.hex,
+      status: "Owned",
+    });
+    const planWithStatementTee = planNeedRecolor(
+      [...inPalettePolos, genuineStatementOwned, offPaletteNeedPolo],
+      vividCool,
+      {
+        colorAppetite: "balanced",
+        tuning: { vibrancy: "vivid", harmony: "balanced" },
+      },
+    );
+    expect(planWithStatementTee).toHaveLength(1);
+    expect(planWithStatementTee[0]?.targetSwatch.isStatement).not.toBe(true);
   });
 
   it("falls back to closest-swatch matching for swatch-only objects that include id", () => {
