@@ -76,6 +76,25 @@ describe("color provenance (Option C tri-state)", () => {
     expect(findItem(result, "b").colorEdited).toBe(true);
   });
 
+  it("UPDATE_ITEM ignores case-only colorHex differences (sheet normalizes to uppercase)", () => {
+    const result = seedStore([makeItem("a", { colorHex: "#363b40" })]);
+
+    act(() => {
+      result.current.updateItem("a", { colorHex: "#363B40", notes: "Slim" });
+    });
+    let item = findItem(result, "a");
+    expect(item.colorHex).toBe("#363B40");
+    expect(item.notes).toBe("Slim");
+    expect("colorEdited" in item).toBe(false);
+
+    act(() => {
+      result.current.updateItem("a", { colorHex: "#243447" });
+    });
+    item = findItem(result, "a");
+    expect(item.colorHex).toBe("#243447");
+    expect(item.colorEdited).toBe(true);
+  });
+
   it("UPDATE_ITEM with only title or notes leaves colorEdited absent", () => {
     const result = seedStore([makeItem("a")]);
 

@@ -318,8 +318,12 @@ function storeReducer(
           const updated: WardrobeItem = { ...item, ...restUpdates };
           const shouldStampColorEdited =
             colorEdited === true ||
+            // Compare hexes case-insensitively: ItemDetailSheet normalizes
+            // colorHex to uppercase on every save, so a case-only diff is not
+            // a color change and must not stamp provenance.
             (restUpdates.colorHex !== undefined &&
-              restUpdates.colorHex !== item.colorHex) ||
+              restUpdates.colorHex.trim().toUpperCase() !==
+                item.colorHex.trim().toUpperCase()) ||
             (restUpdates.colorName !== undefined &&
               restUpdates.colorName !== item.colorName);
           return shouldStampColorEdited

@@ -237,6 +237,65 @@ describe("ReferenceView seed-drift disclosure", () => {
     ).toBeTruthy();
   });
 
+  it("counts distinct pieces and restores focus when one Owned piece represents several informational rows", () => {
+    const loungeShortsIds = [
+      "starter-light-cool-bottoms-lounge-shorts",
+      "starter-light-cool-bottoms-lounge-shorts-2",
+      "starter-light-cool-bottoms-lounge-shorts-3",
+      "starter-light-cool-bottoms-lounge-shorts-4",
+      "starter-light-cool-bottoms-lounge-shorts-5",
+    ];
+    const target = buildStarterCapsule(
+      PALETTE_ID,
+      DEFAULT_STARTER_ROUTINE,
+      APPETITE,
+      undefined,
+      TRACK,
+    );
+    const items = target.map((item) =>
+      loungeShortsIds.includes(item.id)
+        ? {
+            ...item,
+            status: "Owned" as const,
+            colorName: "Charcoal",
+            colorHex: hexFor("Charcoal"),
+          }
+        : item,
+    );
+    render(
+      createElement(SeedDriftHarness, { initialState: buildState(items) }),
+    );
+
+    // Four informational rows, all anchored on the first Owned lounge short:
+    // the header and breakdown count physical pieces, not rows.
+    expect(
+      screen.getByText(/1 piece matches an earlier capsule version/),
+    ).toBeTruthy();
+    expect(screen.getByText("1 Owned")).toBeTruthy();
+
+    const { toggle, panel } = expandSeedDriftDisclosure();
+    // Both deficit colors are still disclosed, one row each, all anchored on
+    // the same first Owned lounge short.
+    const seededCopies = Array.from(panel.querySelectorAll("p")).filter(
+      (node) =>
+        /The current version would seed/.test(node.textContent ?? "") &&
+        node.textContent?.includes("kept as-is"),
+    );
+    expect(seededCopies).toHaveLength(2);
+
+    // Keep dismisses the representative; another Owned piece takes over and
+    // the row count stays at four — focus must still return to the toggle.
+    const keepButtons = within(panel).getAllByRole("button", {
+      name: "Keep",
+    });
+    const firstKeep = keepButtons[0];
+    if (!firstKeep) {
+      throw new Error("Expected a Keep button");
+    }
+    fireEvent.click(firstKeep);
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("renders plural header copy with swatch dots and a status breakdown", () => {
     const items = recolorStarter({
       "starter-light-cool-layers-sweater": "Owned",

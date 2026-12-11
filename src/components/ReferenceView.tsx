@@ -410,18 +410,25 @@ export function ReferenceView({
   const seedDriftPanelId = `${fieldIdPrefix}-seed-drift-panel`;
   const seedDriftSwatches: string[] = [];
   const seenSeedDriftHexes = new Set<string>();
-  const seedDriftStatusCounts: Record<ItemStatus, number> = {
-    Need: 0,
-    Owned: 0,
-    Upgrade: 0,
-  };
+  // One protected piece can legitimately represent several deficit colors
+  // informationally; the header and status breakdown count physical pieces,
+  // not rows.
+  const seedDriftStatusById = new Map<string, ItemStatus>();
   for (const row of seedDriftSuggestions) {
-    seedDriftStatusCounts[row.item.status] += 1;
+    seedDriftStatusById.set(row.item.id, row.item.status);
     const normalizedHex = row.toSwatch.hex.trim().toUpperCase();
     if (!seenSeedDriftHexes.has(normalizedHex)) {
       seenSeedDriftHexes.add(normalizedHex);
       seedDriftSwatches.push(row.toSwatch.hex);
     }
+  }
+  const seedDriftStatusCounts: Record<ItemStatus, number> = {
+    Need: 0,
+    Owned: 0,
+    Upgrade: 0,
+  };
+  for (const status of seedDriftStatusById.values()) {
+    seedDriftStatusCounts[status] += 1;
   }
   const presentSeedDriftStatuses = OFF_PALETTE_STATUS_ORDER.filter(
     (status) => seedDriftStatusCounts[status] > 0,
@@ -437,7 +444,7 @@ export function ReferenceView({
     0,
     seedDriftSwatches.length - MAX_SEED_DRIFT_SWATCH_DOTS,
   );
-  const seedDriftCount = seedDriftSuggestions.length;
+  const seedDriftCount = seedDriftStatusById.size;
   const hasSeedDriftDisclosure = seedDriftCount > 0;
   const hasSeedDriftGapsOnly =
     seedDriftCount === 0 && seedDriftPlan.coverageGaps.length > 0;
@@ -445,17 +452,24 @@ export function ReferenceView({
   if (seedDriftDialogOpen && seedDriftActionableCount < 2) {
     setSeedDriftDialogOpen(false);
   }
+  // Key focus restoration on the full row signature, not the row count: a
+  // resolution can replace the representative piece without changing how many
+  // rows render (Keep dismisses the first informational row and another
+  // protected piece takes over). An empty signature means the plan emptied.
+  const seedDriftRowSignature = seedDriftSuggestions
+    .map((row) => `${row.item.id}:${row.toSwatch.hex}`)
+    .join("|");
   useEffect(() => {
     if (!seedDriftResolvedRef.current) {
       return;
     }
     seedDriftResolvedRef.current = false;
-    if (seedDriftSuggestions.length === 0) {
+    if (seedDriftRowSignature === "") {
       paletteHeadingRef.current?.focus();
       return;
     }
     seedDriftToggleRef.current?.focus();
-  }, [seedDriftSuggestions.length]);
+  }, [seedDriftRowSignature]);
 
   function formatSyncSummary(): string {
     const parts: string[] = [];
