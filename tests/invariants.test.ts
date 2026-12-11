@@ -14,6 +14,7 @@ import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
+import { HARDWARE_METAL_HEX } from "../src/components/garments/accessories";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
@@ -37,7 +38,11 @@ import {
 } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
-import { getRelativeLuminance, isDarkHex } from "../src/lib/color";
+import {
+  getRelativeLuminance,
+  getSmokedLensHex,
+  isDarkHex,
+} from "../src/lib/color";
 import {
   DRESS_TIER_LABEL_BY_TIER,
   formatGarmentDressTiers,
@@ -1149,6 +1154,65 @@ describe("garment 53 SVG contract", () => {
       }
     },
   );
+
+  it("renders watch and belt hardware as fixed metal, never the assigned color", () => {
+    for (const garmentType of ["watch", "belt"] as const) {
+      const { container, unmount } = render(
+        createElement(GarmentIllustration, {
+          garmentType,
+          fillHex: "#5E738B",
+        }),
+      );
+
+      try {
+        const svg = container.querySelector("svg");
+        expect(svg).not.toBeNull();
+        if (!svg) {
+          return;
+        }
+
+        const metalElements = svg.querySelectorAll(
+          `[fill="${HARDWARE_METAL_HEX}"]`,
+        );
+        expect(metalElements.length, garmentType).toBeGreaterThan(0);
+        // Hardware fills opt out of the user-color fill-opacity channel.
+        for (const el of metalElements) {
+          expect(el.getAttribute("fill-opacity")).toBeNull();
+        }
+      } finally {
+        unmount();
+      }
+    }
+  });
+
+  it("renders sunglasses lenses as a smoked tint derived from the frame color", () => {
+    const { container, unmount } = render(
+      createElement(GarmentIllustration, {
+        garmentType: "sunglasses",
+        fillHex: "#5E738B",
+      }),
+    );
+
+    try {
+      const svg = container.querySelector("svg");
+      expect(svg).not.toBeNull();
+      if (!svg) {
+        return;
+      }
+
+      const lensTint = getSmokedLensHex("#5E738B");
+      expect(lensTint).not.toBe("#5E738B");
+      expect(
+        svg.querySelectorAll(`[fill="${lensTint}"]`).length,
+      ).toBeGreaterThan(0);
+      // The frame keeps the assigned color; lenses are derived, not fixed smoke.
+      expect(svg.querySelectorAll(`[fill="#5E738B"]`).length).toBeGreaterThan(
+        0,
+      );
+    } finally {
+      unmount();
+    }
+  });
 });
 
 function srgbToLab(hex: string): readonly [number, number, number] {

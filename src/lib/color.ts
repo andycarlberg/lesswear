@@ -38,3 +38,38 @@ export function getRelativeLuminance(hex: string): number {
 export function isDarkHex(hex: string): boolean {
   return getRelativeLuminance(hex) < DARK_LUMINANCE_THRESHOLD;
 }
+
+const INK_HEX = "#1F2428";
+
+/** How far sunglass lenses are smoked away from their frame color (0 = frame, 1 = ink). */
+const SMOKED_LENS_INK_MIX = 0.6;
+
+/**
+ * Derive the smoked-lens tint for a sunglass frame color by mixing it toward ink.
+ * Lenses stay in the frame's hue family (brown frames get brown-tinted smoke) while
+ * reading distinctly as glass rather than more frame plastic.
+ */
+export function getSmokedLensHex(frameHex: string): string {
+  if (!isValidHex(frameHex)) {
+    throw new RangeError(`Invalid hex color "${frameHex}": expected #RRGGBB.`);
+  }
+
+  const channels = [0, 2, 4].map((offset) => {
+    const frameChannel = Number.parseInt(
+      frameHex.slice(1 + offset, 3 + offset),
+      16,
+    );
+    const inkChannel = Number.parseInt(
+      INK_HEX.slice(1 + offset, 3 + offset),
+      16,
+    );
+    return Math.round(
+      frameChannel * (1 - SMOKED_LENS_INK_MIX) +
+        inkChannel * SMOKED_LENS_INK_MIX,
+    );
+  });
+
+  return `#${channels
+    .map((channel) => channel.toString(16).toUpperCase().padStart(2, "0"))
+    .join("")}`;
+}
