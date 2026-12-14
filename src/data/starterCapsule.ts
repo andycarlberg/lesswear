@@ -2850,6 +2850,7 @@ function resolveFootwearPlannedColor(
   ordinalIndex: number,
   coreBottomClaims: ReadonlySet<string>,
   typeColorCounts: ReadonlyMap<string, number>,
+  guardReplaced: ReadonlySet<string>,
 ): string {
   const finishOrder = FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType];
   if (finishOrder === undefined || finishOrder.length === 0) {
@@ -2865,7 +2866,12 @@ function resolveFootwearPlannedColor(
     return plannedColor;
   }
 
-  const isClaimed = coreBottomClaims.has(plannedColor);
+  // A color the guard already placed at an earlier ordinal is situational,
+  // never an intentional wrap-around repeat: a later ordinal planning it
+  // re-routes through the guard instead of duplicating the replacement.
+  const isClaimed =
+    coreBottomClaims.has(plannedColor) ||
+    (ordinalIndex > 0 && guardReplaced.has(plannedColor));
   const isFinishIncompatible = !isGarmentFinishCompatible(
     plannedColor,
     template.garmentType,
@@ -2989,6 +2995,10 @@ function pickMissingColors(
   }
 
   const consumedEarly = new Set<string>();
+  // Issue #66: colors freshly placed by the footwear guard at an earlier
+  // ordinal; later ordinals planning the same color re-route through the
+  // guard instead of duplicating it.
+  const guardReplaced = new Set<string>();
   const missingColors: string[] = [];
 
   for (let index = 0; index < targetCount; index += 1) {
@@ -3001,6 +3011,7 @@ function pickMissingColors(
       index,
       coreBottomClaims,
       typeColorCounts,
+      guardReplaced,
     );
     const availableCount = remainingByColor.get(plannedColor) ?? 0;
     if (availableCount > 0) {
@@ -3051,6 +3062,9 @@ function pickMissingColors(
     } else {
       chosenColor = plannedColor;
     }
+    if (plannedColor !== plannedSlotColor && chosenColor === plannedColor) {
+      guardReplaced.add(plannedColor);
+    }
 
     typeColorCounts.set(
       chosenColor,
@@ -3092,6 +3106,35 @@ function resolveTemplateNotes(
   return template.notesByFinish[dominantFinish] ?? template.notes;
 }
 
+/**
+ * Issue #66: re-resolves generated notes when a color recommendation (seed
+ * drift or off-palette recoloring) changes an item's color. Returns the new
+ * notes only when the stored notes are still a template-generated note for
+ * the garment type — user-authored notes are always preserved — and only
+ * when the resolved note actually differs, so reducers rewrite on real
+ * drift. Undefined means "leave the notes untouched".
+ */
+export function resolveGeneratedNotes(
+  garmentType: GarmentType,
+  track: WardrobeTrack,
+  colorName: string,
+  currentNotes: string,
+): string | undefined {
+  const template = findTemplateForGarmentType(garmentType, track);
+  if (template === undefined) {
+    return undefined;
+  }
+  const generatedNotes = new Set<string>([
+    template.notes,
+    ...Object.values(template.notesByFinish ?? {}),
+  ]);
+  if (!generatedNotes.has(currentNotes)) {
+    return undefined;
+  }
+  const nextNotes = resolveTemplateNotes(template, colorName);
+  return nextNotes === currentNotes ? undefined : nextNotes;
+}
+
 function buildTemplateItem(
   template: StarterTemplate,
   palette: ColorPalette,
@@ -3114,15 +3157,30 @@ function buildTemplateItem(
 }
 
 /**
- * Issue #66 (pillar 2): colorNames already allocated to seeded core bottoms
- * (jeans/chinos/trousers) that secondary casual footwear must deprioritize
- * when a compatible palette-native alternative exists.
+ * Issue #66 (pillar 2): core-bottom colors claimed against secondary casual
+ * footwear, resolved hex-authoritatively (brain.md #20) so a renamed but
+ * in-palette bottom still claims its swatch — "My beige" chinos on the Taupe
+ * hex claim Taupe, not the custom label. Off-palette bottoms claim nothing:
+ * palette-native footwear never picks a color their hex matches anyway.
  */
-function collectCoreBottomClaims(items: readonly WardrobeItem[]): Set<string> {
+function collectCoreBottomClaims(
+  items: readonly WardrobeItem[],
+  palette: ColorPalette,
+): Set<string> {
+  const swatchNameByHex = new Map<string, string>(
+    palette.swatches.map((swatch) => [
+      swatch.hex.trim().toUpperCase(),
+      swatch.name,
+    ]),
+  );
   const claims = new Set<string>();
   for (const item of items) {
-    if (CORE_BOTTOM_GARMENT_TYPES.has(item.garmentType)) {
-      claims.add(item.colorName);
+    if (!CORE_BOTTOM_GARMENT_TYPES.has(item.garmentType)) {
+      continue;
+    }
+    const claimedName = swatchNameByHex.get(item.colorHex.trim().toUpperCase());
+    if (claimedName !== undefined) {
+      claims.add(claimedName);
     }
   }
   return claims;
@@ -3408,7 +3466,7 @@ export function planRoutineSync(
   // Issue #66: retained core bottoms keep their claims even after a trim,
   // and newly planned core-bottom colors join the claims as the loop walks
   // the template array (bottoms precede shoes).
-  const coreBottomClaims = collectCoreBottomClaims(survivingItems);
+  const coreBottomClaims = collectCoreBottomClaims(survivingItems, palette);
 
   for (const template of templates) {
     if (pooledTypes.has(template.garmentType)) {
@@ -3709,7 +3767,7 @@ export function planCuratedNeedColors(
   // bottoms even though pickMissingColors only consults same-garment-type
   // kept items — off-palette Need footwear remediation obeys the same
   // collision rule as capsule seeding.
-  const coreBottomClaims = collectCoreBottomClaims(survivingItems);
+  const coreBottomClaims = collectCoreBottomClaims(survivingItems, palette);
 
   const offPaletteByType = new Map<GarmentType, WardrobeItem[]>();
   for (const item of offPaletteNeedItems) {
@@ -3723,7 +3781,18 @@ export function planCuratedNeedColors(
 
   const assignmentById = new Map<string, CuratedNeedColorAssignment>();
 
-  for (const [garmentType, group] of offPaletteByType) {
+  // Issue #66: bottom groups recolor first so footwear groups see their new
+  // claims; bottom groups keep the seeded claim snapshot so bottom-to-bottom
+  // assignments stay unchanged. The returned assignment order is unaffected —
+  // it is rebuilt from offPaletteNeedItems below.
+  const groupEntries = [...offPaletteByType.entries()].sort(
+    ([typeA], [typeB]) =>
+      Number(CORE_BOTTOM_GARMENT_TYPES.has(typeB)) -
+      Number(CORE_BOTTOM_GARMENT_TYPES.has(typeA)),
+  );
+  const bottomClaimsSnapshot = new Set(coreBottomClaims);
+
+  for (const [garmentType, group] of groupEntries) {
     const template = findTemplateForGarmentType(garmentType, track);
     if (template === undefined) {
       continue;
@@ -3753,7 +3822,9 @@ export function planCuratedNeedColors(
       inPaletteKeptOfType.length + group.length,
       tracker,
       isDefaultMood,
-      coreBottomClaims,
+      CORE_BOTTOM_GARMENT_TYPES.has(garmentType)
+        ? bottomClaimsSnapshot
+        : coreBottomClaims,
     );
 
     const fallbackColor = palette.swatches[0]?.name ?? "";
@@ -3774,6 +3845,12 @@ export function planCuratedNeedColors(
         targetSwatch,
         ...(nextTitle !== undefined ? { nextTitle } : {}),
       });
+    }
+
+    if (CORE_BOTTOM_GARMENT_TYPES.has(garmentType)) {
+      for (const colorName of missingColors) {
+        coreBottomClaims.add(colorName);
+      }
     }
   }
 

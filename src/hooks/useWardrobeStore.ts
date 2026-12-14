@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useReducer } from "react";
-import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
+import {
+  buildStarterCapsule,
+  planRoutineSync,
+  resolveGeneratedNotes,
+} from "@/data/starterCapsule";
 import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
   clearSavedAppState,
@@ -361,11 +365,22 @@ function storeReducer(
           return item;
         }
         hasMatch = true;
+        // Issue #66: a recolor recommendation (seed drift or off-palette
+        // remediation) that changes the resolved finish must carry the
+        // generated notes with it; user-authored notes are preserved inside
+        // resolveGeneratedNotes (undefined means leave untouched).
+        const nextNotes = resolveGeneratedNotes(
+          item.garmentType,
+          current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+          update.colorName,
+          item.notes,
+        );
         return {
           ...item,
           colorName: update.colorName,
           colorHex: update.colorHex,
           ...(update.title !== undefined ? { title: update.title } : {}),
+          ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
         };
       });
       if (!hasMatch) {
