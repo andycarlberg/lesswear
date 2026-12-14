@@ -419,7 +419,7 @@ function computeMenswearCounts(
       ? Math.min(
           4,
           Math.max(
-            1,
+            e >= 5 || isRegular(smart) || isRegular(biz) ? 2 : 1,
             Math.ceil(
               blendPool(Math.floor(e * 0.4), collaredDays) /
                 WEARS_PER_WASH.sweater,
@@ -431,6 +431,18 @@ function computeMenswearCounts(
       ? 1
       : 0;
   const knitCounts = distributeAcrossTypes(knitTotal, KNITWEAR_POOL_TYPES);
+
+  // Low-frequency dress-footwear consolidation (issue #71): below regular
+  // business-casual/formal coverage, derbies and oxfords collapse into a
+  // single dress-leather pair. Derbies lead when they already earn office
+  // (any business-casual trigger) or heavy smart-casual wear (s >= 5);
+  // oxfords lead when rare formal is the only dress trigger. Either tier
+  // going regular (1-2-days+) falls through to the independent seeding
+  // below and restores both pairs. The zero-trigger guard matters: light
+  // smart-casual alone (biz never + formal never) must stay 0/0.
+  const inLowDressBand = !isRegular(biz) && !isRegular(formal);
+  const dressFootwearTriggered = isActive(biz) || isActive(formal) || s >= 5;
+  const derbyLeadsLowDress = inLowDressBand && (isActive(biz) || s >= 5);
 
   return {
     ...createZeroCounts(),
@@ -475,8 +487,28 @@ function computeMenswearCounts(
     boots:
       cold && (isActive(everyday) || isActive(smart) || isActive(biz)) ? 1 : 0,
     loafers: warm && (isRegular(smart) || isActive(biz)) ? 1 : 0,
-    "dress-shoes": isActive(biz) ? (b >= 5 ? 2 : 1) : s >= 5 ? 1 : 0,
-    oxfords: isActive(formal) ? (f >= 5 ? 2 : 1) : 0,
+    "dress-shoes":
+      inLowDressBand && dressFootwearTriggered
+        ? derbyLeadsLowDress
+          ? 1
+          : 0
+        : isActive(biz)
+          ? b >= 5
+            ? 2
+            : 1
+          : s >= 5
+            ? 1
+            : 0,
+    oxfords:
+      inLowDressBand && dressFootwearTriggered
+        ? derbyLeadsLowDress
+          ? 0
+          : 1
+        : isActive(formal)
+          ? f >= 5
+            ? 2
+            : 1
+          : 0,
 
     // Base Tops (uncapped so 2-week stretches cover full laundry/trip windows)
     "crewneck-tee":
@@ -497,7 +529,10 @@ function computeMenswearCounts(
     henley: coldCasualTopCounts.henley,
     flannel:
       cold && (isRegular(everyday) || isRegular(smart))
-        ? Math.min(2, Math.max(1, Math.ceil(blendPool(e, s) / 5.5)))
+        ? Math.min(
+            2,
+            Math.max(1, Math.ceil(blendPool(e, s) / WEARS_PER_WASH.flannel)),
+          )
         : 0,
     "short-sleeve-shirt":
       warm && (isRegular(everyday) || isRegular(smart))
@@ -533,7 +568,7 @@ function computeMenswearCounts(
     "quarter-zip": knitCounts["quarter-zip"],
     cardigan: knitCounts.cardigan,
     overshirt:
-      cold && (isActive(everyday) || isRegular(smart)) ? (e >= 5 ? 2 : 1) : 0,
+      cold && (isActive(everyday) || isRegular(smart)) ? (e >= 9 ? 2 : 1) : 0,
     blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
     suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
     jacket:
@@ -795,7 +830,7 @@ function computeGenderNeutralCounts(
       ? Math.min(
           4,
           Math.max(
-            1,
+            e >= 5 || isRegular(smart) || isRegular(biz) ? 2 : 1,
             Math.ceil(
               blendPool(Math.floor(e * 0.4), collaredDays) /
                 WEARS_PER_WASH.sweater,
