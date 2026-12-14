@@ -47,24 +47,20 @@ function hexFor(colorName: string): string {
 
 /**
  * Canonical pre/post-audit drift case (same recolor set as
- * tests/seedDrift.test.ts), built on the default starter routine.
+ * tests/seedDrift.test.ts), built on the default starter routine. Recolor
+ * entries target ids the current generator still seeds — flannel-2 replaces
+ * the vanished overshirt-2 so the scenario keeps stripping Burgundy.
  */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-  "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
   "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
   "starter-light-cool-base-tops-flannel": "Dusty Teal",
+  "starter-light-cool-base-tops-flannel-2": "Charcoal",
   "starter-light-cool-base-tops-polo": "Plum",
-  "starter-light-cool-layers-hoodie-2": "Dusty Teal",
   "starter-light-cool-layers-sweater": "Plum",
   "starter-light-cool-layers-overshirt": "Slate Blue",
-  "starter-light-cool-layers-overshirt-2": "Sage",
-  "starter-light-cool-layers-jacket": "Sage",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
 };
 
 function recolorStarter(
@@ -495,12 +491,12 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(8);
     for (const mapping of [
       ["Dusty Teal Crewneck Tee", "Dusty Teal", "Burgundy"],
+      ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Teal Short-Sleeve Shirt", "Dusty Teal", "Burgundy"],
       ["Plum Sweater", "Plum", "Dusty Teal"],
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Dusty Teal Flannel Shirt", "Dusty Teal", "Charcoal"],
       ["Plum Polo", "Plum", "Slate Blue"],
-      ["Sage Jacket", "Sage", "Charcoal"],
+      ["Slate Blue Overshirt", "Slate Blue", "Sage"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
       const [title, from, to] = mapping;
@@ -542,6 +538,11 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Burgundy Crewneck Tee",
       ],
       [
+        "starter-light-cool-base-tops-flannel",
+        "Burgundy",
+        "Burgundy Flannel Shirt",
+      ],
+      [
         "starter-light-cool-base-tops-short-sleeve-shirt-2",
         "Burgundy",
         "Burgundy Short-Sleeve Shirt",
@@ -552,13 +553,8 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Light Gray",
         "Light Gray Lounge Shorts",
       ],
-      [
-        "starter-light-cool-base-tops-flannel",
-        "Charcoal",
-        "Charcoal Flannel Shirt",
-      ],
       ["starter-light-cool-base-tops-polo", "Slate Blue", "Slate Blue Polo"],
-      ["starter-light-cool-layers-jacket", "Charcoal", "Charcoal Jacket"],
+      ["starter-light-cool-layers-overshirt", "Sage", "Sage Overshirt"],
       [
         "starter-light-cool-accessories-watch",
         "Dark Brown",

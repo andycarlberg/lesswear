@@ -942,7 +942,23 @@ describe("schedule-driven starter sizing", () => {
     ]);
 
     // Knitwear pool: 1 -> Sweater only, 2 -> Sweater + Quarter-Zip, 3 -> Sweater + Quarter-Zip + Cardigan
+    // One-knit floor survives only for low-volume cold routines (all rarely/never);
+    // regular smart-casual (1-2-days+) seeds two knits minimum.
     const oneKnit = computeStarterCounts({
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    });
+    expect([oneKnit.sweater, oneKnit["quarter-zip"], oneKnit.cardigan]).toEqual(
+      [1, 0, 0],
+    );
+
+    const twoKnitFloor = computeStarterCounts({
       coverage: {
         lounge: "never",
         everyday: "never",
@@ -952,9 +968,11 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "four-season",
     });
-    expect([oneKnit.sweater, oneKnit["quarter-zip"], oneKnit.cardigan]).toEqual(
-      [1, 0, 0],
-    );
+    expect([
+      twoKnitFloor.sweater,
+      twoKnitFloor["quarter-zip"],
+      twoKnitFloor.cardigan,
+    ]).toEqual([1, 1, 0]);
 
     const twoKnits = computeStarterCounts({
       coverage: {
@@ -1038,7 +1056,7 @@ describe("schedule-driven starter sizing", () => {
       ...twoKnitRoutine,
       coverage: {
         ...twoKnitRoutine.coverage,
-        "smart-casual": "1-2-days",
+        "smart-casual": "rarely",
         "business-casual": "never",
       },
     };
@@ -1388,8 +1406,8 @@ describe("schedule-driven starter sizing", () => {
       ).length;
       expect(count).toBeGreaterThanOrEqual(2);
     }
-    // accentTertiary (Plum) is reached once in this routine shape (overshirt #2);
-    // henley rich now leads midNeutralTop before accentTertiary.
+    // accentTertiary (Plum) is reached once in this routine shape; henley rich
+    // now leads midNeutralTop before accentTertiary.
     const plumCount = items.filter((item) => item.colorName === "Plum").length;
     expect(plumCount).toBeGreaterThanOrEqual(1);
 
@@ -1430,7 +1448,7 @@ describe("schedule-driven starter sizing", () => {
     // Audit P2-12 / WI-4: the shoppability-first rule demotes accentTertiary
     // (Plum — a narrow woven-layer color) behind the canonical shacket leads;
     // the henley rich override carries accentTertiary instead.
-    expect(overshirtColors).toEqual(["Sage", "Slate Blue"]);
+    expect(overshirtColors).toEqual(["Sage"]);
   });
 
   it("keeps layerMid reachable and avoids non-adjacent slot collisions across all 8 palettes", () => {

@@ -148,6 +148,7 @@ import {
   type Season,
   SIZABLE_CATEGORIES,
   type StarterRoutine,
+  TIER_COVERAGES,
   WARDROBE_TRACKS,
   type WardrobeItem,
   type WardrobeTrack,
@@ -1928,6 +1929,115 @@ describe("palette & starter-capsule integrity", () => {
         }
       }
     }
+  });
+
+  it("keeps the cold two-knit floor synced across menswear and gender-neutral and pins the overshirt everyday cliff (#72)", () => {
+    const knitSum = (counts: Record<GarmentType, number>): number =>
+      counts.sweater + counts["quarter-zip"] + counts.cardigan;
+
+    // The one-knit floor survives only for all-rarely cold routines; any
+    // regular smart-casual (1-2-days+) seeds two knits minimum. The
+    // gender-neutral half of that floor is pinned here because its knit pool
+    // (sweater + cardigan) differs from menswear's while the totals stay
+    // deliberately in sync.
+    const oneKnitRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const genderNeutralOneKnit = computeStarterCounts(
+      oneKnitRoutine,
+      "gender-neutral",
+    );
+    expect([
+      genderNeutralOneKnit.sweater,
+      genderNeutralOneKnit["quarter-zip"],
+      genderNeutralOneKnit.cardigan,
+    ]).toEqual([1, 0, 0]);
+
+    const twoKnitRoutine: StarterRoutine = {
+      ...oneKnitRoutine,
+      coverage: {
+        ...oneKnitRoutine.coverage,
+        "smart-casual": "1-2-days",
+      },
+    };
+    const genderNeutralTwoKnit = computeStarterCounts(
+      twoKnitRoutine,
+      "gender-neutral",
+    );
+    expect([
+      genderNeutralTwoKnit.sweater,
+      genderNeutralTwoKnit["quarter-zip"],
+      genderNeutralTwoKnit.cardigan,
+    ]).toEqual([1, 0, 1]);
+
+    // Overshirt cliff: 3-5-days everyday seeds one overshirt; the second
+    // waits for near-daily everyday wear (7-10-days and up).
+    for (const [everyday, expectedOvershirt] of [
+      ["3-5-days", 1],
+      ["7-10-days", 2],
+      ["2-weeks", 2],
+    ] as const) {
+      const counts = computeStarterCounts(
+        {
+          coverage: {
+            lounge: "never",
+            everyday,
+            "smart-casual": "never",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect(counts.overshirt, `everyday=${everyday}`).toBe(expectedOvershirt);
+    }
+
+    // The identical knit-floor formula is maintained in
+    // computeMenswearCounts and computeGenderNeutralCounts; this aggregate
+    // sweep (collect-all, per the #58 sweep convention) makes the deliberate
+    // sync deterministic so a future one-track edit cannot drift silently.
+    const knitSyncViolations: string[] = [];
+    for (const climate of CLIMATES) {
+      for (const baseCoverage of [
+        DEFAULT_STARTER_ROUTINE.coverage,
+        {
+          lounge: "rarely" as const,
+          everyday: "rarely" as const,
+          "smart-casual": "rarely" as const,
+          "business-casual": "rarely" as const,
+          formal: "never" as const,
+        },
+      ]) {
+        for (const tier of DRESS_TIERS) {
+          for (const coverage of TIER_COVERAGES) {
+            const routine: StarterRoutine = {
+              coverage: { ...baseCoverage, [tier]: coverage },
+              climate,
+            };
+            const menswearKnits = knitSum(
+              computeStarterCounts(routine, "menswear"),
+            );
+            const genderNeutralKnits = knitSum(
+              computeStarterCounts(routine, "gender-neutral"),
+            );
+            if (menswearKnits !== genderNeutralKnits) {
+              knitSyncViolations.push(
+                `${climate} ${tier}=${coverage}: menswear ${menswearKnits} vs gender-neutral ${genderNeutralKnits}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(knitSyncViolations, knitSyncViolations.join("\n")).toEqual([]);
   });
 });
 
@@ -9648,19 +9758,14 @@ describe("seed drift disclosure boundaries (#63)", () => {
 
   const DRIFT_RECOLORS_BY_ID: Record<string, string> = {
     "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-    "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
     "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
     "starter-light-cool-base-tops-flannel": "Dusty Teal",
+    "starter-light-cool-base-tops-flannel-2": "Charcoal",
     "starter-light-cool-base-tops-polo": "Plum",
     "starter-light-cool-layers-sweater": "Plum",
     "starter-light-cool-layers-overshirt": "Slate Blue",
-    "starter-light-cool-layers-overshirt-2": "Sage",
-    "starter-light-cool-layers-jacket": "Sage",
     "starter-light-cool-accessories-watch": "Light Gray",
     "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-    "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-    "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-    "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
   };
 
   function hexFor(colorName: string): string {
