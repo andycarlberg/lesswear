@@ -9,6 +9,8 @@ import {
 } from "../src/data/palettes";
 import {
   buildStarterCapsule,
+  getEligibleSwatchesForGarment,
+  getGarmentColorRotation,
   MAX_VIVID_ITEMS,
   PALETTE_SEEDING_SLOTS,
   planRoutineSync,
@@ -39,14 +41,52 @@ import {
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
+  type PaletteId,
   SEASONS,
   type StarterRoutine,
   SWATCH_CHROMAS,
   TIER_COVERAGES,
   WARDROBE_TRACKS,
+  type WardrobeItem,
+  type WardrobeTrack,
 } from "../src/types/wardrobe";
 
 const HEX_COLOR_PATTERN = /^#[0-9A-Fa-f]{6}$/;
+
+// Issue #66 material/finish classification. Smooth-leather tones are the
+// calfskin/full-grain shoe colors; suede neutrals read naturally in
+// suede/nubuck footwear; textile-affine neutrals read as mesh/knit trainers.
+const SMOOTH_LEATHER_TONE_SET: ReadonlySet<string> = new Set([
+  "Black",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+  "Burgundy",
+]);
+const SUEDE_NEUTRAL_SET: ReadonlySet<string> = new Set([
+  "Taupe",
+  "Stone",
+  "Sand",
+  "Khaki",
+  "Camel",
+  "Oatmeal",
+  "Warm Gray",
+  "Pewter",
+]);
+const TEXTILE_AFFINE_SET: ReadonlySet<string> = new Set(["Light Gray"]);
+const SUEDE_OR_TEXTILE_SET: ReadonlySet<string> = new Set([
+  ...SUEDE_NEUTRAL_SET,
+  ...TEXTILE_AFFINE_SET,
+]);
+// Suede-neutral loafers may never drift onto layer greens/blues or the
+// textile trainer gray (sneaker territory).
+const LOAFER_FORBIDDEN_SET: ReadonlySet<string> = new Set([
+  "Sage",
+  "Olive",
+  "Light Blue",
+  "Light Gray",
+]);
 
 function srgbToLab(hex: string): readonly [number, number, number] {
   const red = Number.parseInt(hex.slice(1, 3), 16) / 255;
@@ -1313,8 +1353,22 @@ describe("schedule-driven starter sizing", () => {
       leatherTypes.has(item.garmentType),
     );
     expect(leatherItems).toHaveLength(4);
+
+    // Issue #66 (refined): material/finish roles are decoupled from palette
+    // pools — boots/dress-shoes/belt keep smooth-leather leads (the shared
+    // single-belt/watch cohesion lead is intentional) while the suede-first
+    // loafers lead prefers an eligible suede-affine neutral. There is NO
+    // cross-type distinctness floor: formality differentiates via silhouette
+    // and material copy, not color exclusivity.
     for (const item of leatherItems) {
-      expect(item.colorName).toBe("Dark Brown");
+      if (item.garmentType === "loafers") {
+        expect(
+          SMOOTH_LEATHER_TONE_SET.has(item.colorName) ||
+            SUEDE_NEUTRAL_SET.has(item.colorName),
+        ).toBe(true);
+      } else {
+        expect(SMOOTH_LEATHER_TONE_SET.has(item.colorName)).toBe(true);
+      }
     }
 
     const crewneckTees = items.filter(
@@ -2821,26 +2875,64 @@ describe("schedule-driven starter sizing", () => {
     const shoes = items.filter((item) => item.category === "Shoes");
     const accessories = items.filter((item) => item.category === "Accessories");
 
-    // Material guardrail (audit §5 #2): flats/sandals/loafers/boots/heels #1
-    // lead with leatherPrimary (Black on crisp-cool); only sneakers stay on a
-    // light top swatch.
+    // Issue #66: secondary casual footwear stops duplicating core bottom
+    // colors, and the suede-first steering leads flats/sandals/loafers on the
+    // earliest eligible suede-affine neutral (Pewter on crisp-cool; Light
+    // Gray is footwear-first forbidden). Smooth-leather heels keep
+    // leatherPrimary (Black) and sneakers keep their light top swatch.
     const firstByType = new Map<string, string>();
     for (const shoe of shoes) {
       if (!firstByType.has(shoe.garmentType)) {
         firstByType.set(shoe.garmentType, shoe.colorName);
       }
     }
-    for (const type of [
-      "flats",
-      "sandals",
-      "loafers",
-      "boots",
-      "heels",
-    ] as const) {
-      expect(firstByType.get(type)).toBe("Black");
+    for (const type of ["flats", "sandals"] as const) {
+      expect(firstByType.get(type)).toBe("Pewter");
     }
+    expect(firstByType.get("heels")).toBe("Black");
     expect(firstByType.get("sneakers")).toBe("Crisp White");
-    expect(new Set(shoes.map((item) => item.colorName)).size).toBe(2);
+
+    const firstHexByType = new Map<string, string>();
+    for (const shoe of shoes) {
+      if (!firstHexByType.has(shoe.garmentType)) {
+        firstHexByType.set(shoe.garmentType, shoe.colorHex);
+      }
+    }
+
+    const resolvedCrispCoolRich = resolvePalette("crisp-cool", "rich", {
+      vibrancy: "rich",
+      harmony: "balanced",
+    });
+    const swatchRoleByName = new Map(
+      resolvedCrispCoolRich.swatches.map((swatch) => [
+        swatch.name,
+        swatch.role,
+      ]),
+    );
+    const activeLeatherTones = new Set(
+      resolvedCrispCoolRich.swatches
+        .filter((swatch) => SMOOTH_LEATHER_TONE_SET.has(swatch.name))
+        .map((swatch) => swatch.name),
+    );
+    for (const type of ["boots", "loafers"] as const) {
+      const leadColorName = firstByType.get(type);
+      expect(leadColorName).toBeDefined();
+      if (leadColorName === undefined) {
+        continue;
+      }
+      expect(
+        SMOOTH_LEATHER_TONE_SET.has(leadColorName) ||
+          (type === "loafers" && SUEDE_NEUTRAL_SET.has(leadColorName)),
+      ).toBe(true);
+      if (type === "loafers") {
+        expect(swatchRoleByName.get(leadColorName)).not.toBe("accent");
+        expect(LOAFER_FORBIDDEN_SET.has(leadColorName)).toBe(false);
+      }
+    }
+    if (activeLeatherTones.size >= 2) {
+      const shoeLeadHexes = new Set(firstHexByType.values());
+      expect(shoeLeadHexes.size).toBeGreaterThanOrEqual(2);
+    }
 
     expect(
       new Set(accessories.map((item) => item.colorName)).size,
@@ -3216,5 +3308,312 @@ describe("schedule-driven starter sizing", () => {
       "gender-neutral",
     );
     expect(neutralBizRegular.tote).toBe(1);
+  });
+});
+
+describe("footwear finish & collision behavior (#66)", () => {
+  const GRID_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "3-5-days",
+      everyday: "3-5-days",
+      "smart-casual": "3-5-days",
+      "business-casual": "3-5-days",
+      formal: "3-5-days",
+    },
+    climate: "four-season",
+  };
+
+  const FOOTWEAR_TYPES: readonly GarmentType[] = [
+    "sneakers",
+    "boots",
+    "loafers",
+    "dress-shoes",
+    "oxfords",
+    "flats",
+    "sandals",
+    "heels",
+  ];
+  const BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos", "trousers"];
+  const SUEDE_NOTE_PATTERN = /suede|mesh|nubuck/;
+  const CALFSKIN_NOTE_PATTERN = /calfskin|full-grain/;
+  const HEX_TOKEN_PATTERN = /#[0-9A-Fa-f]{6}/;
+
+  function buildGridCapsule(paletteId: PaletteId, track: WardrobeTrack) {
+    return buildStarterCapsule(
+      paletteId,
+      GRID_ROUTINE,
+      "balanced",
+      undefined,
+      track,
+    );
+  }
+
+  function firstLeadByType(
+    items: readonly WardrobeItem[],
+    predicate: (item: WardrobeItem) => boolean,
+  ): Map<GarmentType, WardrobeItem> {
+    const leads = new Map<GarmentType, WardrobeItem>();
+    for (const item of items) {
+      if (predicate(item) && !leads.has(item.garmentType)) {
+        leads.set(item.garmentType, item);
+      }
+    }
+    return leads;
+  }
+
+  it("pins the flagship light-cool menswear capsule and moves sneakers #2 to a suede/textile neutral", () => {
+    const items = buildStarterCapsule(
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "balanced",
+      undefined,
+      "menswear",
+    );
+
+    const findFirst = (type: GarmentType) =>
+      items.find((item) => item.garmentType === type);
+    expect(findFirst("jeans")?.colorName).toBe("Slate Blue");
+    expect(findFirst("trousers")?.colorName).toBe("Charcoal");
+    expect(findFirst("chinos")?.colorName).toBe("Taupe");
+
+    // Smooth-leather footwear shares the palette's primary leather lead by
+    // design (single-belt/watch cohesion); formality differentiates via
+    // silhouette and material copy, not color exclusivity.
+    expect(findFirst("boots")?.colorName).toBe("Dark Brown");
+    expect(findFirst("dress-shoes")?.colorName).toBe("Dark Brown");
+    expect(findFirst("boots")?.notes.toLowerCase()).toContain("calfskin");
+    expect(findFirst("dress-shoes")?.notes.toLowerCase()).toContain(
+      "full-grain",
+    );
+
+    // Suede-first steering: the loafers lead prefers the earliest active
+    // suede-affine neutral (Taupe) even though chinos #1 claims it — the
+    // pre-authorized brushed-twill-vs-suede texture pair — and carries the
+    // unlined-suede note.
+    expect(findFirst("loafers")?.colorName).toBe("Taupe");
+    const loafersNotes = (findFirst("loafers")?.notes ?? "").toLowerCase();
+    expect(loafersNotes).toMatch(SUEDE_NOTE_PATTERN);
+    expect(loafersNotes).not.toContain("full-grain");
+
+    const sneakers = items.filter((item) => item.garmentType === "sneakers");
+    expect(sneakers).toHaveLength(2);
+    expect(sneakers[0]?.colorName).toBe("Soft White");
+    const firstNotes = (sneakers[0]?.notes ?? "").toLowerCase();
+    expect(firstNotes).toContain("leather");
+
+    const secondSneakers = sneakers[1];
+    // Taupe collides with chinos #1; Light Gray is the only active light-cool
+    // suede/textile-affine neutral unclaimed by core bottoms.
+    expect(secondSneakers?.colorName).toBe("Light Gray");
+
+    const secondNotes = (secondSneakers?.notes ?? "").toLowerCase();
+    expect(secondNotes).toMatch(SUEDE_NOTE_PATTERN);
+    expect(secondNotes).not.toContain("full-grain");
+
+    // Oxfords only seed once formal coverage activates; the shared
+    // smooth-leather lead holds there too.
+    const formalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "rarely",
+      },
+    };
+    const formalItems = buildStarterCapsule(
+      "light-cool",
+      formalRoutine,
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    const formalFirst = (type: GarmentType) =>
+      formalItems.find((item) => item.garmentType === type);
+    expect(formalFirst("oxfords")?.colorName).toBe("Dark Brown");
+    expect(formalFirst("dress-shoes")?.colorName).toBe("Dark Brown");
+    expect(formalFirst("boots")?.colorName).toBe("Dark Brown");
+    expect((formalFirst("oxfords")?.notes ?? "").toLowerCase()).toContain(
+      "calfskin",
+    );
+  });
+
+  it("keeps secondary sneakers off every core bottom color across all palettes and tracks", () => {
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        const items = buildGridCapsule(paletteId, track);
+        const bottomColors = new Set(
+          items
+            .filter((item) => BOTTOM_TYPES.includes(item.garmentType))
+            .map((item) => item.colorName),
+        );
+        const sneakers = items.filter(
+          (item) => item.garmentType === "sneakers",
+        );
+        const secondSneakers = sneakers[1];
+        if (
+          secondSneakers !== undefined &&
+          bottomColors.has(secondSneakers.colorName)
+        ) {
+          violations.push(
+            `${paletteId}/${track}: sneakers #2 '${secondSneakers.colorName}' duplicates core bottoms [${[...bottomColors].sort().join(", ")}]`,
+          );
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("pins lead finish roles instead of formality-tier distinctness", () => {
+    // Refined contract (#66): smooth-leather footwear tiers MAY share the
+    // palette's primary leather lead (single-belt/watch cohesion is
+    // intentional; formality differentiates via silhouette and material
+    // copy, not color exclusivity), while suede-first types prefer an
+    // eligible suede-affine neutral whenever the palette offers one, else
+    // smooth leather. No lead may be an accent-role swatch or a
+    // footwear-first forbidden color.
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId, "balanced");
+      const swatchRoleByName = new Map(
+        palette.swatches.map((swatch) => [swatch.name, swatch.role] as const),
+      );
+      const eligibleSuedeNames = new Set(
+        palette.swatches
+          .filter(
+            (swatch) =>
+              swatch.role !== "accent" &&
+              swatch.isStatement !== true &&
+              !LOAFER_FORBIDDEN_SET.has(swatch.name) &&
+              (SUEDE_NEUTRAL_SET.has(swatch.name) || swatch.name === "Tan"),
+          )
+          .map((swatch) => swatch.name),
+      );
+      for (const track of WARDROBE_TRACKS) {
+        const leads = firstLeadByType(
+          buildGridCapsule(paletteId, track),
+          (item) =>
+            item.category === "Shoes" && item.garmentType !== "sneakers",
+        );
+        for (const [type, lead] of leads) {
+          const context = `${paletteId}/${track} ${type} #1`;
+          const smoothFirst =
+            type === "boots" ||
+            type === "oxfords" ||
+            type === "dress-shoes" ||
+            type === "heels";
+          if (smoothFirst) {
+            if (!SMOOTH_LEATHER_TONE_SET.has(lead.colorName)) {
+              violations.push(
+                `${context} '${lead.colorName}' left the smooth-leather set`,
+              );
+            }
+          } else if (eligibleSuedeNames.size > 0) {
+            if (!eligibleSuedeNames.has(lead.colorName)) {
+              violations.push(
+                `${context} '${lead.colorName}' ignored eligible suede neutrals [${[...eligibleSuedeNames].join(", ")}]`,
+              );
+            }
+          } else if (!SMOOTH_LEATHER_TONE_SET.has(lead.colorName)) {
+            violations.push(
+              `${context} '${lead.colorName}' left the smooth-leather set with no eligible suede neutral available`,
+            );
+          }
+          if (swatchRoleByName.get(lead.colorName) === "accent") {
+            violations.push(
+              `${context} '${lead.colorName}' is an accent-role swatch`,
+            );
+          }
+          if (LOAFER_FORBIDDEN_SET.has(lead.colorName)) {
+            violations.push(
+              `${context} '${lead.colorName}' is in the forbidden loafers set`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("couples footwear notes to the resolved material finish of the seeded color", () => {
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        const shoes = buildGridCapsule(paletteId, track).filter(
+          (item) => item.category === "Shoes",
+        );
+        for (const item of shoes) {
+          const context = `${paletteId}/${track} ${item.garmentType} '${item.colorName}'`;
+          if (item.notes.trim().length === 0) {
+            violations.push(`${context}: empty notes`);
+            continue;
+          }
+          if (HEX_TOKEN_PATTERN.test(item.notes)) {
+            violations.push(`${context}: notes leak a #RRGGBB token`);
+          }
+          const notesLower = item.notes.toLowerCase();
+          const takesSuedeCopy =
+            SUEDE_OR_TEXTILE_SET.has(item.colorName) &&
+            (item.garmentType === "loafers" ||
+              item.garmentType === "flats" ||
+              item.garmentType === "sandals" ||
+              item.garmentType === "sneakers");
+          if (takesSuedeCopy && !SUEDE_NOTE_PATTERN.test(notesLower)) {
+            violations.push(
+              `${context}: suede/textile colorway lacks suede/mesh/nubuck notes ("${item.notes}")`,
+            );
+          }
+          const takesCalfskinCopy =
+            (item.garmentType === "oxfords" ||
+              item.garmentType === "dress-shoes") &&
+            SMOOTH_LEATHER_TONE_SET.has(item.colorName);
+          if (takesCalfskinCopy && !CALFSKIN_NOTE_PATTERN.test(notesLower)) {
+            violations.push(
+              `${context}: smooth-leather colorway lost calfskin/full-grain notes ("${item.notes}")`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("grows sneaker picker eligibility to cover white, taupe, and light-gray neutrals and keeps every footwear rotation populated", () => {
+    const lightCoolBalanced = resolvePalette("light-cool", "balanced");
+    const eligibleSneakerNames = getEligibleSwatchesForGarment(
+      "sneakers",
+      lightCoolBalanced,
+      { colorAppetite: "balanced", wardrobeTrack: "menswear" },
+    ).map((swatch) => swatch.name);
+    const eligibilityViolations: string[] = [];
+    for (const requiredName of ["Soft White", "Taupe", "Light Gray"]) {
+      if (!eligibleSneakerNames.includes(requiredName)) {
+        eligibilityViolations.push(
+          `sneaker eligibility on light-cool balanced is missing '${requiredName}' (eligible: [${eligibleSneakerNames.join(", ")}])`,
+        );
+      }
+    }
+    expect(eligibilityViolations).toEqual([]);
+
+    const rotationViolations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      const activePalette = resolvePalette(paletteId, "balanced");
+      for (const track of WARDROBE_TRACKS) {
+        for (const garmentType of FOOTWEAR_TYPES.filter((type) =>
+          GARMENT_TRACKS_BY_TYPE[type].includes(track),
+        )) {
+          const rotation = getGarmentColorRotation({
+            garmentType,
+            activePalette,
+            wardrobeTrack: track,
+          });
+          if (rotation.length < 1) {
+            rotationViolations.push(
+              `${paletteId}/${track}: ${garmentType} color rotation is empty`,
+            );
+          }
+        }
+      }
+    }
+    expect(rotationViolations).toEqual([]);
   });
 });

@@ -20,7 +20,12 @@ import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentShoppability";
-import { getPalette, PALETTES, resolvePalette } from "../src/data/palettes";
+import {
+  DEFAULT_COLOR_APPETITE,
+  getPalette,
+  PALETTES,
+  resolvePalette,
+} from "../src/data/palettes";
 import {
   buildStarterCapsule,
   getEligibleSwatchesForGarment,
@@ -70,6 +75,7 @@ import {
   findClosestPaletteSwatch,
   findOffPaletteItems,
   planNeedRecolor,
+  suggestOffPaletteReplacement,
 } from "../src/lib/paletteCohesion";
 import {
   computeStarterCounts,
@@ -2672,6 +2678,28 @@ const CASUAL_EARTH_NAMES: ReadonlySet<string> = new Set([
   "Camel",
 ]);
 
+// Issue #66 curated set: names that read as suede/nubuck/textile footwear
+// neutrals rather than smooth calfskin (triaged per brain.md #59 — a
+// forbidden-set miss fails silently while an allowed-set miss fails loudly).
+const SUEDE_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+  "Taupe",
+  "Stone",
+  "Sand",
+  "Khaki",
+  "Camel",
+  "Oatmeal",
+  "Warm Gray",
+  "Light Gray",
+  "Pewter",
+]);
+
+// Issue #66: notes tokens that identify a textile/suede finish on footwear.
+const FOOTWEAR_TEXTILE_TOKENS: readonly string[] = ["suede", "mesh", "nubuck"];
+
+// Tan's affinity list contains 'suede' (smooth-leather dominant), so it is a
+// steering-eligible suede-affine neutral on the warm palettes.
+const SMOOTH_LEATHER_SUEDE_AFFINE: ReadonlySet<string> = new Set(["Tan"]);
+
 const OFFICE_BIZ: StarterRoutine = {
   coverage: {
     lounge: "1-2-days",
@@ -2779,6 +2807,13 @@ function isAllowlistedLeadColorPair(
     pair === "layers-overshirt|layers-blazer" ||
     pair === "layers-overshirt|layers-coat"
   ) {
+    return true;
+  }
+  // Issue #66: a same-color chinos lead (brushed cotton twill) vs loafers
+  // lead (unlined suede) is texture-differentiated footwear-vs-bottom lead
+  // pairing — the same accepted class as the documented navy
+  // melton/hopsack/denim set.
+  if (pair === "bottoms-chinos|shoes-loafers") {
     return true;
   }
   return false;
@@ -3216,7 +3251,17 @@ describe("capsule material & formal safety", () => {
                     continue;
                   }
                   const first = colorsByType.get(type)?.[0];
-                  if (first !== undefined && !LEATHER_TONE_NAMES.has(first)) {
+                  // Issue #66: suede-first steering legitimately leads
+                  // loafers/sandals/flats on a suede-affine neutral
+                  // (Taupe/Stone/Pewter) whenever the palette offers one;
+                  // smooth-leather heels stay on the leather lead.
+                  const suedeNeutralAllowed =
+                    type !== "heels" && SUEDE_NEUTRAL_NAMES.has(first ?? "");
+                  if (
+                    first !== undefined &&
+                    !LEATHER_TONE_NAMES.has(first) &&
+                    !suedeNeutralAllowed
+                  ) {
                     violations.push(`${context}: ${type} #1 = ${first}`);
                   }
                 }
@@ -3425,6 +3470,409 @@ describe("capsule material & formal safety", () => {
       }
     }
     expect(builds).toBe(288 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});
+
+const CORE_BOTTOM_TYPES: readonly GarmentType[] = [
+  "jeans",
+  "chinos",
+  "trousers",
+];
+
+const FOOTWEAR_TYPES: readonly GarmentType[] = [
+  "sneakers",
+  "boots",
+  "loafers",
+  "dress-shoes",
+  "oxfords",
+  "flats",
+  "sandals",
+  "heels",
+];
+
+const NON_SNEAKER_FOOTWEAR_TYPES: readonly GarmentType[] =
+  FOOTWEAR_TYPES.filter((type) => type !== "sneakers");
+
+// Footwear types whose finish vocabulary is suede/textile-first (issue #66).
+const SUEDE_FIRST_FOOTWEAR_TYPES: readonly GarmentType[] = [
+  "loafers",
+  "flats",
+  "sandals",
+  "sneakers",
+];
+
+describe("footwear finish & collision safety (#66)", () => {
+  it("keeps the second seeded sneaker off every seeded core bottom color across all 2592 builds (issue #66)", () => {
+    // Collect-all sweep over every (palette x appetite x vibrancy x harmony x
+    // track x MATERIAL_ROUTINES) build: when a capsule seeds >= 2 sneakers,
+    // sneakers #2 must not repeat a color already allocated to a seeded
+    // jeans/chinos/trousers item (issue #66's light-cool Taupe foot-to-hem
+    // match). Genuinely starved combinations — a palette whose active
+    // neutrals offer no alternative sneaker color — may be allowlisted.
+    // Starts EMPTY: add one entry per starved combination, keyed
+    // `${paletteId}|${appetite}|${vibrancy}|${harmony}|${track}`, with a
+    // comment naming the starved palette/mood.
+    const SNEAKER_BOTTOM_COLLISION_ALLOWLIST: ReadonlySet<string> =
+      new Set<string>([]);
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              for (const routine of MATERIAL_ROUTINES) {
+                combinations += 1;
+                const items = buildStarterCapsule(
+                  paletteId,
+                  routine,
+                  appetite,
+                  { vibrancy, harmony },
+                  track,
+                );
+                const sneakers = items.filter(
+                  (item) => item.garmentType === "sneakers",
+                );
+                const sneaker2 = sneakers[1];
+                if (sneakers.length < 2 || !sneaker2) {
+                  continue;
+                }
+                const collidingBottoms = [
+                  ...new Set(
+                    items
+                      .filter(
+                        (item) =>
+                          CORE_BOTTOM_TYPES.includes(item.garmentType) &&
+                          item.colorName === sneaker2.colorName,
+                      )
+                      .map((item) => item.garmentType),
+                  ),
+                ];
+                if (collidingBottoms.length === 0) {
+                  continue;
+                }
+                const collisionKey = `${paletteId}|${appetite}|${vibrancy}|${harmony}|${track}`;
+                if (SNEAKER_BOTTOM_COLLISION_ALLOWLIST.has(collisionKey)) {
+                  continue;
+                }
+                violations.push(
+                  `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): sneakers #2 = ${sneaker2.colorName} collides with seeded ${collidingBottoms.join(" + ")}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("pins lead finish roles at default mood instead of formality distinctness (issue #66)", () => {
+    // Default mood only (no tuning arg): the refined material/finish seeding
+    // (i) lets boots/oxfords/dress-shoes #1 share the palette's primary
+    // leather lead — there is NO cross-type distinctness floor (formality
+    // differentiates via silhouette and material copy, not color exclusivity),
+    // (ii) keeps boots/oxfords/dress-shoes #1 in leather tones (re-asserted
+    // from the material sweep so the new mechanism cannot regress it), and
+    // (iii) makes loafers/flats/sandals #1 prefer an eligible suede-affine
+    // neutral whenever the palette offers one (else leather tones) — never an
+    // accent-role swatch or a pale/casual footwear-first color.
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        const palette = resolvePalette(paletteId, appetite);
+        const roleByName = new Map(
+          palette.swatches.map((swatch) => [swatch.name, swatch.role]),
+        );
+        const eligibleSuedeNames = new Set(
+          palette.swatches
+            .filter(
+              (swatch) =>
+                swatch.role !== "accent" &&
+                swatch.isStatement !== true &&
+                !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
+                (SUEDE_NEUTRAL_NAMES.has(swatch.name) ||
+                  SMOOTH_LEATHER_SUEDE_AFFINE.has(swatch.name)),
+            )
+            .map((swatch) => swatch.name),
+        );
+        for (const track of WARDROBE_TRACKS) {
+          for (const routine of MATERIAL_ROUTINES) {
+            combinations += 1;
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              appetite,
+              undefined,
+              track,
+            );
+            const context = `${paletteId} (${appetite}, ${track})`;
+            const leads: {
+              type: GarmentType;
+              colorName: string;
+              colorHex: string;
+            }[] = [];
+            for (const type of NON_SNEAKER_FOOTWEAR_TYPES) {
+              if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
+                continue;
+              }
+              const first = items.find((item) => item.garmentType === type);
+              if (!first) {
+                continue;
+              }
+              leads.push({
+                type,
+                colorName: first.colorName,
+                colorHex: first.colorHex,
+              });
+            }
+
+            for (const lead of leads) {
+              if (
+                lead.type === "boots" ||
+                lead.type === "oxfords" ||
+                lead.type === "dress-shoes"
+              ) {
+                if (!LEATHER_TONE_NAMES.has(lead.colorName)) {
+                  violations.push(
+                    `${context}: ${lead.type} #1 = ${lead.colorName} (not a leather tone)`,
+                  );
+                }
+              }
+              if (
+                lead.type === "loafers" ||
+                lead.type === "flats" ||
+                lead.type === "sandals"
+              ) {
+                // Refined (i): shared leather leads are allowed; the
+                // load-bearing assertion is the suede-first preference —
+                // whenever the palette keeps an eligible suede-affine
+                // neutral, the lead must be one of them.
+                if (eligibleSuedeNames.size > 0) {
+                  if (!eligibleSuedeNames.has(lead.colorName)) {
+                    violations.push(
+                      `${context}: ${lead.type} #1 = ${lead.colorName} ignored eligible suede neutrals [${[...eligibleSuedeNames].join(", ")}]`,
+                    );
+                  }
+                } else if (!LEATHER_TONE_NAMES.has(lead.colorName)) {
+                  violations.push(
+                    `${context}: ${lead.type} #1 = ${lead.colorName} (neither leather nor suede-neutral)`,
+                  );
+                }
+                if (roleByName.get(lead.colorName) === "accent") {
+                  violations.push(
+                    `${context}: ${lead.type} #1 = ${lead.colorName} (accent-role swatch)`,
+                  );
+                }
+                if (FOOTWEAR_FIRST_FORBIDDEN.has(lead.colorName)) {
+                  violations.push(
+                    `${context}: ${lead.type} #1 = ${lead.colorName} (footwear-first forbidden)`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(8 * 3 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("aligns footwear notes with the seeded material finish across all 2592 builds (issue #66)", () => {
+    // Collect-all sweep over every (palette x appetite x vibrancy x harmony x
+    // track x MATERIAL_ROUTINES) build: a seeded footwear item whose color is
+    // a suede neutral must carry a textile-finish note and never claim
+    // full-grain; oxfords/dress-shoes in leather tones must mention leather;
+    // and no footwear notes may leak a #RRGGBB token.
+    const violations: string[] = [];
+    let builds = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              for (const routine of MATERIAL_ROUTINES) {
+                builds += 1;
+                const items = buildStarterCapsule(
+                  paletteId,
+                  routine,
+                  appetite,
+                  { vibrancy, harmony },
+                  track,
+                );
+                const ordinalByType = new Map<string, number>();
+                for (const item of items) {
+                  if (!FOOTWEAR_TYPES.includes(item.garmentType)) {
+                    continue;
+                  }
+                  const ordinal = ordinalByType.get(item.garmentType) ?? 0;
+                  ordinalByType.set(item.garmentType, ordinal + 1);
+                  const context = `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${item.garmentType} #${ordinal + 1} (${item.colorName})`;
+                  const notesLower = item.notes.toLowerCase();
+
+                  if (
+                    SUEDE_NEUTRAL_NAMES.has(item.colorName) &&
+                    SUEDE_FIRST_FOOTWEAR_TYPES.includes(item.garmentType)
+                  ) {
+                    const textileTokens = FOOTWEAR_TEXTILE_TOKENS.filter(
+                      (token) => notesLower.includes(token),
+                    );
+                    if (textileTokens.length === 0) {
+                      violations.push(
+                        `${context}: notes lack a textile token (${FOOTWEAR_TEXTILE_TOKENS.join(", ")})`,
+                      );
+                    }
+                    if (notesLower.includes("full-grain")) {
+                      violations.push(
+                        `${context}: notes claim full-grain on a suede-neutral colorway`,
+                      );
+                    }
+                  }
+
+                  if (
+                    LEATHER_TONE_NAMES.has(item.colorName) &&
+                    (item.garmentType === "oxfords" ||
+                      item.garmentType === "dress-shoes")
+                  ) {
+                    if (!notesLower.includes("leather")) {
+                      violations.push(
+                        `${context}: notes do not mention leather`,
+                      );
+                    }
+                  }
+
+                  if (/#[0-9A-Fa-f]{6}/.test(item.notes)) {
+                    violations.push(
+                      `${context}: notes contain a #RRGGBB hex token`,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(builds).toBe(288 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps casual-earth suede tones off suede-first footwear leads across all 2592 builds (issue #66 reflect)", () => {
+    // Reflect pin for the CASUAL_EARTH_SUEDE_NAMES exclusion in
+    // findSuedeFirstLead: Sand/Khaki/Camel are suede-affine in
+    // FINISH_AFFINITY_BY_SWATCH_NAME yet deliberately never lead
+    // loafers/flats/sandals — formal-adjacent soft shoes stay off casual
+    // earths, and the frozen WI-3 formalwear ordinal sweep keeps owning
+    // that boundary untouched. The lead-role sweep's eligible set
+    // intentionally includes these names, so a drive-by removal of the
+    // exclusion can pass every other #66 sweep; this is the backstop.
+    const CASUAL_EARTH_SUEDE_LEAD_NAMES: ReadonlySet<string> = new Set([
+      "Sand",
+      "Khaki",
+      "Camel",
+    ]);
+    const SUEDE_STEERED_TYPES: readonly GarmentType[] = [
+      "loafers",
+      "flats",
+      "sandals",
+    ];
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            for (const track of WARDROBE_TRACKS) {
+              for (const routine of MATERIAL_ROUTINES) {
+                combinations += 1;
+                const items = buildStarterCapsule(
+                  paletteId,
+                  routine,
+                  appetite,
+                  { vibrancy, harmony },
+                  track,
+                );
+                for (const type of SUEDE_STEERED_TYPES) {
+                  if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
+                    continue;
+                  }
+                  const lead = items.find((item) => item.garmentType === type);
+                  if (
+                    lead !== undefined &&
+                    CASUAL_EARTH_SUEDE_LEAD_NAMES.has(lead.colorName)
+                  ) {
+                    violations.push(
+                      `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${type} #1 = ${lead.colorName} (casual-earth suede lead)`,
+                    );
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("resolves unclaimed Need footwear remediation to the seeded #1 lead across all palettes and tracks (issue #66 reflect)", () => {
+    // planCuratedNeedColors flows through the same pickMissingColors seam as
+    // buildStarterCapsule, so a single unclaimed off-palette Need shoe must
+    // take the same retail-canonical #1 lead the seeded capsule leads with.
+    // Reflect pin for the wave's authoring lesson: a remediation expectation
+    // authored independently of the pinned seeding flagship (Light Gray vs
+    // the pinned Soft White sneakers #1) is unsatisfiable — derive it from
+    // the pinned lead instead of inventing a second resolution.
+    const violations: string[] = [];
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        const seeded = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          DEFAULT_COLOR_APPETITE,
+          undefined,
+          track,
+        );
+        for (const type of ["sneakers", "loafers"] as const) {
+          if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
+            continue;
+          }
+          const lead = seeded.find((item) => item.garmentType === type);
+          if (lead === undefined) {
+            continue;
+          }
+          const suggestion = suggestOffPaletteReplacement(
+            {
+              id: `off-palette-${type}-${paletteId}`,
+              title: `Hot Magenta ${type === "sneakers" ? "Sneakers" : "Loafers"}`,
+              garmentType: type,
+              colorName: "Hot Magenta",
+              colorHex: "#FF00AA",
+              status: "Need",
+            },
+            resolvePalette(paletteId),
+            [],
+            { wardrobeTrack: track },
+          );
+          if (suggestion === null) {
+            violations.push(
+              `${paletteId} (${track}): no ${type} remediation suggestion`,
+            );
+            continue;
+          }
+          if (suggestion.swatch.name !== lead.colorName) {
+            violations.push(
+              `${paletteId} (${track}): ${type} remediation = ${suggestion.swatch.name} but seeding #1 = ${lead.colorName}`,
+            );
+          }
+        }
+      }
+    }
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });

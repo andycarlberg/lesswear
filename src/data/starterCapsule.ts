@@ -28,6 +28,15 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "../types/wardrobe";
+import {
+  CORE_BOTTOM_GARMENT_TYPES,
+  FINISH_ORDER_BY_GARMENT_TYPE,
+  FOOTWEAR_FIRST_FORBIDDEN_NAMES,
+  getSwatchFinishAffinities,
+  isFootwearLeadAllowed,
+  LEATHER_TONE_NAMES,
+  type MaterialFinish,
+} from "./garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "./garmentShoppability";
 import { DEFAULT_COLOR_APPETITE, resolvePalette } from "./palettes";
 import { SWATCH_CATALOG_LIST } from "./swatchCatalog";
@@ -100,18 +109,21 @@ const LIGHT_MID_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
   "Oatmeal",
 ]);
 
+// LEATHER_TONE_NAMES lives in ./garmentMaterials (issue #66 smooth-leather
+// ground truth) and is imported above.
+
 /**
- * Swatch names that read as shoe/belt leather. When a mood-tuned palette drops
- * the seeded leatherSecondary swatch, the fallback scans palette.anchors for
- * one of these tones before falling back onto a blind anchors[1] index, which
- * could land on a non-leather anchor like Charcoal or Olive (audit P1-2).
+ * Suede-affine neutrals that the audit's §5 #3 taxonomy classifies as casual
+ * earth tones stay out of the suede-first footwear-lead steering: smart-casual
+ * loafers/flats/sandals never lead a formal-adjacent capsule on
+ * Sand/Khaki/Camel (the formalwear ordinal sweep owns that boundary), so the
+ * steering falls through to the next eligible suede neutral or the template's
+ * smooth-leather resolution.
  */
-const LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
-  "Black",
-  "Dark Brown",
-  "Chocolate Brown",
-  "Espresso",
-  "Tan",
+const CASUAL_EARTH_SUEDE_NAMES: ReadonlySet<string> = new Set([
+  "Sand",
+  "Khaki",
+  "Camel",
 ]);
 
 export type SemanticColorSlot =
@@ -271,6 +283,14 @@ export interface StarterTemplate {
   readonly season: Season;
   readonly titleSuffix: string;
   readonly notes: string;
+  /**
+   * Issue #66: finish-specific note copy for footwear templates. The seeded
+   * note resolves from the (garmentType, material/finish) pair — the chosen
+   * color's dominant finish that also appears in the type's finish order
+   * picks the variant, and `notes` stays the fallback for smooth-leather
+   * ordinals and all non-footwear templates.
+   */
+  readonly notesByFinish?: Partial<Record<MaterialFinish, string>>;
   readonly slotSequence: SlotSequence;
   readonly slotSequenceByAppetite?: Partial<
     Record<ColorAppetite, SlotSequence>
@@ -370,6 +390,12 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sneakers",
     notes:
       "Low-profile full-grain leather court sneakers with tonal stitching and minimal branding.",
+    notesByFinish: {
+      textile:
+        "Breathable recycled-mesh low-profile trainers with a cushioned footbed and minimal branding.",
+      suede:
+        "Unlined suede low-profile trainers with tonal stitching and a cushioned footbed for everyday wear.",
+    },
     slotSequence: ["lightBaseTop", "lightNeutralAnchor"],
   },
   {
@@ -388,6 +414,10 @@ const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Loafers",
     notes:
       "Unlined leather or suede loafers suited for sockless summer wear and smart-casual trousers.",
+    notesByFinish: {
+      suede:
+        "Unlined suede penny loafers suited for sockless summer wear and smart-casual trousers.",
+    },
     slotSequence: ["leatherPrimary", "leatherSecondary"],
   },
   {
@@ -968,6 +998,12 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sneakers",
     notes:
       "Low-profile full-grain leather court sneakers with slim proportions that balance denim, trousers, and day dresses.",
+    notesByFinish: {
+      textile:
+        "Breathable recycled-mesh low-profile trainers with slim proportions that balance denim, trousers, and day dresses.",
+      suede:
+        "Unlined suede low-profile trainers with slim proportions for denim, trousers, and day dresses.",
+    },
     slotSequence: ["lightBaseTop", "lightNeutralAnchor"],
   },
   {
@@ -977,6 +1013,10 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Flats",
     notes:
       "Supple almond-toe leather ballet flats or slingbacks that anchor work dresses, trousers, and cropped jeans.",
+    notesByFinish: {
+      suede:
+        "Unlined suede ballet flats or slingbacks with a soft almond toe for dresses, trousers, and cropped denim.",
+    },
     slotSequence: ["leatherPrimary", "lightNeutralAnchor", "darkNeutralAnchor"],
     slotSequenceByAppetite: {
       rich: ["leatherPrimary", "lightNeutralAnchor", "accentPrimary"],
@@ -989,6 +1029,10 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sandals",
     notes:
       "Minimal flat leather slide or ankle-strap sandals with cushioned footbeds for warm-weather dresses and linen.",
+    notesByFinish: {
+      suede:
+        "Suede footbed slides or ankle-strap sandals with a cushioned base for warm-weather dresses and linen.",
+    },
     slotSequence: ["leatherPrimary", "leatherSecondary", "lightNeutralAnchor"],
   },
   {
@@ -998,6 +1042,10 @@ const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Loafers",
     notes:
       "Structured leather penny or horsebit loafers that bring polished structure to trousers, midi skirts, and denim.",
+    notesByFinish: {
+      suede:
+        "Unlined suede penny or horsebit loafers that bring soft structure to trousers, midi skirts, and denim.",
+    },
     slotSequence: ["leatherPrimary", "leatherSecondary", "darkNeutralAnchor"],
   },
   {
@@ -1517,6 +1565,12 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sneakers",
     notes:
       "Low-profile full-grain leather court sneakers with tonal stitching that ground jeans, shorts, and relaxed suiting.",
+    notesByFinish: {
+      textile:
+        "Breathable recycled-mesh low-profile trainers with a cushioned footbed that ground jeans, shorts, and relaxed suiting.",
+      suede:
+        "Unlined suede low-profile trainers with tonal stitching for jeans, shorts, and relaxed suiting.",
+    },
     slotSequence: ["lightBaseTop", "lightNeutralAnchor"],
   },
   {
@@ -1535,6 +1589,10 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Loafers",
     notes:
       "Polished full-grain leather penny loafers structured enough for tailored trousers and formal suiting yet easy with denim.",
+    notesByFinish: {
+      suede:
+        "Unlined suede penny loafers that stay easy with denim while holding structure for tailored trousers.",
+    },
     slotSequence: ["leatherPrimary", "leatherSecondary", "darkNeutralAnchor"],
   },
   {
@@ -1544,6 +1602,10 @@ const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Sandals",
     notes:
       "Minimalist two-strap leather sandals with a contoured footbed for hot days and relaxed summer trousers.",
+    notesByFinish: {
+      suede:
+        "Suede two-strap sandals with a contoured footbed for hot days and relaxed summer trousers.",
+    },
     slotSequence: ["leatherPrimary", "leatherSecondary", "lightNeutralAnchor"],
   },
   {
@@ -2390,21 +2452,123 @@ function getColorSequence(
   // behind them (never removed — the swatch picker stays free). Without a
   // canonical list the sequence is unchanged.
   const canonicalLeads = CANONICAL_LEADS_BY_GARMENT_TYPE[template.garmentType];
-  if (canonicalLeads === undefined || canonicalLeads.length === 0) {
-    return [first, ...deduped.slice(1)];
+  let ordered: readonly string[] = deduped;
+  if (canonicalLeads !== undefined && canonicalLeads.length > 0) {
+    const canonical = deduped
+      .filter((colorName) => canonicalLeads.includes(colorName))
+      .sort((a, b) => canonicalLeads.indexOf(a) - canonicalLeads.indexOf(b));
+    const nonCanonical = deduped.filter(
+      (colorName) => !canonicalLeads.includes(colorName),
+    );
+    ordered = [...canonical, ...nonCanonical];
   }
-  const canonical = deduped
-    .filter((colorName) => canonicalLeads.includes(colorName))
-    .sort((a, b) => canonicalLeads.indexOf(a) - canonicalLeads.indexOf(b));
-  const nonCanonical = deduped.filter(
-    (colorName) => !canonicalLeads.includes(colorName),
-  );
-  const ordered = [...canonical, ...nonCanonical];
+
+  // Issue #66 (pillar 1): the class-generalized material/finish layer ranks
+  // finish-compatible resolved colors ahead of non-compatible ones for
+  // footwear types (demote-never-remove, same pattern as the canonical pass).
+  // Multi-finish types (sneakers/loafers/flats/sandals) additionally grow
+  // their rotation with the remaining active finish-compatible swatches so
+  // the swatch picker covers every palette-native material match
+  // (membership only grows, never removes); single-finish smooth-leather
+  // types keep their resolved leather rotation unchanged.
+  const finishOrder = FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType];
+  if (finishOrder !== undefined && finishOrder.length > 0) {
+    ordered = rankAndGrowFootwearColors(
+      palette,
+      template.garmentType,
+      ordered,
+      finishOrder,
+      finishOrder.length > 1,
+    );
+  }
+
   const orderedFirst = ordered[0];
   if (!orderedFirst) {
     return [fallbackColor];
   }
   return [orderedFirst, ...ordered.slice(1)];
+}
+
+/** Swatch names that read as white court/trainer materials, not calfskin. */
+const WHITE_SWATCH_NAMES: ReadonlySet<string> = new Set([
+  "Soft White",
+  "Crisp White",
+  "Off-White",
+  "Ivory",
+  "Cream",
+]);
+
+/**
+ * Issue #66: garment-scoped affinity view. The white court swatches read as
+ * smooth leather only on textile-first sneakers (white court trainers); on
+ * suede/leather silhouettes they are not finish-eligible, so they never
+ * enter formal-shoe sequences, rotations, or guard replacements.
+ */
+function getGarmentFinishAffinities(
+  colorName: string,
+  garmentType: GarmentType,
+): readonly MaterialFinish[] {
+  if (WHITE_SWATCH_NAMES.has(colorName) && garmentType !== "sneakers") {
+    return [];
+  }
+  return getSwatchFinishAffinities(colorName);
+}
+
+function isGarmentFinishCompatible(
+  colorName: string,
+  garmentType: GarmentType,
+  finishOrder: readonly MaterialFinish[],
+): boolean {
+  return getGarmentFinishAffinities(colorName, garmentType).some((finish) =>
+    finishOrder.includes(finish),
+  );
+}
+
+/**
+ * Issue #66: stable finish-affinity ranking for footwear sequences —
+ * finish-compatible resolved colors order ahead of non-compatible ones
+ * (demote-never-remove). Multi-finish types additionally grow the rotation
+ * with the remaining active finish-compatible swatches in palette order
+ * (statements and disallowed footwear leads stay out; the vivid caps govern
+ * statements).
+ */
+function rankAndGrowFootwearColors(
+  palette: ColorPalette,
+  garmentType: GarmentType,
+  colors: readonly string[],
+  finishOrder: readonly MaterialFinish[],
+  growRotation: boolean,
+): readonly string[] {
+  const compatible = colors.filter((colorName) =>
+    isGarmentFinishCompatible(colorName, garmentType, finishOrder),
+  );
+  const incompatible = colors.filter(
+    (colorName) =>
+      !isGarmentFinishCompatible(colorName, garmentType, finishOrder),
+  );
+  if (!growRotation) {
+    return [...compatible, ...incompatible];
+  }
+  const present = new Set<string>([...compatible, ...incompatible]);
+  const appended: string[] = [];
+  for (const swatch of palette.swatches) {
+    if (present.has(swatch.name)) {
+      continue;
+    }
+    if (
+      swatch.isStatement === true ||
+      !isFootwearLeadAllowed(swatch.name, garmentType) ||
+      !isGarmentFinishCompatible(swatch.name, garmentType, finishOrder)
+    ) {
+      continue;
+    }
+    appended.push(swatch.name);
+    present.add(swatch.name);
+  }
+  // Appended rotation colors trail the resolved sequence so the original
+  // slot resolution (and ordinal mapping in pickMissingColors) is preserved;
+  // they only fill ordinals past the resolved length.
+  return [...compatible, ...incompatible, ...appended];
 }
 
 /**
@@ -2634,6 +2798,165 @@ function allocateUniqueId(
   return candidate;
 }
 
+/**
+ * Issue #66 (pillar 1, suede-first steering): the #1 ordinal of footwear
+ * whose finish order leads with suede (loafers/flats/sandals) prefers the
+ * earliest active suede-affine neutral — scanning palette.swatches order for
+ * determinism, excluding footwear-first-forbidden names, accent-role and
+ * statement swatches, and the casual-earth suede tones the formalwear
+ * ordinal sweep keeps off formal-adjacent leads. Returns null when the
+ * palette offers no eligible suede neutral (the caller keeps the template's
+ * existing smooth-leather resolution unchanged).
+ */
+function findSuedeFirstLead(palette: ColorPalette): string | null {
+  for (const swatch of palette.swatches) {
+    if (
+      swatch.role === "accent" ||
+      swatch.isStatement === true ||
+      FOOTWEAR_FIRST_FORBIDDEN_NAMES.has(swatch.name) ||
+      CASUAL_EARTH_SUEDE_NAMES.has(swatch.name)
+    ) {
+      continue;
+    }
+    if (!getSwatchFinishAffinities(swatch.name).includes("suede")) {
+      continue;
+    }
+    return swatch.name;
+  }
+  return null;
+}
+
+/**
+ * Issue #66 (pillar 2): cross-category neutral collision guard. The planned
+ * wrap-around color for a footwear ordinal is replaced with the best active
+ * palette swatch when it is already claimed by a seeded core bottom
+ * (jeans/chinos/trousers) or carries no finish compatible with the garment's
+ * finish order. Candidates rank finish-compatible first (by the garment's
+ * own finish preference order), unclaimed, unused by earlier ordinals of the
+ * same type, non-accent-role over accents, then earliest palette.swatches
+ * order; statements and footwear-first-forbidden names never replace. When
+ * no candidate exists the planned color is kept (documented residual).
+ *
+ * Ordinal #1 resolution stays byte-for-byte except for suede-first steering
+ * (which ignores claims by design — the chinos|loafers Taupe lead pair is
+ * the pre-authorized texture-differentiated class) and the sneaker lead,
+ * which yields to the collision guard only when a core bottom already
+ * claimed its retail-canonical color.
+ */
+function resolveFootwearPlannedColor(
+  template: StarterTemplate,
+  palette: ColorPalette,
+  plannedColor: string,
+  ordinalIndex: number,
+  coreBottomClaims: ReadonlySet<string>,
+  typeColorCounts: ReadonlyMap<string, number>,
+  guardReplaced: ReadonlySet<string>,
+): string {
+  const finishOrder = FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType];
+  if (finishOrder === undefined || finishOrder.length === 0) {
+    return plannedColor;
+  }
+
+  if (ordinalIndex === 0 && finishOrder[0] === "suede") {
+    return findSuedeFirstLead(palette) ?? plannedColor;
+  }
+
+  const guardApplies = ordinalIndex > 0 || template.garmentType === "sneakers";
+  if (!guardApplies) {
+    return plannedColor;
+  }
+
+  // A color the guard already placed at an earlier ordinal is situational,
+  // never an intentional wrap-around repeat: a later ordinal planning it
+  // re-routes through the guard instead of duplicating the replacement.
+  const isClaimed =
+    coreBottomClaims.has(plannedColor) ||
+    (ordinalIndex > 0 && guardReplaced.has(plannedColor));
+  const isFinishIncompatible = !isGarmentFinishCompatible(
+    plannedColor,
+    template.garmentType,
+    finishOrder,
+  );
+  if (!isClaimed && !isFinishIncompatible) {
+    return plannedColor;
+  }
+  return (
+    findBestFootwearAlternative(
+      palette,
+      template.garmentType,
+      finishOrder,
+      coreBottomClaims,
+      typeColorCounts,
+    ) ?? plannedColor
+  );
+}
+
+function findBestFootwearAlternative(
+  palette: ColorPalette,
+  garmentType: GarmentType,
+  finishOrder: readonly MaterialFinish[],
+  coreBottomClaims: ReadonlySet<string>,
+  typeColorCounts: ReadonlyMap<string, number>,
+): string | null {
+  const isEligible = (swatch: ColorSwatch): boolean =>
+    swatch.isStatement !== true &&
+    isFootwearLeadAllowed(swatch.name, garmentType) &&
+    !coreBottomClaims.has(swatch.name) &&
+    (typeColorCounts.get(swatch.name) ?? 0) === 0;
+
+  // Finish-compatible candidates first, ranked by the garment's own finish
+  // preference order, then non-accent-role over accents, then earliest
+  // palette order.
+  let bestName: string | null = null;
+  let bestFinishIndex = Number.POSITIVE_INFINITY;
+  let bestAccentPenalty = Number.POSITIVE_INFINITY;
+  for (const swatch of palette.swatches) {
+    if (!isEligible(swatch)) {
+      continue;
+    }
+    let finishIndex = Number.POSITIVE_INFINITY;
+    for (const finish of getGarmentFinishAffinities(swatch.name, garmentType)) {
+      const orderIndex = finishOrder.indexOf(finish);
+      if (orderIndex !== -1 && orderIndex < finishIndex) {
+        finishIndex = orderIndex;
+      }
+    }
+    if (finishIndex === Number.POSITIVE_INFINITY) {
+      continue;
+    }
+    const accentPenalty = swatch.role === "accent" ? 1 : 0;
+    if (
+      finishIndex < bestFinishIndex ||
+      (finishIndex === bestFinishIndex && accentPenalty < bestAccentPenalty)
+    ) {
+      bestFinishIndex = finishIndex;
+      bestAccentPenalty = accentPenalty;
+      bestName = swatch.name;
+    }
+  }
+  if (bestName !== null) {
+    return bestName;
+  }
+
+  // Documented residual: when the palette offers no finish-compatible
+  // alternative, smooth-leather/suede types keep the planned color, but the
+  // casual sneaker class may take any clean active swatch (canvas/mesh
+  // trainers are finish-agnostic) so a claimed color is not re-seeded.
+  if (garmentType !== "sneakers") {
+    return null;
+  }
+  for (const swatch of palette.swatches) {
+    if (!isEligible(swatch)) {
+      continue;
+    }
+    if (swatch.role === "accent") {
+      continue;
+    }
+    return swatch.name;
+  }
+  return null;
+}
+
 function pickMissingColors(
   template: StarterTemplate,
   paletteId: PaletteId,
@@ -2643,6 +2966,7 @@ function pickMissingColors(
   targetCount: number,
   tracker: VividTracker,
   isDefaultMood: boolean,
+  coreBottomClaims: ReadonlySet<string>,
 ): string[] {
   const neededCount = targetCount - existingItems.length;
   if (neededCount <= 0) {
@@ -2671,10 +2995,24 @@ function pickMissingColors(
   }
 
   const consumedEarly = new Set<string>();
+  // Issue #66: colors freshly placed by the footwear guard at an earlier
+  // ordinal; later ordinals planning the same color re-route through the
+  // guard instead of duplicating it.
+  const guardReplaced = new Set<string>();
   const missingColors: string[] = [];
 
   for (let index = 0; index < targetCount; index += 1) {
-    const plannedColor = colorList[index % colorList.length] ?? colorList[0];
+    const plannedSlotColor =
+      colorList[index % colorList.length] ?? colorList[0];
+    const plannedColor = resolveFootwearPlannedColor(
+      template,
+      palette,
+      plannedSlotColor,
+      index,
+      coreBottomClaims,
+      typeColorCounts,
+      guardReplaced,
+    );
     const availableCount = remainingByColor.get(plannedColor) ?? 0;
     if (availableCount > 0) {
       remainingByColor.set(plannedColor, availableCount - 1);
@@ -2724,6 +3062,9 @@ function pickMissingColors(
     } else {
       chosenColor = plannedColor;
     }
+    if (plannedColor !== plannedSlotColor && chosenColor === plannedColor) {
+      guardReplaced.add(plannedColor);
+    }
 
     typeColorCounts.set(
       chosenColor,
@@ -2738,6 +3079,60 @@ function pickMissingColors(
   }
 
   return missingColors;
+}
+
+/**
+ * Issue #66: resolve the seeded note from the (garmentType, material/finish)
+ * pair. The chosen color's affinity list is iterated dominant-finish-first
+ * and the FIRST entry that also appears in the garment type's finish order
+ * wins (load-bearing direction: Soft White Sneakers keep the white
+ * court-leather copy while Light Gray Sneakers resolve suede); the template
+ * note stays the fallback for smooth-leather ordinals and non-footwear.
+ */
+function resolveTemplateNotes(
+  template: StarterTemplate,
+  colorName: string,
+): string {
+  const finishOrder = FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType];
+  if (template.notesByFinish === undefined || finishOrder === undefined) {
+    return template.notes;
+  }
+  const dominantFinish = getSwatchFinishAffinities(colorName).find((finish) =>
+    finishOrder.includes(finish),
+  );
+  if (dominantFinish === undefined) {
+    return template.notes;
+  }
+  return template.notesByFinish[dominantFinish] ?? template.notes;
+}
+
+/**
+ * Issue #66: re-resolves generated notes when a color recommendation (seed
+ * drift or off-palette recoloring) changes an item's color. Returns the new
+ * notes only when the stored notes are still a template-generated note for
+ * the garment type — user-authored notes are always preserved — and only
+ * when the resolved note actually differs, so reducers rewrite on real
+ * drift. Undefined means "leave the notes untouched".
+ */
+export function resolveGeneratedNotes(
+  garmentType: GarmentType,
+  track: WardrobeTrack,
+  colorName: string,
+  currentNotes: string,
+): string | undefined {
+  const template = findTemplateForGarmentType(garmentType, track);
+  if (template === undefined) {
+    return undefined;
+  }
+  const generatedNotes = new Set<string>([
+    template.notes,
+    ...Object.values(template.notesByFinish ?? {}),
+  ]);
+  if (!generatedNotes.has(currentNotes)) {
+    return undefined;
+  }
+  const nextNotes = resolveTemplateNotes(template, colorName);
+  return nextNotes === currentNotes ? undefined : nextNotes;
 }
 
 function buildTemplateItem(
@@ -2757,8 +3152,38 @@ function buildTemplateItem(
     colorHex: swatch.hex,
     season: template.season,
     status: "Need",
-    notes: template.notes,
+    notes: resolveTemplateNotes(template, swatch.name),
   };
+}
+
+/**
+ * Issue #66 (pillar 2): core-bottom colors claimed against secondary casual
+ * footwear, resolved hex-authoritatively (brain.md #20) so a renamed but
+ * in-palette bottom still claims its swatch — "My beige" chinos on the Taupe
+ * hex claim Taupe, not the custom label. Off-palette bottoms claim nothing:
+ * palette-native footwear never picks a color their hex matches anyway.
+ */
+function collectCoreBottomClaims(
+  items: readonly WardrobeItem[],
+  palette: ColorPalette,
+): Set<string> {
+  const swatchNameByHex = new Map<string, string>(
+    palette.swatches.map((swatch) => [
+      swatch.hex.trim().toUpperCase(),
+      swatch.name,
+    ]),
+  );
+  const claims = new Set<string>();
+  for (const item of items) {
+    if (!CORE_BOTTOM_GARMENT_TYPES.has(item.garmentType)) {
+      continue;
+    }
+    const claimedName = swatchNameByHex.get(item.colorHex.trim().toUpperCase());
+    if (claimedName !== undefined) {
+      claims.add(claimedName);
+    }
+  }
+  return claims;
 }
 
 /**
@@ -2785,6 +3210,9 @@ export function buildStarterCapsule(
   const templateByType = new Map(
     templates.map((template) => [template.garmentType, template]),
   );
+  // Issue #66: bottoms precede shoes in template order, so the claims set is
+  // complete by the time casual footwear resolves its ordinals.
+  const coreBottomClaims = new Set<string>();
 
   for (const template of templates) {
     const count = counts[template.garmentType];
@@ -2801,7 +3229,13 @@ export function buildStarterCapsule(
       count,
       tracker,
       isDefaultMood,
+      coreBottomClaims,
     );
+    if (CORE_BOTTOM_GARMENT_TYPES.has(template.garmentType)) {
+      for (const colorName of allocatedColors) {
+        coreBottomClaims.add(colorName);
+      }
+    }
     for (const colorName of allocatedColors) {
       items.push(buildTemplateItem(template, palette, colorName, usedIds));
     }
@@ -3029,6 +3463,10 @@ export function planRoutineSync(
   const removeSet = new Set(toRemoveIds);
   const survivingItems = currentItems.filter((item) => !removeSet.has(item.id));
   const tracker = createVividTracker(palette, survivingItems);
+  // Issue #66: retained core bottoms keep their claims even after a trim,
+  // and newly planned core-bottom colors join the claims as the loop walks
+  // the template array (bottoms precede shoes).
+  const coreBottomClaims = collectCoreBottomClaims(survivingItems, palette);
 
   for (const template of templates) {
     if (pooledTypes.has(template.garmentType)) {
@@ -3050,7 +3488,13 @@ export function planRoutineSync(
         target,
         tracker,
         isDefaultMood,
+        coreBottomClaims,
       );
+      if (CORE_BOTTOM_GARMENT_TYPES.has(template.garmentType)) {
+        for (const colorName of missingColors) {
+          coreBottomClaims.add(colorName);
+        }
+      }
       for (const colorName of missingColors) {
         toAdd.push(buildTemplateItem(template, palette, colorName, usedIds));
       }
@@ -3107,6 +3551,7 @@ export function planRoutineSync(
           existingOfType.length + 1,
           tracker,
           isDefaultMood,
+          coreBottomClaims,
         );
         const colorName =
           missingColors[0] ??
@@ -3318,6 +3763,11 @@ export function planCuratedNeedColors(
     (item) => !offPaletteNeedIds.has(item.id),
   );
   const tracker = createVividTracker(palette, survivingItems);
+  // Issue #66: claims must come from the whole surviving wardrobe's core
+  // bottoms even though pickMissingColors only consults same-garment-type
+  // kept items — off-palette Need footwear remediation obeys the same
+  // collision rule as capsule seeding.
+  const coreBottomClaims = collectCoreBottomClaims(survivingItems, palette);
 
   const offPaletteByType = new Map<GarmentType, WardrobeItem[]>();
   for (const item of offPaletteNeedItems) {
@@ -3331,7 +3781,18 @@ export function planCuratedNeedColors(
 
   const assignmentById = new Map<string, CuratedNeedColorAssignment>();
 
-  for (const [garmentType, group] of offPaletteByType) {
+  // Issue #66: bottom groups recolor first so footwear groups see their new
+  // claims; bottom groups keep the seeded claim snapshot so bottom-to-bottom
+  // assignments stay unchanged. The returned assignment order is unaffected —
+  // it is rebuilt from offPaletteNeedItems below.
+  const groupEntries = [...offPaletteByType.entries()].sort(
+    ([typeA], [typeB]) =>
+      Number(CORE_BOTTOM_GARMENT_TYPES.has(typeB)) -
+      Number(CORE_BOTTOM_GARMENT_TYPES.has(typeA)),
+  );
+  const bottomClaimsSnapshot = new Set(coreBottomClaims);
+
+  for (const [garmentType, group] of groupEntries) {
     const template = findTemplateForGarmentType(garmentType, track);
     if (template === undefined) {
       continue;
@@ -3361,6 +3822,9 @@ export function planCuratedNeedColors(
       inPaletteKeptOfType.length + group.length,
       tracker,
       isDefaultMood,
+      CORE_BOTTOM_GARMENT_TYPES.has(garmentType)
+        ? bottomClaimsSnapshot
+        : coreBottomClaims,
     );
 
     const fallbackColor = palette.swatches[0]?.name ?? "";
@@ -3381,6 +3845,12 @@ export function planCuratedNeedColors(
         targetSwatch,
         ...(nextTitle !== undefined ? { nextTitle } : {}),
       });
+    }
+
+    if (CORE_BOTTOM_GARMENT_TYPES.has(garmentType)) {
+      for (const colorName of missingColors) {
+        coreBottomClaims.add(colorName);
+      }
     }
   }
 

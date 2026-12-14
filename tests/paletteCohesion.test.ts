@@ -1,7 +1,10 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePalette } from "@/data/palettes";
-import { buildStarterCapsule } from "@/data/starterCapsule";
+import {
+  buildStarterCapsule,
+  getStarterTemplateForGarment,
+} from "@/data/starterCapsule";
 import { getCatalogSwatch } from "@/data/swatchCatalog";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import {
@@ -11,8 +14,15 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
+import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import { STORAGE_KEY } from "@/lib/storage";
-import type { ColorSwatch, ItemStatus, WardrobeItem } from "@/types/wardrobe";
+import type {
+  ColorSwatch,
+  GarmentType,
+  ItemStatus,
+  WardrobeItem,
+} from "@/types/wardrobe";
+import { PALETTE_IDS, WARDROBE_TRACKS } from "@/types/wardrobe";
 
 function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
   const navy = getCatalogSwatch("navy");
@@ -531,6 +541,74 @@ describe("useWardrobeStore recolorItems", () => {
     });
   });
 
+  it("carries generated finish notes through recolors and preserves user-authored notes", () => {
+    const { result } = renderHook(() => useWardrobeStore());
+    const sneakerTemplate = getStarterTemplateForGarment("sneakers");
+    if (sneakerTemplate === undefined) {
+      throw new Error("sneakers starter template must exist");
+    }
+    const lightGray = getCatalogSwatch("light-gray");
+
+    let generatedId = "";
+    let authoredId = "";
+    act(() => {
+      generatedId = result.current.addItem({
+        title: "Soft White Sneakers",
+        category: "Shoes",
+        garmentType: "sneakers",
+        colorName: "Soft White",
+        colorHex: "#F4F1EA",
+        season: "Year-Round",
+        status: "Need",
+        notes: sneakerTemplate.notes,
+      }).id;
+      authoredId = result.current.addItem({
+        title: "Taupe Sneakers",
+        category: "Shoes",
+        garmentType: "sneakers",
+        colorName: "Taupe",
+        colorHex: "#83766B",
+        season: "Year-Round",
+        status: "Need",
+        notes: "My favorite beat-up trainers",
+      }).id;
+    });
+
+    act(() => {
+      result.current.recolorItems([
+        {
+          id: generatedId,
+          colorName: lightGray.name,
+          colorHex: lightGray.hex,
+        },
+        {
+          id: authoredId,
+          colorName: lightGray.name,
+          colorHex: lightGray.hex,
+        },
+      ]);
+    });
+
+    const recoloredGenerated = result.current.state.items.find(
+      (item) => item.id === generatedId,
+    );
+    const recoloredAuthored = result.current.state.items.find(
+      (item) => item.id === authoredId,
+    );
+
+    // The generated note follows the resolved finish: Light Gray resolves
+    // suede, so the full-grain court copy becomes the suede copy.
+    expect(recoloredGenerated?.colorName).toBe(lightGray.name);
+    expect(recoloredGenerated?.notes).toBe(
+      sneakerTemplate.notesByFinish?.suede,
+    );
+    expect(recoloredGenerated?.notes).toMatch(/suede/i);
+    expect(recoloredGenerated?.notes).not.toMatch(/full-grain/i);
+
+    // User-authored notes are never rewritten by a recolor.
+    expect(recoloredAuthored?.notes).toBe("My favorite beat-up trainers");
+  });
+
   it("no-ops on empty updates or unmatched IDs without rewriting localStorage", () => {
     const { result } = renderHook(() => useWardrobeStore());
 
@@ -795,5 +873,352 @@ describe("suggestOffPaletteReplacement", () => {
     const plan = planNeedRecolor([offNeed], partialWithId);
     expect(plan).toHaveLength(1);
     expect(plan[0]?.targetSwatch.hex).toBe(darkBrown.hex);
+  });
+});
+
+describe("off-palette footwear remediation finish rules (#66)", () => {
+  // Issue #66: the generalized footwear material/finish layer must also govern
+  // the off-palette remediation path, because planCuratedNeedColors flows
+  // through the same pickMissingColors seam as capsule seeding.
+  const FOOTWEAR_LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
+    "Black",
+    "Dark Brown",
+    "Chocolate Brown",
+    "Espresso",
+    "Tan",
+    "Burgundy",
+  ]);
+  const SUEDE_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+    "Taupe",
+    "Stone",
+    "Sand",
+    "Khaki",
+    "Camel",
+    "Oatmeal",
+    "Warm Gray",
+    "Pewter",
+  ]);
+  const LOAFER_FINISH_NAMES: ReadonlySet<string> = new Set([
+    ...FOOTWEAR_LEATHER_TONE_NAMES,
+    ...SUEDE_NEUTRAL_NAMES,
+  ]);
+  const LOAFER_FORBIDDEN_TEXTILE_NAMES: ReadonlySet<string> = new Set([
+    "Sage",
+    "Olive",
+    "Light Blue",
+    "Light Gray",
+  ]);
+
+  // "#FF00AA" appears in no palette or catalog swatch, so this item is
+  // reliably off-palette for every resolved palette (mirrors the existing
+  // off-palette fixture hex used above).
+  function makeOffPaletteNeedShoe(
+    id: string,
+    garmentType: Extract<GarmentType, "sneakers" | "loafers">,
+  ): WardrobeItem {
+    return makeItem({
+      id,
+      title: `Hot Magenta ${garmentType === "sneakers" ? "Sneakers" : "Loafers"}`,
+      category: "Shoes",
+      garmentType,
+      colorName: "Hot Magenta",
+      colorHex: "#FF00AA",
+      status: "Need",
+    });
+  }
+
+  it("avoids re-suggesting a neutral already claimed by core bottoms (light-cool sneakers vs Taupe chinos)", () => {
+    const lightCool = resolvePalette("light-cool");
+    const taupe = getCatalogSwatch("taupe");
+
+    const taupeChinos = makeItem({
+      id: "in-palette-taupe-chinos",
+      title: "Taupe Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: taupe.name,
+      colorHex: taupe.hex,
+      status: "Need",
+    });
+    const offPaletteSneakers = makeOffPaletteNeedShoe(
+      "off-palette-sneakers",
+      "sneakers",
+    );
+
+    expect(isItemInPalette(taupeChinos, lightCool)).toBe(true);
+    expect(isItemInPalette(offPaletteSneakers, lightCool)).toBe(false);
+
+    const suggestion = suggestOffPaletteReplacement(
+      offPaletteSneakers,
+      lightCool,
+      [taupeChinos],
+      { wardrobeTrack: "menswear" },
+    );
+
+    expect(suggestion?.reason).toBe("curated-need");
+    // The remediation twin of the issue's flagship sneaker/chinos collision:
+    // Taupe is already claimed by the core smart-casual trouser and must not
+    // be re-suggested.
+    expect(suggestion?.swatch.name).not.toBe(taupe.name);
+    // Refined contract (#66): a single remediated sneaker takes the
+    // unclaimed retail-canonical #1 (the white court); the claimed-neutral
+    // steering lands at ordinal #2, pinned by the seeding flagship and
+    // swept across palettes below.
+    expect(suggestion?.swatch.name).toBe("Soft White");
+  });
+
+  it("never re-suggests a swatch already claimed by an in-palette core bottom across all palettes", () => {
+    const violations: string[] = [];
+
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId);
+      const offPaletteSneakers = makeOffPaletteNeedShoe(
+        `off-palette-sneakers-${paletteId}`,
+        "sneakers",
+      );
+
+      const baseline = suggestOffPaletteReplacement(
+        offPaletteSneakers,
+        palette,
+        [],
+        { wardrobeTrack: "menswear" },
+      );
+      const baselineSwatch = baseline?.swatch;
+      if (baseline === null || baselineSwatch === undefined) {
+        violations.push(`${paletteId}: no baseline sneakers suggestion`);
+        continue;
+      }
+
+      // Only demand a different swatch when the palette offers another active
+      // neutral to fall back onto.
+      const otherActiveNeutrals = palette.swatches.filter(
+        (swatch) =>
+          swatch.hex !== baselineSwatch.hex &&
+          swatch.role !== "accent" &&
+          swatch.isStatement !== true,
+      );
+      if (otherActiveNeutrals.length === 0) {
+        continue;
+      }
+
+      const blockingBottom = makeItem({
+        id: `in-palette-${paletteId}-bottom`,
+        title: `${baselineSwatch.name} Chinos`,
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: baselineSwatch.name,
+        colorHex: baselineSwatch.hex,
+        status: "Need",
+      });
+      if (!isItemInPalette(blockingBottom, palette)) {
+        violations.push(
+          `${paletteId}: baseline suggestion "${baselineSwatch.name}" is not an in-palette swatch`,
+        );
+        continue;
+      }
+
+      const blocked = suggestOffPaletteReplacement(
+        offPaletteSneakers,
+        palette,
+        [blockingBottom],
+        { wardrobeTrack: "menswear" },
+      );
+      if (blocked?.swatch.name === baselineSwatch.name) {
+        violations.push(
+          `${paletteId}: sneakers suggestion "${baselineSwatch.name}" collides with the existing "${baselineSwatch.name}" chinos despite other active neutrals`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps Need loafers suggestions inside the leather-tone and suede-neutral finish pools", () => {
+    const violations: string[] = [];
+
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId);
+      const offPaletteLoafers = makeOffPaletteNeedShoe(
+        `off-palette-loafers-${paletteId}`,
+        "loafers",
+      );
+
+      const suggestion = suggestOffPaletteReplacement(
+        offPaletteLoafers,
+        palette,
+        [],
+        { wardrobeTrack: "menswear" },
+      );
+      const swatch = suggestion?.swatch;
+      if (suggestion === null || swatch === undefined) {
+        violations.push(`${paletteId}: no loafers suggestion`);
+        continue;
+      }
+
+      if (!LOAFER_FINISH_NAMES.has(swatch.name)) {
+        violations.push(
+          `${paletteId}: loafers suggestion "${swatch.name}" is outside the leather-tone/suede-neutral finish pools`,
+        );
+      }
+      if (LOAFER_FORBIDDEN_TEXTILE_NAMES.has(swatch.name)) {
+        violations.push(
+          `${paletteId}: loafers suggestion "${swatch.name}" reads as a textile finish, not shoe leather/suede`,
+        );
+      }
+      if (swatch.role === "accent" || swatch.isStatement === true) {
+        violations.push(
+          `${paletteId}: loafers suggestion "${swatch.name}" is an accent-role swatch`,
+        );
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps every seeded footwear item hex-authoritative in-palette across palettes and tracks", () => {
+    const violations: string[] = [];
+
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId);
+      for (const track of WARDROBE_TRACKS) {
+        const capsule = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          track,
+        );
+        for (const item of capsule) {
+          if (item.category !== "Shoes") {
+            continue;
+          }
+          if (!isItemInPalette(item, palette)) {
+            violations.push(
+              `${paletteId}/${track}: seeded "${item.title}" (${item.colorName}) is off-palette`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations).toEqual([]);
+  });
+
+  it("re-routes the second remediated sneaker off the guard-replaced color (ordinal dedupe)", () => {
+    // CodeRabbit finding: with a retained Soft White jeans claim, the first
+    // remediated sneaker replaces its claimed planned color with Taupe — and
+    // the second must not also land on Taupe just because its planned slot
+    // color is Taupe; the guard re-routes it to the next best neutral.
+    const lightCool = resolvePalette("light-cool");
+    const softWhite = getCatalogSwatch("soft-white");
+
+    const softWhiteJeans = makeItem({
+      id: "in-palette-soft-white-jeans",
+      title: "Soft White Jeans",
+      category: "Bottoms",
+      garmentType: "jeans",
+      colorName: softWhite.name,
+      colorHex: softWhite.hex,
+      status: "Need",
+    });
+    const sneakersA = makeOffPaletteNeedShoe("sneakers-a", "sneakers");
+    const sneakersB = makeOffPaletteNeedShoe("sneakers-b", "sneakers");
+
+    const changes = planNeedRecolor(
+      [softWhiteJeans, sneakersA, sneakersB],
+      lightCool,
+      { wardrobeTrack: "menswear", colorAppetite: "balanced" },
+    ).filter((change) => change.item.garmentType === "sneakers");
+
+    expect(changes).toHaveLength(2);
+    const sneakerColors = changes.map((change) => change.targetSwatch.name);
+    expect(new Set(sneakerColors).size).toBe(2);
+    expect(new Set(sneakerColors)).toEqual(new Set(["Taupe", "Light Gray"]));
+  });
+
+  it("claims renamed in-palette bottoms hex-authoritatively (custom label keeps the claim)", () => {
+    // CodeRabbit finding: a user can change a color label without changing
+    // its hex. "My beige" chinos on the Taupe hex must still claim Taupe, so
+    // the second remediated sneaker does not duplicate it.
+    const lightCool = resolvePalette("light-cool");
+    const taupe = getCatalogSwatch("taupe");
+
+    const renamedChinos = makeItem({
+      id: "renamed-taupe-chinos",
+      title: "My Beige Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "My beige",
+      colorHex: taupe.hex,
+      status: "Need",
+    });
+    const sneakersA = makeOffPaletteNeedShoe("sneakers-a", "sneakers");
+    const sneakersB = makeOffPaletteNeedShoe("sneakers-b", "sneakers");
+
+    // Hex-authoritative membership: the renamed bottom stays in-palette.
+    expect(isItemInPalette(renamedChinos, lightCool)).toBe(true);
+
+    const changes = planNeedRecolor(
+      [renamedChinos, sneakersA, sneakersB],
+      lightCool,
+      { wardrobeTrack: "menswear", colorAppetite: "balanced" },
+    ).filter((change) => change.item.garmentType === "sneakers");
+
+    expect(changes).toHaveLength(2);
+    const sneakerColors = changes.map((change) => change.targetSwatch.name);
+    expect(sneakerColors).not.toContain(taupe.name);
+    expect(new Set(sneakerColors)).toEqual(
+      new Set(["Soft White", "Light Gray"]),
+    );
+  });
+
+  it("includes newly recolored bottoms in the shared claims during batch remediation", () => {
+    // CodeRabbit finding: recoloring one off-palette chino and one
+    // off-palette sneaker together must let the sneaker see the chinos' new
+    // color, not just the surviving wardrobe's claims.
+    const lightCool = resolvePalette("light-cool");
+    const softWhite = getCatalogSwatch("soft-white");
+
+    const retainedSneaker = makeItem({
+      id: "retained-soft-white-sneaker",
+      title: "Soft White Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: softWhite.name,
+      colorHex: softWhite.hex,
+      status: "Need",
+    });
+    const offPaletteChinos = makeItem({
+      id: "off-palette-chinos",
+      title: "Hot Magenta Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Hot Magenta",
+      colorHex: "#FF00AA",
+      status: "Need",
+    });
+    const offPaletteSneaker = makeOffPaletteNeedShoe(
+      "off-palette-sneaker",
+      "sneakers",
+    );
+
+    const changes = planNeedRecolor(
+      [retainedSneaker, offPaletteChinos, offPaletteSneaker],
+      lightCool,
+      { wardrobeTrack: "menswear", colorAppetite: "balanced" },
+    );
+
+    const chinosChange = changes.find(
+      (change) => change.item.garmentType === "chinos",
+    );
+    const sneakerChange = changes.find(
+      (change) => change.item.garmentType === "sneakers",
+    );
+
+    expect(chinosChange?.targetSwatch.name).toBe("Taupe");
+    expect(sneakerChange?.targetSwatch.name).not.toBe(
+      chinosChange?.targetSwatch.name,
+    );
+    expect(sneakerChange?.targetSwatch.name).toBe("Light Gray");
   });
 });
