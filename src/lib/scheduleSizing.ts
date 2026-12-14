@@ -432,6 +432,18 @@ function computeMenswearCounts(
       : 0;
   const knitCounts = distributeAcrossTypes(knitTotal, KNITWEAR_POOL_TYPES);
 
+  // Low-frequency dress-footwear consolidation (issue #71): below regular
+  // business-casual/formal coverage, derbies and oxfords collapse into a
+  // single dress-leather pair. Derbies lead when they already earn office
+  // (any business-casual trigger) or heavy smart-casual wear (s >= 5);
+  // oxfords lead when rare formal is the only dress trigger. Either tier
+  // going regular (1-2-days+) falls through to the independent seeding
+  // below and restores both pairs. The zero-trigger guard matters: light
+  // smart-casual alone (biz never + formal never) must stay 0/0.
+  const inLowDressBand = !isRegular(biz) && !isRegular(formal);
+  const dressFootwearTriggered = isActive(biz) || isActive(formal) || s >= 5;
+  const derbyLeadsLowDress = inLowDressBand && (isActive(biz) || s >= 5);
+
   return {
     ...createZeroCounts(),
     // Bottoms
@@ -475,8 +487,28 @@ function computeMenswearCounts(
     boots:
       cold && (isActive(everyday) || isActive(smart) || isActive(biz)) ? 1 : 0,
     loafers: warm && (isRegular(smart) || isActive(biz)) ? 1 : 0,
-    "dress-shoes": isActive(biz) ? (b >= 5 ? 2 : 1) : s >= 5 ? 1 : 0,
-    oxfords: isActive(formal) ? (f >= 5 ? 2 : 1) : 0,
+    "dress-shoes":
+      inLowDressBand && dressFootwearTriggered
+        ? derbyLeadsLowDress
+          ? 1
+          : 0
+        : isActive(biz)
+          ? b >= 5
+            ? 2
+            : 1
+          : s >= 5
+            ? 1
+            : 0,
+    oxfords:
+      inLowDressBand && dressFootwearTriggered
+        ? derbyLeadsLowDress
+          ? 0
+          : 1
+        : isActive(formal)
+          ? f >= 5
+            ? 2
+            : 1
+          : 0,
 
     // Base Tops (uncapped so 2-week stretches cover full laundry/trip windows)
     "crewneck-tee":

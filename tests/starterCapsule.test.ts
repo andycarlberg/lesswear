@@ -1810,11 +1810,20 @@ describe("schedule-driven starter sizing", () => {
     );
   });
 
-  it("seeds 0 formalwear items by default (formal: 'never') and 1 of each formalwear silhouette at formal: 'rarely'", () => {
+  it("seeds 0 formalwear items by default (formal: 'never'), 1 of each formalwear silhouette at formal: 'rarely', and consolidates rare formal footwear into the derby pair", () => {
     const formalTypes: readonly GarmentType[] = [
       "suit",
       "dress-shirt",
       "oxfords",
+      "tie",
+      "pocket-square",
+    ];
+    // Issue #71: on the default routine (rare business-casual trigger) rare
+    // formal consolidates into the derby pair, so oxfords hold until formal
+    // or business-casual reaches "1-2-days".
+    const rarelySeededTypes: readonly GarmentType[] = [
+      "suit",
+      "dress-shirt",
       "tie",
       "pocket-square",
     ];
@@ -1839,17 +1848,22 @@ describe("schedule-driven starter sizing", () => {
       },
     };
     const rarelyCounts = computeStarterCounts(rarelyFormalRoutine);
-    for (const garmentType of formalTypes) {
+    for (const garmentType of rarelySeededTypes) {
       expect(rarelyCounts[garmentType]).toBe(1);
     }
+    expect(rarelyCounts.oxfords).toBe(0);
+    expect(rarelyCounts["dress-shoes"]).toBe(1);
 
     for (const paletteId of PALETTE_IDS) {
       const items = buildStarterCapsule(paletteId, rarelyFormalRoutine);
-      for (const garmentType of formalTypes) {
+      for (const garmentType of rarelySeededTypes) {
         expect(
           items.filter((item) => item.garmentType === garmentType),
         ).toHaveLength(1);
       }
+      expect(
+        items.filter((item) => item.garmentType === "oxfords"),
+      ).toHaveLength(0);
     }
 
     const lightCoolRichTie = buildStarterCapsule(
@@ -2071,6 +2085,11 @@ describe("schedule-driven starter sizing", () => {
           );
         }
         for (const formalType of formalTypes) {
+          // Issue #71: rare formal consolidates into the derby pair whenever
+          // smart-casual/business-casual is active (this sweep keeps
+          // smart-casual at "1-2-days" and business-casual at "rarely"), so
+          // the oxford floor only asserts from "1-2-days" upward.
+          if (formalType === "oxfords" && coverage === "rarely") continue;
           expect(counts[formalType]).toBeGreaterThanOrEqual(1);
         }
         if (climate === "mostly-warm") {
@@ -2093,6 +2112,66 @@ describe("schedule-driven starter sizing", () => {
       expect(prevCounts.tie).toBeGreaterThan(1);
       expect(prevCounts["pocket-square"]).toBeGreaterThan(1);
     }
+  });
+
+  it("consolidates low-frequency dress footwear into one derby/oxford pair (issue #71)", () => {
+    const routineWith = (
+      overrides: Partial<StarterRoutine["coverage"]>,
+    ): StarterRoutine => ({
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, ...overrides },
+      climate: "four-season",
+    });
+
+    // Headline case: rare office + rare formal over light smart-casual share
+    // the derby pair — oxfords wait until either tier reaches "1-2-days".
+    const headline = routineWith({
+      "smart-casual": "1-2-days",
+      "business-casual": "rarely",
+      formal: "rarely",
+    });
+    expect(computeStarterCounts(headline)["dress-shoes"]).toBe(1);
+    expect(computeStarterCounts(headline).oxfords).toBe(0);
+
+    // Formal-only rare (smart + biz never): the oxford is the single pair.
+    const formalOnlyRare = routineWith({
+      "smart-casual": "never",
+      "business-casual": "never",
+      formal: "rarely",
+    });
+    expect(computeStarterCounts(formalOnlyRare).oxfords).toBe(1);
+    expect(computeStarterCounts(formalOnlyRare)["dress-shoes"]).toBe(0);
+
+    // Zero-trigger guard: light smart-casual alone must not seed dress
+    // leather when neither biz nor formal ever triggers.
+    const zeroTrigger = routineWith({
+      "smart-casual": "1-2-days",
+      "business-casual": "never",
+      formal: "never",
+    });
+    expect(computeStarterCounts(zeroTrigger)["dress-shoes"]).toBe(0);
+    expect(computeStarterCounts(zeroTrigger).oxfords).toBe(0);
+
+    // Heavy smart-casual still earns the derby on its own (existing s >= 5).
+    const smartHeavy = routineWith({
+      "smart-casual": "3-5-days",
+      "business-casual": "never",
+      formal: "never",
+    });
+    expect(computeStarterCounts(smartHeavy)["dress-shoes"]).toBe(1);
+    expect(computeStarterCounts(smartHeavy).oxfords).toBe(0);
+
+    // Either tier going regular ("1-2-days"+) restores both pairs.
+    const formalRegular = routineWith({ formal: "1-2-days" });
+    expect(computeStarterCounts(formalRegular)["dress-shoes"]).toBe(1);
+    expect(computeStarterCounts(formalRegular).oxfords).toBe(1);
+
+    const bizRegular = routineWith({
+      "business-casual": "1-2-days",
+      formal: "rarely",
+    });
+    expect(computeStarterCounts(bizRegular)["dress-shoes"]).toBe(1);
+    expect(computeStarterCounts(bizRegular).oxfords).toBe(1);
   });
 
   it("never assigns Bright pop vivid statement colors to formalwear items", () => {
@@ -2181,19 +2260,25 @@ describe("schedule-driven starter sizing", () => {
 
     const addPlan = planRoutineSync(initialItems, "mid-cool", formalRoutine);
     for (const formalType of formalTypes) {
+      // Issue #71: rare formal consolidates into the derby pair on the
+      // default routine, so oxfords are not among the rarely-seeded adds.
+      if (formalType === "oxfords") continue;
       expect(
         addPlan.toAdd.filter((item) => item.garmentType === formalType),
       ).toHaveLength(1);
     }
+    expect(addPlan.toAdd.some((item) => item.garmentType === "oxfords")).toBe(
+      false,
+    );
     expect(addPlan.toAdd.every((item) => item.status === "Need")).toBe(true);
     expect(addPlan.toRemoveIds).toHaveLength(0);
 
-    // Mark suit Owned and oxfords Upgrade, leave dress-shirt/tie/pocket-square as Need
+    // Mark suit Owned and dress-shirt Upgrade, leave tie/pocket-square as Need
     const itemsWithProtectedFormal = addPlan.nextItems.map((item) => {
       if (item.garmentType === "suit") {
         return { ...item, status: "Owned" as const };
       }
-      if (item.garmentType === "oxfords") {
+      if (item.garmentType === "dress-shirt") {
         return { ...item, status: "Upgrade" as const };
       }
       return item;
@@ -2210,9 +2295,7 @@ describe("schedule-driven starter sizing", () => {
         .filter((item) => removedSet.has(item.id))
         .map((item) => item.garmentType),
     );
-    expect(removedTypes).toEqual(
-      new Set(["dress-shirt", "tie", "pocket-square"]),
-    );
+    expect(removedTypes).toEqual(new Set(["tie", "pocket-square"]));
 
     expect(
       retirePlan.nextItems.some(
@@ -2221,15 +2304,80 @@ describe("schedule-driven starter sizing", () => {
     ).toBe(true);
     expect(
       retirePlan.nextItems.some(
-        (item) => item.garmentType === "oxfords" && item.status === "Upgrade",
+        (item) =>
+          item.garmentType === "dress-shirt" && item.status === "Upgrade",
       ),
     ).toBe(true);
     expect(
       retirePlan.nextItems.some((item) =>
-        ["dress-shirt", "tie", "pocket-square"].includes(item.garmentType),
+        ["tie", "pocket-square"].includes(item.garmentType),
       ),
     ).toBe(false);
     expect(retirePlan.protectedSurplusCount).toBe(2);
+  });
+
+  it("trims and re-adds the consolidated oxford as formal crosses the 1-2-days threshold (issue #71)", () => {
+    const seededRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "1-2-days",
+      },
+    };
+    const rareFormalRoutine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "rarely",
+      },
+    };
+
+    // Seed at 1-2-days formal: both dress pairs are present.
+    const seedPlan = planRoutineSync(
+      buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE),
+      "mid-cool",
+      seededRoutine,
+    );
+    expect(
+      seedPlan.toAdd.filter((item) => item.garmentType === "oxfords"),
+    ).toHaveLength(1);
+    const seededItems = seedPlan.nextItems;
+    expect(
+      seededItems.filter((item) => item.garmentType === "oxfords"),
+    ).toHaveLength(1);
+
+    // Lower formal to rarely: the Need-status oxford becomes surplus and is
+    // trimmed (the derby pair already covers the rare office + formal wear).
+    const trimPlan = planRoutineSync(
+      seededItems,
+      "mid-cool",
+      rareFormalRoutine,
+    );
+    const removedOxfords = seededItems.filter(
+      (item) =>
+        item.garmentType === "oxfords" &&
+        trimPlan.toRemoveIds.includes(item.id),
+    );
+    expect(removedOxfords).toHaveLength(1);
+    expect(removedOxfords[0]?.status).toBe("Need");
+    expect(
+      trimPlan.nextItems.filter((item) => item.garmentType === "oxfords"),
+    ).toHaveLength(0);
+
+    // Raise formal back to 1-2-days: the oxford is re-added as a Need item.
+    const restorePlan = planRoutineSync(
+      trimPlan.nextItems,
+      "mid-cool",
+      seededRoutine,
+    );
+    expect(
+      restorePlan.toAdd.filter((item) => item.garmentType === "oxfords"),
+    ).toHaveLength(1);
+    expect(
+      restorePlan.toAdd
+        .filter((item) => item.garmentType === "oxfords")
+        .every((item) => item.status === "Need"),
+    ).toBe(true);
   });
 
   it("covers the 4 Womenswear scenarios: piece counts, warm/formal exclusions, and dress displacement", () => {
@@ -3410,13 +3558,14 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(secondNotes).toMatch(SUEDE_NOTE_PATTERN);
     expect(secondNotes).not.toContain("full-grain");
 
-    // Oxfords only seed once formal coverage activates; the shared
+    // Oxfords seed once formal coverage reaches "1-2-days" (below that, rare
+    // formal consolidates into the derby pair per issue #71); the shared
     // smooth-leather lead holds there too.
     const formalRoutine: StarterRoutine = {
       ...DEFAULT_STARTER_ROUTINE,
       coverage: {
         ...DEFAULT_STARTER_ROUTINE.coverage,
-        formal: "rarely",
+        formal: "1-2-days",
       },
     };
     const formalItems = buildStarterCapsule(
