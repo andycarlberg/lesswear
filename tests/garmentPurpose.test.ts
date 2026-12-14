@@ -388,7 +388,6 @@ describe("WardrobeView restraint", () => {
     render(
       createElement(WardrobeView, {
         items,
-        activePalette: resolvePalette("mid-cool", "balanced"),
         onSelectItem: vi.fn(),
         onAddItem: vi.fn(),
         onSetStatus: vi.fn(),

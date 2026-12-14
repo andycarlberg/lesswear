@@ -104,6 +104,7 @@ import {
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
+import { getStarterSlotOrdinal } from "../src/lib/wardrobeOrder";
 import {
   getCategorySizePlaceholders,
   getMetalToneGuidance,
@@ -265,6 +266,25 @@ describe("domain invariants", () => {
         }
       }
     }
+  });
+
+  it("keeps every starter slotKey parsing as ordinal 1 so capsule-priority ids stay unambiguous (#67)", () => {
+    // getStarterSlotOrdinal treats a trailing -<digits> in starter ids as the
+    // allocateUniqueId ordinal (-2, -3, ...). A slotKey ending in digits would
+    // make its own #1 id parse as a later ordinal and collide with the stem
+    // slot's ordinal expansions, so template authors must never name one that way.
+    const violations: string[] = [];
+    for (const track of WARDROBE_TRACKS) {
+      for (const template of getStarterTemplates(track)) {
+        const firstSlotId = `starter-mid-cool-${template.slotKey}`;
+        if (getStarterSlotOrdinal(firstSlotId) !== 1) {
+          violations.push(
+            `${track}: #1 id "${firstSlotId}" must parse as ordinal 1 — slotKeys may not end in -<digits>`,
+          );
+        }
+      }
+    }
+    expect(violations).toEqual([]);
   });
 
   it("aligns SEARCH_ENGINE_OPTIONS 1-to-1 with SEARCH_ENGINES and keeps starter capsule search URLs free of hex codes", () => {
@@ -4839,21 +4859,21 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
 });
 
 describe("WardrobeView priority sorting", () => {
-  it("groups by garmentType, leads with duplicate colors, then follows Anchors -> Tops & Layers -> Accents -> off-palette", () => {
+  it("groups by garment type, sorts starter ordinals ascending, keeps custom items after starters, and ignores status flips", () => {
     const items: WardrobeItem[] = [
       {
-        id: "ocbd-1",
-        title: "Light Blue Oxford Button-Down",
+        id: "starter-mid-cool-base-tops-crewneck-tee",
+        title: "Soft White Crewneck Tee",
         category: "Base Tops",
-        garmentType: "ocbd",
-        colorName: "Light Blue",
-        colorHex: "#A8BED1",
+        garmentType: "crewneck-tee",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
         season: "Year-Round",
         status: "Need",
         notes: "",
       },
       {
-        id: "tee-custom",
+        id: "uuid-custom-tee",
         title: "Rust Crewneck Tee",
         category: "Base Tops",
         garmentType: "crewneck-tee",
@@ -4864,29 +4884,7 @@ describe("WardrobeView priority sorting", () => {
         notes: "",
       },
       {
-        id: "tee-accent",
-        title: "Burgundy Crewneck Tee",
-        category: "Base Tops",
-        garmentType: "crewneck-tee",
-        colorName: "Burgundy",
-        colorHex: "#6B3442",
-        season: "Year-Round",
-        status: "Need",
-        notes: "",
-      },
-      {
-        id: "tee-white-1",
-        title: "Soft White Crewneck Tee",
-        category: "Base Tops",
-        garmentType: "crewneck-tee",
-        colorName: "Soft White",
-        colorHex: "#EFEDE8",
-        season: "Year-Round",
-        status: "Owned",
-        notes: "",
-      },
-      {
-        id: "tee-top",
+        id: "starter-mid-cool-base-tops-crewneck-tee-3",
         title: "Stone Crewneck Tee",
         category: "Base Tops",
         garmentType: "crewneck-tee",
@@ -4897,7 +4895,7 @@ describe("WardrobeView priority sorting", () => {
         notes: "",
       },
       {
-        id: "tee-anchor",
+        id: "starter-mid-cool-base-tops-crewneck-tee-2",
         title: "Navy Crewneck Tee",
         category: "Base Tops",
         garmentType: "crewneck-tee",
@@ -4908,40 +4906,53 @@ describe("WardrobeView priority sorting", () => {
         notes: "",
       },
       {
-        id: "tee-white-2",
-        title: "Soft White Crewneck Tee",
-        category: "Base Tops",
-        garmentType: "crewneck-tee",
-        colorName: "Soft White",
-        colorHex: "#EFEDE8",
+        id: "starter-mid-cool-bottoms-chinos",
+        title: "Navy Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
         season: "Year-Round",
         status: "Need",
         notes: "",
       },
     ];
 
-    const { container } = render(
-      createElement(WardrobeView, {
-        items,
-        activePalette: getPalette("mid-cool"),
-        onSelectItem: () => {},
-        onAddItem: () => {},
-        onSetStatus: () => {},
-      }),
-    );
+    const renderedOrder = (renderItems: readonly WardrobeItem[]) => {
+      const { container, unmount } = render(
+        createElement(WardrobeView, {
+          items: renderItems,
+          onSelectItem: () => {},
+          onAddItem: () => {},
+          onSetStatus: () => {},
+        }),
+      );
+      const titles = Array.from(container.querySelectorAll("article")).map(
+        (article) => article.querySelector("button > span")?.textContent,
+      );
+      unmount();
+      return titles;
+    };
 
-    const renderedTitles = Array.from(
-      container.querySelectorAll("article"),
-    ).map((article) => article.querySelector("button > span")?.textContent);
-
-    expect(renderedTitles).toEqual([
-      "Soft White Crewneck Tee",
+    expect(renderedOrder(items)).toEqual([
       "Soft White Crewneck Tee",
       "Navy Crewneck Tee",
       "Stone Crewneck Tee",
-      "Burgundy Crewneck Tee",
       "Rust Crewneck Tee",
-      "Light Blue Oxford Button-Down",
+      "Navy Chinos",
+    ]);
+
+    const flipped = items.map((item) =>
+      item.id === "starter-mid-cool-base-tops-crewneck-tee"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    expect(renderedOrder(flipped)).toEqual([
+      "Soft White Crewneck Tee",
+      "Navy Crewneck Tee",
+      "Stone Crewneck Tee",
+      "Rust Crewneck Tee",
+      "Navy Chinos",
     ]);
   });
 });
@@ -8649,7 +8660,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
 });
 
 describe("off-palette review boundaries (#20)", () => {
-  it("keeps WardrobeView cards free of off-palette badges and hex codes when activePalette is provided", () => {
+  it("keeps WardrobeView cards free of off-palette badges and hex codes", () => {
     const midCoolPalette = getPalette("mid-cool");
     const items: WardrobeItem[] = [
       {
@@ -8681,7 +8692,6 @@ describe("off-palette review boundaries (#20)", () => {
     const { container } = render(
       createElement(WardrobeView, {
         items,
-        activePalette: midCoolPalette,
         onSelectItem: () => {},
         onAddItem: () => {},
         onSetStatus: () => {},
@@ -9701,12 +9711,10 @@ describe("seed drift disclosure boundaries (#63)", () => {
 
   it("keeps WardrobeView cards free of seed-drift badges and 'earlier capsule' copy", () => {
     const items = buildDriftItems();
-    const driftPalette = resolvePalette(DRIFT_PALETTE_ID, DRIFT_APPETITE);
 
     const { container } = render(
       createElement(WardrobeView, {
         items,
-        activePalette: driftPalette,
         onSelectItem: () => {},
         onAddItem: () => {},
         onSetStatus: () => {},

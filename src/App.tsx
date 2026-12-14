@@ -358,7 +358,6 @@ function WardrobeApp() {
         {activeTab === "wardrobe" ? (
           <WardrobeView
             items={state.items}
-            activePalette={activePalette}
             onSelectItem={handleSelectItem}
             onAddItem={handleAddItem}
             onSetStatus={setItemStatus}
