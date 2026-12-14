@@ -2,6 +2,7 @@ import { Check, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { cn } from "@/lib/utils";
+import type { CuratedColorRanks } from "@/lib/wardrobeOrder";
 import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";
 import {
   GARMENT_CATEGORIES,
@@ -11,8 +12,15 @@ import {
   type WardrobeItem,
 } from "@/types/wardrobe";
 
+const EMPTY_COLOR_RANKS: CuratedColorRanks = new Map();
+
 export interface WardrobeViewProps {
   items: readonly WardrobeItem[];
+  /**
+   * Curated per-type color ranks for the active generation context; without
+   * them the grid falls back to allocation-ordinal ordering.
+   */
+  colorRanks?: CuratedColorRanks | undefined;
   onSelectItem: (item: WardrobeItem) => void;
   onAddItem: () => void;
   onSetStatus: (id: string, status: ItemStatus) => void;
@@ -49,6 +57,7 @@ const NEXT_STATUS: Record<ItemStatus, ItemStatus> = {
 /** Filterable wardrobe grid grouped by category with owned progress tracking. */
 export function WardrobeView({
   items,
+  colorRanks,
   onSelectItem,
   onAddItem,
   onSetStatus,
@@ -105,6 +114,7 @@ export function WardrobeView({
     category,
     items: sortWardrobeItemsByCapsulePriority(
       filteredItems.filter((item) => item.category === category),
+      colorRanks ?? EMPTY_COLOR_RANKS,
     ),
   })).filter((group) => group.items.length > 0);
 

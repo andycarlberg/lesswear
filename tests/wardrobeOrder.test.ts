@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildStarterCapsule } from "@/data/starterCapsule";
+import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
+  type CuratedColorRanks,
+  getCuratedColorRanks,
   getStarterSlotOrdinal,
   sortWardrobeItemsByCapsulePriority,
 } from "@/lib/wardrobeOrder";
@@ -22,6 +24,21 @@ const SEASON_FILTERS: readonly (WardrobeItem["season"] | "All")[] = [
   "All",
   ...SEASONS,
 ];
+
+/** Ranks for a context with no mood tuning, matching the bare builds below. */
+function ranksFor(
+  paletteId: Parameters<typeof getCuratedColorRanks>[0],
+  track: Parameters<typeof getCuratedColorRanks>[4],
+  appetite?: Parameters<typeof getCuratedColorRanks>[2],
+): CuratedColorRanks {
+  return getCuratedColorRanks(
+    paletteId,
+    DEFAULT_STARTER_ROUTINE,
+    appetite,
+    undefined,
+    track,
+  );
+}
 
 function makeCustomItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
   return {
@@ -66,13 +83,18 @@ describe("getStarterSlotOrdinal", () => {
   });
 });
 
-describe("sortWardrobeItemsByCapsulePriority", () => {
+describe("sortWardrobeItemsByCapsulePriority (no ranks: ordinal fallback)", () => {
+  const noRanks: CuratedColorRanks = new Map();
+
   it("sorts starter ordinals numerically: -10 after -2, not lexicographically", () => {
-    const sorted = sortWardrobeItemsByCapsulePriority([
-      makeCustomItem({ id: "starter-mid-cool-shoes-sneakers-10" }),
-      makeCustomItem({ id: "starter-mid-cool-shoes-sneakers-2" }),
-      makeCustomItem({ id: "starter-mid-cool-shoes-sneakers" }),
-    ]);
+    const sorted = sortWardrobeItemsByCapsulePriority(
+      [
+        makeCustomItem({ id: "starter-mid-cool-shoes-sneakers-10" }),
+        makeCustomItem({ id: "starter-mid-cool-shoes-sneakers-2" }),
+        makeCustomItem({ id: "starter-mid-cool-shoes-sneakers" }),
+      ],
+      noRanks,
+    );
 
     expect(sorted.map((item) => item.id)).toEqual([
       "starter-mid-cool-shoes-sneakers",
@@ -82,12 +104,15 @@ describe("sortWardrobeItemsByCapsulePriority", () => {
   });
 
   it("sorts custom (non-starter) items after starters preserving input order", () => {
-    const sorted = sortWardrobeItemsByCapsulePriority([
-      makeCustomItem({ id: "starter-mid-cool-base-tops-crewneck-tee" }),
-      makeCustomItem({ id: "uuid-custom-a", title: "Custom A" }),
-      makeCustomItem({ id: "starter-mid-cool-base-tops-crewneck-tee-2" }),
-      makeCustomItem({ id: "uuid-custom-b", title: "Custom B" }),
-    ]);
+    const sorted = sortWardrobeItemsByCapsulePriority(
+      [
+        makeCustomItem({ id: "starter-mid-cool-base-tops-crewneck-tee" }),
+        makeCustomItem({ id: "uuid-custom-a", title: "Custom A" }),
+        makeCustomItem({ id: "starter-mid-cool-base-tops-crewneck-tee-2" }),
+        makeCustomItem({ id: "uuid-custom-b", title: "Custom B" }),
+      ],
+      noRanks,
+    );
 
     expect(sorted.map((item) => item.id)).toEqual([
       "starter-mid-cool-base-tops-crewneck-tee",
@@ -105,7 +130,7 @@ describe("sortWardrobeItemsByCapsulePriority", () => {
     ];
 
     expect(
-      sortWardrobeItemsByCapsulePriority(items).map((item) => item.id),
+      sortWardrobeItemsByCapsulePriority(items, noRanks).map((item) => item.id),
     ).toEqual(["uuid-b", "uuid-a", "item-3"]);
   });
 });
@@ -118,10 +143,12 @@ describe("capsule priority sort (flagship, light-cool menswear)", () => {
     undefined,
     "menswear",
   );
+  const ranks = ranksFor("light-cool", "menswear");
 
   it("sorts light-cool sneakers #1 ahead of sneakers #2 by id", () => {
     const sneakers = sortWardrobeItemsByCapsulePriority(
       capsule.filter((item) => item.garmentType === "sneakers"),
+      ranks,
     );
 
     expect(sneakers.map((item) => item.id)).toContain(
@@ -147,10 +174,170 @@ describe("capsule priority sort (flagship, light-cool menswear)", () => {
       .map((item) => item.id);
     const sortedIds = sortWardrobeItemsByCapsulePriority(
       capsule.filter((item) => item.garmentType === "crewneck-tee"),
+      ranks,
     ).map((item) => item.id);
 
     expect(sortedIds).toEqual(generationIds);
     expect(sortedIds[0]).toBe("starter-light-cool-base-tops-crewneck-tee");
+  });
+});
+
+describe("curated color ranks beat allocation suffixes (#73 review finding)", () => {
+  it("places the curated anchor color first even when allocation history inverted the suffixes", () => {
+    // Sync-history state: the secondary color holds the bare id (allocated
+    // first while a custom item consumed slot 1), the foundational color
+    // holds -2 (re-minted after the custom was deleted).
+    const lightGray = makeCustomItem({
+      id: "starter-light-cool-shoes-sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Light Gray",
+      colorHex: "#B9BEC4",
+      title: "Light Gray Sneakers",
+    });
+    const softWhite = makeCustomItem({
+      id: "starter-light-cool-shoes-sneakers-2",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+      title: "Soft White Sneakers",
+    });
+
+    const sorted = sortWardrobeItemsByCapsulePriority(
+      [lightGray, softWhite],
+      ranksFor("light-cool", "menswear"),
+    );
+
+    expect(sorted.map((item) => item.colorName)).toEqual([
+      "Soft White",
+      "Light Gray",
+    ]);
+  });
+
+  it("reproduces the inverted suffixes through the real routine-sync allocator, then sorts correctly", () => {
+    const customSneaker = makeCustomItem({
+      id: "uuid-user-sneaker",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+      title: "Soft White Sneakers",
+    });
+
+    // 1. A manually added Soft White sneaker consumes slot 1's color; sync
+    //    mints only the secondary color — with the bare id.
+    const firstSync = planRoutineSync(
+      [customSneaker],
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      undefined,
+      undefined,
+      "menswear",
+    );
+    const secondary = firstSync.nextItems.find(
+      (item) => item.garmentType === "sneakers" && item.id !== customSneaker.id,
+    );
+    expect(secondary?.colorName).toBe("Light Gray");
+    expect(secondary?.id).toBe("starter-light-cool-shoes-sneakers");
+    if (!secondary) {
+      return;
+    }
+
+    // 2. The user deletes their custom sneaker and syncs again: the
+    //    foundational color is re-minted — with the -2 suffix.
+    const secondSync = planRoutineSync(
+      [secondary],
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      undefined,
+      undefined,
+      "menswear",
+    );
+    const remintedAnchor = secondSync.nextItems.find(
+      (item) => item.garmentType === "sneakers" && item.id !== secondary.id,
+    );
+    expect(remintedAnchor?.colorName).toBe("Soft White");
+    expect(remintedAnchor?.id).toBe("starter-light-cool-shoes-sneakers-2");
+    if (!remintedAnchor) {
+      return;
+    }
+
+    const sortedSneakers = sortWardrobeItemsByCapsulePriority(
+      secondSync.nextItems.filter((item) => item.garmentType === "sneakers"),
+      ranksFor("light-cool", "menswear"),
+    );
+    expect(sortedSneakers.map((item) => item.colorName)).toEqual([
+      "Soft White",
+      "Light Gray",
+    ]);
+  });
+
+  it("ranks a custom item matching a curated color by that color's slot", () => {
+    const customAnchor = makeCustomItem({
+      id: "uuid-user-sneaker",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+      title: "Soft White Sneakers",
+    });
+    const seededSecondary = makeCustomItem({
+      id: "starter-light-cool-shoes-sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Light Gray",
+      colorHex: "#B9BEC4",
+      title: "Light Gray Sneakers",
+    });
+
+    const sorted = sortWardrobeItemsByCapsulePriority(
+      [seededSecondary, customAnchor],
+      ranksFor("light-cool", "menswear"),
+    );
+
+    expect(sorted.map((item) => item.id)).toEqual([
+      "uuid-user-sneaker",
+      "starter-light-cool-shoes-sneakers",
+    ]);
+  });
+
+  it("trails unranked (recolored) starter colors behind ranked colors, still ahead of customs", () => {
+    const recoloredAnchor = makeCustomItem({
+      id: "starter-light-cool-shoes-sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Olive",
+      colorHex: "#555D4D",
+      title: "Olive Sneakers",
+    });
+    const seededSecondary = makeCustomItem({
+      id: "starter-light-cool-shoes-sneakers-2",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Light Gray",
+      colorHex: "#B9BEC4",
+      title: "Light Gray Sneakers",
+    });
+    const custom = makeCustomItem({
+      id: "uuid-user-sneaker",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Rust",
+      colorHex: "#9E4B32",
+      title: "Rust Sneakers",
+    });
+
+    const sorted = sortWardrobeItemsByCapsulePriority(
+      [custom, recoloredAnchor, seededSecondary],
+      ranksFor("light-cool", "menswear"),
+    );
+
+    expect(sorted.map((item) => item.id)).toEqual([
+      "starter-light-cool-shoes-sneakers-2",
+      "starter-light-cool-shoes-sneakers",
+      "uuid-user-sneaker",
+    ]);
   });
 });
 
@@ -162,7 +349,8 @@ describe("status invariance of capsule priority sort", () => {
     undefined,
     "menswear",
   );
-  const baselineIds = sortWardrobeItemsByCapsulePriority(capsule).map(
+  const ranks = ranksFor("light-cool", "menswear");
+  const baselineIds = sortWardrobeItemsByCapsulePriority(capsule, ranks).map(
     (item) => item.id,
   );
 
@@ -178,14 +366,16 @@ describe("status invariance of capsule priority sort", () => {
       expect(STATUSES).toContain(accessoryStatus);
 
       expect(
-        sortWardrobeItemsByCapsulePriority(reseeded).map((item) => item.id),
+        sortWardrobeItemsByCapsulePriority(reseeded, ranks).map(
+          (item) => item.id,
+        ),
       ).toEqual(baselineIds);
     }
   });
 
   it("keeps every status/season-filter subset in the same relative sorted order", () => {
     const reseeded = withCycledStatuses(capsule, 2);
-    const sorted = sortWardrobeItemsByCapsulePriority(reseeded);
+    const sorted = sortWardrobeItemsByCapsulePriority(reseeded, ranks);
 
     for (const statusFilter of STATUS_FILTERS) {
       for (const seasonFilter of SEASON_FILTERS) {
@@ -220,6 +410,7 @@ describe("capsule priority sort sweep (8 palettes x 3 tracks x 3 appetites)", ()
             undefined,
             track,
           );
+          const ranks = ranksFor(paletteId, track, appetite);
 
           const byType = new Map<string, WardrobeItem[]>();
           for (const item of capsule) {
@@ -231,6 +422,7 @@ describe("capsule priority sort sweep (8 palettes x 3 tracks x 3 appetites)", ()
           for (const [garmentType, generation] of byType) {
             const sortedIds = sortWardrobeItemsByCapsulePriority(
               generation,
+              ranks,
             ).map((item) => item.id);
             const generationIds = generation.map((item) => item.id);
             if (sortedIds.join("\n") !== generationIds.join("\n")) {

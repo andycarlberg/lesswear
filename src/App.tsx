@@ -5,20 +5,22 @@ import {
   UserRound,
   X,
 } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { GarmentContactSheet } from "@/components/GarmentContactSheet";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WardrobeView } from "@/components/WardrobeView";
-import { resolvePalette } from "@/data/palettes";
+import { DEFAULT_COLOR_APPETITE, resolvePalette } from "@/data/palettes";
 import { useStorageSync } from "@/hooks/useStorageSync";
 import {
   useWardrobeStore,
   type WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
+import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import { cn } from "@/lib/utils";
+import { getCuratedColorRanks } from "@/lib/wardrobeOrder";
 import {
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
@@ -137,6 +139,30 @@ function WardrobeApp() {
       vibrancy: state.profile.paletteVibrancy,
       harmony: state.profile.paletteHarmony,
     },
+  );
+
+  // Curated color ranks for the wardrobe grid sort (issue #67/#73): derived
+  // once per generation context, never per item.
+  const capsuleColorRanks = useMemo(
+    () =>
+      getCuratedColorRanks(
+        state.profile.activePaletteId,
+        state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE,
+        state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE,
+        {
+          vibrancy: state.profile.paletteVibrancy,
+          harmony: state.profile.paletteHarmony,
+        },
+        state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+      ),
+    [
+      state.profile.activePaletteId,
+      state.profile.starterRoutine,
+      state.profile.colorAppetite,
+      state.profile.paletteVibrancy,
+      state.profile.paletteHarmony,
+      state.profile.wardrobeTrack,
+    ],
   );
   const showOnboarding = !state.seeded && state.items.length === 0;
 
@@ -358,6 +384,7 @@ function WardrobeApp() {
         {activeTab === "wardrobe" ? (
           <WardrobeView
             items={state.items}
+            colorRanks={capsuleColorRanks}
             onSelectItem={handleSelectItem}
             onAddItem={handleAddItem}
             onSetStatus={setItemStatus}

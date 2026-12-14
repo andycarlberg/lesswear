@@ -104,7 +104,10 @@ import {
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
-import { getStarterSlotOrdinal } from "../src/lib/wardrobeOrder";
+import {
+  getCuratedColorRanks,
+  getStarterSlotOrdinal,
+} from "../src/lib/wardrobeOrder";
 import {
   getCategorySizePlaceholders,
   getMetalToneGuidance,
@@ -4859,7 +4862,11 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
 });
 
 describe("WardrobeView priority sorting", () => {
-  it("groups by garment type, sorts starter ordinals ascending, keeps custom items after starters, and ignores status flips", () => {
+  it("groups by garment type, ranks curated colors by their slot ahead of allocation suffixes, and ignores status flips", () => {
+    // The fixture deliberately inverts suffixes vs slot ranks (-2 carries the
+    // slot-3 Navy, -3 the slot-2 Stone): curated color rank must win, per the
+    // #73 review finding that allocation history can mint any suffix on any
+    // slot.
     const items: WardrobeItem[] = [
       {
         id: "starter-mid-cool-base-tops-crewneck-tee",
@@ -4922,6 +4929,7 @@ describe("WardrobeView priority sorting", () => {
       const { container, unmount } = render(
         createElement(WardrobeView, {
           items: renderItems,
+          colorRanks: getCuratedColorRanks("mid-cool"),
           onSelectItem: () => {},
           onAddItem: () => {},
           onSetStatus: () => {},
@@ -4936,8 +4944,8 @@ describe("WardrobeView priority sorting", () => {
 
     expect(renderedOrder(items)).toEqual([
       "Soft White Crewneck Tee",
-      "Navy Crewneck Tee",
       "Stone Crewneck Tee",
+      "Navy Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);
@@ -4949,8 +4957,8 @@ describe("WardrobeView priority sorting", () => {
     );
     expect(renderedOrder(flipped)).toEqual([
       "Soft White Crewneck Tee",
-      "Navy Crewneck Tee",
       "Stone Crewneck Tee",
+      "Navy Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);
