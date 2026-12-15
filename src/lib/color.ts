@@ -39,6 +39,75 @@ export function isDarkHex(hex: string): boolean {
   return getRelativeLuminance(hex) < DARK_LUMINANCE_THRESHOLD;
 }
 
+export interface OklabColor {
+  readonly L: number;
+  readonly a: number;
+  readonly b: number;
+}
+
+export interface OklchColor extends OklabColor {
+  readonly C: number;
+  readonly h: number;
+}
+
+/** Convert a `#RRGGBB` hex string (allowing surrounding whitespace) to OKLab, or `null` if invalid. */
+export function hexToOklab(hex: string): OklabColor | null {
+  const trimmed = hex.trim();
+  if (!isValidHex(trimmed)) {
+    return null;
+  }
+
+  const r = linearizeChannel(Number.parseInt(trimmed.slice(1, 3), 16));
+  const g = linearizeChannel(Number.parseInt(trimmed.slice(3, 5), 16));
+  const b = linearizeChannel(Number.parseInt(trimmed.slice(5, 7), 16));
+
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+
+  return {
+    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
+  };
+}
+
+/** Convert a `#RRGGBB` hex string (allowing surrounding whitespace) to OKLCH, or `null` if invalid. */
+export function hexToOklch(hex: string): OklchColor | null {
+  const lab = hexToOklab(hex);
+  if (lab === null) {
+    return null;
+  }
+
+  const C = Math.hypot(lab.a, lab.b);
+  const h = ((Math.atan2(lab.b, lab.a) * 180) / Math.PI + 360) % 360;
+
+  return {
+    ...lab,
+    C,
+    h,
+  };
+}
+
+/** Compute squared Euclidean distance between two colors in OKLab space. */
+export function squaredOklabDistance(
+  first: OklabColor,
+  second: OklabColor,
+): number {
+  const dL = first.L - second.L;
+  const da = first.a - second.a;
+  const db = first.b - second.b;
+  return dL * dL + da * da + db * db;
+}
+
+/** Compute Euclidean perceptual distance between two colors in OKLab space. */
+export function oklabDistance(first: OklabColor, second: OklabColor): number {
+  const dL = first.L - second.L;
+  const da = first.a - second.a;
+  const db = first.b - second.b;
+  return Math.hypot(dL, da, db);
+}
+
 const INK_HEX = "#1F2428";
 
 /** How far sunglass lenses are smoked away from their frame color (0 = frame, 1 = ink). */

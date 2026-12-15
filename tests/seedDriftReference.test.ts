@@ -46,19 +46,18 @@ function hexFor(colorName: string): string {
 }
 
 /**
- * Canonical pre/post-audit drift case (same recolor set as
- * tests/seedDrift.test.ts), built on the default starter routine. Recolor
- * entries target ids the current generator still seeds — flannel-2 replaces
- * the vanished overshirt-2 so the scenario keeps stripping Burgundy.
+ * Canonical pre/post-audit drift case (same recolor pattern as
+ * tests/seedDrift.test.ts), built on the default starter routine. Every
+ * entry mutates its item away from the Style Coach baseline and strips
+ * Burgundy across henley, flannel-2, and sweater.
  */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-  "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-  "starter-light-cool-base-tops-flannel": "Dusty Teal",
-  "starter-light-cool-base-tops-flannel-2": "Charcoal",
+  "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+  "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
+  "starter-light-cool-base-tops-henley": "Plum",
   "starter-light-cool-base-tops-polo": "Plum",
   "starter-light-cool-layers-sweater": "Plum",
-  "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
 };
@@ -211,16 +210,16 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(screen.queryByText(/not your wardrobe/i)).toBeNull();
     unmount();
 
-    // A fresh starter in the default appetite still misses one resolved
-    // swatch: it surfaces as a quiet coverage paragraph, never as an
-    // "earlier capsule" disclosure.
+    // A wardrobe missing one resolved swatch without surplus absorbers
+    // surfaces as a quiet coverage paragraph, never as an "earlier capsule"
+    // disclosure.
     const balancedItems = buildStarterCapsule(
       PALETTE_ID,
       DEFAULT_STARTER_ROUTINE,
       "balanced",
       undefined,
       TRACK,
-    );
+    ).filter((item) => item.colorName !== "Dusty Teal");
     render(
       createElement(SeedDriftHarness, {
         initialState: buildState(balancedItems, { colorAppetite: "balanced" }),
@@ -393,9 +392,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Burgundy",
-        colorHex: hexFor("Burgundy"),
-        title: "Burgundy Crewneck Tee",
+        colorName: "Slate Blue",
+        colorHex: hexFor("Slate Blue"),
+        title: "Slate Blue Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -446,7 +445,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     const ownedRow = getSeedDriftRow(panel, "Plum Sweater");
     expect(
       within(ownedRow).getByText(
-        "Owned — kept as-is. The current version would seed Dusty Teal.",
+        "Owned — kept as-is. The current version would seed Burgundy.",
       ),
     ).toBeTruthy();
     expect(
@@ -490,13 +489,13 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(8);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Burgundy"],
+      ["Plum Henley", "Plum", "Burgundy"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
-      ["Dusty Teal Short-Sleeve Shirt", "Dusty Teal", "Burgundy"],
-      ["Plum Sweater", "Plum", "Dusty Teal"],
+      ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
+      ["Plum Sweater", "Plum", "Burgundy"],
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Plum Polo", "Plum", "Slate Blue"],
-      ["Slate Blue Overshirt", "Slate Blue", "Sage"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Slate Blue"],
+      ["Plum Polo", "Plum", "Sage"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
       const [title, from, to] = mapping;
@@ -532,29 +531,29 @@ describe("ReferenceView seed-drift disclosure", () => {
       colorName: string,
       title: string,
     ][] = [
+      ["starter-light-cool-base-tops-henley", "Burgundy", "Burgundy Henley"],
       [
-        "starter-light-cool-base-tops-crewneck-tee-4",
-        "Burgundy",
-        "Burgundy Crewneck Tee",
-      ],
-      [
-        "starter-light-cool-base-tops-flannel",
+        "starter-light-cool-base-tops-flannel-2",
         "Burgundy",
         "Burgundy Flannel Shirt",
       ],
       [
         "starter-light-cool-base-tops-short-sleeve-shirt-2",
-        "Burgundy",
-        "Burgundy Short-Sleeve Shirt",
+        "Dusty Teal",
+        "Dusty Teal Short-Sleeve Shirt",
       ],
-      ["starter-light-cool-layers-sweater", "Dusty Teal", "Dusty Teal Sweater"],
+      ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
       [
         "starter-light-cool-bottoms-lounge-shorts",
         "Light Gray",
         "Light Gray Lounge Shorts",
       ],
-      ["starter-light-cool-base-tops-polo", "Slate Blue", "Slate Blue Polo"],
-      ["starter-light-cool-layers-overshirt", "Sage", "Sage Overshirt"],
+      [
+        "starter-light-cool-base-tops-crewneck-tee-4",
+        "Slate Blue",
+        "Slate Blue Crewneck Tee",
+      ],
+      ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [
         "starter-light-cool-accessories-watch",
         "Dark Brown",

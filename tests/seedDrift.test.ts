@@ -38,26 +38,28 @@ function hexFor(colorName: string): string {
 /** Canonical pre/post-audit drift case: real substitutions + a rotation. */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-  "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
-  "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-  "starter-light-cool-base-tops-flannel": "Dusty Teal",
-  "starter-light-cool-base-tops-flannel-2": "Charcoal",
+  "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+  "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
   "starter-light-cool-base-tops-polo": "Plum",
   "starter-light-cool-layers-hoodie-2": "Dusty Teal",
   "starter-light-cool-layers-sweater": "Plum",
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
   "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
+  "starter-light-cool-bottoms-lounge-shorts-4": "Light Gray",
+  "starter-light-cool-bottoms-lounge-shorts-5": "Sage",
+  "starter-light-cool-bottoms-lounge-shorts-6": "Dusty Blue",
 };
 
 const ROTATION_ONLY_RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
   "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
+  "starter-light-cool-bottoms-lounge-shorts-4": "Light Gray",
+  "starter-light-cool-bottoms-lounge-shorts-5": "Sage",
+  "starter-light-cool-bottoms-lounge-shorts-6": "Dusty Blue",
 };
 
 function buildTarget(): SeedDriftItem[] {
@@ -129,16 +131,16 @@ function suggestionTuples(plan: {
 }
 
 const CANONICAL_EXPECTED: [string, string, string][] = [
-  ["starter-light-cool-base-tops-crewneck-tee-7", "Plum", "Burgundy"],
-  ["starter-light-cool-base-tops-flannel", "Dusty Teal", "Burgundy"],
+  ["starter-light-cool-base-tops-crewneck-tee-3", "Dusty Teal", "Burgundy"],
+  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Burgundy"],
   [
     "starter-light-cool-base-tops-short-sleeve-shirt-2",
+    "Dusty Blue",
     "Dusty Teal",
-    "Burgundy",
   ],
-  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Burgundy"],
-  ["starter-light-cool-layers-sweater", "Plum", "Dusty Teal"],
-  ["starter-light-cool-base-tops-polo", "Plum", "Slate Blue"],
+  ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
+  ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
+  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
 ];
@@ -169,9 +171,7 @@ describe("planSeedDrift", () => {
     }
     expect(plan.suggestions[0]?.nextTitle).toBe("Burgundy Crewneck Tee");
 
-    // Pure rotations are silent: no lounge-shorts ids. (The overshirt row is
-    // a genuine drift: the routine now seeds a single overshirt, so its old
-    // two-slot Slate Blue/Sage rotation collapsed into a composition change.)
+    // Pure rotations are silent: no lounge-shorts ids.
     const rotatedPrefixes = ["starter-light-cool-bottoms-lounge-shorts"];
     for (const row of plan.suggestions) {
       for (const prefix of rotatedPrefixes) {
@@ -233,7 +233,7 @@ describe("planSeedDrift", () => {
 
   it("emits one informational row when the only surplus holder is Owned/Upgrade", () => {
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
-      "starter-light-cool-layers-hoodie-2": { status: "Owned" },
+      "starter-light-cool-layers-sweater": { status: "Owned" },
     });
     const plan = planSeedDrift({
       items: wardrobe,
@@ -244,15 +244,15 @@ describe("planSeedDrift", () => {
     });
 
     expect(plan.suggestions).toHaveLength(8);
-    const hoodieRows = plan.suggestions.filter(
-      (row) => row.item.garmentType === "hoodie",
+    const sweaterRows = plan.suggestions.filter(
+      (row) => row.item.garmentType === "sweater",
     );
-    expect(hoodieRows).toHaveLength(1);
-    expect(hoodieRows[0]?.informational).toBe(true);
-    expect(hoodieRows[0]?.item.id).toBe("starter-light-cool-layers-hoodie-2");
-    expect(hoodieRows[0]?.fromName).toBe("Dusty Teal");
-    expect(hoodieRows[0]?.toSwatch.name).toBe("Burgundy");
-    expect(hoodieRows[0]?.nextTitle).toBeUndefined();
+    expect(sweaterRows).toHaveLength(1);
+    expect(sweaterRows[0]?.informational).toBe(true);
+    expect(sweaterRows[0]?.item.id).toBe("starter-light-cool-layers-sweater");
+    expect(sweaterRows[0]?.fromName).toBe("Plum");
+    expect(sweaterRows[0]?.toSwatch.name).toBe("Burgundy");
+    expect(sweaterRows[0]?.nextTitle).toBeUndefined();
     const [nonInformationalCount] = [
       plan.suggestions.filter((row) => row.informational === false).length,
     ];
@@ -261,7 +261,7 @@ describe("planSeedDrift", () => {
 
   it("never suggests or shows colorEdited Need surplus holders", () => {
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
-      "starter-light-cool-layers-hoodie-2": { colorEdited: true },
+      "starter-light-cool-layers-sweater": { colorEdited: true },
     });
     const plan = planSeedDrift({
       items: wardrobe,
@@ -272,7 +272,7 @@ describe("planSeedDrift", () => {
     });
 
     expect(
-      plan.suggestions.filter((row) => row.item.garmentType === "hoodie"),
+      plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
     expect(plan.suggestions).toHaveLength(7);
     // The deficit color is globally absent, so it still surfaces as a gap.
@@ -282,14 +282,14 @@ describe("planSeedDrift", () => {
   });
 
   it("never assigns the same absorber to two deficit colors", () => {
-    // Target: {Dusty Blue: 1, Burgundy: 1}; wardrobe: both shirts Dusty Teal.
+    // Target: {Plum: 1, Dusty Teal: 1}; wardrobe: both shirts Dusty Blue.
     // Two deficits, one surplus color with two units — each unit must pair
     // with a distinct absorber so RECOLOR_ITEMS' by-id map stays consistent
     // with the preview.
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
       "starter-light-cool-base-tops-short-sleeve-shirt": {
-        colorName: "Dusty Teal",
-        colorHex: hexFor("Dusty Teal"),
+        colorName: "Dusty Blue",
+        colorHex: hexFor("Dusty Blue"),
       },
     });
     const plan = planSeedDrift({
@@ -307,13 +307,13 @@ describe("planSeedDrift", () => {
     const shirtIds = shirtRows.map((row) => row.item.id);
     expect(new Set(shirtIds).size).toBe(shirtIds.length);
     expect(new Set(shirtRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Dusty Blue", "Burgundy"]),
+      new Set(["Plum", "Dusty Teal"]),
     );
   });
 
   it("excludes kept protected rows from informational suggestions", () => {
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
-      "starter-light-cool-layers-hoodie-2": {
+      "starter-light-cool-layers-sweater": {
         status: "Owned",
         colorEdited: true,
       },
@@ -327,7 +327,7 @@ describe("planSeedDrift", () => {
     });
 
     expect(
-      plan.suggestions.filter((row) => row.item.garmentType === "hoodie"),
+      plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
     expect(plan.suggestions).toHaveLength(7);
     // The kept color still contributes to composition, so the deficit color
@@ -338,15 +338,15 @@ describe("planSeedDrift", () => {
   });
 
   it("lets a manual add satisfy a deficit so no suggestion is emitted", () => {
-    const manualHoodie: SeedDriftItem = {
+    const manualSweater: SeedDriftItem = {
       id: "item-manual-1",
-      title: "Burgundy Hoodie",
-      garmentType: "hoodie",
+      title: "Burgundy Sweater",
+      garmentType: "sweater",
       colorName: "Burgundy",
       colorHex: hexFor("Burgundy"),
       status: "Need",
     };
-    const wardrobe = [...buildCanonicalWardrobe(), manualHoodie];
+    const wardrobe = [...buildCanonicalWardrobe(), manualSweater];
     const plan = planSeedDrift({
       items: wardrobe,
       paletteId: PALETTE_ID,
@@ -356,7 +356,7 @@ describe("planSeedDrift", () => {
     });
 
     expect(
-      plan.suggestions.filter((row) => row.item.garmentType === "hoodie"),
+      plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
     expect(plan.suggestions).toHaveLength(7);
   });
@@ -398,7 +398,7 @@ describe("planSeedDrift", () => {
       (row) => row.item.garmentType === "flannel",
     );
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
-      ["starter-light-cool-base-tops-flannel", "Dusty Teal", "Burgundy"],
+      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Burgundy"],
     ]);
     expect(plan.suggestions).toHaveLength(8);
   });
