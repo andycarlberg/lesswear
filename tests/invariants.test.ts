@@ -544,12 +544,15 @@ describe("domain invariants", () => {
     expect(Object.keys(GARMENT_ZONE_BY_TYPE).sort()).toEqual(
       [...GARMENT_TYPES].sort(),
     );
+    const zoneViolations: string[] = [];
     for (const garmentType of GARMENT_TYPES) {
-      expect(
-        validZones.has(GARMENT_ZONE_BY_TYPE[garmentType]),
-        `${garmentType} mapped to unknown outfit zone ${GARMENT_ZONE_BY_TYPE[garmentType]}`,
-      ).toBe(true);
+      if (!validZones.has(GARMENT_ZONE_BY_TYPE[garmentType])) {
+        zoneViolations.push(
+          `${garmentType} mapped to unknown outfit zone ${GARMENT_ZONE_BY_TYPE[garmentType]}`,
+        );
+      }
     }
+    expect(zoneViolations, zoneViolations.join("\n")).toEqual([]);
 
     expect(CO_WEARABLE_ZONE_PAIRS.size).toBeGreaterThan(0);
     const pairViolations: string[] = [];
@@ -577,32 +580,55 @@ describe("domain invariants", () => {
     }
     expect(pairViolations, pairViolations.join("\n")).toEqual([]);
 
+    const coWearViolations: string[] = [];
     for (const typeA of GARMENT_TYPES) {
-      expect(areZonesCoWearable(typeA, typeA)).toBe(false);
+      if (areZonesCoWearable(typeA, typeA)) {
+        coWearViolations.push(`${typeA} must not be co-wearable with itself`);
+      }
       for (const typeB of GARMENT_TYPES) {
-        expect(areZonesCoWearable(typeA, typeB)).toBe(
-          areZonesCoWearable(typeB, typeA),
+        if (
+          areZonesCoWearable(typeA, typeB) !== areZonesCoWearable(typeB, typeA)
+        ) {
+          coWearViolations.push(
+            `areZonesCoWearable asymmetry between ${typeA} and ${typeB}`,
+          );
+        }
+      }
+    }
+    expect(coWearViolations, coWearViolations.join("\n")).toEqual([]);
+
+    expect(SIBLING_DISTINCTNESS_FOCAL_TYPES).toEqual(FOCAL_SIBLING_TYPES);
+    const siblingViolations: string[] = [];
+    for (const focalType of SIBLING_DISTINCTNESS_FOCAL_TYPES) {
+      if (!validGarments.has(focalType)) {
+        siblingViolations.push(`unknown focal sibling type: ${focalType}`);
+      }
+      if (SIBLING_DISTINCTNESS_EXEMPT_TYPES.has(focalType)) {
+        siblingViolations.push(
+          `focal sibling type ${focalType} also listed in SIBLING_DISTINCTNESS_EXEMPT_TYPES`,
         );
       }
     }
-
-    expect(SIBLING_DISTINCTNESS_FOCAL_TYPES).toEqual(FOCAL_SIBLING_TYPES);
-    for (const focalType of SIBLING_DISTINCTNESS_FOCAL_TYPES) {
-      expect(validGarments.has(focalType)).toBe(true);
-      expect(SIBLING_DISTINCTNESS_EXEMPT_TYPES.has(focalType)).toBe(false);
-    }
     for (const exemptType of SIBLING_DISTINCTNESS_EXEMPT_TYPES) {
-      expect(validGarments.has(exemptType)).toBe(true);
+      if (!validGarments.has(exemptType)) {
+        siblingViolations.push(`unknown exempt sibling type: ${exemptType}`);
+      }
     }
+    expect(siblingViolations, siblingViolations.join("\n")).toEqual([]);
 
     expect(Object.keys(SOCIAL_TIER_WEIGHT).sort()).toEqual(
       [...DRESS_TIERS].sort(),
     );
+    const weightViolations: string[] = [];
     for (const tier of DRESS_TIERS) {
       const weight = SOCIAL_TIER_WEIGHT[tier];
-      expect(Number.isFinite(weight)).toBe(true);
-      expect(weight).toBeGreaterThan(0);
+      if (!Number.isFinite(weight) || weight <= 0) {
+        weightViolations.push(
+          `SOCIAL_TIER_WEIGHT[${tier}] must be a positive finite number, got ${weight}`,
+        );
+      }
     }
+    expect(weightViolations, weightViolations.join("\n")).toEqual([]);
   });
 
   it("keeps every starter slotKey parsing as ordinal 1 so capsule-priority ids stay unambiguous (#67)", () => {
