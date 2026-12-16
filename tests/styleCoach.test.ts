@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
   type AccentHueFamily,
-  areZonesCoWearable,
   evaluateShoppability,
   getAccentHueFitTier,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
@@ -10,22 +9,27 @@ import {
 } from "../src/data/garmentCoaching";
 import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import {
   buildStarterCapsule,
   planRoutineSync,
 } from "../src/data/starterCapsule";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
+  areZonesCoWearable,
   computeScheduleDemand,
   type FunctionalScheduleDemand,
+  getActiveCoachPools,
+  getGarmentPoolId,
+  selectCoachSilhouettes,
 } from "../src/lib/seeding";
 import {
   allocateWardrobeColors,
   type CoachSlotRequest,
-  selectCoachSilhouettes,
 } from "../src/lib/styleCoach";
 import {
   type Category,
+  CLIMATES,
   type ColorAppetite,
   type ColorPalette,
   type ColorSwatch,
@@ -36,6 +40,7 @@ import {
   type PaletteId,
   type PaletteMoodTuning,
   type StarterRoutine,
+  WARDROBE_TRACKS,
   type WardrobeItem,
   type WardrobeTrack,
 } from "../src/types/wardrobe";
@@ -305,6 +310,190 @@ describe("styleCoach Tier 1 isolated rules", () => {
         cardigan: counts.cardigan,
         "quarter-zip": counts["quarter-zip"],
       }).toEqual({ sweater: 1, cardigan: 1, "quarter-zip": 0 });
+    });
+  });
+
+  describe("getGarmentPoolId", () => {
+    it("matches GARMENT_POOLS_BY_TRACK for every pool garment and returns null for non-pool garments across all tracks", () => {
+      for (const track of WARDROBE_TRACKS) {
+        const expectedPoolByType = new Map<GarmentType, string>();
+        for (const pool of GARMENT_POOLS_BY_TRACK[track]) {
+          for (const type of pool.types) {
+            expectedPoolByType.set(type, pool.id);
+          }
+        }
+
+        for (const garmentType of GARMENT_TYPES) {
+          expect(getGarmentPoolId(garmentType, track)).toBe(
+            expectedPoolByType.get(garmentType) ?? null,
+          );
+        }
+      }
+    });
+  });
+
+  describe("getActiveCoachPools", () => {
+    it("orders menswear knitwear with quarter-zip second when business-casual >= 1 day (rarely+) and demotes it last when never", () => {
+      const demand = computeScheduleDemand(DEFAULT_STARTER_ROUTINE, "menswear");
+
+      for (const tier of ["rarely", "1-2-days"] as const) {
+        const activeBizPools = getActiveCoachPools(
+          demand,
+          {
+            ...DEFAULT_STARTER_ROUTINE,
+            coverage: {
+              ...DEFAULT_STARTER_ROUTINE.coverage,
+              "business-casual": tier,
+            },
+          },
+          "menswear",
+        );
+        expect(activeBizPools.find((p) => p.id === "knitwear")?.types).toEqual([
+          "sweater",
+          "quarter-zip",
+          "cardigan",
+        ]);
+      }
+
+      const neverBizPools = getActiveCoachPools(
+        demand,
+        {
+          ...DEFAULT_STARTER_ROUTINE,
+          coverage: {
+            ...DEFAULT_STARTER_ROUTINE.coverage,
+            "business-casual": "never",
+          },
+        },
+        "menswear",
+      );
+      expect(neverBizPools.find((p) => p.id === "knitwear")?.types).toEqual([
+        "sweater",
+        "cardigan",
+        "quarter-zip",
+      ]);
+    });
+
+    it("promotes henley first in menswear cold-casual-tops only when the utility floor is met", () => {
+      const utilityDemand: FunctionalScheduleDemand = {
+        fixedCounts: {
+          ...createZeroCounts(),
+          "crewneck-tee": 3,
+        },
+        poolTotals: {
+          knitwear: 0,
+          "cold-casual-tops": 1,
+          "lounge-bottoms": 0,
+        },
+      };
+      const outwardRoutine: StarterRoutine = {
+        coverage: {
+          lounge: "1-2-days",
+          everyday: "3-5-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      };
+
+      const utilityPools = getActiveCoachPools(
+        utilityDemand,
+        outwardRoutine,
+        "menswear",
+      );
+      expect(
+        utilityPools.find((p) => p.id === "cold-casual-tops")?.types,
+      ).toEqual(["henley", "long-sleeve-tee"]);
+
+      const loungeDominantRoutine: StarterRoutine = {
+        ...outwardRoutine,
+        coverage: {
+          ...outwardRoutine.coverage,
+          lounge: "7-10-days",
+        },
+      };
+      const loungePools = getActiveCoachPools(
+        utilityDemand,
+        loungeDominantRoutine,
+        "menswear",
+      );
+      expect(
+        loungePools.find((p) => p.id === "cold-casual-tops")?.types,
+      ).toEqual(["long-sleeve-tee", "henley"]);
+    });
+
+    it("filters womenswear pools for mostly-warm climate and preserves GARMENT_POOLS_BY_TRACK elsewhere", () => {
+      const demand = computeScheduleDemand(MOSTLY_WARM_ROUTINE, "womenswear");
+
+      const warmPools = getActiveCoachPools(
+        demand,
+        MOSTLY_WARM_ROUTINE,
+        "womenswear",
+      );
+      expect(warmPools).toEqual([
+        { id: "knitwear", types: ["cardigan"] },
+        { id: "lounge-bottoms", types: ["leggings"] },
+      ]);
+
+      for (const climate of ["four-season", "mostly-cold"] as const) {
+        const nonWarmPools = getActiveCoachPools(
+          demand,
+          { ...MOSTLY_WARM_ROUTINE, climate },
+          "womenswear",
+        );
+        expect(nonWarmPools).toEqual(GARMENT_POOLS_BY_TRACK.womenswear);
+      }
+
+      for (const climate of CLIMATES) {
+        expect(
+          getActiveCoachPools(
+            demand,
+            { ...MOSTLY_WARM_ROUTINE, climate },
+            "gender-neutral",
+          ),
+        ).toEqual(GARMENT_POOLS_BY_TRACK["gender-neutral"]);
+      }
+    });
+
+    it("always returns pool IDs and type lists that are subsets of GARMENT_POOLS_BY_TRACK[track]", () => {
+      const routines: readonly StarterRoutine[] = [
+        DEFAULT_STARTER_ROUTINE,
+        FOUR_SEASON_OFFICE_FORMAL_ROUTINE,
+        MOSTLY_WARM_ROUTINE,
+        OFFICE_BIZ_ROUTINE,
+      ];
+
+      for (const track of WARDROBE_TRACKS) {
+        const canonicalPools = GARMENT_POOLS_BY_TRACK[track];
+        const canonicalById = new Map<string, ReadonlySet<GarmentType>>(
+          canonicalPools.map((pool) => [
+            pool.id,
+            new Set<GarmentType>(pool.types),
+          ]),
+        );
+
+        for (const baseRoutine of routines) {
+          for (const climate of CLIMATES) {
+            const routine = { ...baseRoutine, climate };
+            const demand = computeScheduleDemand(routine, track);
+            const activePools = getActiveCoachPools(demand, routine, track);
+
+            expect(activePools.map((pool) => pool.id)).toEqual(
+              canonicalPools.map((pool) => pool.id),
+            );
+            for (const activePool of activePools) {
+              const allowedTypes = canonicalById.get(activePool.id);
+              expect(allowedTypes).toBeDefined();
+              expect(new Set(activePool.types).size).toBe(
+                activePool.types.length,
+              );
+              for (const type of activePool.types) {
+                expect(allowedTypes?.has(type)).toBe(true);
+              }
+            }
+          }
+        }
+      }
     });
   });
 
@@ -1253,7 +1442,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
 
   it("documents the sibling-distinctness exemption scope when exported", async () => {
     const coachingModule = (await import(
-      "../src/data/garmentCoaching"
+      "../src/data/silhouetteCoachingTables"
     )) as unknown as Record<string, unknown>;
     const exempt = coachingModule.SIBLING_DISTINCTNESS_EXEMPT_TYPES;
     if (exempt === undefined) {
