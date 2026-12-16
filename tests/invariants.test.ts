@@ -113,6 +113,7 @@ import {
   getStorageProvider,
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
+import { allocateWardrobeColors } from "../src/lib/styleCoach";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import {
   getCuratedColorRanks,
@@ -2413,49 +2414,43 @@ const WHITE_CANVAS_OVERSHIRT_NAMES: ReadonlySet<string> = new Set([
 
 /**
  * Every swatch display name that appears in any palette's accent slots
- * (accents / compatibleAccents / richAccents / vividAccents / tonalAccents /
- * pastelAccents across all 8 palette cores).
+ * (`accents` or `compatibleAccents` across all 8 palette cores, appetites,
+ * vibrancies, and harmonies).
  */
-const ACCENT_CAPABLE_SWATCH_NAMES: ReadonlySet<string> = new Set([
-  "Acid Lime",
-  "Amber",
-  "Bright Cyan",
-  "Bright Tangerine",
-  "Burgundy",
-  "Butter Yellow",
-  "Camel",
-  "Chambray Blue",
-  "Cobalt",
-  "Cool Mint",
-  "Coral",
-  "Crimson",
-  "Deep Teal",
-  "Dusty Blue",
-  "Dusty Teal",
-  "Electric Blue",
-  "Emerald",
-  "Forest Green",
-  "Hyper Magenta",
-  "Kelly Green",
-  "Mustard",
-  "Ochre",
-  "Olive",
-  "Pine Green",
-  "Pistachio",
-  "Plum",
-  "Powder Pink",
-  "Royal Blue",
-  "Rust",
-  "Sage",
-  "Slate Blue",
-  "Soft Lavender",
-  "Soft Peach",
-  "Sun Yellow",
-  "Teal",
-  "Terracotta",
-  "Violet",
-  "Vivid Cobalt",
-]);
+function collectAccentCapableSwatchNames(): Set<string> {
+  const names = new Set<string>();
+  for (const paletteId of PALETTE_IDS) {
+    for (const appetite of COLOR_APPETITES) {
+      for (const vibrancy of PALETTE_VIBRANCIES) {
+        for (const harmony of PALETTE_HARMONIES) {
+          const palette = resolvePalette(paletteId, appetite, {
+            vibrancy,
+            harmony,
+          });
+          for (const name of palette.accents) {
+            names.add(name);
+          }
+          for (const name of palette.compatibleAccents) {
+            names.add(name);
+          }
+        }
+      }
+    }
+  }
+  return names;
+}
+
+function shareCommonDressTier(
+  track: WardrobeTrack,
+  typeA: GarmentType,
+  typeB: GarmentType,
+  typeC: GarmentType,
+): boolean {
+  const tiersA = getGarmentDressTiers(typeA, track);
+  const tiersB = getGarmentDressTiers(typeB, track);
+  const tiersC = getGarmentDressTiers(typeC, track);
+  return tiersA.some((tier) => tiersB.includes(tier) && tiersC.includes(tier));
+}
 
 /** Focal same-type siblings whose seeded colors must stay perceptually distinct. */
 const FOCAL_SIBLING_TYPES: ReadonlySet<GarmentType> = new Set([
@@ -2784,19 +2779,18 @@ describe("palette core slot integrity", () => {
       "Sky Blue",
     ]);
 
-    for (const name of ACCENT_CAPABLE_SWATCH_NAMES) {
-      expect(
-        Object.hasOwn(ACCENT_HUE_FAMILY_BY_NAME, name),
-        `${name} appears in a palette accent slot but has no AccentHueFamily entry`,
-      ).toBe(true);
-    }
+    const accentCapableNames = collectAccentCapableSwatchNames();
+    const missing = [...accentCapableNames]
+      .filter((name) => !Object.hasOwn(ACCENT_HUE_FAMILY_BY_NAME, name))
+      .sort();
+    const unexpected = Object.keys(ACCENT_HUE_FAMILY_BY_NAME)
+      .filter(
+        (name) =>
+          !accentCapableNames.has(name) && !permittedExtraNames.has(name),
+      )
+      .sort();
 
-    for (const name of Object.keys(ACCENT_HUE_FAMILY_BY_NAME)) {
-      expect(
-        ACCENT_CAPABLE_SWATCH_NAMES.has(name) || permittedExtraNames.has(name),
-        `ACCENT_HUE_FAMILY_BY_NAME has stray unmapped entry ${name}`,
-      ).toBe(true);
-    }
+    expect({ missing, unexpected }).toEqual({ missing: [], unexpected: [] });
   });
 
   it(
@@ -2976,6 +2970,12 @@ describe("palette core slot integrity", () => {
                   areZonesCoWearable(mid.garmentType, bottom.garmentType) &&
                   areZonesCoWearable(mid.garmentType, coat1.garmentType) &&
                   areZonesCoWearable(bottom.garmentType, coat1.garmentType) &&
+                  shareCommonDressTier(
+                    track,
+                    bottom.garmentType,
+                    mid.garmentType,
+                    coat1.garmentType,
+                  ) &&
                   mid.colorName !== bottom.colorName &&
                   mid.colorName !== coat1.colorName,
               );
@@ -3047,8 +3047,15 @@ describe("palette core slot integrity", () => {
                 if (dL < 0.12 && dE < 0.12) {
                   return false;
                 }
-                return warmFootwear.some((shoe) =>
-                  areZonesCoWearable(bottom.garmentType, shoe.garmentType),
+                return warmFootwear.some(
+                  (shoe) =>
+                    areZonesCoWearable(bottom.garmentType, shoe.garmentType) &&
+                    shareCommonDressTier(
+                      track,
+                      bottom.garmentType,
+                      top.garmentType,
+                      shoe.garmentType,
+                    ),
                 );
               });
               if (!hasContrastingOutfit) {
@@ -3098,6 +3105,253 @@ describe("palette core slot integrity", () => {
 
     expect(combinations).toBe(8 * 2 * 3 * 4);
     expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("filters forbidden Pass 4B swatches before narrowing so forbidden options never displace permitted overshirt picks", () => {
+    const basePalette = resolvePalette("light-cool", "rich");
+    const sageSwatch = basePalette.swatches.find((s) => s.name === "Sage");
+    const charcoalSwatch = basePalette.swatches.find(
+      (s) => s.name === "Charcoal",
+    );
+    const darkBrownSwatch = resolvePalette("mid-cool", "minimal").swatches.find(
+      (s) => s.name === "Dark Brown",
+    );
+    expect(sageSwatch).toBeDefined();
+    expect(charcoalSwatch).toBeDefined();
+    expect(darkBrownSwatch).toBeDefined();
+    if (!sageSwatch || !charcoalSwatch || !darkBrownSwatch) return;
+
+    const lockedJacket = {
+      id: "locked-jacket-sage",
+      title: "Sage Jacket",
+      category: "Layers & Outerwear" as const,
+      garmentType: "jacket" as const,
+      colorName: sageSwatch.name,
+      colorHex: sageSwatch.hex,
+      status: "Owned" as const,
+      season: "Year-Round" as const,
+      notes: "",
+    };
+
+    // With another shoppable neutral (Charcoal) alongside Sage, overshirt avoids the jacket color.
+    const withCharcoal = allocateWardrobeColors({
+      palette: {
+        ...basePalette,
+        anchors: [darkBrownSwatch.name, charcoalSwatch.name],
+        topsAndLayers: [sageSwatch.name],
+        accents: [],
+        compatibleAccents: [],
+        swatches: [darkBrownSwatch, charcoalSwatch, sageSwatch],
+      },
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill: [
+        { garmentType: "overshirt", season: "Cold", ordinal: 0, poolId: null },
+      ],
+      lockedItems: [lockedJacket],
+    });
+    expect(withCharcoal[0]?.name).toBe("Charcoal");
+
+    // When Sage is the only permitted swatch alongside a forbidden swatch (Dark Brown),
+    // overshirt still selects Sage instead of letting the forbidden swatch displace it.
+    const sageOnlyPermitted = allocateWardrobeColors({
+      palette: {
+        ...basePalette,
+        anchors: [darkBrownSwatch.name],
+        topsAndLayers: [sageSwatch.name],
+        accents: [],
+        compatibleAccents: [],
+        swatches: [darkBrownSwatch, sageSwatch],
+      },
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill: [
+        { garmentType: "overshirt", season: "Cold", ordinal: 0, poolId: null },
+      ],
+      lockedItems: [lockedJacket],
+    });
+    expect(sageOnlyPermitted[0]?.name).toBe("Sage");
+  });
+
+  it("excludes retained lounge bottoms from Pass 4A locked accent budget while counting retained in-scope clothes", () => {
+    const palette = resolvePalette("light-cool", "minimal");
+    const burgundy = palette.swatches.find((s) => s.name === "Burgundy");
+    const charcoal = palette.swatches.find((s) => s.name === "Charcoal");
+    expect(burgundy).toBeDefined();
+    expect(charcoal).toBeDefined();
+    if (!burgundy || !charcoal) return;
+
+    const slotsToFill = [
+      {
+        garmentType: "sweater" as const,
+        season: "Cold" as const,
+        ordinal: 0,
+        poolId: "knitwear" as const,
+      },
+      {
+        garmentType: "flannel" as const,
+        season: "Cold" as const,
+        ordinal: 0,
+        poolId: null,
+      },
+    ];
+
+    const withNeutralJoggers = allocateWardrobeColors({
+      palette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill,
+      lockedItems: [
+        {
+          id: "locked-joggers-charcoal",
+          title: "Charcoal Joggers",
+          category: "Bottoms",
+          garmentType: "joggers",
+          colorName: charcoal.name,
+          colorHex: charcoal.hex,
+          status: "Owned",
+          season: "Year-Round",
+          notes: "",
+        },
+      ],
+    });
+
+    const withBurgundyJoggers = allocateWardrobeColors({
+      palette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill,
+      lockedItems: [
+        {
+          id: "locked-joggers-burgundy",
+          title: "Burgundy Joggers",
+          category: "Bottoms",
+          garmentType: "joggers",
+          colorName: burgundy.name,
+          colorHex: burgundy.hex,
+          status: "Owned",
+          season: "Year-Round",
+          notes: "",
+        },
+      ],
+    });
+
+    // Retained Owned joggers in Burgundy do not consume the Pass 4A accent budget.
+    expect(withBurgundyJoggers.map((s) => s.name)).toEqual(
+      withNeutralJoggers.map((s) => s.name),
+    );
+    expect(withBurgundyJoggers.some((s) => s.name === "Burgundy")).toBe(true);
+
+    // By contrast, a retained Owned sweater in Burgundy consumes the single minimal accent budget.
+    const withBurgundySweater = allocateWardrobeColors({
+      palette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill: [
+        { garmentType: "flannel", season: "Cold", ordinal: 0, poolId: null },
+      ],
+      lockedItems: [
+        {
+          id: "locked-sweater-burgundy",
+          title: "Burgundy Sweater",
+          category: "Layers & Outerwear",
+          garmentType: "sweater",
+          colorName: burgundy.name,
+          colorHex: burgundy.hex,
+          status: "Owned",
+          season: "Cold",
+          notes: "",
+        },
+      ],
+    });
+    expect(withBurgundySweater[0]?.name).not.toBe("Burgundy");
+  });
+
+  it("applies the Bright-pop guarantee when only retained lounge bottoms are locked, while preserving vivid caps and non-lounge lock suppression", () => {
+    const vividPalette = resolvePalette("light-cool", "minimal", {
+      vibrancy: "vivid",
+      harmony: "balanced",
+    });
+    const statement = vividPalette.swatches.find((s) => s.isStatement === true);
+    const charcoal = vividPalette.swatches.find((s) => s.name === "Charcoal");
+    expect(statement).toBeDefined();
+    expect(charcoal).toBeDefined();
+    if (!statement || !charcoal) return;
+
+    const tinyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+
+    const withLockedJoggers = allocateWardrobeColors({
+      palette: vividPalette,
+      routine: tinyRoutine,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill: [
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+      ],
+      lockedItems: [
+        {
+          id: "locked-joggers",
+          title: "Charcoal Joggers",
+          category: "Bottoms",
+          garmentType: "joggers",
+          colorName: charcoal.name,
+          colorHex: charcoal.hex,
+          status: "Owned",
+          season: "Year-Round",
+          notes: "",
+        },
+      ],
+    });
+    expect(withLockedJoggers.some((s) => s.isStatement === true)).toBe(true);
+
+    // Locking a non-lounge item still suppresses the Bright-pop guarantee.
+    const withLockedTee = allocateWardrobeColors({
+      palette: vividPalette,
+      routine: tinyRoutine,
+      colorAppetite: "minimal",
+      track: "menswear",
+      slotsToFill: [
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 1,
+          poolId: null,
+        },
+      ],
+      lockedItems: [
+        {
+          id: "locked-tee",
+          title: "Charcoal Tee",
+          category: "Base Tops",
+          garmentType: "crewneck-tee",
+          colorName: charcoal.name,
+          colorHex: charcoal.hex,
+          status: "Owned",
+          season: "Year-Round",
+          notes: "",
+        },
+      ],
+    });
+    expect(withLockedTee.some((s) => s.isStatement === true)).toBe(false);
   });
 
   it("pins the canonical-first shoppability landings and no-regression leads (audit WI-4 §6c)", () => {
@@ -10648,7 +10902,9 @@ describe("seed drift disclosure boundaries (#63)", () => {
       const end =
         endCandidates.length > 0 ? Math.min(...endCandidates) : source.length;
       const fnCode = stripComments(source.slice(start, end));
-      for (const match of fnCode.matchAll(/\/\s*(\d+(?:\.\d+)?)\b/g)) {
+      for (const match of fnCode.matchAll(
+        /\/\s*(?:\(\s*)*(\d+(?:\.\d+)?)\b/g,
+      )) {
         inlineDivisors.push(`${fnName}: / ${match[1]}`);
       }
     }

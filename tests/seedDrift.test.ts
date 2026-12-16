@@ -362,17 +362,23 @@ describe("planSeedDrift", () => {
 
   it("excludes trailing surplus Need items from the baseline", () => {
     const target = buildTarget();
-    const targetFlannelCount = target.filter(
+    const targetFlannels = target.filter(
       (item) => item.garmentType === "flannel",
-    ).length;
-    expect(targetFlannelCount).toBe(2);
+    );
+    expect(targetFlannels).toHaveLength(2);
+    const burgundyFlannel = targetFlannels.find(
+      (item) => item.colorName === "Burgundy",
+    );
+    expect(burgundyFlannel).toBeDefined();
+    if (!burgundyFlannel) return;
+
     const extraFlannels: SeedDriftItem[] = [
       {
         id: "starter-light-cool-base-tops-flannel-extra-1",
-        title: "Dusty Teal Flannel Shirt",
+        title: "Burgundy Flannel Shirt",
         garmentType: "flannel",
-        colorName: "Dusty Teal",
-        colorHex: hexFor("Dusty Teal"),
+        colorName: "Burgundy",
+        colorHex: hexFor("Burgundy"),
         status: "Need",
       },
       {
@@ -384,7 +390,12 @@ describe("planSeedDrift", () => {
         status: "Need",
       },
     ];
-    const wardrobe = [...buildCanonicalWardrobe(), ...extraFlannels];
+    const wardrobe = [
+      ...recolor(buildCanonicalWardrobe(), {
+        [burgundyFlannel.id]: "Dusty Teal",
+      }),
+      ...extraFlannels,
+    ];
     const plan = planSeedDrift({
       items: wardrobe,
       paletteId: PALETTE_ID,
@@ -396,11 +407,17 @@ describe("planSeedDrift", () => {
     const flannelRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "flannel",
     );
-    // The canonical flannel #2 recolor (Dusty Teal) now matches the
-    // regenerated target's flannel palette, so flannels produce no rows and
-    // the trailing surplus extras stay excluded.
-    expect(suggestionTuples({ suggestions: flannelRows })).toEqual([]);
-    expect(plan.suggestions).toHaveLength(7);
+    // The baseline Burgundy flannel (recolored to Dusty Teal) receives a
+    // Burgundy suggestion, while neither trailing extra flannel produces a row.
+    expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
+      [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
+    ]);
+    expect(
+      plan.suggestions.some((row) =>
+        extraFlannels.some((extra) => extra.id === row.item.id),
+      ),
+    ).toBe(false);
+    expect(plan.suggestions).toHaveLength(8);
   });
 
   it("returns empty coverageGaps when the wardrobe represents every resolved swatch", () => {

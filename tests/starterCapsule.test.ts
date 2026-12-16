@@ -1187,6 +1187,71 @@ describe("schedule-driven starter sizing", () => {
     expect(remainingKnits[0]?.status).toBe("Owned");
   });
 
+  it("trims surplus Need items in active routine-specific pool order while preserving Owned and Upgrade", () => {
+    // With business-casual: "never", menswear active knitwear pool order is
+    // ["sweater", "cardigan", "quarter-zip"], so shrinking 3 -> 2 trims
+    // quarter-zip Need before cardigan Need (matching fresh generation).
+    const threeKnitRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "rarely",
+        everyday: "3-5-days",
+        "smart-casual": "2-weeks",
+        "business-casual": "2-weeks",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const twoKnitNoBizRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "rarely",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+
+    const seeded = buildStarterCapsule("mid-cool", threeKnitRoutine);
+    const trimmed = planRoutineSync(seeded, "mid-cool", twoKnitNoBizRoutine);
+    const remainingKnitTypes = trimmed.nextItems
+      .filter((item) =>
+        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      )
+      .map((item) => item.garmentType);
+    const freshKnitTypes = buildStarterCapsule("mid-cool", twoKnitNoBizRoutine)
+      .filter((item) =>
+        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      )
+      .map((item) => item.garmentType);
+    expect(remainingKnitTypes).toEqual(freshKnitTypes);
+    expect(remainingKnitTypes).toEqual(["sweater", "cardigan"]);
+
+    // When cardigan is Upgrade (protected), quarter-zip Need is still trimmed;
+    // when quarter-zip is Owned (protected), cardigan Need is trimmed instead.
+    const withOwnedQuarterZip = seeded.map((item) =>
+      item.garmentType === "quarter-zip"
+        ? { ...item, status: "Owned" as const }
+        : item.garmentType === "sweater"
+          ? { ...item, status: "Upgrade" as const }
+          : item,
+    );
+    const protectedTrim = planRoutineSync(
+      withOwnedQuarterZip,
+      "mid-cool",
+      twoKnitNoBizRoutine,
+    );
+    const protectedKnitTypes = protectedTrim.nextItems
+      .filter((item) =>
+        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      )
+      .map((item) => `${item.garmentType}:${item.status}`);
+    expect(protectedKnitTypes).toEqual([
+      "sweater:Upgrade",
+      "quarter-zip:Owned",
+    ]);
+  });
+
   it("picks missing planned colors on sync when retained items skip earlier sequence entries", () => {
     // Non-pooled case: Soft White then Light Blue crewneck tee; keep Light Blue Owned, shrink, then restore
     const twoDayWarm: StarterRoutine = {

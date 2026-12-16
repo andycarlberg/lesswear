@@ -447,7 +447,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
         climate: "four-season",
       };
       const slotsToFill: CoachSlotRequest[] = [
-        { garmentType: "hoodie", season: "Cold", ordinal: 0 },
+        { garmentType: "hoodie", season: "Cold", ordinal: 1 },
         { garmentType: "sweater", season: "Cold", ordinal: 0 },
       ];
 
@@ -1767,9 +1767,26 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
     });
 
     it("avoids deep neutrals (OKLab L < 0.48) on Warm short-sleeve-shirt when lighter canonical neutrals exist", () => {
-      const palette = resolvePalette("light-cool", "rich");
+      const basePalette = resolvePalette("light-cool", "rich");
+      const charcoal = basePalette.swatches.find((s) => s.name === "Charcoal");
+      const lightGray = basePalette.swatches.find(
+        (s) => s.name === "Light Gray",
+      );
+      expect(charcoal).toBeDefined();
+      expect(lightGray).toBeDefined();
+      if (!charcoal || !lightGray) return;
+
+      const noAccentPalette = {
+        ...basePalette,
+        anchors: [charcoal.name],
+        topsAndLayers: [lightGray.name],
+        accents: [],
+        compatibleAccents: [],
+        swatches: [charcoal, lightGray],
+      };
+
       const placed = allocateWardrobeColors({
-        palette,
+        palette: noAccentPalette,
         routine: DEFAULT_STARTER_ROUTINE,
         colorAppetite: "rich",
         track: "menswear",
@@ -1782,9 +1799,12 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
           },
         ],
       });
-      const oklch = placed[0] ? hexToOklch(placed[0].hex) : null;
+      expect(placed[0]).toBeDefined();
+      expect(placed[0]?.role).not.toBe("accent");
       expect(placed[0]?.name).not.toBe("Charcoal");
-      expect(oklch === null || oklch.L >= 0.48).toBe(true);
+      const oklch = placed[0] ? hexToOklch(placed[0].hex) : null;
+      expect(oklch).not.toBeNull();
+      expect((oklch?.L ?? 0) >= 0.48).toBe(true);
     });
   });
 });

@@ -1326,11 +1326,13 @@ function pickBestSwatchForSlot(
         index,
         tier: evaluateShoppability(slot.garmentType, swatch, slot.ordinal).tier,
       }))
-      .filter(({ swatch, index }) =>
-        isSwatchFeasibleForSlot(ledger, slot, swatch, {
-          ...options,
-          swatchIndex: index,
-        }),
+      .filter(
+        ({ swatch, index, tier }) =>
+          tier !== "forbidden" &&
+          isSwatchFeasibleForSlot(ledger, slot, swatch, {
+            ...options,
+            swatchIndex: index,
+          }),
       );
 
     if (pool.length === 0) {
@@ -1779,6 +1781,7 @@ export function allocateWardrobeColors(
         : lockedItems.filter(
             (item) =>
               isClothingCategory(GARMENT_CATEGORY_BY_TYPE[item.garmentType]) &&
+              !LOUNGE_BOTTOM_TYPES.has(item.garmentType) &&
               activeAccentHexes.has(normalizeHex(item.colorHex)),
           ).length;
 
@@ -1877,7 +1880,7 @@ export function allocateWardrobeColors(
     (swatch) => swatch.isStatement === true,
   );
   if (
-    lockedItems.length === 0 &&
+    lockedItems.every((item) => LOUNGE_BOTTOM_TYPES.has(item.garmentType)) &&
     firstStatementSwatch !== undefined &&
     ledger.vividTracker.totalCount === 0
   ) {
@@ -1885,7 +1888,12 @@ export function allocateWardrobeColors(
       const targetIndex = slotsToFill.findIndex(
         (slot) =>
           GARMENT_CATEGORY_BY_TYPE[slot.garmentType] === category &&
-          VIVID_ELIGIBLE_GARMENT_TYPES.has(slot.garmentType),
+          isStatementAllowed(slot.garmentType, category, ledger.vividTracker) &&
+          evaluateShoppability(
+            slot.garmentType,
+            firstStatementSwatch,
+            slot.ordinal,
+          ).tier !== "forbidden",
       );
       if (targetIndex !== -1) {
         results[targetIndex] = firstStatementSwatch;

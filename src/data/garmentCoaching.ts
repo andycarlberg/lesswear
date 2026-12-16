@@ -1237,12 +1237,12 @@ export const COVERAGE_DAYS_BY_TIER: Readonly<Record<TierCoverage, number>> = {
   "2-weeks": 14,
 };
 
-interface CoachPoolSpec {
+export interface CoachPoolSpec {
   readonly id: FunctionalPoolId;
   readonly types: readonly GarmentType[];
 }
 
-function getActiveCoachPools(
+export function getActiveCoachPools(
   demand: FunctionalScheduleDemand,
   routine: StarterRoutine,
   track: WardrobeTrack,

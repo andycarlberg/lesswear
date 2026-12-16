@@ -2,8 +2,6 @@ import {
   computeScheduleDemand,
   computeStarterCounts,
   DEFAULT_STARTER_ROUTINE,
-  type GarmentPool,
-  getGarmentPools,
 } from "../lib/scheduleSizing";
 import {
   allocateWardrobeColors,
@@ -30,6 +28,8 @@ import {
   type WardrobeTrack,
 } from "../types/wardrobe";
 import {
+  type CoachPoolSpec,
+  getActiveCoachPools,
   getGarmentPoolId,
   MAX_VIVID_ITEMS,
   selectCoachSilhouettes,
@@ -1170,7 +1170,7 @@ interface PoolPartition {
 }
 
 function partitionPoolByClimate(
-  pool: GarmentPool,
+  pool: CoachPoolSpec,
   climate: Climate,
   poolTarget: number,
   targetCounts: Readonly<Record<GarmentType, number>>,
@@ -1227,7 +1227,7 @@ export function planRoutineSync(
   const demand = computeScheduleDemand(routine, track);
   const targetCounts = selectCoachSilhouettes(demand, routine, track);
   const templates = getStarterTemplates(track);
-  const garmentPools = getGarmentPools(track);
+  const garmentPools = getActiveCoachPools(demand, routine, track);
   const usedIds = new Set(currentItems.map((item) => item.id));
   const templateByType = new Map(
     templates.map((template) => [template.garmentType, template]),

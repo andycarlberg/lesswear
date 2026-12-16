@@ -23,7 +23,7 @@ The pipeline enforces four core architectural invariants:
 
 1. **Strict sequential separation (`How many -> Which silhouette -> What color`):**
    - `scheduleSizing` computes pure calendar and laundry functional demands (fixed staples plus unresolved pool totals).
-   - The Coach Silhouette Pass resolves interchangeable pools from `(functionalDemand, routine, track, lockedItems)` without reading color settings. This preserves Lesswear's UX contract where schedule changes add or trim items via `planRoutineSync`, while palette, appetite, or mood changes recolor 1-for-1 per `GarmentType` via `seedDrift` and `paletteCohesion`.
+   - The Coach Silhouette Pass resolves interchangeable pools from `(functionalDemand, routine, track, lockedItems)` without reading color settings. This preserves Lesswear's UX contract where schedule changes add or trim items via `planRoutineSync`; palette, appetite, or mood changes update target colors without silently recoloring existing items, and confirmed recoloring via `planSeedDrift` and `ReferenceView` applies eligible same-type replacements one-for-one.
    - The Coach Color Pass assigns swatches against a live `RackLedger` that tracks global neutral/accent concentration and outfit co-wear exposure.
 
 2. **`Frame First, Fill Second` pass ordering:**
