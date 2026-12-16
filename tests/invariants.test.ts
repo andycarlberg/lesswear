@@ -239,14 +239,20 @@ const DIST_DIR = join(ROOT_DIR, "dist");
 const STORAGE_FIXTURES_DIR = join(ROOT_DIR, "tests", "fixtures", "storage");
 const LEGAL_DIR = join(ROOT_DIR, "legal");
 
-function collectSourceFiles(dir: string): string[] {
-  const entries = readdirSync(dir);
+function collectSourceFiles(
+  dir: string,
+  fsOps: {
+    readdirSync: typeof readdirSync;
+    statSync: typeof statSync;
+  } = { readdirSync, statSync },
+): string[] {
+  const entries = fsOps.readdirSync(dir);
   const files: string[] = [];
   for (const entry of entries) {
     const fullPath = join(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      files.push(...collectSourceFiles(fullPath));
-    } else if (/\.(ts|tsx)$/.test(entry)) {
+    if (fsOps.statSync(fullPath).isDirectory()) {
+      files.push(...collectSourceFiles(fullPath, fsOps));
+    } else if (/\.(?:[cm]?[jt]sx?)$/.test(entry)) {
       files.push(fullPath);
     }
   }
@@ -11335,6 +11341,7 @@ interface PurifiedDataSyntaxFlags {
   readonly hasDeclaredClass: boolean;
   readonly hasArrowFunction: boolean;
   readonly hasMutableExport: boolean;
+  readonly hasDisallowedCallOrConstructor: boolean;
 }
 
 function collectPatternBindingNames(pattern: unknown, out: Set<string>): void {
@@ -11395,6 +11402,56 @@ function collectPurifiedDataSyntaxFlags(
   let hasDeclaredClass = false;
   let hasArrowFunction = false;
   let hasMutableExport = false;
+  let hasDisallowedCallOrConstructor = false;
+  const ALLOWED_PURE_OBJECT_METHODS = new Set([
+    "values",
+    "keys",
+    "entries",
+    "freeze",
+    "fromEntries",
+  ]);
+
+  const isImportMetaGlobCallee = (callee: unknown): boolean => {
+    if (callee === null || typeof callee !== "object") {
+      return false;
+    }
+    const calleeRec = callee as Record<string, unknown>;
+    if (calleeRec.type !== "MemberExpression") {
+      return false;
+    }
+    const obj = calleeRec.object as Record<string, unknown> | undefined;
+    const prop = calleeRec.property as Record<string, unknown> | undefined;
+    const meta = obj?.meta as Record<string, unknown> | undefined;
+    const metaProp = obj?.property as Record<string, unknown> | undefined;
+    return (
+      obj?.type === "MetaProperty" &&
+      meta?.type === "Identifier" &&
+      meta.name === "import" &&
+      metaProp?.type === "Identifier" &&
+      metaProp.name === "meta" &&
+      prop?.type === "Identifier" &&
+      prop.name === "glob"
+    );
+  };
+
+  const isAllowedPureObjectCall = (callee: unknown): boolean => {
+    if (callee === null || typeof callee !== "object") {
+      return false;
+    }
+    const calleeRec = callee as Record<string, unknown>;
+    if (calleeRec.type !== "MemberExpression" || calleeRec.computed === true) {
+      return false;
+    }
+    const obj = calleeRec.object as Record<string, unknown> | undefined;
+    const prop = calleeRec.property as Record<string, unknown> | undefined;
+    return (
+      obj?.type === "Identifier" &&
+      obj.name === "Object" &&
+      prop?.type === "Identifier" &&
+      typeof prop.name === "string" &&
+      ALLOWED_PURE_OBJECT_METHODS.has(prop.name)
+    );
+  };
 
   const mutableTopLevelBindings = new Set<string>();
   const programBody = (program as unknown as Record<string, unknown>).body;
@@ -11438,6 +11495,18 @@ function collectPurifiedDataSyntaxFlags(
 
     if (nodeType === "ImportExpression") {
       hasDynamicImport = true;
+    } else if (nodeType === "NewExpression") {
+      const callee = record.callee as Record<string, unknown> | undefined;
+      if (!(callee?.type === "Identifier" && callee.name === "Set")) {
+        hasDisallowedCallOrConstructor = true;
+      }
+    } else if (nodeType === "CallExpression") {
+      if (
+        !isImportMetaGlobCallee(record.callee) &&
+        !isAllowedPureObjectCall(record.callee)
+      ) {
+        hasDisallowedCallOrConstructor = true;
+      }
     } else if (
       nodeType === "FunctionDeclaration" ||
       nodeType === "FunctionExpression"
@@ -11512,6 +11581,7 @@ function collectPurifiedDataSyntaxFlags(
     hasDeclaredClass,
     hasArrowFunction,
     hasMutableExport,
+    hasDisallowedCallOrConstructor,
   };
 }
 
@@ -11956,6 +12026,11 @@ function collectPurifiedDataViolations(
   if (syntaxFlags.hasMutableExport) {
     violations.push(`${relPath}: must export const data, not mutable let/var`);
   }
+  if (syntaxFlags.hasDisallowedCallOrConstructor) {
+    violations.push(
+      `${relPath}: must not call non-pure runtime functions or constructors`,
+    );
+  }
 
   return violations;
 }
@@ -12028,6 +12103,17 @@ function collectSeedingBoundaryViolations(
     }
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
     if (!resolvedTarget) {
+      if (insideSeeding) {
+        if (sourceSubpath === "index") {
+          violations.push(
+            `${relFile}: seeding façade index.ts must only export from internal seeding modules: ${specifier}`,
+          );
+        } else {
+          violations.push(
+            `${relFile}: seeding modules must not import or re-export external packages: ${specifier}`,
+          );
+        }
+      }
       continue;
     }
 
@@ -12760,6 +12846,8 @@ describe("seed drift disclosure boundaries (#63)", () => {
           "export const DYNAMIC_HINT = \"import('./palettes')\";",
           "export const TEMPLATE_HINT = `\nimport { x } from '../lib/scheduleSizing';\n`;",
           "const okLocal = 1; export { okLocal };",
+          "export const OK_VALUES = Object.values(SWATCH_CATALOG);",
+          'export const OK_SET = new Set(["a"]);',
         ].join("\n"),
         DATA_DIR,
       ),
@@ -12809,6 +12897,21 @@ describe("seed drift disclosure boundaries (#63)", () => {
       "probe-evasion.ts: must not declare functions",
       "probe-evasion.ts: must not contain arrow functions",
       "probe-evasion.ts: must export const data, not mutable let/var",
+      "probe-evasion.ts: must not call non-pure runtime functions or constructors",
+    ]);
+
+    expect(
+      collectPurifiedDataViolations(
+        "probe-stateful.ts",
+        join(DATA_DIR, "probe-stateful.ts"),
+        [
+          "export const PALETTE_LOADED_AT = new Date();",
+          "export const NOW = Date.now();",
+        ].join("\n"),
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "probe-stateful.ts: must not call non-pure runtime functions or constructors",
     ]);
 
     expect(
@@ -13504,7 +13607,55 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ).toBe(true);
     }
 
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/palettes.ts",
+        join(SEEDING_DIR, "palettes.ts"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/palettes.ts: seeding modules must not import or re-export external packages: react",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/index.ts",
+        join(SEEDING_DIR, "index.ts"),
+        'export { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/index.ts: seeding façade index.ts must only export from internal seeding modules: react",
+    ]);
+
     const TESTS_DIR = join(ROOT_DIR, "tests");
+    const discoveredMts = collectSourceFiles(TESTS_DIR, {
+      readdirSync: () => ["seeding.test.mts", "notes.md"],
+      statSync: () => ({ isDirectory: () => false }),
+    });
+    expect(discoveredMts).toEqual([join(TESTS_DIR, "seeding.test.mts")]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "tests/seeding.test.mts",
+        discoveredMts[0] ?? join(TESTS_DIR, "seeding.test.mts"),
+        'import { resolvePalette } from "../src/lib/seeding/palettes";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "tests/seeding.test.mts: must import from the seeding façade (@/lib/seeding) instead of internal module ../src/lib/seeding/palettes",
+    ]);
     const violations: string[] = [];
     for (const file of [
       ...collectSourceFiles(SRC_DIR),
