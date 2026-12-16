@@ -8,3 +8,14 @@ export {
   recommendPalette,
   type ScoredPalette,
 } from "./paletteRecommender";
+export { computeStarterCounts } from "./pipeline";
+export {
+  computeScheduleDemand,
+  type FunctionalPoolId,
+  type FunctionalScheduleDemand,
+  type GarmentPool,
+  getGarmentPools,
+  hasActiveRoutineTier,
+  type StarterCapsuleSummary,
+  summarizeStarterCapsule,
+} from "./scheduleSizing";

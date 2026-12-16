@@ -43,6 +43,7 @@ import {
   DRESS_TIER_LABEL_BY_TIER,
   TIER_COVERAGE_OPTION_BY_VALUE,
 } from "../src/data/routineOptions";
+import { POOL_CATEGORY_BY_ID } from "../src/data/scheduleSizingTables";
 import {
   buildStarterCapsule,
   getEligibleSwatchesForGarment,
@@ -92,14 +93,14 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "../src/lib/paletteCohesion";
+import { planSeedDrift } from "../src/lib/seedDrift";
 import {
   computeScheduleDemand,
   computeStarterCounts,
   type FunctionalPoolId,
   getGarmentPools,
   summarizeStarterCapsule,
-} from "../src/lib/scheduleSizing";
-import { planSeedDrift } from "../src/lib/seedDrift";
+} from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
   clearSavedAppState,
@@ -290,11 +291,13 @@ describe("domain invariants", () => {
   });
 
   it("keeps summarizeStarterCapsule, computeStarterCounts, selectCoachSilhouettes, and getGarmentPools aligned across all tracks, climates, and routines (#80 reflect)", () => {
-    const POOL_CATEGORY: Readonly<Record<FunctionalPoolId, string>> = {
+    const EXPECTED_POOL_CATEGORY: Readonly<Record<FunctionalPoolId, string>> = {
       knitwear: "Layers & Outerwear",
       "cold-casual-tops": "Base Tops",
       "lounge-bottoms": "Bottoms",
     };
+    expect(POOL_CATEGORY_BY_ID).toEqual(EXPECTED_POOL_CATEGORY);
+
     const emptyCoverage: StarterRoutine["coverage"] = {
       lounge: "never",
       everyday: "never",
@@ -380,7 +383,11 @@ describe("domain invariants", () => {
             }
             let allocatedDelta = 0;
             for (const type of allowedTypes) {
-              if (GARMENT_CATEGORY_BY_TYPE[type] !== POOL_CATEGORY[poolId]) {
+              const expectedCategory = EXPECTED_POOL_CATEGORY[poolId];
+              if (
+                POOL_CATEGORY_BY_ID[poolId] !== expectedCategory ||
+                GARMENT_CATEGORY_BY_TYPE[type] !== expectedCategory
+              ) {
                 violations.push(
                   `${track}: pool ${poolId} type ${type} category mismatch`,
                 );
@@ -551,19 +558,54 @@ describe("anti-goal static guards", () => {
   });
 
   it("restricts storageProviders imports to the sync seam", () => {
+    expect(
+      collectStorageProviderBoundaryViolations(
+        join(SRC_DIR, "hooks", "useStorageSync.ts"),
+        'import { STORAGE_PROVIDERS } from "@/lib/storageProviders";',
+        PROVIDER_DIR,
+        SYNC_SEAM_FILES,
+      ),
+    ).toEqual([]);
+    expect(
+      collectStorageProviderBoundaryViolations(
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'export const HINT = "from @/lib/storageProviders";',
+          'import { cn } from "@/lib/utils"; import { getStorageProvider } from "@/lib/storageProviders";',
+          'import "@/lib/storageProviders";',
+          "const load = () => import(`@/lib/storageProviders/googleDrive`);",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing Vite dynamic import templates
+          "const loadDyn = (id: string) => import(`@/lib/storageProviders/${id}`);",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing permitted non-provider template
+          "const loadOther = (id: string) => import(`@/lib/utils/${id}`);",
+          'const loadGlob = () => import.meta.glob("@/lib/storageProviders/*.ts");',
+          'const loadPartialGlob = () => import.meta.glob("../lib/storage*/googleDrive.ts");',
+          'const loadOtherGlob = () => import.meta.glob("@/lib/utils/*.ts");',
+        ].join("\n"),
+        PROVIDER_DIR,
+        SYNC_SEAM_FILES,
+      ),
+    ).toEqual([
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/googleDrive`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/*.ts`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: ../lib/storage*/googleDrive.ts`,
+    ]);
+
+    const violations: string[] = [];
     for (const file of sourceFiles) {
-      const content = readFileSync(file, "utf8");
-      if (
-        !/from\s+["'].*storageProviders/.test(content) &&
-        !/\bimport\(\s*["'][^"']*storageProviders/.test(content)
-      ) {
-        continue;
-      }
-      expect(
-        SYNC_SEAM_FILES.includes(file),
-        `storageProviders import found in ${file}; only storageProviders/index.ts and useStorageSync.ts may import it`,
-      ).toBe(true);
+      violations.push(
+        ...collectStorageProviderBoundaryViolations(
+          file,
+          readFileSync(file, "utf8"),
+          PROVIDER_DIR,
+          SYNC_SEAM_FILES,
+        ),
+      );
     }
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 
   it("restricts VITE_ env reads to provider modules", () => {
@@ -10540,46 +10582,330 @@ describe("garment dress-tier purpose invariants (#55)", () => {
 
 interface ModuleBoundaryReference {
   readonly statement: string;
-  readonly specifier: string;
+  readonly specifier: string | null;
+  readonly dynamicPrefix?: string | null;
   readonly isReExport: boolean;
   readonly isTypeOnly: boolean;
+  readonly isDynamicImport: boolean;
+  readonly isGlobImport?: boolean;
 }
 
-function maskCommentsAndStrings(rawSource: string): {
-  masked: string;
-  stringValues: string[];
-} {
-  const stringValues: string[] = [];
-  const masked = rawSource.replace(
-    /\/\*[\s\S]*?\*\/|\/\/.*$|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/gm,
-    (token) => {
-      if (token.startsWith("/")) {
-        return token.replace(/[^\n]/g, " ");
+interface PurifiedDataSyntaxFlags {
+  readonly hasDynamicImport: boolean;
+  readonly hasExportedFunction: boolean;
+  readonly hasDeclaredFunction: boolean;
+  readonly hasExportedClass: boolean;
+  readonly hasDeclaredClass: boolean;
+  readonly hasArrowFunction: boolean;
+  readonly hasMutableExport: boolean;
+}
+
+function collectPatternBindingNames(pattern: unknown, out: Set<string>): void {
+  if (pattern === null || typeof pattern !== "object") {
+    return;
+  }
+  const record = pattern as Record<string, unknown>;
+  switch (record.type) {
+    case "Identifier":
+      if (typeof record.name === "string") {
+        out.add(record.name);
       }
-      const quote = token[0] ?? '"';
-      const index = stringValues.length;
-      stringValues.push(token.slice(1, -1));
-      return `${quote}__STR_${index}__${quote}`;
-    },
-  );
-  return { masked, stringValues };
+      break;
+    case "ObjectPattern":
+      if (Array.isArray(record.properties)) {
+        for (const prop of record.properties) {
+          if (prop !== null && typeof prop === "object") {
+            const propRec = prop as Record<string, unknown>;
+            collectPatternBindingNames(
+              propRec.type === "RestElement" ? propRec.argument : propRec.value,
+              out,
+            );
+          }
+        }
+      }
+      break;
+    case "ArrayPattern":
+      if (Array.isArray(record.elements)) {
+        for (const elem of record.elements) {
+          collectPatternBindingNames(elem, out);
+        }
+      }
+      break;
+    case "RestElement":
+      collectPatternBindingNames(record.argument, out);
+      break;
+    case "AssignmentPattern":
+      collectPatternBindingNames(record.left, out);
+      break;
+  }
 }
 
-function decodeMaskedText(
-  text: string,
-  stringValues: readonly string[],
+function collectPurifiedDataSyntaxFlags(
+  filename: string,
+  rawSource: string,
+): PurifiedDataSyntaxFlags {
+  const { program, errors } = parseSync(filename, rawSource);
+  if (errors.length > 0) {
+    throw new Error(
+      `Failed to parse ${filename} for data purity check: ${errors[0]?.message ?? "unknown parse error"}`,
+    );
+  }
+
+  let hasDynamicImport = false;
+  let hasExportedFunction = false;
+  let hasDeclaredFunction = false;
+  let hasExportedClass = false;
+  let hasDeclaredClass = false;
+  let hasArrowFunction = false;
+  let hasMutableExport = false;
+
+  const mutableTopLevelBindings = new Set<string>();
+  const programBody = (program as unknown as Record<string, unknown>).body;
+  if (Array.isArray(programBody)) {
+    for (const stmt of programBody) {
+      if (stmt !== null && typeof stmt === "object") {
+        const stmtRec = stmt as Record<string, unknown>;
+        if (
+          stmtRec.type === "VariableDeclaration" &&
+          (stmtRec.kind === "let" || stmtRec.kind === "var") &&
+          Array.isArray(stmtRec.declarations)
+        ) {
+          for (const decl of stmtRec.declarations) {
+            if (decl !== null && typeof decl === "object") {
+              collectPatternBindingNames(
+                (decl as Record<string, unknown>).id,
+                mutableTopLevelBindings,
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  const visit = (node: unknown, parentType: string | null): void => {
+    if (node === null || typeof node !== "object") {
+      return;
+    }
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item, parentType);
+      }
+      return;
+    }
+    const record = node as Record<string, unknown>;
+    const nodeType = typeof record.type === "string" ? record.type : null;
+    const isDirectExport =
+      parentType === "ExportNamedDeclaration" ||
+      parentType === "ExportDefaultDeclaration";
+
+    if (nodeType === "ImportExpression") {
+      hasDynamicImport = true;
+    } else if (
+      nodeType === "FunctionDeclaration" ||
+      nodeType === "FunctionExpression"
+    ) {
+      if (isDirectExport) {
+        hasExportedFunction = true;
+      } else {
+        hasDeclaredFunction = true;
+      }
+    } else if (
+      nodeType === "ClassDeclaration" ||
+      nodeType === "ClassExpression"
+    ) {
+      if (isDirectExport) {
+        hasExportedClass = true;
+      } else {
+        hasDeclaredClass = true;
+      }
+    } else if (nodeType === "ArrowFunctionExpression") {
+      hasArrowFunction = true;
+    } else if (
+      nodeType === "VariableDeclaration" &&
+      parentType === "ExportNamedDeclaration" &&
+      (record.kind === "let" || record.kind === "var")
+    ) {
+      hasMutableExport = true;
+    } else if (
+      nodeType === "ExportNamedDeclaration" &&
+      record.source == null &&
+      Array.isArray(record.specifiers)
+    ) {
+      for (const spec of record.specifiers) {
+        if (spec !== null && typeof spec === "object") {
+          const local = (spec as Record<string, unknown>).local as
+            | Record<string, unknown>
+            | undefined;
+          if (
+            local?.type === "Identifier" &&
+            typeof local.name === "string" &&
+            mutableTopLevelBindings.has(local.name)
+          ) {
+            hasMutableExport = true;
+          }
+        }
+      }
+    } else if (
+      nodeType === "ExportDefaultDeclaration" &&
+      record.declaration !== null &&
+      typeof record.declaration === "object"
+    ) {
+      const decl = record.declaration as Record<string, unknown>;
+      if (
+        decl.type === "Identifier" &&
+        typeof decl.name === "string" &&
+        mutableTopLevelBindings.has(decl.name)
+      ) {
+        hasMutableExport = true;
+      }
+    }
+
+    for (const value of Object.values(record)) {
+      visit(value, nodeType);
+    }
+  };
+
+  visit(program, null);
+  return {
+    hasDynamicImport,
+    hasExportedFunction,
+    hasDeclaredFunction,
+    hasExportedClass,
+    hasDeclaredClass,
+    hasArrowFunction,
+    hasMutableExport,
+  };
+}
+
+function extractStaticModuleSpecifier(node: unknown): string | null {
+  if (node === null || typeof node !== "object") {
+    return null;
+  }
+  const record = node as Record<string, unknown>;
+  if (record.type === "Literal" && typeof record.value === "string") {
+    return record.value;
+  }
+  if (
+    record.type === "TemplateLiteral" &&
+    Array.isArray(record.expressions) &&
+    record.expressions.length === 0 &&
+    Array.isArray(record.quasis) &&
+    record.quasis.length === 1
+  ) {
+    const quasi = record.quasis[0] as Record<string, unknown> | undefined;
+    const value = quasi?.value as Record<string, unknown> | undefined;
+    if (typeof value?.cooked === "string") {
+      return value.cooked;
+    }
+    if (typeof value?.raw === "string") {
+      return value.raw;
+    }
+  }
+  return null;
+}
+
+function sliceAstNode(
+  rawSource: string,
+  record: Record<string, unknown>,
 ): string {
-  return text.replace(/__STR_(\d+)__/g, (full, rawIndex: string) => {
-    const index = Number(rawIndex);
-    return stringValues[index] ?? full;
-  });
+  if (typeof record.start === "number" && typeof record.end === "number") {
+    return rawSource.slice(record.start, record.end).trim();
+  }
+  return "";
 }
 
-function hasArrowFunctionNode(filename: string, rawSource: string): boolean {
-  const { program } = parseSync(filename, rawSource);
-  let found = false;
+function areAllExportSpecifiersTypeOnly(specifiers: unknown): boolean {
+  if (!Array.isArray(specifiers) || specifiers.length === 0) {
+    return false;
+  }
+  return specifiers.every(
+    (entry) =>
+      entry !== null &&
+      typeof entry === "object" &&
+      (entry as Record<string, unknown>).type === "ExportSpecifier" &&
+      (entry as Record<string, unknown>).exportKind === "type",
+  );
+}
+
+function isImportMetaGlobCall(callee: unknown): boolean {
+  if (callee === null || typeof callee !== "object") {
+    return false;
+  }
+  const member = callee as Record<string, unknown>;
+  if (member.type !== "MemberExpression") {
+    return false;
+  }
+  const obj = member.object as Record<string, unknown> | undefined;
+  if (obj?.type !== "MetaProperty") {
+    return false;
+  }
+  const meta = obj.meta as Record<string, unknown> | undefined;
+  const metaProp = obj.property as Record<string, unknown> | undefined;
+  if (meta?.name !== "import" || metaProp?.name !== "meta") {
+    return false;
+  }
+  const prop = member.property as Record<string, unknown> | undefined;
+  if (member.computed === true) {
+    return prop?.type === "Literal" && prop.value === "glob";
+  }
+  return prop?.type === "Identifier" && prop.name === "glob";
+}
+
+function extractStaticGlobPatterns(arg: unknown): string[] | null {
+  const single = extractStaticModuleSpecifier(arg);
+  if (single !== null) {
+    return [single];
+  }
+  if (arg === null || typeof arg !== "object") {
+    return null;
+  }
+  const record = arg as Record<string, unknown>;
+  if (
+    record.type !== "ArrayExpression" ||
+    !Array.isArray(record.elements) ||
+    record.elements.length === 0
+  ) {
+    return null;
+  }
+  const patterns: string[] = [];
+  for (const elem of record.elements) {
+    const pattern = extractStaticModuleSpecifier(elem);
+    if (pattern === null) {
+      return null;
+    }
+    patterns.push(pattern);
+  }
+  return patterns;
+}
+
+function getGlobStaticPrefix(pattern: string): string {
+  const wildcardMatch = pattern.search(/[*?[{]/);
+  if (wildcardMatch === -1) {
+    return pattern;
+  }
+  const rawPrefix = pattern.slice(0, wildcardMatch);
+  const lastSlash = rawPrefix.lastIndexOf("/");
+  if (lastSlash === -1) {
+    return ".";
+  }
+  return rawPrefix.slice(0, lastSlash + 1);
+}
+
+function collectModuleBoundaryReferences(
+  filename: string,
+  rawSource: string,
+): ModuleBoundaryReference[] {
+  const { program, errors } = parseSync(filename, rawSource);
+  if (errors.length > 0) {
+    throw new Error(
+      `Failed to parse ${filename} for module boundary check: ${errors[0]?.message ?? "unknown parse error"}`,
+    );
+  }
+  const refs: ModuleBoundaryReference[] = [];
+
   const visit = (node: unknown): void => {
-    if (found || node === null || typeof node !== "object") {
+    if (node === null || typeof node !== "object") {
       return;
     }
     if (Array.isArray(node)) {
@@ -10589,81 +10915,149 @@ function hasArrowFunctionNode(filename: string, rawSource: string): boolean {
       return;
     }
     const record = node as Record<string, unknown>;
-    if (record.type === "ArrowFunctionExpression") {
-      found = true;
-      return;
+
+    if (record.type === "ImportDeclaration") {
+      const specifier = extractStaticModuleSpecifier(record.source);
+      if (specifier) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier,
+          isReExport: false,
+          isTypeOnly: record.importKind === "type",
+          isDynamicImport: false,
+        });
+      }
+    } else if (record.type === "ExportNamedDeclaration" && record.source) {
+      const specifier = extractStaticModuleSpecifier(record.source);
+      if (specifier) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier,
+          isReExport: true,
+          isTypeOnly:
+            record.exportKind === "type" ||
+            areAllExportSpecifiersTypeOnly(record.specifiers),
+          isDynamicImport: false,
+        });
+      }
+    } else if (record.type === "ExportAllDeclaration") {
+      const specifier = extractStaticModuleSpecifier(record.source);
+      if (specifier) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier,
+          isReExport: true,
+          isTypeOnly: record.exportKind === "type",
+          isDynamicImport: false,
+        });
+      }
+    } else if (record.type === "ImportExpression") {
+      const specifier = extractStaticModuleSpecifier(record.source);
+      let dynamicPrefix: string | null = null;
+      if (
+        specifier === null &&
+        record.source !== null &&
+        typeof record.source === "object"
+      ) {
+        const src = record.source as Record<string, unknown>;
+        if (
+          src.type === "TemplateLiteral" &&
+          Array.isArray(src.quasis) &&
+          src.quasis.length > 0
+        ) {
+          const firstQuasi = src.quasis[0] as
+            | Record<string, unknown>
+            | undefined;
+          const value = firstQuasi?.value as
+            | Record<string, unknown>
+            | undefined;
+          const prefix =
+            typeof value?.cooked === "string"
+              ? value.cooked
+              : typeof value?.raw === "string"
+                ? value.raw
+                : null;
+          if (prefix && prefix.length > 0) {
+            dynamicPrefix = prefix;
+          }
+        }
+      }
+      refs.push({
+        statement: sliceAstNode(rawSource, record),
+        specifier,
+        dynamicPrefix,
+        isReExport: false,
+        isTypeOnly: false,
+        isDynamicImport: true,
+      });
+    } else if (
+      record.type === "CallExpression" &&
+      isImportMetaGlobCall(record.callee)
+    ) {
+      const args = Array.isArray(record.arguments) ? record.arguments : [];
+      const patterns = extractStaticGlobPatterns(args[0]);
+      if (patterns === null) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier: null,
+          isReExport: false,
+          isTypeOnly: false,
+          isDynamicImport: true,
+          isGlobImport: true,
+        });
+      } else {
+        for (const pattern of patterns) {
+          if (pattern.startsWith("!")) {
+            continue;
+          }
+          refs.push({
+            statement: sliceAstNode(rawSource, record),
+            specifier: pattern,
+            isReExport: false,
+            isTypeOnly: false,
+            isDynamicImport: false,
+            isGlobImport: true,
+          });
+        }
+      }
+    } else if (record.type === "TSImportType") {
+      const specifier = extractStaticModuleSpecifier(record.source);
+      if (specifier) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier,
+          isReExport: false,
+          isTypeOnly: true,
+          isDynamicImport: false,
+        });
+      }
+    } else if (
+      record.type === "TSImportEqualsDeclaration" &&
+      record.moduleReference !== null &&
+      typeof record.moduleReference === "object" &&
+      (record.moduleReference as Record<string, unknown>).type ===
+        "TSExternalModuleReference"
+    ) {
+      const specifier = extractStaticModuleSpecifier(
+        (record.moduleReference as Record<string, unknown>).expression,
+      );
+      if (specifier) {
+        refs.push({
+          statement: sliceAstNode(rawSource, record),
+          specifier,
+          isReExport: false,
+          isTypeOnly: record.importKind === "type",
+          isDynamicImport: false,
+        });
+      }
     }
+
     for (const value of Object.values(record)) {
       visit(value);
     }
   };
+
   visit(program);
-  return found;
-}
-
-function isTypeOnlyModuleStatement(statement: string): boolean {
-  if (/^(?:import|export)\s+type\b/.test(statement)) {
-    return true;
-  }
-  const braceBodyMatch = statement.match(
-    /^(?:import|export)\s*\{([\s\S]*)\}\s*from\b/,
-  );
-  if (!braceBodyMatch) {
-    return false;
-  }
-  const specifiers = (braceBodyMatch[1] ?? "")
-    .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  return (
-    specifiers.length > 0 && specifiers.every((part) => /^type\s+/.test(part))
-  );
-}
-
-function collectModuleBoundaryReferences(
-  rawSource: string,
-  preMasked?: {
-    readonly masked: string;
-    readonly stringValues: readonly string[];
-  },
-): ModuleBoundaryReference[] {
-  const { masked, stringValues } =
-    preMasked ?? maskCommentsAndStrings(rawSource);
-  const refs: ModuleBoundaryReference[] = [];
-  const staticPattern =
-    /(?:^|\n)\s*(?:import\s*["']([^"']+)["']|import(?=\s|[{*])[\s\S]*?from\s+["']([^"']+)["']|export\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s+["']([^"']+)["'])\s*;?/g;
-
-  for (const match of masked.matchAll(staticPattern)) {
-    const statement = decodeMaskedText(match[0].trim(), stringValues);
-    const rawSpecifier = match[1] ?? match[2] ?? match[3] ?? "";
-    const specifier = decodeMaskedText(rawSpecifier, stringValues);
-    if (!specifier) {
-      continue;
-    }
-    refs.push({
-      statement,
-      specifier,
-      isReExport: statement.startsWith("export"),
-      isTypeOnly: isTypeOnlyModuleStatement(statement),
-    });
-  }
-
-  for (const match of masked.matchAll(
-    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
-  )) {
-    const rawSpecifier = match[1] ?? "";
-    const specifier = decodeMaskedText(rawSpecifier, stringValues);
-    if (!specifier) {
-      continue;
-    }
-    refs.push({
-      statement: decodeMaskedText(match[0].trim(), stringValues),
-      specifier,
-      isReExport: false,
-      isTypeOnly: false,
-    });
-  }
-
   return refs;
 }
 
@@ -10674,7 +11068,12 @@ function resolveSrcImportTarget(
   if (specifier.startsWith("@/")) {
     return resolve(SRC_DIR, specifier.slice(2));
   }
-  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+  if (
+    specifier === "." ||
+    specifier === ".." ||
+    specifier.startsWith("./") ||
+    specifier.startsWith("../")
+  ) {
     return resolve(fromFile, "..", specifier);
   }
   return null;
@@ -10704,6 +11103,57 @@ function normalizeTsSubpath(targetPath: string, dirPath: string): string {
   return (rel ?? "").replace(/\.(?:[cm]?[jt]s|tsx)$/, "");
 }
 
+function collectStorageProviderBoundaryViolations(
+  fromFile: string,
+  rawSource: string,
+  providerDir: string,
+  syncSeamFiles: readonly string[],
+): string[] {
+  if (syncSeamFiles.includes(fromFile)) {
+    return [];
+  }
+  const violations: string[] = [];
+  for (const ref of collectModuleBoundaryReferences(fromFile, rawSource)) {
+    if (ref.isGlobImport) {
+      if (ref.specifier === null) {
+        violations.push(
+          `storageProviders import found in ${fromFile}; unverifiable import.meta.glob() is disallowed: ${ref.statement}`,
+        );
+        continue;
+      }
+      const prefix = getGlobStaticPrefix(ref.specifier);
+      const hasWildcard = prefix !== ref.specifier;
+      const resolvedPrefix = resolveSrcImportTarget(fromFile, prefix);
+      const targetsProvider =
+        /(?:^|\/)storageProviders(?:\/|$)/.test(ref.specifier) ||
+        (resolvedPrefix !== null &&
+          (isWithinOrEqualDir(resolvedPrefix, providerDir) ||
+            (hasWildcard && isWithinOrEqualDir(providerDir, resolvedPrefix))));
+      if (targetsProvider) {
+        violations.push(
+          `storageProviders import found in ${fromFile}; only storageProviders/index.ts and useStorageSync.ts may import it: ${ref.specifier}`,
+        );
+      }
+      continue;
+    }
+    const candidateSpecifier = ref.specifier ?? ref.dynamicPrefix ?? null;
+    if (candidateSpecifier === null) {
+      continue;
+    }
+    const resolvedTarget = resolveSrcImportTarget(fromFile, candidateSpecifier);
+    const targetsProvider =
+      (resolvedTarget !== null &&
+        isWithinOrEqualDir(resolvedTarget, providerDir)) ||
+      /(?:^|\/)storageProviders(?:\/|$)/.test(candidateSpecifier);
+    if (targetsProvider) {
+      violations.push(
+        `storageProviders import found in ${fromFile}; only storageProviders/index.ts and useStorageSync.ts may import it: ${candidateSpecifier}`,
+      );
+    }
+  }
+  return violations;
+}
+
 function collectPurifiedDataViolations(
   relPath: string,
   fromFile: string,
@@ -10712,14 +11162,23 @@ function collectPurifiedDataViolations(
   legacyImpureFiles: ReadonlySet<string>,
 ): string[] {
   const violations: string[] = [];
-  const maskedResult = maskCommentsAndStrings(rawSource);
-  const { masked } = maskedResult;
+  const syntaxFlags = collectPurifiedDataSyntaxFlags(relPath, rawSource);
+  const refs = collectModuleBoundaryReferences(relPath, rawSource);
 
-  if (/\bimport\s*\(/.test(masked)) {
+  if (syntaxFlags.hasDynamicImport || refs.some((ref) => ref.isDynamicImport)) {
     violations.push(`${relPath}: must not use dynamic import()`);
   }
 
-  for (const ref of collectModuleBoundaryReferences(rawSource, maskedResult)) {
+  for (const ref of refs) {
+    if (ref.isGlobImport) {
+      violations.push(`${relPath}: must not use import.meta.glob()`);
+      if (ref.specifier === null) {
+        continue;
+      }
+    }
+    if (ref.specifier === null) {
+      continue;
+    }
     const { statement, specifier, isTypeOnly } = ref;
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
 
@@ -10758,20 +11217,20 @@ function collectPurifiedDataViolations(
     }
   }
 
-  if (/\bexport\s+(?:default\s+)?(?:async\s+)?function\b/.test(masked)) {
+  if (syntaxFlags.hasExportedFunction) {
     violations.push(`${relPath}: must not export functions`);
-  } else if (/\b(?:async\s+)?function\b/.test(masked)) {
+  } else if (syntaxFlags.hasDeclaredFunction) {
     violations.push(`${relPath}: must not declare functions`);
   }
-  if (/\bexport\s+(?:default\s+)?class\b/.test(masked)) {
+  if (syntaxFlags.hasExportedClass) {
     violations.push(`${relPath}: must not export classes`);
-  } else if (/\bclass\b/.test(masked)) {
+  } else if (syntaxFlags.hasDeclaredClass) {
     violations.push(`${relPath}: must not declare classes`);
   }
-  if (hasArrowFunctionNode(relPath, rawSource)) {
+  if (syntaxFlags.hasArrowFunction) {
     violations.push(`${relPath}: must not contain arrow functions`);
   }
-  if (/\bexport\s+(?:let|var)\b/.test(masked)) {
+  if (syntaxFlags.hasMutableExport) {
     violations.push(`${relPath}: must export const data, not mutable let/var`);
   }
 
@@ -10787,9 +11246,50 @@ function collectSeedingBoundaryViolations(
 ): string[] {
   const violations: string[] = [];
   const insideSeeding = isWithinOrEqualDir(fromFile, seedingDir);
+  const sourceSubpath = insideSeeding
+    ? normalizeTsSubpath(fromFile, seedingDir)
+    : null;
 
-  for (const ref of collectModuleBoundaryReferences(rawSource)) {
-    const { specifier, isReExport, isTypeOnly } = ref;
+  for (const ref of collectModuleBoundaryReferences(relFile, rawSource)) {
+    const { statement, specifier, isReExport, isTypeOnly, isGlobImport } = ref;
+    if (isGlobImport) {
+      if (insideSeeding) {
+        violations.push(
+          `${relFile}: seeding modules must not use import.meta.glob(): ${statement}`,
+        );
+        continue;
+      }
+      if (specifier === null) {
+        violations.push(
+          `${relFile}: unverifiable import.meta.glob() is disallowed: ${statement}`,
+        );
+        continue;
+      }
+      const prefix = getGlobStaticPrefix(specifier);
+      const hasWildcard = prefix !== specifier;
+      const resolvedPrefix = resolveSrcImportTarget(fromFile, prefix);
+      if (
+        resolvedPrefix !== null &&
+        (isWithinOrEqualDir(resolvedPrefix, seedingDir) ||
+          (hasWildcard && isWithinOrEqualDir(seedingDir, resolvedPrefix)))
+      ) {
+        const subpath = normalizeTsSubpath(resolvedPrefix, seedingDir);
+        if (hasWildcard || (subpath !== "" && subpath !== "index")) {
+          violations.push(
+            `${relFile}: must import from the seeding façade (@/lib/seeding) instead of internal module ${specifier}`,
+          );
+        }
+      }
+      continue;
+    }
+    if (specifier === null) {
+      if (insideSeeding) {
+        violations.push(
+          `${relFile}: seeding modules must not use non-static dynamic import(): ${statement}`,
+        );
+      }
+      continue;
+    }
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
     if (!resolvedTarget) {
       continue;
@@ -10828,6 +11328,62 @@ function collectSeedingBoundaryViolations(
       violations.push(
         `${relFile}: seeding modules must not runtime-re-export from data/ or types/: ${specifier}`,
       );
+    }
+
+    if (
+      sourceSubpath !== "index" &&
+      isWithinOrEqualDir(resolvedTarget, seedingDir)
+    ) {
+      const targetSubpath = normalizeTsSubpath(resolvedTarget, seedingDir);
+      if (targetSubpath === "" || targetSubpath === "index") {
+        violations.push(
+          `${relFile}: internal seeding modules must not import or re-export the seeding façade: ${specifier}`,
+        );
+      }
+    }
+
+    const inData = isWithinOrEqualDir(resolvedTarget, dataDir);
+    const inSeeding = isWithinOrEqualDir(resolvedTarget, seedingDir);
+    const inLib = isWithinOrEqualDir(resolvedTarget, join(SRC_DIR, "lib"));
+    const dataSubpath = inData
+      ? normalizeTsSubpath(resolvedTarget, dataDir)
+      : null;
+    const seedingSubpath = inSeeding
+      ? normalizeTsSubpath(resolvedTarget, seedingDir)
+      : null;
+    const libSubpath = inLib
+      ? normalizeTsSubpath(resolvedTarget, join(SRC_DIR, "lib"))
+      : null;
+
+    if (sourceSubpath === "scheduleSizing") {
+      if (dataSubpath === "garmentCoaching") {
+        violations.push(
+          `${relFile}: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: ${specifier}`,
+        );
+      } else if (
+        dataSubpath === "starterCapsule" ||
+        seedingSubpath === "pipeline" ||
+        libSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: ${specifier}`,
+        );
+      }
+    }
+
+    if (sourceSubpath === "options" || sourceSubpath === "paletteRecommender") {
+      if (
+        dataSubpath === "scheduleSizingTables" ||
+        dataSubpath === "garmentCoaching" ||
+        dataSubpath === "starterCapsule" ||
+        seedingSubpath === "scheduleSizing" ||
+        seedingSubpath === "pipeline" ||
+        libSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 0 ${sourceSubpath} must not import or re-export from Stage 1/2/3: ${specifier}`,
+        );
+      }
     }
   }
 
@@ -11128,15 +11684,19 @@ describe("seed drift disclosure boundaries (#63)", () => {
   });
 
   it("keeps WEARS_PER_WASH and ROTATION_SHARES authoritative with zero dead entries or inline divisors", () => {
-    const source = readFileSync(
-      join(SRC_DIR, "lib", "scheduleSizing.ts"),
+    const tablesSource = readFileSync(
+      join(SRC_DIR, "data", "scheduleSizingTables.ts"),
+      "utf8",
+    );
+    const logicSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "scheduleSizing.ts"),
       "utf8",
     );
     const stripComments = (text: string): string =>
       text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
 
-    const wearsMatch = source.match(
-      /const WEARS_PER_WASH\s*=\s*\{([\s\S]*?)\}\s*as const;/,
+    const wearsMatch = tablesSource.match(
+      /export const WEARS_PER_WASH\s*=\s*\{([\s\S]*?)\}\s*as const;/,
     );
     expect(wearsMatch).not.toBeNull();
     const wearsBody = stripComments(wearsMatch?.[1] ?? "");
@@ -11145,15 +11705,15 @@ describe("seed drift disclosure boundaries (#63)", () => {
     );
     expect(wearsKeys.length).toBeGreaterThan(0);
 
-    const codeWithoutComments = stripComments(source);
+    const codeWithoutComments = stripComments(logicSource);
     const deadWearsKeys = wearsKeys.filter(
       (key) =>
         !new RegExp(`\\bWEARS_PER_WASH\\.${key}\\b`).test(codeWithoutComments),
     );
     expect(deadWearsKeys, "dead WEARS_PER_WASH keys").toEqual([]);
 
-    const sharesMatch = source.match(
-      /const ROTATION_SHARES\s*=\s*\{([\s\S]*?)\n\}\s*as const;/,
+    const sharesMatch = tablesSource.match(
+      /export const ROTATION_SHARES\s*=\s*\{([\s\S]*?)\n\}\s*as const;/,
     );
     expect(sharesMatch).not.toBeNull();
     const sharesBody = stripComments(sharesMatch?.[1] ?? "");
@@ -11191,14 +11751,16 @@ describe("seed drift disclosure boundaries (#63)", () => {
     ] as const;
     const inlineDivisors: string[] = [];
     for (const fnName of fnNames) {
-      const start = source.indexOf(`function ${fnName}(`);
+      const start = logicSource.indexOf(`function ${fnName}(`);
       expect(start, `missing ${fnName}`).toBeGreaterThan(-1);
-      const nextFn = source.indexOf("\nfunction ", start + 1);
-      const nextExport = source.indexOf("\nexport ", start + 1);
+      const nextFn = logicSource.indexOf("\nfunction ", start + 1);
+      const nextExport = logicSource.indexOf("\nexport ", start + 1);
       const endCandidates = [nextFn, nextExport].filter((idx) => idx > -1);
       const end =
-        endCandidates.length > 0 ? Math.min(...endCandidates) : source.length;
-      const fnCode = stripComments(source.slice(start, end));
+        endCandidates.length > 0
+          ? Math.min(...endCandidates)
+          : logicSource.length;
+      const fnCode = stripComments(logicSource.slice(start, end));
       for (const match of fnCode.matchAll(
         /\/\s*(?:\(\s*)*(\d+(?:\.\d+)?)\b/g,
       )) {
@@ -11240,6 +11802,7 @@ describe("seed drift disclosure boundaries (#63)", () => {
           'export const HINT = "Dual-function class";',
           "export const DYNAMIC_HINT = \"import('./palettes')\";",
           "export const TEMPLATE_HINT = `\nimport { x } from '../lib/scheduleSizing';\n`;",
+          "const okLocal = 1; export { okLocal };",
         ].join("\n"),
         DATA_DIR,
         LEGACY_IMPURE_DATA_FILES,
@@ -11270,13 +11833,49 @@ describe("seed drift disclosure boundaries (#63)", () => {
       "probe.ts: must not contain arrow functions",
     ]);
 
+    expect(
+      collectPurifiedDataViolations(
+        "probe-evasion.ts",
+        join(DATA_DIR, "probe-evasion.ts"),
+        [
+          "export let mutable = 1;",
+          "export const OBJ = { run() { return 1; } };",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing template-literal interpolation bypasses
+          "export const TEMPLATE = `${import(modName)}${(() => 1)()}`;",
+          'import { type SwatchId } from "./palettes";',
+          'export const GLOBS = import.meta.glob("./*.ts");',
+        ].join("\n"),
+        DATA_DIR,
+        LEGACY_IMPURE_DATA_FILES,
+      ),
+    ).toEqual([
+      "probe-evasion.ts: must not use dynamic import()",
+      "probe-evasion.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
+      "probe-evasion.ts: must not use import.meta.glob()",
+      "probe-evasion.ts: must not declare functions",
+      "probe-evasion.ts: must not contain arrow functions",
+      "probe-evasion.ts: must export const data, not mutable let/var",
+    ]);
+
+    expect(
+      collectPurifiedDataViolations(
+        "probe-local-mutable.ts",
+        join(DATA_DIR, "probe-local-mutable.ts"),
+        "let badLocal = 1; export { badLocal };",
+        DATA_DIR,
+        LEGACY_IMPURE_DATA_FILES,
+      ),
+    ).toEqual([
+      "probe-local-mutable.ts: must export const data, not mutable let/var",
+    ]);
+
     const dataFiles = collectSourceFiles(DATA_DIR);
     const purifiedFiles = dataFiles.filter((file) => {
       const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
       return !LEGACY_IMPURE_DATA_FILES.has(relPath);
     });
 
-    expect(purifiedFiles.length).toBeGreaterThanOrEqual(3);
+    expect(purifiedFiles.length).toBeGreaterThanOrEqual(4);
 
     for (const file of purifiedFiles) {
       const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
@@ -11303,6 +11902,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     expect(existsSync(join(SRC_DIR, "lib", "paletteRecommender.ts"))).toBe(
       false,
     );
+    expect(existsSync(join(SRC_DIR, "lib", "scheduleSizing.ts"))).toBe(false);
   });
 
   it("restricts src/lib/seeding internal imports to the seeding façade and keeps seeding dependencies downward-only", () => {
@@ -11325,6 +11925,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         [
           'import { recommendPalette } from "@/lib/seeding/paletteRecommender";',
           'export { deriveColorProfile } from "../lib/seeding/paletteRecommender";',
+          'const loadPartialGlob = () => import.meta.glob("../lib/seed*/pipeline.ts");',
         ].join("\n"),
         SEEDING_DIR,
         DATA_DIR,
@@ -11332,6 +11933,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ).toEqual([
       "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module @/lib/seeding/paletteRecommender",
       "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seeding/paletteRecommender",
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seed*/pipeline.ts",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -11347,6 +11949,72 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ).toEqual([
       "lib/seeding/probe.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
       "lib/seeding/probe.ts: seeding modules must not runtime-re-export from data/ or types/: @/data/paletteRecommenderOptions",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        'import { selectCoachSilhouettes } from "@/data/garmentCoaching";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables"; import { selectCoachSilhouettes } from "@/data/garmentCoaching";',
+          "const loadCoaching = () => import(`@/data/garmentCoaching`);",
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { computeStarterCounts } from "@/lib/seeding";',
+          'import { computeStarterCounts as fromPipeline } from "./pipeline";',
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { allocateWardrobeColors } from "@/lib/styleCoach";',
+          'import { computeStarterCounts as fromBareDot } from ".";',
+          "const loadDynamic = (path: string) => import(path);",
+          'const loadGlob = () => import.meta.glob("./*.ts");',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: ./pipeline",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: @/data/starterCapsule",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: @/lib/styleCoach",
+      "lib/seeding/scheduleSizing.ts: internal seeding modules must not import or re-export the seeding façade: .",
+      "lib/seeding/scheduleSizing.ts: seeding modules must not use non-static dynamic import(): import(path)",
+      'lib/seeding/scheduleSizing.ts: seeding modules must not use import.meta.glob(): import.meta.glob("./*.ts")',
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./scheduleSizing",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: @/data/scheduleSizingTables",
     ]);
 
     const violations: string[] = [];

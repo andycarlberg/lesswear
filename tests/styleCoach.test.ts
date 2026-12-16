@@ -18,7 +18,7 @@ import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
   computeScheduleDemand,
   type FunctionalScheduleDemand,
-} from "../src/lib/scheduleSizing";
+} from "../src/lib/seeding";
 import {
   allocateWardrobeColors,
   type CoachSlotRequest,

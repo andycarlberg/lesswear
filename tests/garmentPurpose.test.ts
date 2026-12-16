@@ -9,7 +9,7 @@ import {
   formatGarmentDressTiers,
   getGarmentDressTiers,
 } from "@/lib/garmentPurpose";
-import { computeStarterCounts } from "@/lib/scheduleSizing";
+import { computeStarterCounts } from "@/lib/seeding";
 import {
   DRESS_TIERS,
   type DressTier,

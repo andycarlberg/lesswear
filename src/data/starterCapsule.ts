@@ -1,7 +1,4 @@
-import {
-  computeScheduleDemand,
-  computeStarterCounts,
-} from "../lib/scheduleSizing";
+import { computeScheduleDemand, computeStarterCounts } from "../lib/seeding";
 import {
   allocateWardrobeColors,
   type CoachSlotRequest,

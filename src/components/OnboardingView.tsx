@@ -18,10 +18,7 @@ import {
   saveOnboardingDraft,
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
-import {
-  hasActiveRoutineTier,
-  summarizeStarterCapsule,
-} from "@/lib/scheduleSizing";
+import { hasActiveRoutineTier, summarizeStarterCapsule } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import {
   getPreviewGarmentTypes,
