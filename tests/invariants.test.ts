@@ -797,9 +797,16 @@ describe("domain invariants", () => {
     expect(CORE_BOTTOM_GARMENT_TYPES).toEqual(new Set(CORE_BOTTOM_TYPES));
 
     // garmentMaterials finish tables & shoppability lookup alignment
-    expect(Object.keys(FINISH_ORDER_BY_GARMENT_TYPE).sort()).toEqual(
-      [...FOOTWEAR_TYPES].sort(),
-    );
+    const finishOrderKeys = Object.keys(FINISH_ORDER_BY_GARMENT_TYPE).sort();
+    const expectedFootwearKeys = [...FOOTWEAR_TYPES].sort();
+    if (
+      finishOrderKeys.length !== expectedFootwearKeys.length ||
+      finishOrderKeys.some((key, idx) => key !== expectedFootwearKeys[idx])
+    ) {
+      violations.push(
+        `FINISH_ORDER_BY_GARMENT_TYPE: key set [${finishOrderKeys.join(", ")}] does not match FOOTWEAR_TYPES [${expectedFootwearKeys.join(", ")}]`,
+      );
+    }
     for (const [garmentType, finishOrder] of Object.entries(
       FINISH_ORDER_BY_GARMENT_TYPE,
     )) {
@@ -858,7 +865,15 @@ describe("domain invariants", () => {
           `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: textile-only swatch must be in FOOTWEAR_FIRST_FORBIDDEN_NAMES`,
         );
       }
-      expect(getSwatchFinishAffinities(swatchName)).toEqual(affinities);
+      const resolvedAffinities = getSwatchFinishAffinities(swatchName);
+      if (
+        resolvedAffinities.length !== affinities.length ||
+        resolvedAffinities.some((finish, idx) => finish !== affinities[idx])
+      ) {
+        violations.push(
+          `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: getSwatchFinishAffinities returned [${resolvedAffinities.join(", ")}], expected [${affinities.join(", ")}]`,
+        );
+      }
     }
 
     expect(getSwatchFinishAffinities("__proto__")).toEqual([]);
@@ -876,9 +891,7 @@ describe("domain invariants", () => {
       for (const garmentType of GARMENT_TYPES) {
         const expectedAllowed =
           !MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES.has(swatchName) ||
-          (swatchName === "Light Gray" &&
-            (FINISH_ORDER_BY_GARMENT_TYPE[garmentType]?.includes("textile") ??
-              false));
+          (swatchName === "Light Gray" && garmentType === "sneakers");
         if (
           isFootwearLeadAllowed(swatchName, garmentType) !== expectedAllowed
         ) {
@@ -912,9 +925,16 @@ describe("domain invariants", () => {
         );
         continue;
       }
-      expect(Object.keys(familyTiers).sort()).toEqual(
-        [...expectedAccentFamilies].sort(),
-      );
+      const familyTierKeys = Object.keys(familyTiers).sort();
+      const expectedFamilyKeys = [...expectedAccentFamilies].sort();
+      if (
+        familyTierKeys.length !== expectedFamilyKeys.length ||
+        familyTierKeys.some((key, idx) => key !== expectedFamilyKeys[idx])
+      ) {
+        violations.push(
+          `ACCENT_HUE_FIT_TIER_BY_TYPE[${garmentType}]: key set [${familyTierKeys.join(", ")}] does not match AccentHueFamily [${expectedFamilyKeys.join(", ")}]`,
+        );
+      }
       for (const family of expectedAccentFamilies) {
         const tier = familyTiers[family];
         if (!validAccentFitTiers.has(tier)) {
@@ -11879,6 +11899,7 @@ function collectSeedingBoundaryViolations(
     const inData = isWithinOrEqualDir(resolvedTarget, dataDir);
     const inSeeding = isWithinOrEqualDir(resolvedTarget, seedingDir);
     const inLib = isWithinOrEqualDir(resolvedTarget, join(SRC_DIR, "lib"));
+    const inTypes = isWithinOrEqualDir(resolvedTarget, join(SRC_DIR, "types"));
     const dataSubpath = inData
       ? normalizeTsSubpath(resolvedTarget, dataDir)
       : null;
@@ -12033,7 +12054,8 @@ function collectSeedingBoundaryViolations(
       } else if (
         (inData && !allowedDataSubpath) ||
         (inLib && !inSeeding && !allowedLibSubpath) ||
-        (inSeeding && !allowedSeedingSubpath)
+        (inSeeding && !allowedSeedingSubpath) ||
+        (!inData && !inLib && !inSeeding && !inTypes)
       ) {
         violations.push(
           `${relFile}: Stage 3 ${sourceSubpath} must not import or re-export module outside Stage 3 allowlist: ${specifier}`,
@@ -12876,6 +12898,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { computeScheduleDemand } from "./scheduleSizing";',
           'import { hexToOklch } from "@/lib/color";',
           'import { saveAppState } from "@/lib/storage";',
+          'import { App } from "@/App";',
         ].join("\n"),
         SEEDING_DIR,
         DATA_DIR,
@@ -12888,6 +12911,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/color",
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/App",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -12899,6 +12923,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { computeScheduleDemand } from "./scheduleSizing";',
           'import { saveAppState } from "@/lib/storage";',
           'import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";',
+          'import { App } from "@/App";',
         ].join("\n"),
         SEEDING_DIR,
         DATA_DIR,
@@ -12909,6 +12934,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/paletteTuning",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/App",
     ]);
 
     const violations: string[] = [];
