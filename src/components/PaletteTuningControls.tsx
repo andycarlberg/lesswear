@@ -1,17 +1,21 @@
-import {
-  COLOR_APPETITE_OPTIONS,
-  type RecommenderOption,
-} from "@/lib/paletteRecommender";
+import { COLOR_APPETITE_OPTION_BY_VALUE } from "@/data/paletteRecommenderOptions";
 import {
   PALETTE_HARMONY_OPTIONS,
   PALETTE_VIBRANCY_OPTIONS,
 } from "@/lib/paletteTuning";
+import { type SelectionOption, toOptionList } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
-import type {
-  ColorAppetite,
-  PaletteHarmony,
-  PaletteVibrancy,
+import {
+  COLOR_APPETITES,
+  type ColorAppetite,
+  type PaletteHarmony,
+  type PaletteVibrancy,
 } from "@/types/wardrobe";
+
+const COLOR_APPETITE_OPTIONS = toOptionList(
+  COLOR_APPETITES,
+  COLOR_APPETITE_OPTION_BY_VALUE,
+);
 
 export interface PaletteTuningControlsProps {
   colorAppetite: ColorAppetite;
@@ -28,7 +32,7 @@ export interface PaletteTuningControlsProps {
 interface TuningFieldsetProps<T extends string> {
   legend: string;
   description?: string | undefined;
-  options: readonly RecommenderOption<T>[];
+  options: readonly SelectionOption<T>[];
   selectedValue: T;
   surface: "canvas" | "surface";
   onSelect: (value: T) => void;

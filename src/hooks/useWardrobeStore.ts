@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useReducer } from "react";
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
   buildStarterCapsule,
   planRoutineSync,
   resolveGeneratedNotes,
 } from "@/data/starterCapsule";
-import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import {
   clearSavedAppState,
   createDefaultState,

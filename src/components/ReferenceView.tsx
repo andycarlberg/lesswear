@@ -39,19 +39,17 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { PALETTES, resolvePalette } from "@/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
 import { findOffPaletteItems, planNeedRecolor } from "@/lib/paletteCohesion";
-import { recommendPalette } from "@/lib/paletteRecommender";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
-import {
-  DEFAULT_STARTER_ROUTINE,
-  hasActiveRoutineTier,
-} from "@/lib/scheduleSizing";
+import { hasActiveRoutineTier } from "@/lib/scheduleSizing";
 import { planSeedDrift } from "@/lib/seedDrift";
+import { recommendPalette } from "@/lib/seeding";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
 import { cn } from "@/lib/utils";

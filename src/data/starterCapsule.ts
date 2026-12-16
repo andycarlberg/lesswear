@@ -1,7 +1,6 @@
 import {
   computeScheduleDemand,
   computeStarterCounts,
-  DEFAULT_STARTER_ROUTINE,
 } from "../lib/scheduleSizing";
 import {
   allocateWardrobeColors,
@@ -41,6 +40,7 @@ import {
   type MaterialFinish,
 } from "./garmentMaterials";
 import { DEFAULT_COLOR_APPETITE, resolvePalette } from "./palettes";
+import { DEFAULT_STARTER_ROUTINE } from "./routineOptions";
 
 export { MAX_VIVID_ITEMS, VIVID_ELIGIBLE_GARMENT_TYPES };
 

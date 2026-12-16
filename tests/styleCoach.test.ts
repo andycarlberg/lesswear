@@ -9,6 +9,7 @@ import {
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
 import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import {
   buildStarterCapsule,
   planRoutineSync,
@@ -16,7 +17,6 @@ import {
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
   computeScheduleDemand,
-  DEFAULT_STARTER_ROUTINE,
   type FunctionalScheduleDemand,
 } from "../src/lib/scheduleSizing";
 import {
