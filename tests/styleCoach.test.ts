@@ -13,7 +13,7 @@ import {
   buildStarterCapsule,
   planRoutineSync,
 } from "../src/data/starterCapsule";
-import { hexToOklab, oklabDistance } from "../src/lib/color";
+import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
   computeScheduleDemand,
   DEFAULT_STARTER_ROUTINE,
@@ -522,20 +522,20 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
-          "crewneck-tee(Y):Slate Blue",
-          "crewneck-tee(Y):Dusty Blue",
-          "long-sleeve-tee(C):Taupe",
+          "crewneck-tee(Y):Sage",
+          "crewneck-tee(Y):Taupe",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Soft White",
           "henley(C):Plum",
           "ocbd(Y):Dusty Blue",
           "ocbd(Y):Soft White",
           "ocbd(Y):Plum",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Teal",
-          "short-sleeve-shirt(W):Charcoal",
+          "short-sleeve-shirt(W):Light Gray",
           "short-sleeve-shirt(W):Dusty Teal",
-          "polo(W):Sage",
+          "polo(W):Dusty Blue",
           "polo(W):Dusty Teal",
           "dress-shirt(Y):Soft White",
         ],
@@ -555,13 +555,13 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Sage",
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "quarter-zip(C):Dusty Teal",
           "overshirt(C):Sage",
           "blazer(Y):Slate Blue",
           "suit(Y):Charcoal",
-          "jacket(Y):Light Gray",
+          "jacket(Y):Slate Blue",
           "coat(C):Charcoal",
         ],
         Shoes: [
@@ -591,14 +591,14 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Dusty Blue",
           "crewneck-tee(Y):Light Gray",
-          "crewneck-tee(Y):Taupe",
           "crewneck-tee(Y):Slate Blue",
+          "crewneck-tee(Y):Charcoal",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Dusty Blue",
           "ocbd(Y):Soft White",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Teal",
-          "short-sleeve-shirt(W):Charcoal",
+          "short-sleeve-shirt(W):Soft White",
           "short-sleeve-shirt(W):Dusty Teal",
           "polo(W):Sage",
         ],
@@ -647,8 +647,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expected: {
         "Base Tops": [
           "crewneck-tee(Y):Cream",
-          "crewneck-tee(Y):Khaki",
-          "crewneck-tee(Y):Dark Indigo",
+          "crewneck-tee(Y):Olive",
+          "crewneck-tee(Y):Taupe",
           "crewneck-tee(Y):Chocolate Brown",
           "long-sleeve-tee(C):Forest Green",
           "henley(C):Deep Teal",
@@ -659,7 +659,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Deep Teal",
           "short-sleeve-shirt(W):Chambray Blue",
           "short-sleeve-shirt(W):Rust",
-          "polo(W):Olive",
+          "polo(W):Khaki",
           "polo(W):Rust",
           "dress-shirt(Y):Cream",
         ],
@@ -679,7 +679,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Taupe",
+          "hoodie(C):Khaki",
           "sweater(C):Rust",
           "quarter-zip(C):Burgundy",
           "overshirt(C):Olive",
@@ -825,17 +825,17 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Pine Green",
+          "crewneck-tee(Y):Olive",
           "crewneck-tee(Y):Charcoal",
-          "crewneck-tee(Y):Light Blue",
           "long-sleeve-tee(C):Olive",
-          "long-sleeve-tee(C):Stone",
+          "long-sleeve-tee(C):Pine Green",
           "tank-top(W):Soft White",
-          "tank-top(W):Navy",
+          "tank-top(W):Light Blue",
           "knit-top(Y):Slate Blue",
           "knit-top(Y):Burgundy",
           "button-down(Y):Light Blue",
           "button-down(Y):Soft White",
-          "turtleneck(C):Light Blue",
+          "turtleneck(C):Stone",
         ],
         Bottoms: [
           "jeans(Y):Navy",
@@ -849,7 +849,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Olive",
+          "hoodie(C):Light Blue",
           "sweater(C):Burgundy",
           "cardigan(C):Stone",
           "blazer(Y):Navy",
@@ -883,13 +883,13 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Crisp White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Black",
-          "crewneck-tee(Y):Navy",
+          "crewneck-tee(Y):Charcoal",
           "long-sleeve-tee(C):Light Blue",
           "henley(C):Light Gray",
           "ocbd(Y):Light Blue",
           "ocbd(Y):Crisp White",
           "ocbd(Y):Pewter",
-          "ocbd(Y):Charcoal",
+          "ocbd(Y):Light Gray",
           "flannel(C):Burgundy",
           "flannel(C):Emerald",
           "short-sleeve-shirt(W):Emerald",
@@ -915,7 +915,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Pewter",
+          "hoodie(C):Light Gray",
           "sweater(C):Emerald",
           "quarter-zip(C):Royal Blue",
           "overshirt(C):Slate Blue",
@@ -947,14 +947,14 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Stone",
+          "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Navy",
-          "crewneck-tee(Y):Pewter",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Crimson",
           "ocbd(Y):Soft White",
           "flannel(C):Crimson",
-          "flannel(C):Stone",
-          "short-sleeve-shirt(W):Charcoal",
+          "flannel(C):Pewter",
+          "short-sleeve-shirt(W):Pewter",
           "short-sleeve-shirt(W):Stone",
           "polo(W):Pewter",
         ],
@@ -972,10 +972,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Stone",
+          "hoodie(C):Pewter",
           "sweater(C):Electric Blue",
           "quarter-zip(C):Crimson",
-          "overshirt(C):Pewter",
+          "overshirt(C):Stone",
           "blazer(Y):Navy",
           "jacket(Y):Pewter",
           "coat(C):Navy",
@@ -1597,6 +1597,208 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       expect(withLounge.map((swatch) => swatch.name)).toEqual(
         withoutLounge.map((swatch) => swatch.name),
       );
+    });
+
+    it("keeps every non-lounge garment identical when lounge-bottom count changes from 2 to 6", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const nonLoungeSlots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "chinos",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        { garmentType: "coat", season: "Cold", ordinal: 0, poolId: null },
+        {
+          garmentType: "jacket",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        { garmentType: "overshirt", season: "Cold", ordinal: 0, poolId: null },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 1,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 2,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 3,
+          poolId: null,
+        },
+        {
+          garmentType: "short-sleeve-shirt",
+          season: "Warm",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "sweater",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "sneakers",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+      ];
+      const makeLounge = (count: number): CoachSlotRequest[] =>
+        Array.from({ length: count }, (_, idx) => ({
+          garmentType:
+            idx % 2 === 0 ? ("joggers" as const) : ("lounge-shorts" as const),
+          season: idx % 2 === 0 ? ("Cold" as const) : ("Warm" as const),
+          ordinal: Math.floor(idx / 2),
+          poolId: null,
+        }));
+
+      const slots2 = [...nonLoungeSlots, ...makeLounge(2)];
+      const slots6 = [...nonLoungeSlots, ...makeLounge(6)];
+
+      const colors2 = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots2,
+      })
+        .slice(0, nonLoungeSlots.length)
+        .map((s) => s.name);
+
+      const colors6 = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots6,
+      })
+        .slice(0, nonLoungeSlots.length)
+        .map((s) => s.name);
+
+      expect(colors6).toEqual(colors2);
+    });
+  });
+
+  describe("tiered Pass 4B guardrails", () => {
+    it("prefers an unused canonical neutral over niche even when zoneAndConc penalizes the canonical", () => {
+      const palette = resolvePalette("light-cool", "minimal", {
+        vibrancy: "pastel",
+        harmony: "tonal",
+      });
+      const locked = [
+        makeLockedItem("light-cool", "polo", "Charcoal", "Warm"),
+        makeLockedItem("light-cool", "crewneck-tee", "Taupe", "Year-Round"),
+        makeLockedItem("light-cool", "long-sleeve-tee", "Taupe", "Cold"),
+        makeLockedItem("light-cool", "ocbd", "Taupe", "Year-Round"),
+      ];
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: OFFICE_BIZ_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: [
+          { garmentType: "polo", season: "Warm", ordinal: 1, poolId: null },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Dark Brown");
+    });
+
+    it("repeats a canonical neutral on crewneck-tee once distinct canonicals are exhausted rather than picking niche", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const canonicalTeeSwatches = palette.swatches.filter(
+        (s) =>
+          s.role !== "accent" &&
+          evaluateShoppability("crewneck-tee", s, 2).tier !== "niche" &&
+          evaluateShoppability("crewneck-tee", s, 2).tier !== "forbidden",
+      );
+      const locked = canonicalTeeSwatches.map((s, idx) => ({
+        ...makeLockedItem("light-cool", "crewneck-tee", s.name, "Year-Round"),
+        id: `locked-tee-${idx}`,
+      }));
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "crewneck-tee",
+            season: "Year-Round",
+            ordinal: canonicalTeeSwatches.length,
+            poolId: null,
+          },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Dark Brown");
+    });
+
+    it("avoids jacket's exact swatch on overshirt when another canonical neutral exists", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const locked = [
+        makeLockedItem("light-cool", "jacket", "Sage", "Year-Round"),
+        makeLockedItem("light-cool", "coat", "Charcoal", "Cold"),
+      ];
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "overshirt",
+            season: "Cold",
+            ordinal: 0,
+            poolId: null,
+          },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Sage");
+    });
+
+    it("avoids deep neutrals (OKLab L < 0.48) on Warm short-sleeve-shirt when lighter canonical neutrals exist", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "short-sleeve-shirt",
+            season: "Warm",
+            ordinal: 0,
+            poolId: null,
+          },
+        ],
+      });
+      const oklch = placed[0] ? hexToOklch(placed[0].hex) : null;
+      expect(placed[0]?.name).not.toBe("Charcoal");
+      expect(oklch === null || oklch.L >= 0.48).toBe(true);
     });
   });
 });

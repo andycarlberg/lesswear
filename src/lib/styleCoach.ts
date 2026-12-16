@@ -233,6 +233,12 @@ const PASS_3_ORDERED_TYPES: readonly GarmentType[] = [
   "short-sleeve-shirt",
 ];
 
+const PASS_4B_EXEMPT_UTILITY_TOP_TYPES: ReadonlySet<GarmentType> = new Set([
+  "crewneck-tee",
+  "long-sleeve-tee",
+  "tank-top",
+]);
+
 const PASS_4B_ORDERED_TYPES: readonly GarmentType[] = [
   "overshirt",
   "sweater",
@@ -697,6 +703,7 @@ function computeCoWearContrastScore(
 
   for (const entry of ledger.placed) {
     if (
+      LOUNGE_BOTTOM_TYPES.has(entry.garmentType) ||
       entry.oklch === null ||
       !seasonsOverlap(slot.season, entry.season) ||
       !areZonesCoWearable(slot.garmentType, entry.garmentType)
@@ -744,7 +751,10 @@ function computeSandwichScore(
     return 0;
   }
 
-  const bottoms = ledger.placed.filter((entry) => entry.zone === "bottom");
+  const bottoms = ledger.placed.filter(
+    (entry) =>
+      entry.zone === "bottom" && !LOUNGE_BOTTOM_TYPES.has(entry.garmentType),
+  );
   if (bottoms.length === 0) {
     return 0;
   }
@@ -854,6 +864,7 @@ interface ScoreSlotOptions {
   readonly forceAccentOnly?: boolean | undefined;
   readonly unusedAccentsOnly?: boolean | undefined;
   readonly accentUsagePenalty?: number | undefined;
+  readonly usePass4BTiers?: boolean | undefined;
   readonly swatchIndex: number;
 }
 
@@ -974,8 +985,10 @@ function isSwatchFeasibleForSlot(
     if (options.unusedAccentsOnly === true) {
       const normalizedSwatchHex = normalizeHex(swatch.hex);
       if (
-        ledger.placed.some((entry) =>
-          isSamePlacedColor(normalizedSwatchHex, entry),
+        ledger.placed.some(
+          (entry) =>
+            !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+            isSamePlacedColor(normalizedSwatchHex, entry),
         )
       ) {
         return false;
@@ -1072,7 +1085,7 @@ function scoreSwatchForSlot(
   // want depth.
   if (
     slot.season === "Warm" &&
-    swatch.role === "accent" &&
+    (swatch.role === "accent" || options.usePass4BTiers === true) &&
     swatchOklch !== null &&
     swatchOklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
   ) {
@@ -1277,8 +1290,10 @@ function scoreSwatchForSlot(
     options.accentUsagePenalty !== undefined &&
     options.accentUsagePenalty > 0
   ) {
-    const accentUsageCount = ledger.placed.filter((entry) =>
-      isSamePlacedColor(normalizedHex, entry),
+    const accentUsageCount = ledger.placed.filter(
+      (entry) =>
+        !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+        isSamePlacedColor(normalizedHex, entry),
     ).length;
     score -= accentUsageCount * options.accentUsagePenalty;
   }
@@ -1286,11 +1301,112 @@ function scoreSwatchForSlot(
   return score - options.swatchIndex * 0.001;
 }
 
+function narrowCandidates<T>(
+  pool: readonly T[],
+  predicate: (candidate: T) => boolean,
+): readonly T[] {
+  const next = pool.filter(predicate);
+  return next.length > 0 ? next : pool;
+}
+
 function pickBestSwatchForSlot(
   ledger: RackLedger,
   slot: CoachSlotRequest,
   options: Omit<ScoreSlotOptions, "swatchIndex">,
 ): ColorSwatch | null {
+  if (options.usePass4BTiers === true) {
+    interface Pass4BCandidate {
+      readonly swatch: ColorSwatch;
+      readonly index: number;
+      readonly tier: ReturnType<typeof evaluateShoppability>["tier"];
+    }
+    let pool: readonly Pass4BCandidate[] = ledger.palette.swatches
+      .map((swatch, index) => ({
+        swatch,
+        index,
+        tier: evaluateShoppability(slot.garmentType, swatch, slot.ordinal).tier,
+      }))
+      .filter(({ swatch, index }) =>
+        isSwatchFeasibleForSlot(ledger, slot, swatch, {
+          ...options,
+          swatchIndex: index,
+        }),
+      );
+
+    if (pool.length === 0) {
+      return null;
+    }
+
+    const effectiveSameCount = (swatchName: string): number =>
+      Math.max(
+        ledger.typeColorCounts.get(slot.garmentType)?.get(swatchName) ?? 0,
+        countSameFocalPoolColor(ledger, slot, swatchName),
+      );
+
+    if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.has(slot.garmentType)) {
+      pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+      pool = narrowCandidates(
+        pool,
+        (c) => effectiveSameCount(c.swatch.name) === 0,
+      );
+    } else {
+      pool = narrowCandidates(
+        pool,
+        (c) => effectiveSameCount(c.swatch.name) === 0,
+      );
+      pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+    }
+
+    if (isFocalSiblingType(slot.garmentType)) {
+      pool = narrowCandidates(
+        pool,
+        (c) => !hasNearDuplicateFocalSibling(ledger, slot, c.swatch),
+      );
+    }
+
+    if (slot.garmentType === "overshirt") {
+      pool = narrowCandidates(
+        pool,
+        (c) =>
+          !ledger.placed.some(
+            (entry) =>
+              entry.garmentType === "jacket" &&
+              isSamePlacedColor(normalizeHex(c.swatch.hex), entry),
+          ),
+      );
+    }
+
+    if (slot.season === "Warm") {
+      pool = narrowCandidates(pool, (c) => {
+        const oklch =
+          ledger.swatchOklchByHex.get(normalizeHex(c.swatch.hex)) ??
+          hexToOklch(c.swatch.hex);
+        return (
+          oklch === null || oklch.L >= WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
+        );
+      });
+    }
+
+    let bestSwatch: ColorSwatch | null = null;
+    let bestScore = Number.NEGATIVE_INFINITY;
+    for (const candidate of pool) {
+      const candidateScore = scoreSwatchForSlot(
+        ledger,
+        slot,
+        candidate.swatch,
+        {
+          ...options,
+          swatchIndex: candidate.index,
+        },
+      );
+      if (candidateScore > bestScore) {
+        bestScore = candidateScore;
+        bestSwatch = candidate.swatch;
+      }
+    }
+    return bestSwatch;
+  }
+
   let bestSwatch: ColorSwatch | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
 
@@ -1435,6 +1551,7 @@ function allocateSlotIndices(
   allowAccents: boolean,
   allowAccentFallback: boolean,
   results: (ColorSwatch | undefined)[],
+  usePass4BTiers = false,
 ): void {
   for (const slotIndex of indices) {
     if (results[slotIndex] !== undefined) {
@@ -1452,9 +1569,15 @@ function allocateSlotIndices(
       commitSlotAllocation(ledger, slotIndex, slot, loungeChoice, results);
       continue;
     }
-    let chosen = pickBestSwatchForSlot(ledger, slot, { allowAccents });
+    let chosen = pickBestSwatchForSlot(ledger, slot, {
+      allowAccents,
+      usePass4BTiers,
+    });
     if (chosen === null && !allowAccents && allowAccentFallback) {
-      chosen = pickBestSwatchForSlot(ledger, slot, { allowAccents: true });
+      chosen = pickBestSwatchForSlot(ledger, slot, {
+        allowAccents: true,
+        usePass4BTiers,
+      });
     }
     if (chosen === null) {
       chosen = pickFallbackSwatch(ledger, slot);
@@ -1676,8 +1799,10 @@ export function allocateWardrobeColors(
       const remainingBudget = accentBudget - accentsAssigned;
       const unusedActiveAccentCount = activeAccents.filter(
         (accent) =>
-          !ledger.placed.some((entry) =>
-            isSamePlacedColor(normalizeHex(accent.hex), entry),
+          !ledger.placed.some(
+            (entry) =>
+              !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+              isSamePlacedColor(normalizeHex(accent.hex), entry),
           ),
       ).length;
       const unusedAccentsOnly = unusedActiveAccentCount >= remainingBudget;
@@ -1699,7 +1824,15 @@ export function allocateWardrobeColors(
     const indices = (indicesByType.get(garmentType) ?? []).filter(
       (idx) => results[idx] === undefined,
     );
-    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
+    allocateSlotIndices(
+      ledger,
+      slotsToFill,
+      indices,
+      false,
+      true,
+      results,
+      true,
+    );
   }
 
   // Pass 5: Remaining accessories & evening pieces
@@ -1710,7 +1843,11 @@ export function allocateWardrobeColors(
     for (const idx of indices) {
       const hasUnusedActiveAccent = activeAccents.some((accent) => {
         const accentHex = normalizeHex(accent.hex);
-        return !ledger.placed.some((entry) => entry.colorHex === accentHex);
+        return !ledger.placed.some(
+          (entry) =>
+            !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+            entry.colorHex === accentHex,
+        );
       });
       const allowAccents = PASS_5_ACCENT_ELIGIBLE_TYPES.has(garmentType)
         ? colorAppetite !== "minimal" ||

@@ -312,7 +312,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     // Five unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     unmount();
   });
 
@@ -393,9 +393,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Slate Blue",
-        colorHex: hexFor("Slate Blue"),
-        title: "Slate Blue Crewneck Tee",
+        colorName: "Charcoal",
+        colorHex: hexFor("Charcoal"),
+        title: "Charcoal Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -490,7 +490,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Slate Blue"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Charcoal"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
@@ -537,7 +537,7 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Burgundy Flannel Shirt",
       ],
       [
-        "starter-light-cool-base-tops-short-sleeve-shirt-2",
+        "starter-light-cool-base-tops-short-sleeve-shirt",
         "Dusty Teal",
         "Dusty Teal Short-Sleeve Shirt",
       ],
@@ -549,8 +549,8 @@ describe("ReferenceView seed-drift disclosure", () => {
       ],
       [
         "starter-light-cool-base-tops-crewneck-tee-4",
-        "Slate Blue",
-        "Slate Blue Crewneck Tee",
+        "Charcoal",
+        "Charcoal Crewneck Tee",
       ],
       ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [

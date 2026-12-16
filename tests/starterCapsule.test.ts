@@ -605,19 +605,19 @@ describe("schedule-driven starter sizing", () => {
       "Light Blue",
       "Slate Blue",
       "Burgundy",
-      "Stone",
       "Olive",
+      "Stone",
       "Pine Green",
       "Charcoal",
       "Navy",
-      "Dark Brown",
+      "Light Blue",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      10,
+      9,
     );
-    expect(tees[10]?.colorName).toBe("Light Blue");
-    expect(tees[11]?.colorName).toBe("Stone");
-    expect(tees[11]?.title).toBe("Stone Crewneck Tee");
+    expect(tees[10]?.colorName).toBe("Olive");
+    expect(tees[11]?.colorName).toBe("Soft White");
+    expect(tees[11]?.title).toBe("Soft White Crewneck Tee");
     expect(tees[11]?.id).not.toBe(tees[0]?.id);
   });
 
@@ -1230,7 +1230,7 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(restoredTees).toHaveLength(1);
-    expect(restoredTees[0]?.colorName).toBe("Soft White");
+    expect(restoredTees[0]?.colorName).toBe("Olive");
 
     // Symmetric case: Soft White retained -> restoring adds Light Blue
     const warmWithWhiteOwned = seededWarm.map((item) =>
@@ -1252,7 +1252,7 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(addedAfterWhite).toHaveLength(1);
-    expect(addedAfterWhite[0]?.colorName).toBe("Light Blue");
+    expect(addedAfterWhite[0]?.colorName).toBe("Olive");
 
     // Pooled case: cold-casual-tops keeps Burgundy long-sleeve-tee + Burgundy henley, then grows back -> adds Soft White long-sleeve-tee
     const nineDayCold: StarterRoutine = {
@@ -1502,7 +1502,7 @@ describe("schedule-driven starter sizing", () => {
     // #80 accent refit: Plum is a niche hue-family fit for warm collared
     // shirts, so the first slot defers to a neutral (Charcoal) and the accent
     // budget flows to the non-deep Dusty Teal instead.
-    expect(warmCollaredColors).toEqual(["Charcoal", "Dusty Teal", "Taupe"]);
+    expect(warmCollaredColors).toEqual(["Dusty Blue", "Dusty Teal", "Sage"]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
@@ -1706,7 +1706,7 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(tees.length).toBe(8);
     expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
-      8,
+      7,
     );
 
     const bottoms = vividRichItems.filter(
