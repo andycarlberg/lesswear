@@ -11,6 +11,7 @@ import {
   within,
 } from "@testing-library/react";
 import { createElement, useState } from "react";
+import { parseSync } from "vite";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { GarmentIllustration } from "../src/components/GarmentIllustration";
@@ -10574,89 +10575,30 @@ function decodeMaskedText(
   });
 }
 
-function stripTypeAndInterfaceDeclarations(masked: string): string {
-  const chars = [...masked];
-  const declPattern =
-    /(?:^|\n)[ \t]*(?:export[ \t]+)?(interface|type)[ \t]+[A-Za-z_$][\w$]*\b/g;
-
-  for (const match of masked.matchAll(declPattern)) {
-    const kind = match[1];
-    const startOffset = match.index + (match[0].startsWith("\n") ? 1 : 0);
-    let cursor = match.index + match[0].length;
-    let braceDepth = 0;
-    let parenDepth = 0;
-    let bracketDepth = 0;
-    let seenBodyDelimiter = false;
-
-    if (kind === "interface") {
-      while (cursor < chars.length && chars[cursor] !== "{") {
-        cursor += 1;
-      }
-      if (cursor >= chars.length) {
-        continue;
-      }
-      braceDepth = 1;
-      cursor += 1;
-      while (cursor < chars.length && braceDepth > 0) {
-        if (chars[cursor] === "{") braceDepth += 1;
-        else if (chars[cursor] === "}") braceDepth -= 1;
-        cursor += 1;
-      }
-    } else {
-      while (cursor < chars.length) {
-        const ch = chars[cursor];
-        if (ch === "=" && chars[cursor + 1] !== ">") {
-          seenBodyDelimiter = true;
-          cursor += 1;
-          break;
-        }
-        if (ch === ";" || ch === "\n") {
-          break;
-        }
-        cursor += 1;
-      }
-      if (!seenBodyDelimiter) {
-        continue;
-      }
-      while (cursor < chars.length) {
-        const ch = chars[cursor];
-        if (ch === "{") braceDepth += 1;
-        else if (ch === "}") {
-          braceDepth = Math.max(0, braceDepth - 1);
-          if (
-            braceDepth === 0 &&
-            parenDepth === 0 &&
-            bracketDepth === 0 &&
-            (chars[cursor + 1] === "\n" || cursor + 1 >= chars.length)
-          ) {
-            cursor += 1;
-            break;
-          }
-        } else if (ch === "(") parenDepth += 1;
-        else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
-        else if (ch === "[") bracketDepth += 1;
-        else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
-        else if (
-          ch === ";" &&
-          braceDepth === 0 &&
-          parenDepth === 0 &&
-          bracketDepth === 0
-        ) {
-          cursor += 1;
-          break;
-        }
-        cursor += 1;
-      }
+function hasArrowFunctionNode(filename: string, rawSource: string): boolean {
+  const { program } = parseSync(filename, rawSource);
+  let found = false;
+  const visit = (node: unknown): void => {
+    if (found || node === null || typeof node !== "object") {
+      return;
     }
-
-    for (let i = startOffset; i < cursor && i < chars.length; i += 1) {
-      if (chars[i] !== "\n") {
-        chars[i] = " ";
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        visit(item);
       }
+      return;
     }
-  }
-
-  return chars.join("");
+    const record = node as Record<string, unknown>;
+    if (record.type === "ArrowFunctionExpression") {
+      found = true;
+      return;
+    }
+    for (const value of Object.values(record)) {
+      visit(value);
+    }
+  };
+  visit(program);
+  return found;
 }
 
 function isTypeOnlyModuleStatement(statement: string): boolean {
@@ -10772,7 +10714,6 @@ function collectPurifiedDataViolations(
   const violations: string[] = [];
   const maskedResult = maskCommentsAndStrings(rawSource);
   const { masked } = maskedResult;
-  const runtimeCode = stripTypeAndInterfaceDeclarations(masked);
 
   if (/\bimport\s*\(/.test(masked)) {
     violations.push(`${relPath}: must not use dynamic import()`);
@@ -10827,7 +10768,7 @@ function collectPurifiedDataViolations(
   } else if (/\bclass\b/.test(masked)) {
     violations.push(`${relPath}: must not declare classes`);
   }
-  if (/=>/.test(runtimeCode)) {
+  if (hasArrowFunctionNode(relPath, rawSource)) {
     violations.push(`${relPath}: must not contain arrow functions`);
   }
   if (/\bexport\s+(?:let|var)\b/.test(masked)) {
@@ -11295,6 +11236,7 @@ describe("seed drift disclosure boundaries (#63)", () => {
         [
           'import type { SwatchId } from "./swatchCatalog";',
           "export type Formatter = (value: string) => string;",
+          "export const EMPTY: Record<string, (value: string) => string> = {};",
           'export const HINT = "Dual-function class";',
           "export const DYNAMIC_HINT = \"import('./palettes')\";",
           "export const TEMPLATE_HINT = `\nimport { x } from '../lib/scheduleSizing';\n`;",
