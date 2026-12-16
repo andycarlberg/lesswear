@@ -1,3 +1,4 @@
+import { DRESS_TIER_LABEL_BY_TIER } from "@/data/routineOptions";
 import {
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
@@ -6,13 +7,7 @@ import {
   type WardrobeTrack,
 } from "@/types/wardrobe";
 
-export const DRESS_TIER_LABEL_BY_TIER: Record<DressTier, string> = {
-  lounge: "Lounge",
-  everyday: "Everyday",
-  "smart-casual": "Smart Casual",
-  "business-casual": "Business Casual",
-  formal: "Formal",
-};
+export { DRESS_TIER_LABEL_BY_TIER };
 
 const BASE_GARMENT_DRESS_TIERS: Record<GarmentType, readonly DressTier[]> = {
   // Bottoms

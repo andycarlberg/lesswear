@@ -1,17 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
-  BLACK_WHITE_OPTIONS,
-  COLOR_APPETITE_OPTIONS,
-  EYE_COLOR_OPTIONS,
-  HAIR_COLOR_OPTIONS,
-  SKIN_DEPTH_OPTIONS,
-  UNDERTONE_OPTIONS,
+  BLACK_WHITE_OPTION_BY_VALUE,
+  COLOR_APPETITE_OPTION_BY_VALUE,
+  EYE_COLOR_OPTION_BY_VALUE,
+  HAIR_COLOR_OPTION_BY_VALUE,
+  SKIN_DEPTH_OPTION_BY_VALUE,
+  UNDERTONE_OPTION_BY_VALUE,
 } from "@/data/paletteRecommenderOptions";
 import {
   CLOSE_RUNNER_UP_DELTA,
   deriveColorProfile,
   MAX_RECOMMENDER_SCORE,
   recommendPalette,
+  toOptionList,
 } from "@/lib/seeding";
 import {
   BLACK_WHITE_RESULTS,
@@ -32,12 +33,14 @@ const PALETTE_ID_PATTERN = new RegExp(`\\b(${PALETTE_IDS.join("|")})\\b`);
 
 describe("recommendPalette", () => {
   it("exposes all 6 concrete question option groups with accent-focused appetite copy", () => {
-    expect(SKIN_DEPTH_OPTIONS).toHaveLength(4);
-    expect(HAIR_COLOR_OPTIONS).toHaveLength(5);
-    expect(EYE_COLOR_OPTIONS).toHaveLength(3);
-    expect(UNDERTONE_OPTIONS).toHaveLength(4);
-    expect(BLACK_WHITE_OPTIONS).toHaveLength(3);
-    expect(COLOR_APPETITE_OPTIONS).toEqual([
+    expect(Object.keys(SKIN_DEPTH_OPTION_BY_VALUE)).toHaveLength(4);
+    expect(Object.keys(HAIR_COLOR_OPTION_BY_VALUE)).toHaveLength(5);
+    expect(Object.keys(EYE_COLOR_OPTION_BY_VALUE)).toHaveLength(3);
+    expect(Object.keys(UNDERTONE_OPTION_BY_VALUE)).toHaveLength(4);
+    expect(Object.keys(BLACK_WHITE_OPTION_BY_VALUE)).toHaveLength(3);
+    expect(
+      toOptionList(COLOR_APPETITES, COLOR_APPETITE_OPTION_BY_VALUE),
+    ).toEqual([
       {
         value: "minimal",
         label: "Mostly neutrals",

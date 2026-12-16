@@ -10,140 +10,113 @@ import type {
   SkinDepth,
   Undertone,
 } from "../types/wardrobe";
+import type { OptionCopy } from "./routineOptions";
 
-export interface RecommenderOption<T extends string> {
-  readonly value: T;
-  readonly label: string;
-  readonly hint: string;
-}
-
-export const SKIN_DEPTH_OPTIONS = [
-  {
-    value: "fair",
+export const SKIN_DEPTH_OPTION_BY_VALUE = {
+  fair: {
     label: "Fair / Light",
     hint: "Pale to light ivory or light beige",
   },
-  {
-    value: "light-medium",
+  "light-medium": {
     label: "Light–Medium",
     hint: "Light tan, beige, or light olive",
   },
-  {
-    value: "medium-tan",
+  "medium-tan": {
     label: "Medium–Tan",
     hint: "Golden tan, olive, or light-to-medium brown",
   },
-  {
-    value: "deep",
+  deep: {
     label: "Deep / Dark",
     hint: "Rich brown to deep espresso",
   },
-] as const satisfies readonly RecommenderOption<SkinDepth>[];
+} as const satisfies Readonly<Record<SkinDepth, OptionCopy>>;
 
-export const HAIR_COLOR_OPTIONS = [
-  {
-    value: "blonde-light",
+export const HAIR_COLOR_OPTION_BY_VALUE = {
+  "blonde-light": {
     label: "Blonde / Light brown",
     hint: "Golden, ash, or light brown",
   },
-  {
-    value: "red-auburn",
+  "red-auburn": {
     label: "Red / Auburn / Strawberry",
     hint: "Copper, strawberry blonde, or reddish brown",
   },
-  {
-    value: "medium-brown",
+  "medium-brown": {
     label: "Medium brown",
     hint: "Classic chestnut or neutral mid brown",
   },
-  {
-    value: "dark-black",
+  "dark-black": {
     label: "Dark brown / Black",
     hint: "Deep espresso brown to jet black",
   },
-  {
-    value: "gray-silver",
+  "gray-silver": {
     label: "Gray / Silver / White",
     hint: "Natural silver, salt-and-pepper, or white",
   },
-] as const satisfies readonly RecommenderOption<HairColor>[];
+} as const satisfies Readonly<Record<HairColor, OptionCopy>>;
 
-export const EYE_COLOR_OPTIONS = [
-  {
-    value: "bright-light",
+export const EYE_COLOR_OPTION_BY_VALUE = {
+  "bright-light": {
     label: "Bright / clear light",
     hint: "Vivid blue, green, or bright hazel that clearly stands out",
   },
-  {
-    value: "soft-muted",
+  "soft-muted": {
     label: "Soft / muted light-to-medium",
     hint: "Gray-blue, soft green, muted hazel, or light amber",
   },
-  {
-    value: "dark-brown",
+  "dark-brown": {
     label: "Medium to dark brown / black",
     hint: "Warm brown, espresso, or nearly black",
   },
-] as const satisfies readonly RecommenderOption<EyeColor>[];
+} as const satisfies Readonly<Record<EyeColor, OptionCopy>>;
 
-export const UNDERTONE_OPTIONS = [
-  {
-    value: "cool",
+export const UNDERTONE_OPTION_BY_VALUE = {
+  cool: {
     label: "Silver & cool whites",
     hint: "Silver or steel watches beat gold; cool white or navy looks cleaner than mustard, orange, or camel",
   },
-  {
-    value: "warm",
+  warm: {
     label: "Gold & earthy tones",
     hint: "Gold or brass watches beat silver; cream, olive, or brown looks healthier than stark icy white",
   },
-  {
-    value: "olive",
+  olive: {
     label: "Muted olive / golden-green skin",
     hint: "Skin has a subtle muted green-gold cast; earthy olive, charcoal, or rust beats bright pastels",
   },
-  {
-    value: "neutral",
+  neutral: {
     label: "Either works / not sure",
     hint: "Both silver and gold look fine, and neither crisp white nor cream looks obviously off",
   },
-] as const satisfies readonly RecommenderOption<Undertone>[];
+} as const satisfies Readonly<Record<Undertone, OptionCopy>>;
 
-export const BLACK_WHITE_OPTIONS = [
-  {
-    value: "sharp",
+export const BLACK_WHITE_OPTION_BY_VALUE = {
+  sharp: {
     label: "Sharp & effortless",
     hint: "Pure black and stark optic white flatter me easily",
   },
-  {
-    value: "harsh",
+  harsh: {
     label: "A bit harsh",
     hint: "Softer darks (navy, charcoal, espresso) and off-white/cream look better",
   },
-  {
-    value: "unsure",
+  unsure: {
     label: "Not sure",
     hint: "Haven't noticed a clear difference either way",
   },
-] as const satisfies readonly RecommenderOption<BlackWhiteResult>[];
+} as const satisfies Readonly<Record<BlackWhiteResult, OptionCopy>>;
 
-export const COLOR_APPETITE_OPTIONS = [
-  {
-    value: "minimal",
+export const COLOR_APPETITE_OPTION_BY_VALUE = {
+  minimal: {
     label: "Mostly neutrals",
     hint: "Calm, streamlined closet anchored in neutrals",
   },
-  {
-    value: "balanced",
+  balanced: {
     label: "A few colors",
     hint: "Easy everyday variety—a neutral base balanced with easygoing color",
   },
-  {
-    value: "rich",
+  rich: {
     label: "More color",
     hint: "A fuller color rotation across tops and layers that still mixes cleanly",
   },
-] as const satisfies readonly RecommenderOption<ColorAppetite>[];
+} as const satisfies Readonly<Record<ColorAppetite, OptionCopy>>;
 
 export const TEMPERATURE_PHRASE = {
   cool: "cool undertones",

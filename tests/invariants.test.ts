@@ -36,10 +36,11 @@ import {
   resolvePalette,
 } from "../src/data/palettes";
 import {
+  CLIMATE_OPTION_BY_VALUE,
   DEFAULT_STARTER_ROUTINE,
-  DRESS_TIER_OPTIONS,
-  DRESS_TIER_OPTIONS_BY_TRACK,
-  TIER_COVERAGE_OPTIONS,
+  DRESS_TIER_HINTS_BY_TRACK,
+  DRESS_TIER_LABEL_BY_TIER,
+  TIER_COVERAGE_OPTION_BY_VALUE,
 } from "../src/data/routineOptions";
 import {
   buildStarterCapsule,
@@ -63,7 +64,6 @@ import {
   oklabDistance,
 } from "../src/lib/color";
 import {
-  DRESS_TIER_LABEL_BY_TIER,
   formatGarmentDressTiers,
   getGarmentDressTiers,
 } from "../src/lib/garmentPurpose";
@@ -223,11 +223,13 @@ describe("domain invariants", () => {
     expect(new Set(labels).size).toBe(GARMENT_TYPES.length);
   });
 
-  it("maps DRESS_TIER_OPTIONS cleanly to DRESS_TIERS and keeps VIVID_ELIGIBLE_GARMENT_TYPES valid", () => {
+  it("maps DRESS_TIER_LABEL_BY_TIER cleanly to DRESS_TIERS and keeps VIVID_ELIGIBLE_GARMENT_TYPES valid", () => {
     expect(new Set(DRESS_TIERS).size).toBe(DRESS_TIERS.length);
-    expect(DRESS_TIER_OPTIONS.map((option) => option.value)).toEqual([
-      ...DRESS_TIERS,
+    expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
+    expect(Object.keys(TIER_COVERAGE_OPTION_BY_VALUE)).toEqual([
+      ...TIER_COVERAGES,
     ]);
+    expect(Object.keys(CLIMATE_OPTION_BY_VALUE)).toEqual([...CLIMATES]);
 
     const validGarmentTypes = new Set<string>(GARMENT_TYPES);
     for (const garmentType of VIVID_ELIGIBLE_GARMENT_TYPES) {
@@ -250,13 +252,11 @@ describe("domain invariants", () => {
 
   it("aligns dress tier options, starter templates, and garment pools cleanly across all 3 wardrobe tracks", () => {
     for (const track of WARDROBE_TRACKS) {
-      const tierOptions = DRESS_TIER_OPTIONS_BY_TRACK[track];
-      expect(tierOptions.map((option) => option.value)).toEqual([
-        ...DRESS_TIERS,
-      ]);
-      for (const option of tierOptions) {
-        expect(option.label.trim().length).toBeGreaterThan(0);
-        expect(option.hint.trim().length).toBeGreaterThan(0);
+      const tierHints = DRESS_TIER_HINTS_BY_TRACK[track];
+      expect(Object.keys(tierHints)).toEqual([...DRESS_TIERS]);
+      for (const tier of DRESS_TIERS) {
+        expect(DRESS_TIER_LABEL_BY_TIER[tier].trim().length).toBeGreaterThan(0);
+        expect(tierHints[tier].trim().length).toBeGreaterThan(0);
       }
 
       const templates = getStarterTemplates(track);
@@ -5380,9 +5380,9 @@ describe("OnboardingView two-step schedule-driven sizing", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Continue" }));
 
-      for (const tierOption of DRESS_TIER_OPTIONS) {
+      for (const tier of DRESS_TIERS) {
         const group = screen.getByRole("group", {
-          name: `${tierOption.label} days to cover`,
+          name: `${DRESS_TIER_LABEL_BY_TIER[tier]} days to cover`,
         });
         for (const button of within(group).getAllByRole("button")) {
           expect(button.className).toContain("min-h-11");
@@ -10322,16 +10322,14 @@ describe("hard reset and async-race boundaries (#48)", () => {
 describe("garment dress-tier purpose invariants (#55)", () => {
   it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
     expect(GARMENT_TYPES).toHaveLength(53);
-    expect(
-      DRESS_TIER_OPTIONS.map((option) => [option.value, option.label]),
-    ).toEqual(Object.entries(DRESS_TIER_LABEL_BY_TIER));
+    expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
 
     const tierIndexByValue = new Map(
       DRESS_TIERS.map((tier, index) => [tier, index]),
     );
-    const activeCoverages = TIER_COVERAGE_OPTIONS.map(
-      (option) => option.value,
-    ).filter((coverage) => coverage !== "never");
+    const activeCoverages = TIER_COVERAGES.filter(
+      (coverage) => coverage !== "never",
+    );
 
     for (const track of WARDROBE_TRACKS) {
       for (const garmentType of GARMENT_TYPES) {

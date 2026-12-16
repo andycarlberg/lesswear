@@ -1,3 +1,4 @@
+export { type SelectionOption, toOptionList } from "./options";
 export {
   CLOSE_RUNNER_UP_DELTA,
   type DerivedColorProfile,

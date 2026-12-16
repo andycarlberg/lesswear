@@ -4,9 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { WardrobeView } from "@/components/WardrobeView";
 import { resolvePalette } from "@/data/palettes";
-import { DRESS_TIER_OPTIONS } from "@/data/routineOptions";
+import { DRESS_TIER_LABEL_BY_TIER } from "@/data/routineOptions";
 import {
-  DRESS_TIER_LABEL_BY_TIER,
   formatGarmentDressTiers,
   getGarmentDressTiers,
 } from "@/lib/garmentPurpose";
@@ -98,15 +97,11 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
     }
   });
 
-  it("matches DRESS_TIER_OPTIONS labels 1:1 and formats canonical labels with ', '", () => {
-    const optionEntries = DRESS_TIER_OPTIONS.map((option) => [
-      option.value,
-      option.label,
-    ]);
-    expect(Object.entries(DRESS_TIER_LABEL_BY_TIER)).toEqual(optionEntries);
+  it("covers all DRESS_TIERS in DRESS_TIER_LABEL_BY_TIER and formats canonical labels with ', '", () => {
+    expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
 
-    const validLabels = new Set(
-      DRESS_TIER_OPTIONS.map((option) => option.label),
+    const validLabels = new Set<string>(
+      Object.values(DRESS_TIER_LABEL_BY_TIER),
     );
 
     for (const garmentType of GARMENT_TYPES) {

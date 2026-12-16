@@ -1,30 +1,59 @@
 import { Check, Compass } from "lucide-react";
 import { useId, useState } from "react";
 import {
-  BLACK_WHITE_OPTIONS,
-  COLOR_APPETITE_OPTIONS,
-  EYE_COLOR_OPTIONS,
-  HAIR_COLOR_OPTIONS,
-  type RecommenderOption,
-  SKIN_DEPTH_OPTIONS,
-  UNDERTONE_OPTIONS,
+  BLACK_WHITE_OPTION_BY_VALUE,
+  COLOR_APPETITE_OPTION_BY_VALUE,
+  EYE_COLOR_OPTION_BY_VALUE,
+  HAIR_COLOR_OPTION_BY_VALUE,
+  SKIN_DEPTH_OPTION_BY_VALUE,
+  UNDERTONE_OPTION_BY_VALUE,
 } from "@/data/paletteRecommenderOptions";
 import { resolvePalette } from "@/data/palettes";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
-import { type PaletteRecommendation, recommendPalette } from "@/lib/seeding";
+import {
+  type PaletteRecommendation,
+  recommendPalette,
+  type SelectionOption,
+  toOptionList,
+} from "@/lib/seeding";
 import { cn } from "@/lib/utils";
-import type {
-  BlackWhiteResult,
-  ColorAppetite,
-  ColorPalette,
-  EyeColor,
-  HairColor,
-  PaletteId,
-  PaletteMoodTuning,
-  RecommenderAnswers,
-  SkinDepth,
-  Undertone,
+import {
+  BLACK_WHITE_RESULTS,
+  type BlackWhiteResult,
+  COLOR_APPETITES,
+  type ColorAppetite,
+  type ColorPalette,
+  EYE_COLORS,
+  type EyeColor,
+  HAIR_COLORS,
+  type HairColor,
+  type PaletteId,
+  type PaletteMoodTuning,
+  type RecommenderAnswers,
+  SKIN_DEPTHS,
+  type SkinDepth,
+  UNDERTONES,
+  type Undertone,
 } from "@/types/wardrobe";
+
+const SKIN_DEPTH_OPTIONS = toOptionList(
+  SKIN_DEPTHS,
+  SKIN_DEPTH_OPTION_BY_VALUE,
+);
+const HAIR_COLOR_OPTIONS = toOptionList(
+  HAIR_COLORS,
+  HAIR_COLOR_OPTION_BY_VALUE,
+);
+const EYE_COLOR_OPTIONS = toOptionList(EYE_COLORS, EYE_COLOR_OPTION_BY_VALUE);
+const UNDERTONE_OPTIONS = toOptionList(UNDERTONES, UNDERTONE_OPTION_BY_VALUE);
+const BLACK_WHITE_OPTIONS = toOptionList(
+  BLACK_WHITE_RESULTS,
+  BLACK_WHITE_OPTION_BY_VALUE,
+);
+const COLOR_APPETITE_OPTIONS = toOptionList(
+  COLOR_APPETITES,
+  COLOR_APPETITE_OPTION_BY_VALUE,
+);
 
 export interface PaletteRecommenderDraft {
   skinDepth?: SkinDepth | undefined;
@@ -53,7 +82,7 @@ export interface PaletteRecommenderProps {
 interface QuestionGroupProps<T extends string> {
   legend: string;
   description: string;
-  options: readonly RecommenderOption<T>[];
+  options: readonly SelectionOption<T>[];
   selectedValue: T | undefined;
   columns?: 2 | 3;
   onSelect: (value: T) => void;

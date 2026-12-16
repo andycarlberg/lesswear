@@ -1,17 +1,28 @@
 import {
-  CLIMATE_OPTIONS,
-  DRESS_TIER_OPTIONS_BY_TRACK,
-  TIER_COVERAGE_OPTIONS,
+  CLIMATE_OPTION_BY_VALUE,
+  DRESS_TIER_HINTS_BY_TRACK,
+  DRESS_TIER_LABEL_BY_TIER,
+  TIER_COVERAGE_OPTION_BY_VALUE,
 } from "@/data/routineOptions";
+import { toOptionList } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import {
+  CLIMATES,
   type Climate,
   DEFAULT_WARDROBE_TRACK,
+  DRESS_TIERS,
   type DressTier,
   type StarterRoutine,
+  TIER_COVERAGES,
   type TierCoverage,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+
+const TIER_COVERAGE_OPTIONS = toOptionList(
+  TIER_COVERAGES,
+  TIER_COVERAGE_OPTION_BY_VALUE,
+);
+const CLIMATE_OPTIONS = toOptionList(CLIMATES, CLIMATE_OPTION_BY_VALUE);
 
 export interface RoutineSelectorProps {
   value: StarterRoutine;
@@ -28,7 +39,7 @@ export function RoutineSelector({
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
 }: RoutineSelectorProps) {
   const HeadingTag = headingLevel === 2 ? "h2" : "h3";
-  const dressTierOptions = DRESS_TIER_OPTIONS_BY_TRACK[wardrobeTrack];
+  const dressTierHints = DRESS_TIER_HINTS_BY_TRACK[wardrobeTrack];
   function handleCoverageChange(tier: DressTier, nextCoverage: TierCoverage) {
     onChange({
       ...value,
@@ -60,24 +71,22 @@ export function RoutineSelector({
         </div>
 
         <div className="space-y-4">
-          {dressTierOptions.map((tier) => {
-            const currentCoverage = value.coverage[tier.value];
+          {DRESS_TIERS.map((tier) => {
+            const label = DRESS_TIER_LABEL_BY_TIER[tier];
+            const hint = dressTierHints[tier];
+            const currentCoverage = value.coverage[tier];
             return (
               <div
-                key={tier.value}
+                key={tier}
                 className="space-y-2 border-t border-hairline pt-3 first:border-t-0 first:pt-0"
               >
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-medium text-ink">
-                    {tier.label}
-                  </span>
-                  <span className="text-xs text-ink-muted">{tier.hint}</span>
+                  <span className="text-sm font-medium text-ink">{label}</span>
+                  <span className="text-xs text-ink-muted">{hint}</span>
                 </div>
 
                 <fieldset className="grid grid-cols-3 gap-2 border-0 p-0 sm:grid-cols-6">
-                  <legend className="sr-only">
-                    {tier.label} days to cover
-                  </legend>
+                  <legend className="sr-only">{label} days to cover</legend>
                   {TIER_COVERAGE_OPTIONS.map((option) => {
                     const isSelected = currentCoverage === option.value;
                     return (
@@ -85,10 +94,8 @@ export function RoutineSelector({
                         key={option.value}
                         type="button"
                         aria-pressed={isSelected}
-                        aria-label={`${tier.label}: ${option.label}`}
-                        onClick={() =>
-                          handleCoverageChange(tier.value, option.value)
-                        }
+                        aria-label={`${label}: ${option.label}`}
+                        onClick={() => handleCoverageChange(tier, option.value)}
                         className={cn(
                           "flex min-h-11 items-center justify-center rounded-lg border px-2.5 py-2 text-center text-xs font-medium transition-colors",
                           isSelected
