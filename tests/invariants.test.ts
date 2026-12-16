@@ -22,10 +22,35 @@ import { ReferenceView } from "../src/components/ReferenceView";
 import { WardrobeView } from "../src/components/WardrobeView";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
-  evaluateShoppability,
-  getAccentHueFitTier,
+  ACCENT_HUE_FIT_TIER_BY_TYPE,
+  type AccentHueFamily,
+  CASUAL_EARTH_SUEDE_NAMES,
+  CASUAL_EARTH_NAMES as COACH_CASUAL_EARTH_NAMES,
+  PASTEL_SWATCH_NAMES as COACH_PASTEL_SWATCH_NAMES,
+  SUEDE_NEUTRAL_NAMES as COACH_SUEDE_NEUTRAL_NAMES,
+  SUNGLASSES_FRAME_NAMES as COACH_SUNGLASSES_FRAME_NAMES,
+  WATCH_CASE_ALLOWED_NAMES as COACH_WATCH_CASE_ALLOWED_NAMES,
+  CORE_CALFSKIN_LEATHER_NAMES,
+  DARK_BLUE_ANCHOR_NAMES,
+  DARK_NEUTRAL_FABRIC_NAMES,
+  EARTH_GREEN_TWILL_NAMES,
+  FORMAL_SAFE_ACCENT_NAMES,
+  LIGHT_BASE_NEUTRAL_NAMES,
+  LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  PURE_LEATHER_BROWN_NAMES,
+  SHIRTING_BLUE_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+  STRICT_LEATHER_NAMES,
+  WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
+import {
+  CORE_BOTTOM_GARMENT_TYPES,
+  FINISH_AFFINITY_BY_SWATCH_NAME,
+  FINISH_ORDER_BY_GARMENT_TYPE,
+  FOOTWEAR_FIRST_FORBIDDEN_NAMES as MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES,
+  LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES,
+  type MaterialFinish,
+} from "../src/data/garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentShoppability";
 import {
   DEFAULT_COLOR_APPETITE,
@@ -63,6 +88,7 @@ import {
   updateDefaultItemTitle,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/starterCapsule";
+import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import {
@@ -103,13 +129,18 @@ import {
 } from "../src/lib/paletteCohesion";
 import { planSeedDrift } from "../src/lib/seedDrift";
 import {
+  allocateWardrobeColors,
   areZonesCoWearable,
   computeScheduleDemand,
   computeStarterCounts,
+  evaluateShoppability,
   type FunctionalPoolId,
+  getAccentHueFitTier,
   getActiveCoachPools,
   getGarmentPoolId,
   getGarmentPools,
+  getSwatchFinishAffinities,
+  isFootwearLeadAllowed,
   selectCoachSilhouettes,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
@@ -129,7 +160,6 @@ import {
   getStorageProvider,
   STORAGE_PROVIDERS,
 } from "../src/lib/storageProviders";
-import { allocateWardrobeColors } from "../src/lib/styleCoach";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import {
   getCuratedColorRanks,
@@ -629,6 +659,273 @@ describe("domain invariants", () => {
       }
     }
     expect(weightViolations, weightViolations.join("\n")).toEqual([]);
+  });
+
+  it("validates Stage 3 purified data tables (garmentMaterials, garmentCoaching, garmentShoppability) against catalog swatches, garment types, and independent oracles (#78 reflect)", () => {
+    const catalogSwatchNames = new Set(
+      SWATCH_CATALOG_LIST.map((entry) => entry.name),
+    );
+    const validGarmentTypes = new Set<string>(GARMENT_TYPES);
+    const validMaterialFinishes = new Set<MaterialFinish>([
+      "smooth-leather",
+      "suede",
+      "textile",
+    ]);
+    const expectedAccentFamilies: readonly AccentHueFamily[] = [
+      "wine",
+      "purple-rose",
+      "teal-green",
+      "blue",
+      "earth",
+      "citrus",
+    ];
+    const validAccentFamilies = new Set<string>(expectedAccentFamilies);
+    const validAccentFitTiers = new Set<string>([
+      "canonical",
+      "common",
+      "niche",
+    ]);
+    const violations: string[] = [];
+
+    const checkCatalogSwatchNames = (
+      tableName: string,
+      names: Iterable<string>,
+    ): void => {
+      for (const name of names) {
+        if (!catalogSwatchNames.has(name)) {
+          violations.push(
+            `${tableName}: unknown catalog swatch name "${name}"`,
+          );
+        }
+      }
+    };
+
+    const swatchNameTables: readonly (readonly [string, Iterable<string>])[] = [
+      ["garmentMaterials.LEATHER_TONE_NAMES", MATERIAL_LEATHER_TONE_NAMES],
+      [
+        "garmentMaterials.FINISH_AFFINITY_BY_SWATCH_NAME",
+        Object.keys(FINISH_AFFINITY_BY_SWATCH_NAME),
+      ],
+      [
+        "garmentMaterials.FOOTWEAR_FIRST_FORBIDDEN_NAMES",
+        MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES,
+      ],
+      [
+        "garmentCoaching.CORE_CALFSKIN_LEATHER_NAMES",
+        CORE_CALFSKIN_LEATHER_NAMES,
+      ],
+      ["garmentCoaching.SUNGLASSES_FRAME_NAMES", COACH_SUNGLASSES_FRAME_NAMES],
+      ["garmentCoaching.STRICT_LEATHER_NAMES", STRICT_LEATHER_NAMES],
+      [
+        "garmentCoaching.WATCH_CASE_ALLOWED_NAMES",
+        COACH_WATCH_CASE_ALLOWED_NAMES,
+      ],
+      ["garmentCoaching.PASTEL_SWATCH_NAMES", COACH_PASTEL_SWATCH_NAMES],
+      ["garmentCoaching.CASUAL_EARTH_SUEDE_NAMES", CASUAL_EARTH_SUEDE_NAMES],
+      ["garmentCoaching.CASUAL_EARTH_NAMES", COACH_CASUAL_EARTH_NAMES],
+      ["garmentCoaching.LIGHT_BASE_NEUTRAL_NAMES", LIGHT_BASE_NEUTRAL_NAMES],
+      [
+        "garmentCoaching.LIGHT_MID_TWILL_NEUTRAL_NAMES",
+        LIGHT_MID_TWILL_NEUTRAL_NAMES,
+      ],
+      ["garmentCoaching.SUEDE_NEUTRAL_NAMES", COACH_SUEDE_NEUTRAL_NAMES],
+      ["garmentCoaching.WHITE_SWATCH_NAMES", WHITE_SWATCH_NAMES],
+      ["garmentCoaching.SHIRTING_BLUE_NAMES", SHIRTING_BLUE_NAMES],
+      ["garmentCoaching.DARK_BLUE_ANCHOR_NAMES", DARK_BLUE_ANCHOR_NAMES],
+      ["garmentCoaching.DARK_NEUTRAL_FABRIC_NAMES", DARK_NEUTRAL_FABRIC_NAMES],
+      ["garmentCoaching.PURE_LEATHER_BROWN_NAMES", PURE_LEATHER_BROWN_NAMES],
+      ["garmentCoaching.EARTH_GREEN_TWILL_NAMES", EARTH_GREEN_TWILL_NAMES],
+      ["garmentCoaching.FORMAL_SAFE_ACCENT_NAMES", FORMAL_SAFE_ACCENT_NAMES],
+      [
+        "garmentCoaching.ACCENT_HUE_FAMILY_BY_NAME",
+        Object.keys(ACCENT_HUE_FAMILY_BY_NAME),
+      ],
+    ];
+    for (const [tableName, names] of swatchNameTables) {
+      checkCatalogSwatchNames(tableName, names);
+    }
+
+    for (const [garmentType, leads] of Object.entries(
+      CANONICAL_LEADS_BY_GARMENT_TYPE,
+    )) {
+      if (!validGarmentTypes.has(garmentType)) {
+        violations.push(
+          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
+        );
+      }
+      if (!leads || leads.length === 0) {
+        violations.push(
+          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
+        );
+        continue;
+      }
+      if (new Set(leads).size !== leads.length) {
+        violations.push(
+          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: contains duplicate swatch names`,
+        );
+      }
+      checkCatalogSwatchNames(
+        `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]`,
+        leads,
+      );
+    }
+
+    // Independent literal oracle parity (brain.md #78): keep extracted
+    // src/data/ tables pinned against independent literals in this suite.
+    const EXPECTED_CALFSKIN_LEATHER_NAMES = new Set([
+      "Black",
+      "Dark Brown",
+      "Chocolate Brown",
+      "Espresso",
+      "Tan",
+    ]);
+    expect(MATERIAL_LEATHER_TONE_NAMES).toEqual(
+      EXPECTED_CALFSKIN_LEATHER_NAMES,
+    );
+    expect(CORE_CALFSKIN_LEATHER_NAMES).toEqual(
+      EXPECTED_CALFSKIN_LEATHER_NAMES,
+    );
+    expect(STRICT_LEATHER_NAMES).toEqual(LEATHER_TONE_NAMES);
+    expect(COACH_SUNGLASSES_FRAME_NAMES).toEqual(SUNGLASSES_FRAME_NAMES);
+    expect(COACH_WATCH_CASE_ALLOWED_NAMES).toEqual(WATCH_CASE_ALLOWED_NAMES);
+    expect(MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES).toEqual(
+      FOOTWEAR_FIRST_FORBIDDEN,
+    );
+    expect(COACH_PASTEL_SWATCH_NAMES).toEqual(PASTEL_SWATCH_NAMES);
+    expect(COACH_CASUAL_EARTH_NAMES).toEqual(CASUAL_EARTH_NAMES);
+    expect(COACH_SUEDE_NEUTRAL_NAMES).toEqual(SUEDE_NEUTRAL_NAMES);
+    expect(CORE_BOTTOM_GARMENT_TYPES).toEqual(new Set(CORE_BOTTOM_TYPES));
+
+    // garmentMaterials finish tables & shoppability lookup alignment
+    expect(Object.keys(FINISH_ORDER_BY_GARMENT_TYPE).sort()).toEqual(
+      [...FOOTWEAR_TYPES].sort(),
+    );
+    for (const [garmentType, finishOrder] of Object.entries(
+      FINISH_ORDER_BY_GARMENT_TYPE,
+    )) {
+      if (!validGarmentTypes.has(garmentType)) {
+        violations.push(
+          `FINISH_ORDER_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
+        );
+      }
+      if (!finishOrder || finishOrder.length === 0) {
+        violations.push(
+          `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
+        );
+        continue;
+      }
+      if (new Set(finishOrder).size !== finishOrder.length) {
+        violations.push(
+          `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: contains duplicate finishes`,
+        );
+      }
+      for (const finish of finishOrder) {
+        if (!validMaterialFinishes.has(finish)) {
+          violations.push(
+            `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: invalid finish ${finish}`,
+          );
+        }
+      }
+    }
+
+    for (const [swatchName, affinities] of Object.entries(
+      FINISH_AFFINITY_BY_SWATCH_NAME,
+    )) {
+      if (affinities.length === 0) {
+        violations.push(
+          `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: must be non-empty`,
+        );
+        continue;
+      }
+      if (new Set(affinities).size !== affinities.length) {
+        violations.push(
+          `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: contains duplicate finishes`,
+        );
+      }
+      for (const finish of affinities) {
+        if (!validMaterialFinishes.has(finish)) {
+          violations.push(
+            `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: invalid finish ${finish}`,
+          );
+        }
+      }
+      if (
+        affinities.length === 1 &&
+        affinities[0] === "textile" &&
+        !MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES.has(swatchName)
+      ) {
+        violations.push(
+          `FINISH_AFFINITY_BY_SWATCH_NAME[${swatchName}]: textile-only swatch must be in FOOTWEAR_FIRST_FORBIDDEN_NAMES`,
+        );
+      }
+      expect(getSwatchFinishAffinities(swatchName)).toEqual(affinities);
+    }
+
+    expect(getSwatchFinishAffinities("__proto__")).toEqual([]);
+    expect(getSwatchFinishAffinities("constructor")).toEqual([]);
+    expect(getSwatchFinishAffinities("toString")).toEqual([]);
+
+    for (const swatchName of catalogSwatchNames) {
+      if (!Object.hasOwn(FINISH_AFFINITY_BY_SWATCH_NAME, swatchName)) {
+        if (getSwatchFinishAffinities(swatchName).length > 0) {
+          violations.push(
+            `getSwatchFinishAffinities(${swatchName}) returned non-empty for unmapped swatch`,
+          );
+        }
+      }
+      for (const garmentType of GARMENT_TYPES) {
+        const expectedAllowed =
+          !MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES.has(swatchName) ||
+          (swatchName === "Light Gray" &&
+            (FINISH_ORDER_BY_GARMENT_TYPE[garmentType]?.includes("textile") ??
+              false));
+        if (
+          isFootwearLeadAllowed(swatchName, garmentType) !== expectedAllowed
+        ) {
+          violations.push(
+            `isFootwearLeadAllowed(${swatchName}, ${garmentType}) disagreed with FOOTWEAR_FIRST_FORBIDDEN_NAMES + Light Gray textile rule`,
+          );
+        }
+      }
+    }
+
+    for (const [swatchName, family] of Object.entries(
+      ACCENT_HUE_FAMILY_BY_NAME,
+    )) {
+      if (!validAccentFamilies.has(family)) {
+        violations.push(
+          `ACCENT_HUE_FAMILY_BY_NAME[${swatchName}]: unknown hue family ${family}`,
+        );
+      }
+    }
+    for (const [garmentType, familyTiers] of Object.entries(
+      ACCENT_HUE_FIT_TIER_BY_TYPE,
+    )) {
+      if (!validGarmentTypes.has(garmentType)) {
+        violations.push(
+          `ACCENT_HUE_FIT_TIER_BY_TYPE: unknown garment type ${garmentType}`,
+        );
+      }
+      if (!familyTiers) {
+        violations.push(
+          `ACCENT_HUE_FIT_TIER_BY_TYPE[${garmentType}]: missing family tier map`,
+        );
+        continue;
+      }
+      expect(Object.keys(familyTiers).sort()).toEqual(
+        [...expectedAccentFamilies].sort(),
+      );
+      for (const family of expectedAccentFamilies) {
+        const tier = familyTiers[family];
+        if (!validAccentFitTiers.has(tier)) {
+          violations.push(
+            `ACCENT_HUE_FIT_TIER_BY_TYPE[${garmentType}][${family}]: expected canonical/common/niche (evaluateShoppability ignores forbidden), got ${tier}`,
+          );
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 
   it("keeps every starter slotKey parsing as ordinal 1 so capsule-priority ids stay unambiguous (#67)", () => {
@@ -11688,6 +11985,61 @@ function collectSeedingBoundaryViolations(
         );
       }
     }
+
+    if (sourceSubpath === "shoppability" || sourceSubpath === "styleCoach") {
+      const allowedDataSubpath =
+        sourceSubpath === "shoppability"
+          ? dataSubpath === "garmentCoaching" ||
+            dataSubpath === "garmentMaterials" ||
+            dataSubpath === "garmentShoppability"
+          : dataSubpath === "garmentCoaching" ||
+            dataSubpath === "garmentMaterials" ||
+            dataSubpath === "palettes" ||
+            dataSubpath === "scheduleSizingTables" ||
+            dataSubpath === "silhouetteCoachingTables" ||
+            dataSubpath === "swatchCatalog";
+      const allowedLibSubpath =
+        sourceSubpath === "styleCoach" &&
+        (libSubpath === "color" || libSubpath === "garmentPurpose");
+      const allowedSeedingSubpath =
+        seedingSubpath === "" ||
+        seedingSubpath === "index" ||
+        seedingSubpath === "shoppability" ||
+        (sourceSubpath === "styleCoach" &&
+          (seedingSubpath === "silhouetteCoaching" ||
+            seedingSubpath === "styleCoach"));
+
+      if (
+        dataSubpath === "starterCapsule" ||
+        dataSubpath === "paletteRecommenderOptions" ||
+        seedingSubpath === "pipeline" ||
+        seedingSubpath === "options" ||
+        seedingSubpath === "paletteRecommender" ||
+        libSubpath === "paletteCohesion" ||
+        libSubpath === "seedDrift" ||
+        libSubpath === "itemDefaults" ||
+        libSubpath === "wardrobeOrder"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 ${sourceSubpath} must not import or re-export Stage 0/4 or downstream module: ${specifier}`,
+        );
+      } else if (
+        sourceSubpath === "shoppability" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 shoppability must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
+        (inData && !allowedDataSubpath) ||
+        (inLib && !inSeeding && !allowedLibSubpath) ||
+        (inSeeding && !allowedSeedingSubpath)
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 ${sourceSubpath} must not import or re-export module outside Stage 3 allowlist: ${specifier}`,
+        );
+      }
+    }
   }
 
   return violations;
@@ -12079,8 +12431,6 @@ describe("seed drift disclosure boundaries (#63)", () => {
   it("enforces ratcheting data-only purity for src/data/ modules outside LEGACY_IMPURE_DATA_FILES", () => {
     const DATA_DIR = join(SRC_DIR, "data");
     const LEGACY_IMPURE_DATA_FILES = new Set([
-      "garmentCoaching.ts",
-      "garmentMaterials.ts",
       "palettes.ts",
       "starterCapsule.ts",
       "swatchCatalog.ts",
@@ -12178,7 +12528,7 @@ describe("seed drift disclosure boundaries (#63)", () => {
       return !LEGACY_IMPURE_DATA_FILES.has(relPath);
     });
 
-    expect(purifiedFiles.length).toBeGreaterThanOrEqual(5);
+    expect(purifiedFiles.length).toBeGreaterThanOrEqual(7);
 
     for (const file of purifiedFiles) {
       const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
@@ -12206,6 +12556,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       false,
     );
     expect(existsSync(join(SRC_DIR, "lib", "scheduleSizing.ts"))).toBe(false);
+    expect(existsSync(join(SRC_DIR, "lib", "styleCoach.ts"))).toBe(false);
   });
 
   it("restricts src/lib/seeding internal imports to the seeding façade and keeps seeding dependencies downward-only", () => {
@@ -12421,6 +12772,143 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/lib/paletteCohesion",
       "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/data/paletteRecommenderOptions",
       "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./paletteRecommender",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./shoppability",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./shoppability",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./shoppability",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { computeStarterCounts } from "./pipeline";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+          'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
+          'import { recommendNextColorForGarment } from "@/lib/itemDefaults";',
+          'import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";',
+          'import { computeStarterCounts as fromFacade } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/data/starterCapsule",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./pipeline",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/data/paletteRecommenderOptions",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/seedDrift",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/paletteCohesion",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/itemDefaults",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/wardrobeOrder",
+      "lib/seeding/styleCoach.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { computeStarterCounts } from "./pipeline";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: @/data/starterCapsule",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: ./pipeline",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { PALETTES } from "@/data/palettes";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";',
+          'import { areZonesCoWearable } from "./silhouetteCoaching";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { hexToOklch } from "@/lib/color";',
+          'import { saveAppState } from "@/lib/storage";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/palettes",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/swatchCatalog",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/scheduleSizingTables",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./silhouetteCoaching",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/color",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "@/data/garmentShoppability";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { saveAppState } from "@/lib/storage";',
+          'import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/garmentShoppability",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/routineOptions",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/paletteTuning",
     ]);
 
     const violations: string[] = [];

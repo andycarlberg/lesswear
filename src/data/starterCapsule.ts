@@ -1,17 +1,16 @@
 import {
+  allocateWardrobeColors,
+  type CoachSlotRequest,
   computeScheduleDemand,
   computeStarterCounts,
   type GarmentPool,
   getActiveCoachPools,
+  getCoachGarmentRotation,
   getGarmentPoolId,
+  getSwatchFinishAffinities,
+  planCoachNeedColors,
   selectCoachSilhouettes,
 } from "../lib/seeding";
-import {
-  allocateWardrobeColors,
-  type CoachSlotRequest,
-  getCoachGarmentRotation,
-  planCoachNeedColors,
-} from "../lib/styleCoach";
 import {
   type Climate,
   type ColorAppetite,
@@ -36,7 +35,6 @@ import {
 } from "./garmentCoaching";
 import {
   FINISH_ORDER_BY_GARMENT_TYPE,
-  getSwatchFinishAffinities,
   type MaterialFinish,
 } from "./garmentMaterials";
 import { DEFAULT_COLOR_APPETITE, resolvePalette } from "./palettes";
