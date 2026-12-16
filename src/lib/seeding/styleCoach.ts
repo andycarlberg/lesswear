@@ -1,19 +1,23 @@
 import {
-  evaluateShoppability,
-  isEarthGreenTwillName,
-  isPureLeatherBrownName,
+  DARK_BLUE_ANCHOR_NAMES,
+  DARK_NEUTRAL_FABRIC_NAMES,
+  EARTH_GREEN_TWILL_NAMES,
+  FORMAL_SAFE_ACCENT_NAMES,
+  LIGHT_BASE_NEUTRAL_NAMES,
+  LIGHT_MID_TWILL_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
+  PURE_LEATHER_BROWN_NAMES,
+  SHIRTING_BLUE_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
   VIVID_ELIGIBLE_GARMENT_TYPES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
+  WHITE_SWATCH_NAMES,
 } from "@/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
   FINISH_ORDER_BY_GARMENT_TYPE,
-  getSwatchFinishAffinities,
-  isFootwearLeadAllowed,
   LEATHER_TONE_NAMES,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
@@ -38,11 +42,6 @@ import {
 } from "@/lib/color";
 import { getGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
-  areZonesCoWearable,
-  getFocalMultiplier,
-  getGarmentPoolId,
-} from "@/lib/seeding";
-import {
   type Category,
   type ColorAppetite,
   type ColorPalette,
@@ -58,6 +57,16 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+import {
+  evaluateShoppability,
+  getSwatchFinishAffinities,
+  isFootwearLeadAllowed,
+} from "./shoppability";
+import {
+  areZonesCoWearable,
+  getFocalMultiplier,
+  getGarmentPoolId,
+} from "./silhouetteCoaching";
 
 const VIVID_CATALOG_NAMES: ReadonlySet<string> = new Set(
   SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(
@@ -70,72 +79,6 @@ const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
     (entry) => [entry.hex.toUpperCase(), entry.name],
   ),
 );
-
-const WHITE_SWATCH_NAMES: ReadonlySet<string> = new Set([
-  "Soft White",
-  "Crisp White",
-  "White",
-  "Cream",
-  "Ivory",
-  "Off-White",
-]);
-
-const LIGHT_BASE_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
-  "Taupe",
-  "Stone",
-  "Sand",
-  "Khaki",
-  "Camel",
-  "Oatmeal",
-  "Light Gray",
-  "Warm Gray",
-]);
-
-const LIGHT_MID_TWILL_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
-  ...LIGHT_BASE_NEUTRAL_NAMES,
-  "Pewter",
-]);
-
-const DARK_BLUE_ANCHOR_NAMES: ReadonlySet<string> = new Set([
-  "Navy",
-  "Dark Indigo",
-  "Slate Blue",
-]);
-
-const DARK_NEUTRAL_FABRIC_NAMES: ReadonlySet<string> = new Set([
-  "Black",
-  "Charcoal",
-  "Chocolate Brown",
-  "Espresso",
-]);
-
-const EARTH_GREEN_TWILL_NAMES: ReadonlySet<string> = new Set([
-  "Olive",
-  "Sage",
-  "Pine Green",
-  "Forest Green",
-]);
-
-const SHIRTING_BLUE_NAMES: ReadonlySet<string> = new Set([
-  "Light Blue",
-  "Sky Blue",
-  "Dusty Blue",
-  "Chambray Blue",
-  "Ice Blue",
-]);
-
-const FORMAL_SAFE_ACCENT_NAMES: ReadonlySet<string> = new Set([
-  "Burgundy",
-  "Plum",
-  "Deep Teal",
-  "Pine Green",
-  "Forest Green",
-  "Emerald",
-  "Royal Blue",
-  "Cobalt",
-  "Crimson",
-  "Violet",
-]);
 
 const OXBLOOD_SECONDARY_ALLOWED_TYPES: ReadonlySet<GarmentType> = new Set([
   "oxfords",
@@ -1155,7 +1098,7 @@ function scoreSwatchForSlot(
   if (
     slot.garmentType === "jacket" &&
     ledger.hasOvershirtInScope &&
-    isEarthGreenTwillName(swatch.name)
+    EARTH_GREEN_TWILL_NAMES.has(swatch.name)
   ) {
     score -= 0.45;
   }
@@ -1229,7 +1172,7 @@ function scoreSwatchForSlot(
 
     if (
       totalPlacedWithColor === 0 &&
-      !isPureLeatherBrownName(swatch.name) &&
+      !PURE_LEATHER_BROWN_NAMES.has(swatch.name) &&
       (zone === "base-top" ||
         zone === "knit-mid" ||
         zone === "shirt-jacket" ||

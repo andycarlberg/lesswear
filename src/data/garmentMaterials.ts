@@ -98,29 +98,3 @@ export const FOOTWEAR_FIRST_FORBIDDEN_NAMES: ReadonlySet<string> = new Set([
   "Light Blue",
   "Light Gray",
 ]);
-
-/** Affinity list for a swatch name; empty when the name is not finish-eligible. */
-export function getSwatchFinishAffinities(
-  colorName: string,
-): readonly MaterialFinish[] {
-  return FINISH_AFFINITY_BY_SWATCH_NAME[colorName] ?? [];
-}
-
-/**
- * Whether a swatch name may serve as a footwear lead color for a garment
- * type. Sage/Olive/Light Blue never do; Light Gray reads as a textile
- * trainer material on textile-first types (sneakers) but as fabric on the
- * suede/leather silhouettes, where it stays excluded.
- */
-export function isFootwearLeadAllowed(
-  colorName: string,
-  garmentType: GarmentType,
-): boolean {
-  if (!FOOTWEAR_FIRST_FORBIDDEN_NAMES.has(colorName)) {
-    return true;
-  }
-  return (
-    colorName === "Light Gray" &&
-    (FINISH_ORDER_BY_GARMENT_TYPE[garmentType]?.includes("textile") ?? false)
-  );
-}

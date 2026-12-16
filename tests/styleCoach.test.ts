@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
   type AccentHueFamily,
-  evaluateShoppability,
-  getAccentHueFitTier,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
@@ -16,17 +14,18 @@ import {
 } from "../src/data/starterCapsule";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
+  allocateWardrobeColors,
   areZonesCoWearable,
+  type CoachSlotRequest,
   computeScheduleDemand,
+  evaluateShoppability,
   type FunctionalScheduleDemand,
+  getAccentHueFitTier,
   getActiveCoachPools,
   getGarmentPoolId,
+  getSwatchFinishAffinities,
   selectCoachSilhouettes,
 } from "../src/lib/seeding";
-import {
-  allocateWardrobeColors,
-  type CoachSlotRequest,
-} from "../src/lib/styleCoach";
 import {
   type Category,
   CLIMATES,
@@ -1994,6 +1993,15 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       const oklch = placed[0] ? hexToOklch(placed[0].hex) : null;
       expect(oklch).not.toBeNull();
       expect((oklch?.L ?? 0) >= 0.48).toBe(true);
+    });
+  });
+
+  describe("getSwatchFinishAffinities", () => {
+    it("returns listed affinities and an empty array for missing or inherited object keys", () => {
+      expect(getSwatchFinishAffinities("Taupe")).toEqual(["suede", "textile"]);
+      expect(getSwatchFinishAffinities("Nonexistent Swatch")).toEqual([]);
+      expect(getSwatchFinishAffinities("constructor")).toEqual([]);
+      expect(getSwatchFinishAffinities("toString")).toEqual([]);
     });
   });
 });

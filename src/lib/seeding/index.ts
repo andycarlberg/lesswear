@@ -20,9 +20,31 @@ export {
   summarizeStarterCapsule,
 } from "./scheduleSizing";
 export {
+  evaluateShoppability,
+  getAccentHueFitTier,
+  getSwatchFinishAffinities,
+  isFootwearLeadAllowed,
+} from "./shoppability";
+export {
   areZonesCoWearable,
   getActiveCoachPools,
   getFocalMultiplier,
   getGarmentPoolId,
   selectCoachSilhouettes,
 } from "./silhouetteCoaching";
+export {
+  type AllocateWardrobeColorsParams,
+  allocateWardrobeColors,
+  type CoachSlotRequest,
+  createVividTracker,
+  type GetCoachGarmentRotationParams,
+  getCoachGarmentRotation,
+  isStatementAllowed,
+  type PlacedRackEntry,
+  type PlanCoachNeedColorAssignment,
+  type PlanCoachNeedColorsOptions,
+  planCoachNeedColors,
+  type RackLedger,
+  resolveStatementCanonicalName,
+  type VividTracker,
+} from "./styleCoach";

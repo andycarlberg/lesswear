@@ -37,7 +37,7 @@ For reference data, Lesswear's tables are relational (`PaletteDefinition` → `S
 This decision establishes three architectural invariants, enforced progressively via a ratcheting test in `tests/invariants.test.ts`:
 
 1. **One-way dependency direction (`src/types/` ← `src/data/` ← seeding/logic ← UI):**
-   - Purified `src/data/` modules may import only types (from `src/types/` or sibling `src/data/` modules) and must never import from `src/lib/`, `src/hooks/`, or `src/components/`.
+   - Purified `src/data/` modules may import types (from `src/types/` or sibling `src/data/` modules) and pure `const` reference data from sibling purified `src/data/` modules, and must never import from legacy impure `src/data/` modules, `src/lib/`, `src/hooks/`, or `src/components/`.
 2. **Data purity in `src/data/`:**
    - Purified `src/data/` modules export only plain, serializable `const` reference data (no orchestration functions, scoring algorithms, or stateful helpers). Lookup/resolution logic lives in the seeding/logic layer.
 3. **Explicit stage boundaries with preserved mid-stream entry points:**
