@@ -579,6 +579,7 @@ describe("anti-goal static guards", () => {
           // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing permitted non-provider template
           "const loadOther = (id: string) => import(`@/lib/utils/${id}`);",
           'const loadGlob = () => import.meta.glob("@/lib/storageProviders/*.ts");',
+          'const loadPartialGlob = () => import.meta.glob("../lib/storage*/googleDrive.ts");',
           'const loadOtherGlob = () => import.meta.glob("@/lib/utils/*.ts");',
         ].join("\n"),
         PROVIDER_DIR,
@@ -590,6 +591,7 @@ describe("anti-goal static guards", () => {
       `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/googleDrive`,
       `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/`,
       `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/*.ts`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: ../lib/storage*/googleDrive.ts`,
     ]);
 
     const violations: string[] = [];
@@ -10879,7 +10881,15 @@ function extractStaticGlobPatterns(arg: unknown): string[] | null {
 
 function getGlobStaticPrefix(pattern: string): string {
   const wildcardMatch = pattern.search(/[*?[{]/);
-  return wildcardMatch === -1 ? pattern : pattern.slice(0, wildcardMatch);
+  if (wildcardMatch === -1) {
+    return pattern;
+  }
+  const rawPrefix = pattern.slice(0, wildcardMatch);
+  const lastSlash = rawPrefix.lastIndexOf("/");
+  if (lastSlash === -1) {
+    return ".";
+  }
+  return rawPrefix.slice(0, lastSlash + 1);
 }
 
 function collectModuleBoundaryReferences(
@@ -11915,6 +11925,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         [
           'import { recommendPalette } from "@/lib/seeding/paletteRecommender";',
           'export { deriveColorProfile } from "../lib/seeding/paletteRecommender";',
+          'const loadPartialGlob = () => import.meta.glob("../lib/seed*/pipeline.ts");',
         ].join("\n"),
         SEEDING_DIR,
         DATA_DIR,
@@ -11922,6 +11933,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ).toEqual([
       "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module @/lib/seeding/paletteRecommender",
       "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seeding/paletteRecommender",
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seed*/pipeline.ts",
     ]);
     expect(
       collectSeedingBoundaryViolations(
