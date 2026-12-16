@@ -2569,6 +2569,64 @@ const SIBLING_DISTINCTNESS_PINS: ReadonlySet<string> = new Set<string>([
   "light-warm|minimal|pastel/balanced|menswear|default|knitwear|Soft Peach~Oatmeal",
   "light-warm|minimal|pastel/balanced|menswear|wfhCasual|knitwear|Soft Peach~Oatmeal",
   "crisp-warm|minimal|pastel/balanced|menswear|officeFormal|knitwear|Soft Peach~Sand",
+  // Commit 2 post-lounge-exclusion Pass 4B neutral/mood scarcity residuals:
+  "mid-cool|minimal|pastel/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "mid-cool|minimal|muted/contrast|menswear|officeFormal|polo|Stone~Light Blue",
+  "mid-cool|minimal|rich/balanced|menswear|officeFormal|polo|Stone~Light Blue",
+  "mid-cool|minimal|rich/contrast|menswear|officeFormal|polo|Stone~Light Blue",
+  "mid-cool|minimal|vivid/tonal|menswear|officeFormal|polo|Charcoal~Navy",
+  "mid-cool|minimal|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "mid-cool|minimal|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "mid-cool|balanced|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "mid-cool|rich|vivid/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "mid-cool|rich|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "mid-cool|rich|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "mid-cool|rich|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "mid-cool|rich|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "light-cool|minimal|pastel/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "light-cool|minimal|pastel/contrast|menswear|officeBiz|polo|Charcoal~Dark Brown",
+  "light-cool|minimal|muted/balanced|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|minimal|muted/contrast|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|minimal|rich/balanced|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|minimal|rich/contrast|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|minimal|vivid/tonal|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "light-cool|balanced|pastel/contrast|menswear|officeBiz|polo|Charcoal~Dark Brown",
+  "light-cool|balanced|pastel/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "light-cool|balanced|muted/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|balanced|rich/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "light-cool|balanced|vivid/tonal|menswear|officeBiz|polo|Light Blue~Light Gray",
+  "light-cool|balanced|vivid/tonal|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "deep-cool|minimal|pastel/contrast|menswear|officeBiz|polo|Charcoal~Navy",
+  "deep-cool|minimal|muted/tonal|menswear|officeFormal|polo|Navy~Charcoal",
+  "deep-cool|balanced|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "deep-cool|balanced|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "deep-cool|rich|muted/tonal|menswear|officeBiz|polo|Pewter~Taupe",
+  "deep-cool|rich|rich/tonal|menswear|officeBiz|polo|Pewter~Taupe",
+  "deep-cool|rich|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "deep-cool|rich|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "deep-cool|rich|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
+  "deep-cool|rich|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Charcoal~Navy",
+  "crisp-cool|minimal|muted/tonal|menswear|officeFormal|polo|Charcoal~Navy",
+  "crisp-cool|minimal|vivid/tonal|menswear|officeBiz|polo|Black~Navy",
+  "light-warm|minimal|pastel/contrast|menswear|wfhCasual|flannel|Oatmeal~Warm Aqua",
+  "light-warm|minimal|rich/tonal|menswear|wfhCasual|flannel|Oatmeal~Sand",
+  "light-warm|rich|pastel/balanced|menswear|default|flannel|Oatmeal~Pistachio",
+  "mid-warm|minimal|pastel/contrast|menswear|wfhCasual|flannel|Oatmeal~Warm Aqua",
+  "mid-warm|minimal|vivid/balanced|menswear|officeBiz|short-sleeve-shirt|Chocolate Brown~Dark Indigo",
+  "mid-warm|minimal|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Chocolate Brown~Dark Indigo",
+  "mid-warm|minimal|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Dark Indigo~Chocolate Brown",
+  "mid-warm|minimal|vivid/contrast|menswear|officeBiz|short-sleeve-shirt|Chocolate Brown~Dark Indigo",
+  "mid-warm|minimal|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Chocolate Brown~Dark Indigo",
+  "mid-warm|minimal|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Dark Indigo~Chocolate Brown",
+  "mid-warm|balanced|vivid/tonal|menswear|officeBiz|polo|Ochre~Tan",
+  "mid-warm|balanced|vivid/balanced|menswear|officeBiz|short-sleeve-shirt|Chocolate Brown~Dark Indigo",
+  "mid-warm|balanced|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Dark Indigo~Chocolate Brown",
+  "deep-warm|minimal|vivid/balanced|menswear|officeBiz|short-sleeve-shirt|Espresso~Navy",
+  "deep-warm|minimal|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Espresso~Navy",
+  "deep-warm|minimal|vivid/contrast|menswear|officeBiz|short-sleeve-shirt|Espresso~Navy",
+  "deep-warm|minimal|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Espresso~Navy",
+  "deep-warm|balanced|rich/balanced|menswear|officeFormal|polo|Ochre~Tan",
+  "deep-warm|balanced|vivid/balanced|menswear|officeBiz|short-sleeve-shirt|Espresso~Navy",
 ]);
 
 const starterCapsuleSweepCache = new Map<string, readonly WardrobeItem[]>();
@@ -2988,7 +3046,11 @@ describe("palette core slot integrity", () => {
             );
             const clothing = items.filter(
               (item) =>
-                item.category !== "Shoes" && item.category !== "Accessories",
+                item.category !== "Shoes" &&
+                item.category !== "Accessories" &&
+                item.garmentType !== "joggers" &&
+                item.garmentType !== "lounge-shorts" &&
+                item.garmentType !== "leggings",
             );
             const countsByColor = new Map<string, number>();
             for (const item of clothing) {

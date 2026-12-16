@@ -38,7 +38,7 @@ function hexFor(colorName: string): string {
 /** Canonical pre/post-audit drift case: real substitutions + a rotation. */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-  "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+  "starter-light-cool-base-tops-short-sleeve-shirt": "Dusty Blue",
   "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
   "starter-light-cool-base-tops-polo": "Plum",
   "starter-light-cool-layers-hoodie-2": "Dusty Teal",
@@ -46,20 +46,20 @@ const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
-  "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Light Gray",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Sage",
-  "starter-light-cool-bottoms-lounge-shorts-6": "Dusty Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Taupe",
+  "starter-light-cool-bottoms-lounge-shorts-3": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-4": "Charcoal",
+  "starter-light-cool-bottoms-lounge-shorts-5": "Taupe",
+  "starter-light-cool-bottoms-lounge-shorts-6": "Slate Blue",
 };
 
 const ROTATION_ONLY_RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
-  "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Light Gray",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Sage",
-  "starter-light-cool-bottoms-lounge-shorts-6": "Dusty Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Taupe",
+  "starter-light-cool-bottoms-lounge-shorts-3": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-4": "Charcoal",
+  "starter-light-cool-bottoms-lounge-shorts-5": "Taupe",
+  "starter-light-cool-bottoms-lounge-shorts-6": "Slate Blue",
 };
 
 function buildTarget(): SeedDriftItem[] {
@@ -131,19 +131,11 @@ function suggestionTuples(plan: {
 }
 
 const CANONICAL_EXPECTED: [string, string, string][] = [
-  // Regenerated #80-refit baselines: the accent hue-family fit, warm-season
-  // depth, and focal sibling rules re-flow the seeded target capsule, so the
-  // canonical drift plan lost its flannel row (the simulated Dusty Teal
-  // flannel edit now matches the regenerated target) and gained none.
   ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Plum"],
-  [
-    "starter-light-cool-base-tops-short-sleeve-shirt",
-    "Dusty Blue",
-    "Dusty Teal",
-  ],
-  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Plum"],
   ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
-  ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
+  ["starter-light-cool-base-tops-short-sleeve-shirt", "Dusty Blue", "Charcoal"],
+  ["starter-light-cool-base-tops-polo", "Plum", "Taupe"],
+  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Dusty Blue"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
 ];
@@ -317,7 +309,7 @@ describe("planSeedDrift", () => {
     const teeIds = teeRows.map((row) => row.item.id);
     expect(new Set(teeIds).size).toBe(teeIds.length);
     expect(new Set(teeRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Plum", "Burgundy"]),
+      new Set(["Plum", "Sage"]),
     );
   });
 

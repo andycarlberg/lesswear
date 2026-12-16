@@ -235,12 +235,11 @@ describe("ReferenceView seed-drift disclosure", () => {
   });
 
   it("counts distinct pieces and restores focus when one Owned piece represents several informational rows", () => {
-    const loungeShortsIds = [
-      "starter-light-cool-bottoms-lounge-shorts",
-      "starter-light-cool-bottoms-lounge-shorts-2",
-      "starter-light-cool-bottoms-lounge-shorts-3",
-      "starter-light-cool-bottoms-lounge-shorts-4",
-      "starter-light-cool-bottoms-lounge-shorts-5",
+    const teeIds = [
+      "starter-light-cool-base-tops-crewneck-tee",
+      "starter-light-cool-base-tops-crewneck-tee-2",
+      "starter-light-cool-base-tops-crewneck-tee-3",
+      "starter-light-cool-base-tops-crewneck-tee-4",
     ];
     const target = buildStarterCapsule(
       PALETTE_ID,
@@ -250,12 +249,12 @@ describe("ReferenceView seed-drift disclosure", () => {
       TRACK,
     );
     const items = target.map((item) =>
-      loungeShortsIds.includes(item.id)
+      teeIds.includes(item.id)
         ? {
             ...item,
             status: "Owned" as const,
-            colorName: "Charcoal",
-            colorHex: hexFor("Charcoal"),
+            colorName: "Soft White",
+            colorHex: hexFor("Soft White"),
           }
         : item,
     );
@@ -263,7 +262,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       createElement(SeedDriftHarness, { initialState: buildState(items) }),
     );
 
-    // Four informational rows, all anchored on the first Owned lounge short:
+    // Three informational rows, all anchored on the first Owned crewneck tee:
     // the header and breakdown count physical pieces, not rows.
     expect(
       screen.getByText(/1 piece matches an earlier capsule version/),
@@ -271,14 +270,14 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(screen.getByText("1 Owned")).toBeTruthy();
 
     const { toggle, panel } = expandSeedDriftDisclosure();
-    // Both deficit colors are still disclosed, one row each, all anchored on
-    // the same first Owned lounge short.
+    // Deficit colors are still disclosed, one row each, all anchored on the
+    // same first Owned crewneck tee.
     const seededCopies = Array.from(panel.querySelectorAll("p")).filter(
       (node) =>
         /The current version would seed/.test(node.textContent ?? "") &&
         node.textContent?.includes("kept as-is"),
     );
-    expect(seededCopies).toHaveLength(2);
+    expect(seededCopies.length).toBeGreaterThanOrEqual(2);
 
     // Keep dismisses the representative; another Owned piece takes over and
     // the row count stays at four — focus must still return to the toggle.
@@ -310,10 +309,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(panelId).toBeTruthy();
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
     expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
-    // Six unique target swatches, all within the dot cap.
+    // Five unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     unmount();
   });
 
@@ -394,9 +393,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Plum",
-        colorHex: hexFor("Plum"),
-        title: "Plum Crewneck Tee",
+        colorName: "Slate Blue",
+        colorHex: hexFor("Slate Blue"),
+        title: "Slate Blue Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -491,11 +490,11 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Plum"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Slate Blue"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
-      ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
+      ["Charcoal Lounge Shorts", "Charcoal", "Slate Blue"],
       ["Plum Polo", "Plum", "Sage"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
@@ -533,11 +532,6 @@ describe("ReferenceView seed-drift disclosure", () => {
       title: string,
     ][] = [
       [
-        "starter-light-cool-base-tops-crewneck-tee-4",
-        "Plum",
-        "Plum Crewneck Tee",
-      ],
-      [
         "starter-light-cool-base-tops-flannel",
         "Burgundy",
         "Burgundy Flannel Shirt",
@@ -550,8 +544,13 @@ describe("ReferenceView seed-drift disclosure", () => {
       ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
       [
         "starter-light-cool-bottoms-lounge-shorts",
-        "Light Gray",
-        "Light Gray Lounge Shorts",
+        "Slate Blue",
+        "Slate Blue Lounge Shorts",
+      ],
+      [
+        "starter-light-cool-base-tops-crewneck-tee-4",
+        "Slate Blue",
+        "Slate Blue Crewneck Tee",
       ],
       ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [

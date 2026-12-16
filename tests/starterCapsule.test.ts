@@ -605,19 +605,19 @@ describe("schedule-driven starter sizing", () => {
       "Light Blue",
       "Slate Blue",
       "Burgundy",
-      "Olive",
       "Stone",
+      "Olive",
       "Pine Green",
-      "Navy",
       "Charcoal",
+      "Navy",
       "Dark Brown",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
       10,
     );
     expect(tees[10]?.colorName).toBe("Light Blue");
-    expect(tees[11]?.colorName).toBe("Soft White");
-    expect(tees[11]?.title).toBe("Soft White Crewneck Tee");
+    expect(tees[11]?.colorName).toBe("Stone");
+    expect(tees[11]?.title).toBe("Stone Crewneck Tee");
     expect(tees[11]?.id).not.toBe(tees[0]?.id);
   });
 
@@ -1290,8 +1290,10 @@ describe("schedule-driven starter sizing", () => {
     const addedLongSleeves = restoredCold.toAdd.filter(
       (item) => item.garmentType === "long-sleeve-tee",
     );
-    expect(addedLongSleeves).toHaveLength(1);
-    expect(addedLongSleeves[0]?.colorName).toBe("Soft White");
+    expect(addedLongSleeves).toHaveLength(2);
+    expect(
+      addedLongSleeves.some((item) => item.colorName === "Soft White"),
+    ).toBe(true);
   });
 
   it("reports protectedSurplusCount when non-Need items exceed routine targets", () => {
@@ -1462,8 +1464,7 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(softWhiteTees.length).toBeLessThanOrEqual(2);
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
-    expect(teeColors.has("Burgundy")).toBe(true);
-    expect(teeColors.has("Dusty Teal")).toBe(true);
+    expect(teeColors.has("Plum")).toBe(true);
 
     for (const accentName of ["Burgundy", "Dusty Teal"]) {
       const count = items.filter(
@@ -1471,8 +1472,6 @@ describe("schedule-driven starter sizing", () => {
       ).length;
       expect(count).toBeGreaterThanOrEqual(2);
     }
-    // accentTertiary (Plum) is reached once in this routine shape; henley rich
-    // now leads midNeutralTop before accentTertiary.
     const plumCount = items.filter((item) => item.colorName === "Plum").length;
     expect(plumCount).toBeGreaterThanOrEqual(1);
 
@@ -1480,19 +1479,18 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "lounge-shorts",
     );
     expect(loungeShorts.length).toBeGreaterThanOrEqual(5);
-    const firstFiveColors = new Set(
-      loungeShorts.slice(0, 5).map((item) => item.colorName),
-    );
-    expect(firstFiveColors.size).toBe(5);
-    expect(firstFiveColors.has("Light Gray")).toBe(true);
+    const loungeAnchorNames = new Set(["Slate Blue", "Charcoal", "Taupe"]);
+    for (const item of loungeShorts) {
+      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+    }
+    expect(new Set(loungeShorts.map((item) => item.colorName)).size).toBe(3);
 
     const joggers = items.filter((item) => item.garmentType === "joggers");
     expect(joggers.length).toBeGreaterThanOrEqual(5);
-    const firstFiveJoggerColors = new Set(
-      joggers.slice(0, 5).map((item) => item.colorName),
-    );
-    expect(firstFiveJoggerColors.size).toBe(5);
-    expect(firstFiveJoggerColors.has("Light Gray")).toBe(true);
+    for (const item of joggers) {
+      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+    }
+    expect(new Set(joggers.map((item) => item.colorName)).size).toBe(3);
 
     const warmCollaredColors = items
       .filter(
@@ -1504,11 +1502,7 @@ describe("schedule-driven starter sizing", () => {
     // #80 accent refit: Plum is a niche hue-family fit for warm collared
     // shirts, so the first slot defers to a neutral (Charcoal) and the accent
     // budget flows to the non-deep Dusty Teal instead.
-    expect(warmCollaredColors).toEqual([
-      "Charcoal",
-      "Dusty Teal",
-      "Dusty Blue",
-    ]);
+    expect(warmCollaredColors).toEqual(["Charcoal", "Dusty Teal", "Taupe"]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")

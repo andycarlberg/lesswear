@@ -504,7 +504,10 @@ function createRackLedger(params: {
 
   for (const item of lockedItems) {
     const category = GARMENT_CATEGORY_BY_TYPE[item.garmentType];
-    if (isClothingCategory(category)) {
+    if (
+      isClothingCategory(category) &&
+      !LOUNGE_BOTTOM_TYPES.has(item.garmentType)
+    ) {
       totalClothingCount += 1;
     }
     if (item.garmentType === "overshirt") {
@@ -546,7 +549,10 @@ function createRackLedger(params: {
   }
 
   for (const slot of slotsToFill) {
-    if (isClothingCategory(GARMENT_CATEGORY_BY_TYPE[slot.garmentType])) {
+    if (
+      isClothingCategory(GARMENT_CATEGORY_BY_TYPE[slot.garmentType]) &&
+      !LOUNGE_BOTTOM_TYPES.has(slot.garmentType)
+    ) {
       totalClothingCount += 1;
     }
     if (slot.garmentType === "overshirt") {
@@ -846,6 +852,7 @@ function computeSandwichScore(
 interface ScoreSlotOptions {
   readonly allowAccents: boolean;
   readonly forceAccentOnly?: boolean | undefined;
+  readonly unusedAccentsOnly?: boolean | undefined;
   readonly accentUsagePenalty?: number | undefined;
   readonly swatchIndex: number;
 }
@@ -963,6 +970,16 @@ function isSwatchFeasibleForSlot(
       isDeepAccentSwatch(ledger, swatch)
     ) {
       return false;
+    }
+    if (options.unusedAccentsOnly === true) {
+      const normalizedSwatchHex = normalizeHex(swatch.hex);
+      if (
+        ledger.placed.some((entry) =>
+          isSamePlacedColor(normalizedSwatchHex, entry),
+        )
+      ) {
+        return false;
+      }
     }
     const sameTypeUsed =
       ledger.typeColorCounts.get(slot.garmentType)?.get(swatch.name) ?? 0;
@@ -1160,14 +1177,21 @@ function scoreSwatchForSlot(
     }
   }
 
-  // Clothing zone & wardrobe concentration budget
-  if (isClothingCategory(category) && !isFlagshipOvercoatLead) {
+  // Clothing zone & wardrobe concentration budget (home-only lounge bottoms excluded)
+  if (
+    isClothingCategory(category) &&
+    !isFlagshipOvercoatLead &&
+    !LOUNGE_BOTTOM_TYPES.has(slot.garmentType)
+  ) {
     let sameZoneCount = 0;
     let clothingCountWithColor = 0;
     let totalPlacedWithColor = 0;
 
     for (const entry of ledger.placed) {
-      if (!isSamePlacedColor(normalizedHex, entry)) {
+      if (
+        LOUNGE_BOTTOM_TYPES.has(entry.garmentType) ||
+        !isSamePlacedColor(normalizedHex, entry)
+      ) {
         continue;
       }
       totalPlacedWithColor += 1;
@@ -1360,6 +1384,50 @@ function pickFallbackSwatch(
   return first;
 }
 
+function getLoungeAnchorPool(
+  palette: ColorPalette,
+  garmentType: GarmentType,
+): readonly ColorSwatch[] {
+  const anchorPool = palette.swatches
+    .filter(
+      (swatch) =>
+        swatch.role === "anchor" &&
+        evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden",
+    )
+    .slice(0, 3);
+  if (anchorPool.length > 0) {
+    return anchorPool;
+  }
+  return palette.swatches
+    .filter(
+      (swatch) =>
+        swatch.role !== "accent" &&
+        evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden",
+    )
+    .slice(0, 3);
+}
+
+function pickLoungeAnchorSwatch(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+): ColorSwatch | null {
+  const pool = getLoungeAnchorPool(ledger.palette, slot.garmentType);
+  if (pool.length === 0) {
+    return null;
+  }
+  const counts = ledger.typeColorCounts.get(slot.garmentType);
+  let bestSwatch: ColorSwatch | null = null;
+  let bestCount = Number.POSITIVE_INFINITY;
+  for (const swatch of pool) {
+    const count = counts?.get(swatch.name) ?? 0;
+    if (count < bestCount) {
+      bestCount = count;
+      bestSwatch = swatch;
+    }
+  }
+  return bestSwatch;
+}
+
 function allocateSlotIndices(
   ledger: RackLedger,
   slotsToFill: readonly CoachSlotRequest[],
@@ -1374,6 +1442,14 @@ function allocateSlotIndices(
     }
     const slot = slotsToFill[slotIndex];
     if (slot === undefined) {
+      continue;
+    }
+    if (LOUNGE_BOTTOM_TYPES.has(slot.garmentType)) {
+      const loungeChoice =
+        pickLoungeAnchorSwatch(ledger, slot) ??
+        pickBestSwatchForSlot(ledger, slot, { allowAccents: false }) ??
+        pickFallbackSwatch(ledger, slot);
+      commitSlotAllocation(ledger, slotIndex, slot, loungeChoice, results);
       continue;
     }
     let chosen = pickBestSwatchForSlot(ledger, slot, { allowAccents });
@@ -1597,9 +1673,18 @@ export function allocateWardrobeColors(
       if (slot === undefined) {
         continue;
       }
+      const remainingBudget = accentBudget - accentsAssigned;
+      const unusedActiveAccentCount = activeAccents.filter(
+        (accent) =>
+          !ledger.placed.some((entry) =>
+            isSamePlacedColor(normalizeHex(accent.hex), entry),
+          ),
+      ).length;
+      const unusedAccentsOnly = unusedActiveAccentCount >= remainingBudget;
       const chosen = pickBestSwatchForSlot(ledger, slot, {
         allowAccents: true,
         forceAccentOnly: true,
+        unusedAccentsOnly,
         accentUsagePenalty: 5.0,
       });
       if (chosen !== null) {
