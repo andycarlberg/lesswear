@@ -9,7 +9,10 @@ import {
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
 import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
+import {
+  buildStarterCapsule,
+  planRoutineSync,
+} from "../src/data/starterCapsule";
 import { hexToOklab, oklabDistance } from "../src/lib/color";
 import {
   computeScheduleDemand,
@@ -522,12 +525,12 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Taupe",
-          "crewneck-tee(Y):Plum",
+          "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Sage",
           "henley(C):Plum",
           "ocbd(Y):Soft White",
           "ocbd(Y):Dusty Blue",
-          "ocbd(Y):Burgundy",
+          "ocbd(Y):Plum",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Teal",
           "short-sleeve-shirt(W):Dusty Blue",
@@ -554,7 +557,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Layers & Outerwear": [
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
-          "quarter-zip(C):Plum",
+          "quarter-zip(C):Dusty Teal",
           "overshirt(C):Sage",
           "blazer(Y):Slate Blue",
           "suit(Y):Charcoal",
@@ -1280,5 +1283,171 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
         "lounge-shorts",
       ]),
     );
+  });
+
+  describe("cross-knitwear poolId distinctness and dedupe", () => {
+    it("prevents exact d=0.000 and near-duplicate d<0.08 cross-knitwear pairs across sweater, quarter-zip, and cardigan", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const slots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "coat",
+          season: "Cold",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "sweater",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "quarter-zip",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "cardigan",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+      ];
+
+      const colors = allocateWardrobeColors({
+        palette,
+        routine: OFFICE_BIZ_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots,
+      });
+
+      const knits = colors.slice(2);
+      expect(knits).toHaveLength(3);
+      for (let i = 0; i < knits.length; i += 1) {
+        for (let j = i + 1; j < knits.length; j += 1) {
+          const first = knits[i];
+          const second = knits[j];
+          expect(first?.name).not.toBe(second?.name);
+          const labA = hexToOklab(first?.hex ?? "");
+          const labB = hexToOklab(second?.hex ?? "");
+          expect(labA).not.toBeNull();
+          expect(labB).not.toBeNull();
+          if (labA !== null && labB !== null) {
+            expect(oklabDistance(labA, labB)).toBeGreaterThanOrEqual(
+              SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+            );
+          }
+        }
+      }
+    });
+
+    it("respects locked Owned knitwear pool siblings in planRoutineSync", () => {
+      const ownedSweater = makeLockedItem(
+        "light-cool",
+        "sweater",
+        "Burgundy",
+        "Cold",
+        "Owned",
+      );
+      const syncPlan = planRoutineSync(
+        [ownedSweater],
+        "light-cool",
+        OFFICE_BIZ_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      );
+
+      const addedKnits = syncPlan.toAdd.filter(
+        (item) =>
+          item.garmentType === "sweater" ||
+          item.garmentType === "quarter-zip" ||
+          item.garmentType === "cardigan",
+      );
+      expect(addedKnits.length).toBeGreaterThan(0);
+      const sweaterLab = hexToOklab(ownedSweater.colorHex);
+      expect(sweaterLab).not.toBeNull();
+      for (const added of addedKnits) {
+        expect(added.colorName).not.toBe("Burgundy");
+        const addedLab = hexToOklab(added.colorHex);
+        if (sweaterLab !== null && addedLab !== null) {
+          expect(oklabDistance(sweaterLab, addedLab)).toBeGreaterThanOrEqual(
+            SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+          );
+        }
+      }
+    });
+
+    it("never lets non-focal long-sleeve-tee block or penalize focal henley in cold-casual-tops", () => {
+      // Minimal light-cool has a single accent (Burgundy). Lock a Burgundy
+      // sweater so Pass 4A has 0 remaining accent budget and henley runs in
+      // Pass 4B neutrals. Comparing a locked crewneck-tee (poolId: null) vs a
+      // locked long-sleeve-tee (poolId: "cold-casual-tops") in the same base-top
+      // color keeps zone/global saturation identical; henley must pick the
+      // exact same swatch in both runs.
+      const palette = resolvePalette("light-cool", "minimal");
+      const baseSlots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "henley",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "cold-casual-tops",
+        },
+      ];
+      const lockedSweater = makeLockedItem(
+        "light-cool",
+        "sweater",
+        "Burgundy",
+        "Cold",
+        "Owned",
+      );
+      const lockedCrewneck = makeLockedItem(
+        "light-cool",
+        "crewneck-tee",
+        "Soft White",
+        "Year-Round",
+        "Owned",
+      );
+      const lockedLongSleeve = makeLockedItem(
+        "light-cool",
+        "long-sleeve-tee",
+        "Soft White",
+        "Cold",
+        "Owned",
+      );
+
+      const withCrewneck = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: baseSlots,
+        lockedItems: [lockedSweater, lockedCrewneck],
+      });
+      const withLongSleeve = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: baseSlots,
+        lockedItems: [lockedSweater, lockedLongSleeve],
+      });
+
+      expect(withLongSleeve[1]?.name).toBe(withCrewneck[1]?.name);
+    });
   });
 });

@@ -30,6 +30,7 @@ import {
   type WardrobeTrack,
 } from "../types/wardrobe";
 import {
+  getGarmentPoolId,
   MAX_VIVID_ITEMS,
   selectCoachSilhouettes,
   VIVID_ELIGIBLE_GARMENT_TYPES,
@@ -1116,6 +1117,7 @@ export function buildStarterCapsule(
           garmentType: template.garmentType,
           season: template.season,
           ordinal,
+          poolId: getGarmentPoolId(template.garmentType, track),
         },
         template,
       });
@@ -1360,6 +1362,7 @@ export function planRoutineSync(
           garmentType: template.garmentType,
           season: template.season,
           ordinal: existingCount + step,
+          poolId: getGarmentPoolId(template.garmentType, track),
         },
         template,
       });

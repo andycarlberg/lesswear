@@ -933,7 +933,14 @@ export const SIBLING_NEAR_DUPLICATE_PENALTY = 1.5;
  * deliberately outside — tonal sets there are a casual-capsule feature.
  */
 export const SIBLING_DISTINCTNESS_FOCAL_TYPES: ReadonlySet<GarmentType> =
-  new Set(["flannel", "short-sleeve-shirt", "sweater", "quarter-zip"]);
+  new Set([
+    "flannel",
+    "short-sleeve-shirt",
+    "sweater",
+    "quarter-zip",
+    "cardigan",
+    "polo",
+  ]);
 
 /**
  * Garments exempt from sibling distinctness by explicit user ruling: base
@@ -1342,6 +1349,39 @@ function allocateCoachPool(
     if (chosenType !== undefined) {
       counts[chosenType] += 1;
     }
+  }
+}
+
+/**
+ * Returns the interchangeable functional pool ID for `(garmentType, track)`,
+ * or `null` when the silhouette is allocated as an independent role.
+ */
+export function getGarmentPoolId(
+  garmentType: GarmentType,
+  track: WardrobeTrack,
+): FunctionalPoolId | null {
+  switch (track) {
+    case "menswear":
+      if (
+        garmentType === "sweater" ||
+        garmentType === "quarter-zip" ||
+        garmentType === "cardigan"
+      ) {
+        return "knitwear";
+      }
+      if (garmentType === "long-sleeve-tee" || garmentType === "henley") {
+        return "cold-casual-tops";
+      }
+      return null;
+    case "womenswear":
+    case "gender-neutral":
+      if (garmentType === "sweater" || garmentType === "cardigan") {
+        return "knitwear";
+      }
+      if (garmentType === "leggings" || garmentType === "joggers") {
+        return "lounge-bottoms";
+      }
+      return null;
   }
 }
 

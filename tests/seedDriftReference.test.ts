@@ -310,10 +310,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(panelId).toBeTruthy();
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
     expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
-    // Five unique target swatches, all within the dot cap.
+    // Six unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(5);
+    ).toHaveLength(6);
     unmount();
   });
 
@@ -338,9 +338,9 @@ describe("ReferenceView seed-drift disclosure", () => {
             item.id === tee4.id
               ? {
                   ...item,
-                  title: "Plum Crewneck Tee",
-                  colorName: "Plum",
-                  colorHex: hexFor("Plum"),
+                  title: "Dusty Teal Crewneck Tee",
+                  colorName: "Dusty Teal",
+                  colorHex: hexFor("Dusty Teal"),
                 }
               : { ...item },
           ),
@@ -394,9 +394,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Burgundy",
-        colorHex: hexFor("Burgundy"),
-        title: "Burgundy Crewneck Tee",
+        colorName: "Plum",
+        colorHex: hexFor("Plum"),
+        title: "Plum Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -491,7 +491,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Burgundy"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Plum"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
@@ -534,8 +534,8 @@ describe("ReferenceView seed-drift disclosure", () => {
     ][] = [
       [
         "starter-light-cool-base-tops-crewneck-tee-4",
-        "Burgundy",
-        "Burgundy Crewneck Tee",
+        "Plum",
+        "Plum Crewneck Tee",
       ],
       [
         "starter-light-cool-base-tops-flannel",

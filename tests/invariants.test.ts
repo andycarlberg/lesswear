@@ -24,6 +24,7 @@ import {
   areZonesCoWearable,
   evaluateShoppability,
   getAccentHueFitTier,
+  getGarmentPoolId,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   selectCoachSilhouettes,
 } from "../src/data/garmentCoaching";
@@ -2462,6 +2463,8 @@ const FOCAL_SIBLING_TYPES: ReadonlySet<GarmentType> = new Set([
   "short-sleeve-shirt",
   "sweater",
   "quarter-zip",
+  "cardigan",
+  "polo",
 ]);
 
 /**
@@ -2514,6 +2517,7 @@ const SIBLING_DISTINCTNESS_PINS: ReadonlySet<string> = new Set<string>([
   "light-cool|minimal|rich/contrast|menswear|default|flannel|Light Gray~Dusty Blue",
   // flannel: Oatmeal~Pistachio — pastel-mode scarcity: only pale swatches exist.
   "light-warm|rich|pastel/balanced|menswear|officeFormal|flannel|Oatmeal~Pistachio",
+  "light-warm|rich|pastel/balanced|menswear|wfhCasual|flannel|Oatmeal~Pistachio",
   "mid-warm|rich|pastel/balanced|menswear|officeBiz|flannel|Oatmeal~Pistachio",
   // flannel: Oatmeal~Warm Aqua — pastel-mode scarcity: only pale swatches exist.
   "light-warm|balanced|pastel/balanced|menswear|default|flannel|Oatmeal~Warm Aqua",
@@ -2536,117 +2540,35 @@ const SIBLING_DISTINCTNESS_PINS: ReadonlySet<string> = new Set<string>([
   "mid-warm|minimal|pastel/contrast|menswear|default|flannel|Oatmeal~Warm Aqua",
   "mid-warm|minimal|pastel/tonal|menswear|default|flannel|Oatmeal~Warm Aqua",
   "mid-warm|minimal|pastel/tonal|menswear|wfhCasual|flannel|Oatmeal~Warm Aqua",
-  // flannel: Royal Blue~Deep Teal — tonal-mode scarcity: one concentrated hue family.
-  "crisp-cool|balanced|rich/tonal|menswear|default|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|balanced|rich/tonal|menswear|officeBiz|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|balanced|rich/tonal|menswear|officeFormal|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|balanced|rich/tonal|menswear|wfhCasual|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|rich|vivid/tonal|menswear|default|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|rich|vivid/tonal|menswear|officeBiz|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|rich|vivid/tonal|menswear|officeFormal|flannel|Royal Blue~Deep Teal",
-  "crisp-cool|rich|vivid/tonal|menswear|wfhCasual|flannel|Royal Blue~Deep Teal",
-  // short-sleeve-shirt: Black~Navy — compressed dark-neutral scarcity after warm-season deferral.
+  // short-sleeve-shirt: compressed dark-neutral scarcity after warm-season deferral.
   "crisp-cool|minimal|vivid/balanced|menswear|wfhCasual|short-sleeve-shirt|Black~Navy",
   "crisp-cool|minimal|vivid/contrast|menswear|wfhCasual|short-sleeve-shirt|Black~Navy",
-  // short-sleeve-shirt: Camel~Amber — tonal-mode scarcity: one concentrated hue family.
-  "deep-warm|minimal|rich/tonal|menswear|default|short-sleeve-shirt|Camel~Amber",
-  "deep-warm|minimal|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Camel~Amber",
-  // short-sleeve-shirt: Camel~Ochre — tonal-mode scarcity: one concentrated hue family.
-  "crisp-warm|minimal|rich/tonal|menswear|default|short-sleeve-shirt|Camel~Ochre",
-  "crisp-warm|minimal|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Camel~Ochre",
-  "light-warm|rich|vivid/tonal|menswear|default|short-sleeve-shirt|Camel~Ochre",
-  "light-warm|rich|vivid/tonal|menswear|officeBiz|short-sleeve-shirt|Camel~Ochre",
-  "light-warm|rich|vivid/tonal|menswear|officeFormal|short-sleeve-shirt|Camel~Ochre",
-  "light-warm|rich|vivid/tonal|menswear|wfhCasual|short-sleeve-shirt|Camel~Ochre",
-  // short-sleeve-shirt: Charcoal~Dark Brown — compressed dark-neutral scarcity after warm-season deferral.
+  "crisp-cool|balanced|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
+  "crisp-cool|rich|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
+  "crisp-cool|rich|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
   "deep-cool|balanced|pastel/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
   "deep-cool|minimal|pastel/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
   "light-cool|balanced|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
   "light-cool|rich|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
   "light-cool|rich|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Charcoal~Dark Brown",
-  // short-sleeve-shirt: Charcoal~Navy — compressed dark-neutral scarcity after warm-season deferral.
   "mid-cool|balanced|vivid/balanced|menswear|default|short-sleeve-shirt|Charcoal~Navy",
-  // short-sleeve-shirt: Navy~Black — compressed dark-neutral scarcity after warm-season deferral.
-  "crisp-cool|balanced|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
-  "crisp-cool|rich|vivid/balanced|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
-  "crisp-cool|rich|vivid/contrast|menswear|officeFormal|short-sleeve-shirt|Navy~Black",
-  // short-sleeve-shirt: Ochre~Camel — tonal-mode scarcity: one concentrated hue family.
-  "light-warm|balanced|rich/tonal|menswear|default|short-sleeve-shirt|Ochre~Camel",
-  "light-warm|balanced|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Ochre~Camel",
-  "light-warm|balanced|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|balanced|rich/tonal|menswear|default|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|balanced|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|balanced|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|rich|vivid/tonal|menswear|default|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|rich|vivid/tonal|menswear|officeBiz|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|rich|vivid/tonal|menswear|officeFormal|short-sleeve-shirt|Ochre~Camel",
-  "mid-warm|rich|vivid/tonal|menswear|wfhCasual|short-sleeve-shirt|Ochre~Camel",
-  // short-sleeve-shirt: Royal Blue~Deep Teal — tonal-mode scarcity: one concentrated hue family.
-  "crisp-cool|balanced|rich/tonal|menswear|default|short-sleeve-shirt|Royal Blue~Deep Teal",
-  "crisp-cool|balanced|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Royal Blue~Deep Teal",
-  // short-sleeve-shirt: Sand~Soft Peach — pastel-mode scarcity: only pale swatches exist.
-  "light-warm|minimal|pastel/balanced|menswear|wfhCasual|short-sleeve-shirt|Sand~Soft Peach",
-  // short-sleeve-shirt: Slate Blue~Cobalt — tonal-mode scarcity: one concentrated hue family.
-  "light-cool|minimal|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Slate Blue~Cobalt",
-  "mid-cool|minimal|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Slate Blue~Cobalt",
-  // short-sleeve-shirt: Slate Blue~Dusty Teal — tonal-mode scarcity: one concentrated hue family.
-  "light-cool|minimal|muted/tonal|menswear|officeFormal|short-sleeve-shirt|Slate Blue~Dusty Teal",
-  "mid-cool|minimal|muted/tonal|menswear|officeFormal|short-sleeve-shirt|Slate Blue~Dusty Teal",
-  // short-sleeve-shirt: Tan~Ochre — tonal-mode scarcity: one concentrated hue family.
-  "crisp-warm|minimal|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Tan~Ochre",
-  "light-warm|minimal|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Tan~Ochre",
-  "light-warm|minimal|rich/tonal|menswear|wfhCasual|short-sleeve-shirt|Tan~Ochre",
-  "mid-warm|minimal|rich/tonal|menswear|officeFormal|short-sleeve-shirt|Tan~Ochre",
-  // short-sleeve-shirt: Tan~Terracotta — tonal-mode scarcity: one concentrated hue family.
-  "light-warm|minimal|muted/balanced|menswear|officeFormal|short-sleeve-shirt|Tan~Terracotta",
-  // sweater: Burgundy~Plum — two-deep-accent palette: Burgundy/Plum 0.063 is the only accent pair.
-  "deep-cool|rich|muted/contrast|womenswear|officeBiz|sweater|Burgundy~Plum",
-  "deep-cool|rich|muted/contrast|womenswear|officeFormal|sweater|Burgundy~Plum",
-  "mid-cool|rich|muted/balanced|womenswear|officeFormal|sweater|Burgundy~Plum",
-  // sweater: Butter Yellow~Pistachio — pastel-mode scarcity: only pale swatches exist.
-  "crisp-warm|rich|pastel/balanced|womenswear|officeFormal|sweater|Butter Yellow~Pistachio",
-  "deep-warm|rich|pastel/balanced|womenswear|officeFormal|sweater|Butter Yellow~Pistachio",
-  "light-warm|rich|pastel/balanced|womenswear|officeFormal|sweater|Butter Yellow~Pistachio",
-  "mid-warm|rich|pastel/balanced|womenswear|officeFormal|sweater|Butter Yellow~Pistachio",
-  // sweater: Camel~Ochre — tonal-mode scarcity: one concentrated hue family.
-  "light-warm|balanced|rich/tonal|womenswear|officeBiz|sweater|Camel~Ochre",
-  "light-warm|balanced|rich/tonal|womenswear|officeFormal|sweater|Camel~Ochre",
-  "mid-warm|balanced|rich/tonal|womenswear|officeBiz|sweater|Camel~Ochre",
-  "mid-warm|balanced|rich/tonal|womenswear|officeFormal|sweater|Camel~Ochre",
-  // sweater: Cobalt~Violet — tonal-mode scarcity: one concentrated hue family.
-  "crisp-cool|rich|rich/balanced|womenswear|officeBiz|sweater|Cobalt~Violet",
-  "crisp-cool|rich|rich/balanced|womenswear|officeFormal|sweater|Cobalt~Violet",
-  "light-cool|balanced|rich/balanced|womenswear|officeBiz|sweater|Cobalt~Violet",
-  "light-cool|balanced|rich/balanced|womenswear|officeFormal|sweater|Cobalt~Violet",
-  "light-cool|rich|rich/balanced|womenswear|officeBiz|sweater|Cobalt~Violet",
-  "mid-cool|rich|rich/balanced|womenswear|officeFormal|sweater|Cobalt~Violet",
-  // sweater: Plum~Burgundy — two-deep-accent palette: Burgundy/Plum 0.063 is the only accent pair.
-  "deep-cool|balanced|muted/balanced|womenswear|officeBiz|sweater|Plum~Burgundy",
-  "deep-cool|balanced|muted/balanced|womenswear|officeFormal|sweater|Plum~Burgundy",
-  // sweater: Royal Blue~Deep Teal — tonal-mode scarcity: one concentrated hue family.
-  "crisp-cool|balanced|rich/tonal|womenswear|officeBiz|sweater|Royal Blue~Deep Teal",
-  "crisp-cool|balanced|rich/tonal|womenswear|officeFormal|sweater|Royal Blue~Deep Teal",
-  "crisp-cool|rich|muted/tonal|womenswear|officeFormal|sweater|Royal Blue~Deep Teal",
-  // sweater: Soft Lavender~Cool Mint — pastel-mode scarcity: only pale swatches exist.
-  "crisp-cool|balanced|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "crisp-cool|balanced|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Cool Mint",
-  "crisp-cool|rich|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "deep-cool|balanced|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "deep-cool|balanced|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Cool Mint",
-  "deep-cool|rich|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "light-cool|balanced|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "light-cool|balanced|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Cool Mint",
-  "light-cool|rich|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "mid-cool|balanced|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  "mid-cool|balanced|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Cool Mint",
-  "mid-cool|rich|pastel/balanced|womenswear|officeBiz|sweater|Soft Lavender~Cool Mint",
-  // sweater: Soft Lavender~Powder Pink — pastel-mode scarcity: only pale swatches exist.
-  "crisp-cool|rich|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Powder Pink",
-  "deep-cool|rich|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Powder Pink",
-  "light-cool|rich|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Powder Pink",
-  "mid-cool|rich|pastel/balanced|womenswear|officeFormal|sweater|Soft Lavender~Powder Pink",
-  // sweater: Terracotta~Ochre — tonal-mode scarcity: one concentrated hue family.
-  "mid-warm|rich|muted/tonal|womenswear|officeBiz|sweater|Terracotta~Ochre",
+  // polo: compressed dark-neutral scarcity after warm-season deferral & tonal-mode scarcity.
+  "light-cool|minimal|pastel/balanced|menswear|officeBiz|polo|Charcoal~Dark Brown",
+  "light-cool|balanced|rich/balanced|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "deep-cool|minimal|muted/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "deep-cool|balanced|muted/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "deep-cool|rich|muted/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "deep-cool|rich|rich/tonal|menswear|officeFormal|polo|Charcoal~Dark Brown",
+  "crisp-cool|minimal|vivid/tonal|menswear|officeFormal|polo|Navy~Charcoal",
+  "crisp-cool|balanced|vivid/tonal|menswear|officeFormal|polo|Navy~Black",
+  "crisp-cool|rich|vivid/tonal|menswear|officeFormal|polo|Navy~Black",
+  "light-warm|balanced|vivid/tonal|menswear|officeFormal|polo|Ochre~Tan",
+  "deep-warm|rich|rich/balanced|menswear|officeFormal|polo|Ochre~Tan",
+  "deep-warm|rich|rich/contrast|menswear|officeFormal|polo|Ochre~Tan",
+  // knitwear: pastel-mode scarcity: only pale swatches exist.
+  "light-warm|minimal|pastel/balanced|menswear|default|knitwear|Soft Peach~Oatmeal",
+  "light-warm|minimal|pastel/balanced|menswear|wfhCasual|knitwear|Soft Peach~Oatmeal",
+  "crisp-warm|minimal|pastel/balanced|menswear|officeFormal|knitwear|Soft Peach~Sand",
 ]);
 
 const starterCapsuleSweepCache = new Map<string, readonly WardrobeItem[]>();
@@ -2986,10 +2908,23 @@ describe("palette core slot integrity", () => {
                       item.category !== "Accessories",
                   );
 
-                  for (const type of FOCAL_SIBLING_TYPES) {
-                    const siblings = items.filter(
-                      (item) => item.garmentType === type,
-                    );
+                  const focalByGroup = new Map<string, WardrobeItem[]>();
+                  for (const item of items) {
+                    if (!FOCAL_SIBLING_TYPES.has(item.garmentType)) {
+                      continue;
+                    }
+                    const groupKey =
+                      getGarmentPoolId(item.garmentType, track) ??
+                      item.garmentType;
+                    const group = focalByGroup.get(groupKey);
+                    if (group !== undefined) {
+                      group.push(item);
+                    } else {
+                      focalByGroup.set(groupKey, [item]);
+                    }
+                  }
+
+                  for (const [groupKey, siblings] of focalByGroup) {
                     for (const [indexA, itemA] of siblings.entries()) {
                       for (const [indexB, itemB] of siblings.entries()) {
                         if (indexB <= indexA) {
@@ -2999,19 +2934,24 @@ describe("palette core slot integrity", () => {
                         const labB = hexToOklab(itemB.colorHex);
                         if (labA === null || labB === null) {
                           violations.push(
-                            `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${type} #${indexA + 1} or #${indexB + 1} has an unparseable color hex (${itemA.colorName}, ${itemB.colorName})`,
+                            `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${groupKey} (${itemA.garmentType} #${indexA + 1} or ${itemB.garmentType} #${indexB + 1}) has an unparseable color hex (${itemA.colorName}, ${itemB.colorName})`,
                           );
                           continue;
                         }
                         const distance = oklabDistance(labA, labB);
+                        const sameTypePinKey =
+                          itemA.garmentType === itemB.garmentType
+                            ? `${paletteId}|${appetite}|${vibrancy}/${harmony}|${track}|${routineLabel}|${itemA.garmentType}|${itemA.colorName}~${itemB.colorName}`
+                            : null;
+                        const groupPinKey = `${paletteId}|${appetite}|${vibrancy}/${harmony}|${track}|${routineLabel}|${groupKey}|${itemA.colorName}~${itemB.colorName}`;
                         if (
                           distance < SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE &&
-                          !SIBLING_DISTINCTNESS_PINS.has(
-                            `${paletteId}|${appetite}|${vibrancy}/${harmony}|${track}|${routineLabel}|${type}|${itemA.colorName}~${itemB.colorName}`,
-                          )
+                          !SIBLING_DISTINCTNESS_PINS.has(groupPinKey) &&
+                          (sameTypePinKey === null ||
+                            !SIBLING_DISTINCTNESS_PINS.has(sameTypePinKey))
                         ) {
                           violations.push(
-                            `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${type} #${indexA + 1} = ${itemA.colorName} and ${type} #${indexB + 1} = ${itemB.colorName} are only ${distance.toFixed(3)} Oklab apart`,
+                            `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${groupKey} (${itemA.garmentType}=${itemA.colorName} vs ${itemB.garmentType}=${itemB.colorName}) are only ${distance.toFixed(3)} Oklab apart`,
                           );
                         }
                       }

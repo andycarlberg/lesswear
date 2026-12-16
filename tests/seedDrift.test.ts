@@ -135,13 +135,13 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // depth, and focal sibling rules re-flow the seeded target capsule, so the
   // canonical drift plan lost its flannel row (the simulated Dusty Teal
   // flannel edit now matches the regenerated target) and gained none.
-  ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Burgundy"],
+  ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Plum"],
   [
     "starter-light-cool-base-tops-short-sleeve-shirt",
     "Dusty Blue",
     "Dusty Teal",
   ],
-  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Burgundy"],
+  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Plum"],
   ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
   ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
@@ -172,7 +172,7 @@ describe("planSeedDrift", () => {
         `${row.toSwatch.name} ${row.item.title.slice(row.fromName.length + 1)}`,
       );
     }
-    expect(plan.suggestions[0]?.nextTitle).toBe("Burgundy Crewneck Tee");
+    expect(plan.suggestions[0]?.nextTitle).toBe("Plum Crewneck Tee");
 
     // Pure rotations are silent: no lounge-shorts ids.
     const rotatedPrefixes = ["starter-light-cool-bottoms-lounge-shorts"];

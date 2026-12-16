@@ -2,8 +2,10 @@ import {
   areZonesCoWearable,
   COVERAGE_DAYS_BY_TIER,
   evaluateShoppability,
+  type FunctionalPoolId,
   GARMENT_ZONE_BY_TYPE,
   getFocalMultiplier,
+  getGarmentPoolId,
   isEarthGreenTwillName,
   isPureLeatherBrownName,
   MAX_VIVID_ITEMS,
@@ -438,10 +440,12 @@ export interface CoachSlotRequest {
   readonly garmentType: GarmentType;
   readonly season: Season;
   readonly ordinal: number;
+  readonly poolId?: FunctionalPoolId | null | undefined;
 }
 
 export interface PlacedRackEntry {
   readonly garmentType: GarmentType;
+  readonly poolId: FunctionalPoolId | null;
   readonly category: Category;
   readonly zone: OutfitZone;
   readonly season: Season;
@@ -529,6 +533,7 @@ function createRackLedger(params: {
 
     placed.push({
       garmentType: item.garmentType,
+      poolId: getGarmentPoolId(item.garmentType, track),
       category,
       zone: GARMENT_ZONE_BY_TYPE[item.garmentType],
       season: item.season,
@@ -845,6 +850,79 @@ interface ScoreSlotOptions {
   readonly swatchIndex: number;
 }
 
+function isFocalSiblingType(type: GarmentType): boolean {
+  return (
+    SIBLING_DISTINCTNESS_FOCAL_TYPES.has(type) &&
+    !SIBLING_DISTINCTNESS_EXEMPT_TYPES.has(type)
+  );
+}
+
+function getFocalSiblingKey(
+  garmentType: GarmentType,
+  poolId: FunctionalPoolId | null,
+): string {
+  return poolId ?? garmentType;
+}
+
+function countSameFocalPoolColor(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatchName: string,
+): number {
+  if (!isFocalSiblingType(slot.garmentType)) {
+    return 0;
+  }
+  const slotPoolId =
+    slot.poolId !== undefined
+      ? slot.poolId
+      : getGarmentPoolId(slot.garmentType, ledger.track);
+  const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
+  let count = 0;
+  for (const entry of ledger.placed) {
+    if (
+      isFocalSiblingType(entry.garmentType) &&
+      getFocalSiblingKey(entry.garmentType, entry.poolId) === slotKey &&
+      entry.swatchName === swatchName
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function hasNearDuplicateFocalSibling(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+): boolean {
+  if (!isFocalSiblingType(slot.garmentType)) {
+    return false;
+  }
+  const swatchOklch =
+    ledger.swatchOklchByHex.get(normalizeHex(swatch.hex)) ??
+    hexToOklch(swatch.hex);
+  if (swatchOklch === null) {
+    return false;
+  }
+  const slotPoolId =
+    slot.poolId !== undefined
+      ? slot.poolId
+      : getGarmentPoolId(slot.garmentType, ledger.track);
+  const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
+  for (const entry of ledger.placed) {
+    if (
+      isFocalSiblingType(entry.garmentType) &&
+      getFocalSiblingKey(entry.garmentType, entry.poolId) === slotKey &&
+      entry.oklch !== null &&
+      oklabDistance(swatchOklch, entry.oklch) <
+        SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /** Returns whether an accent swatch's OKLab lightness reads as a cold-weather textile. */
 function isDeepAccentSwatch(ledger: RackLedger, swatch: ColorSwatch): boolean {
   const oklch =
@@ -888,7 +966,11 @@ function isSwatchFeasibleForSlot(
     }
     const sameTypeUsed =
       ledger.typeColorCounts.get(slot.garmentType)?.get(swatch.name) ?? 0;
-    if (sameTypeUsed > 0) {
+    if (
+      sameTypeUsed > 0 ||
+      countSameFocalPoolColor(ledger, slot, swatch.name) > 0 ||
+      hasNearDuplicateFocalSibling(ledger, slot, swatch)
+    ) {
       return false;
     }
   }
@@ -936,6 +1018,10 @@ function scoreSwatchForSlot(
 
   const sameTypeUsed =
     ledger.typeColorCounts.get(slot.garmentType)?.get(swatch.name) ?? 0;
+  const effectiveSameCount = Math.max(
+    sameTypeUsed,
+    countSameFocalPoolColor(ledger, slot, swatch.name),
+  );
 
   // #66 sneaker-vs-core-bottom guard
   if (
@@ -959,7 +1045,7 @@ function scoreSwatchForSlot(
     FLAGSHIP_OVERCOAT_LEAD_TYPES.has(slot.garmentType) && slot.ordinal === 0;
 
   let score =
-    shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) - sameTypeUsed * 2000;
+    shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) - effectiveSameCount * 2000;
 
   // Warm-season depth: deep accents (OKLab L below the warm threshold — Plum,
   // Burgundy) read as cold-weather textiles; warm-season garments lean lighter
@@ -976,18 +1062,21 @@ function scoreSwatchForSlot(
     score -= WARM_SEASON_DEEP_ACCENT_PENALTY;
   }
 
-  // Sibling distinctness: two near-identical focal garments (two flannels a
-  // whisper apart in Oklab) read as an accidental repeat. Scoped to focal
-  // plaids/shirts/knits by user ruling — base tees and lounge bottoms are
-  // exempt (tonal sets there are an intentional casual feature), and
-  // bottoms/footwear stay out of scope entirely.
-  if (
-    SIBLING_DISTINCTNESS_FOCAL_TYPES.has(slot.garmentType) &&
-    !SIBLING_DISTINCTNESS_EXEMPT_TYPES.has(slot.garmentType)
-  ) {
+  // Sibling distinctness: two near-identical focal garments (including
+  // interchangeable pool mates like sweater + quarter-zip/cardigan) read as
+  // an accidental repeat. Scoped to focal-vs-focal pairs only — base tees and
+  // lounge bottoms are exempt, and non-focal utility items never penalize
+  // focal pool mates (e.g. long-sleeve-tee vs. henley).
+  if (isFocalSiblingType(slot.garmentType)) {
+    const slotPoolId =
+      slot.poolId !== undefined
+        ? slot.poolId
+        : getGarmentPoolId(slot.garmentType, ledger.track);
+    const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
     for (const entry of ledger.placed) {
       if (
-        entry.garmentType === slot.garmentType &&
+        isFocalSiblingType(entry.garmentType) &&
+        getFocalSiblingKey(entry.garmentType, entry.poolId) === slotKey &&
         entry.oklch !== null &&
         swatchOklch !== null &&
         oklabDistance(swatchOklch, entry.oklch) <
@@ -1231,6 +1320,10 @@ function commitSlotAllocation(
 
   ledger.placed.push({
     garmentType: slot.garmentType,
+    poolId:
+      slot.poolId !== undefined
+        ? slot.poolId
+        : getGarmentPoolId(slot.garmentType, ledger.track),
     category,
     zone: GARMENT_ZONE_BY_TYPE[slot.garmentType],
     season: slot.season,
