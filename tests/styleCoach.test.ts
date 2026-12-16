@@ -1,0 +1,1810 @@
+import { describe, expect, it } from "vitest";
+import {
+  ACCENT_HUE_FAMILY_BY_NAME,
+  type AccentHueFamily,
+  areZonesCoWearable,
+  evaluateShoppability,
+  getAccentHueFitTier,
+  SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+  WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
+} from "../src/data/garmentCoaching";
+import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
+import {
+  buildStarterCapsule,
+  planRoutineSync,
+} from "../src/data/starterCapsule";
+import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
+import {
+  computeScheduleDemand,
+  DEFAULT_STARTER_ROUTINE,
+  type FunctionalScheduleDemand,
+} from "../src/lib/scheduleSizing";
+import {
+  allocateWardrobeColors,
+  type CoachSlotRequest,
+  selectCoachSilhouettes,
+} from "../src/lib/styleCoach";
+import {
+  type Category,
+  type ColorAppetite,
+  type ColorPalette,
+  type ColorSwatch,
+  GARMENT_CATEGORIES,
+  GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TYPES,
+  type GarmentType,
+  type PaletteId,
+  type PaletteMoodTuning,
+  type StarterRoutine,
+  type WardrobeItem,
+  type WardrobeTrack,
+} from "../src/types/wardrobe";
+
+function createZeroCounts(): Record<GarmentType, number> {
+  return Object.fromEntries(GARMENT_TYPES.map((type) => [type, 0])) as Record<
+    GarmentType,
+    number
+  >;
+}
+
+function getSwatch(paletteId: PaletteId, name: string): ColorSwatch {
+  const palette = PALETTES_BY_ID[paletteId];
+  const found = palette.swatches.find((swatch) => swatch.name === name);
+  if (found !== undefined) {
+    return found;
+  }
+  throw new Error(`Swatch "${name}" not found in palette "${paletteId}".`);
+}
+
+function getResolvedSwatch(
+  paletteId: PaletteId,
+  colorAppetite: ColorAppetite,
+  tuning: PaletteMoodTuning,
+  name: string,
+): ColorSwatch {
+  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const found = palette.swatches.find((swatch) => swatch.name === name);
+  if (found !== undefined) {
+    return found;
+  }
+  throw new Error(
+    `Swatch "${name}" not found in resolved palette "${paletteId}".`,
+  );
+}
+
+function makeLockedItem(
+  paletteId: PaletteId,
+  garmentType: GarmentType,
+  colorName: string,
+  season: WardrobeItem["season"] = "Year-Round",
+  status: WardrobeItem["status"] = "Owned",
+): WardrobeItem {
+  const swatch = getSwatch(paletteId, colorName);
+  return {
+    id: `locked-${garmentType}-${colorName.toLowerCase().replaceAll(" ", "-")}`,
+    title: `${swatch.name} ${garmentType}`,
+    category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+    garmentType,
+    colorName: swatch.name,
+    colorHex: swatch.hex,
+    season,
+    status,
+    notes: "",
+  };
+}
+
+function formatClosetCanary(
+  items: readonly WardrobeItem[],
+): Record<Category, readonly string[]> {
+  const grouped = Object.fromEntries(
+    GARMENT_CATEGORIES.map((category) => [category, [] as string[]]),
+  ) as Record<Category, string[]>;
+
+  for (const item of items) {
+    grouped[item.category].push(
+      `${item.garmentType}(${item.season[0]}):${item.colorName}`,
+    );
+  }
+
+  return grouped;
+}
+
+const FOUR_SEASON_OFFICE_FORMAL_ROUTINE: StarterRoutine = {
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "3-5-days",
+    "business-casual": "1-2-days",
+    formal: "rarely",
+  },
+  climate: "four-season",
+};
+
+const MOSTLY_WARM_ROUTINE: StarterRoutine = {
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "3-5-days",
+    "business-casual": "1-2-days",
+    formal: "never",
+  },
+  climate: "mostly-warm",
+};
+
+const OFFICE_BIZ_ROUTINE: StarterRoutine = {
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "3-5-days",
+    "business-casual": "3-5-days",
+    formal: "never",
+  },
+  climate: "four-season",
+};
+
+describe("styleCoach Tier 1 isolated rules", () => {
+  describe("computeScheduleDemand & selectCoachSilhouettes", () => {
+    it("leaves pooled garment counts at 0 in fixedCounts and reports wear-units in poolTotals", () => {
+      const menswearDemand = computeScheduleDemand(
+        DEFAULT_STARTER_ROUTINE,
+        "menswear",
+      );
+      expect(menswearDemand.fixedCounts.sweater).toBe(0);
+      expect(menswearDemand.fixedCounts["quarter-zip"]).toBe(0);
+      expect(menswearDemand.fixedCounts.cardigan).toBe(0);
+      expect(menswearDemand.fixedCounts.henley).toBe(0);
+      expect(menswearDemand.fixedCounts["long-sleeve-tee"]).toBe(0);
+      expect(menswearDemand.poolTotals.knitwear).toBeGreaterThan(0);
+      expect(menswearDemand.poolTotals["cold-casual-tops"]).toBeGreaterThan(0);
+      expect(menswearDemand.poolTotals["lounge-bottoms"]).toBe(0);
+
+      const womenswearDemand = computeScheduleDemand(
+        DEFAULT_STARTER_ROUTINE,
+        "womenswear",
+      );
+      expect(womenswearDemand.fixedCounts.sweater).toBe(0);
+      expect(womenswearDemand.fixedCounts.cardigan).toBe(0);
+      expect(womenswearDemand.fixedCounts.leggings).toBe(0);
+      expect(womenswearDemand.fixedCounts.joggers).toBe(0);
+      expect(womenswearDemand.poolTotals.knitwear).toBeGreaterThan(0);
+      expect(womenswearDemand.poolTotals["lounge-bottoms"]).toBeGreaterThan(0);
+      expect(womenswearDemand.poolTotals["cold-casual-tops"]).toBe(0);
+
+      const neutralDemand = computeScheduleDemand(
+        DEFAULT_STARTER_ROUTINE,
+        "gender-neutral",
+      );
+      expect(neutralDemand.fixedCounts.sweater).toBe(0);
+      expect(neutralDemand.fixedCounts.cardigan).toBe(0);
+      expect(neutralDemand.fixedCounts.joggers).toBe(0);
+      expect(neutralDemand.fixedCounts.leggings).toBe(0);
+      expect(neutralDemand.poolTotals.knitwear).toBeGreaterThan(0);
+      expect(neutralDemand.poolTotals["lounge-bottoms"]).toBeGreaterThan(0);
+      expect(neutralDemand.poolTotals["cold-casual-tops"]).toBe(0);
+    });
+
+    it("resolves menswear knitwear = 2 to sweater + quarter-zip when business-casual is active vs sweater + cardigan when business-casual is never", () => {
+      const demand: FunctionalScheduleDemand = {
+        fixedCounts: createZeroCounts(),
+        poolTotals: {
+          knitwear: 2,
+          "cold-casual-tops": 0,
+          "lounge-bottoms": 0,
+        },
+      };
+
+      const activeBizCounts = selectCoachSilhouettes(
+        demand,
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "1-2-days",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect({
+        sweater: activeBizCounts.sweater,
+        "quarter-zip": activeBizCounts["quarter-zip"],
+        cardigan: activeBizCounts.cardigan,
+      }).toEqual({ sweater: 1, "quarter-zip": 1, cardigan: 0 });
+
+      const smartCasualOnlyCounts = selectCoachSilhouettes(
+        demand,
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect({
+        sweater: smartCasualOnlyCounts.sweater,
+        "quarter-zip": smartCasualOnlyCounts["quarter-zip"],
+        cardigan: smartCasualOnlyCounts.cardigan,
+      }).toEqual({ sweater: 1, "quarter-zip": 0, cardigan: 1 });
+    });
+
+    it("promotes henley for menswear cold-casual-tops = 1 when crewneck-tee >= 3 with outward coverage and leads long-sleeve-tee on lounge-dominant routines", () => {
+      const demand: FunctionalScheduleDemand = {
+        fixedCounts: {
+          ...createZeroCounts(),
+          "crewneck-tee": 3,
+        },
+        poolTotals: {
+          knitwear: 0,
+          "cold-casual-tops": 1,
+          "lounge-bottoms": 0,
+        },
+      };
+
+      const outwardCounts = selectCoachSilhouettes(
+        demand,
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect(outwardCounts.henley).toBe(1);
+      expect(outwardCounts["long-sleeve-tee"]).toBe(0);
+
+      const loungeDominantCounts = selectCoachSilhouettes(
+        demand,
+        {
+          coverage: {
+            lounge: "7-10-days",
+            everyday: "1-2-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect(loungeDominantCounts["long-sleeve-tee"]).toBe(1);
+      expect(loungeDominantCounts.henley).toBe(0);
+    });
+
+    it("credits an Owned cardigan in lockedItems against knitwear = 2 and fills the remaining 1 deficit with sweater", () => {
+      const demand: FunctionalScheduleDemand = {
+        fixedCounts: createZeroCounts(),
+        poolTotals: {
+          knitwear: 2,
+          "cold-casual-tops": 0,
+          "lounge-bottoms": 0,
+        },
+      };
+
+      const ownedCardigan = makeLockedItem("light-cool", "cardigan", "Taupe");
+      const counts = selectCoachSilhouettes(
+        demand,
+        DEFAULT_STARTER_ROUTINE,
+        "menswear",
+        [ownedCardigan],
+      );
+
+      expect({
+        sweater: counts.sweater,
+        cardigan: counts.cardigan,
+        "quarter-zip": counts["quarter-zip"],
+      }).toEqual({ sweater: 1, cardigan: 1, "quarter-zip": 0 });
+    });
+  });
+
+  describe("areZonesCoWearable", () => {
+    it("enforces Coat/Jacket mutual exclusion, dress-tier disjointness, and valid layering pairs", () => {
+      expect(areZonesCoWearable("coat", "jacket")).toBe(false);
+      expect(areZonesCoWearable("hoodie", "suit")).toBe(false);
+      expect(areZonesCoWearable("hoodie", "blazer")).toBe(false);
+      expect(areZonesCoWearable("trousers", "jacket")).toBe(true);
+      expect(areZonesCoWearable("quarter-zip", "coat")).toBe(true);
+      expect(areZonesCoWearable("jeans", "sweater")).toBe(true);
+    });
+  });
+
+  describe("evaluateShoppability", () => {
+    it("applies hard vetoes for off-category swatches", () => {
+      expect(
+        evaluateShoppability("jeans", getSwatch("light-cool", "Dusty Teal"))
+          .tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateShoppability("jeans", getSwatch("mid-cool", "Pine Green")).tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateShoppability("dress-shirt", getSwatch("light-cool", "Burgundy"))
+          .tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateShoppability("oxfords", getSwatch("light-warm", "Tan"), 0).tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateShoppability(
+          "flannel",
+          getResolvedSwatch(
+            "light-cool",
+            "balanced",
+            { vibrancy: "pastel", harmony: "balanced" },
+            "Soft Lavender",
+          ),
+          0,
+        ).tier,
+      ).toBe("forbidden");
+    });
+
+    it("ranks canonical leads above non-canonical options and vetoes Slate Blue on light-cool coats", () => {
+      const charcoal = evaluateShoppability(
+        "coat",
+        getSwatch("light-cool", "Charcoal"),
+        0,
+      );
+      const taupe = evaluateShoppability(
+        "coat",
+        getSwatch("light-cool", "Taupe"),
+        0,
+      );
+      const slateBlue = evaluateShoppability(
+        "coat",
+        getSwatch("light-cool", "Slate Blue"),
+        0,
+      );
+
+      expect(charcoal.tier).toBe("canonical");
+      expect(taupe.tier).toBe("canonical");
+      expect(charcoal.score).toBeGreaterThan(taupe.score);
+      expect(slateBlue.tier).toBe("forbidden");
+
+      const lightGrayHoodie = evaluateShoppability(
+        "hoodie",
+        getSwatch("light-cool", "Light Gray"),
+        0,
+      );
+      const softWhiteHoodie = evaluateShoppability(
+        "hoodie",
+        getSwatch("light-cool", "Soft White"),
+        0,
+      );
+      expect(lightGrayHoodie.score).toBeGreaterThan(softWhiteHoodie.score);
+    });
+  });
+
+  describe("controlled mini-rack allocateWardrobeColors", () => {
+    it("spreads cold mid-layers across contrasting neutrals instead of repeating Charcoal in a cold sandwich", () => {
+      const palette = resolvePalette("light-cool", "minimal");
+      const lockedItems: WardrobeItem[] = [
+        makeLockedItem("light-cool", "coat", "Charcoal", "Cold"),
+        makeLockedItem("light-cool", "trousers", "Charcoal", "Year-Round"),
+        makeLockedItem("light-cool", "jeans", "Slate Blue", "Year-Round"),
+      ];
+      const slotsToFill: CoachSlotRequest[] = [
+        { garmentType: "quarter-zip", season: "Cold", ordinal: 0 },
+        { garmentType: "hoodie", season: "Cold", ordinal: 0 },
+      ];
+
+      const picks = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill,
+        lockedItems,
+      });
+
+      const [quarterZipPick, hoodiePick] = picks;
+      expect(quarterZipPick?.name).not.toBe("Charcoal");
+      expect(hoodiePick?.name).toBe("Light Gray");
+
+      // When a higher-ROI sweater claims the single Burgundy accent, both
+      // quarter-zip and hoodie spread across distinct contrasting neutrals.
+      const neutralSpreadPicks = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: [
+          { garmentType: "sweater", season: "Cold", ordinal: 0 },
+          ...slotsToFill,
+        ],
+        lockedItems,
+      });
+
+      const [sweaterPick, spreadQuarterZip, spreadHoodie] = neutralSpreadPicks;
+      expect(sweaterPick?.name).toBe("Burgundy");
+      expect(spreadQuarterZip?.name).not.toBe("Charcoal");
+      expect(spreadHoodie?.name).not.toBe("Charcoal");
+      expect(["Light Gray", "Taupe", "Sage"]).toContain(spreadQuarterZip?.name);
+      expect(["Light Gray", "Taupe", "Sage"]).toContain(spreadHoodie?.name);
+      expect(spreadQuarterZip?.name).not.toBe(spreadHoodie?.name);
+    });
+
+    it("prioritizes sweater over hoodie for the single Burgundy accent by social ROI", () => {
+      const palette = resolvePalette("light-cool", "minimal");
+      const routine: StarterRoutine = {
+        coverage: {
+          lounge: "1-2-days",
+          everyday: "never",
+          "smart-casual": "3-5-days",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      };
+      const slotsToFill: CoachSlotRequest[] = [
+        { garmentType: "hoodie", season: "Cold", ordinal: 1 },
+        { garmentType: "sweater", season: "Cold", ordinal: 0 },
+      ];
+
+      const picks = allocateWardrobeColors({
+        palette,
+        routine,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill,
+      });
+
+      const [hoodiePick, sweaterPick] = picks;
+      expect(sweaterPick?.name).toBe("Burgundy");
+      expect(hoodiePick?.role).not.toBe("accent");
+    });
+
+    it("keeps Jacket allocation independent of locked Coat color when Bottoms stay fixed", () => {
+      const palette = resolvePalette("mid-cool", "minimal");
+      const fixedBottoms: WardrobeItem[] = [
+        makeLockedItem("mid-cool", "jeans", "Navy", "Year-Round"),
+        makeLockedItem("mid-cool", "trousers", "Charcoal", "Year-Round"),
+      ];
+      const slotsToFill: CoachSlotRequest[] = [
+        { garmentType: "jacket", season: "Year-Round", ordinal: 0 },
+      ];
+
+      const withNavyCoat = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill,
+        lockedItems: [
+          makeLockedItem("mid-cool", "coat", "Navy", "Cold"),
+          ...fixedBottoms,
+        ],
+      });
+
+      const withCharcoalCoat = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill,
+        lockedItems: [
+          makeLockedItem("mid-cool", "coat", "Charcoal", "Cold"),
+          ...fixedBottoms,
+        ],
+      });
+
+      expect(withNavyCoat[0]?.name).toBe(withCharcoalCoat[0]?.name);
+      expect(withNavyCoat[0]?.name).toBe("Stone");
+    });
+  });
+});
+
+describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
+  const canaries: readonly {
+    readonly label: string;
+    readonly paletteId: PaletteId;
+    readonly colorAppetite: ColorAppetite;
+    readonly routine: StarterRoutine;
+    readonly track: WardrobeTrack;
+    readonly tuning?: PaletteMoodTuning;
+    readonly expected: Record<Category, readonly string[]>;
+  }[] = [
+    {
+      label: "1. light-cool / rich / Four-Season Office+Formal / menswear",
+      paletteId: "light-cool",
+      colorAppetite: "rich",
+      routine: FOUR_SEASON_OFFICE_FORMAL_ROUTINE,
+      track: "menswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Light Gray",
+          "crewneck-tee(Y):Sage",
+          "crewneck-tee(Y):Taupe",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Soft White",
+          "henley(C):Plum",
+          "ocbd(Y):Dusty Blue",
+          "ocbd(Y):Soft White",
+          "ocbd(Y):Plum",
+          "flannel(C):Burgundy",
+          "flannel(C):Dusty Teal",
+          "short-sleeve-shirt(W):Light Gray",
+          "short-sleeve-shirt(W):Dusty Teal",
+          "polo(W):Dusty Blue",
+          "polo(W):Dusty Teal",
+          "dress-shirt(Y):Soft White",
+        ],
+        Bottoms: [
+          "jeans(Y):Slate Blue",
+          "jeans(Y):Charcoal",
+          "chinos(Y):Taupe",
+          "chinos(Y):Sage",
+          "trousers(Y):Charcoal",
+          "shorts(W):Light Gray",
+          "shorts(W):Taupe",
+          "shorts(W):Sage",
+          "lounge-shorts(W):Slate Blue",
+          "joggers(C):Slate Blue",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Light Gray",
+          "sweater(C):Burgundy",
+          "quarter-zip(C):Dusty Teal",
+          "overshirt(C):Sage",
+          "blazer(Y):Slate Blue",
+          "suit(Y):Charcoal",
+          "jacket(Y):Slate Blue",
+          "coat(C):Charcoal",
+        ],
+        Shoes: [
+          "sneakers(Y):Soft White",
+          "sneakers(Y):Light Gray",
+          "boots(C):Dark Brown",
+          "loafers(W):Taupe",
+          "dress-shoes(Y):Dark Brown",
+          "oxfords(Y):Dark Brown",
+        ],
+        Accessories: [
+          "belt(Y):Dark Brown",
+          "watch(Y):Dark Brown",
+          "sunglasses(W):Charcoal",
+          "tie(Y):Slate Blue",
+          "pocket-square(Y):Soft White",
+        ],
+      },
+    },
+    {
+      label: "2. light-cool / balanced / DEFAULT_STARTER_ROUTINE / menswear",
+      paletteId: "light-cool",
+      colorAppetite: "balanced",
+      routine: DEFAULT_STARTER_ROUTINE,
+      track: "menswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Dusty Blue",
+          "crewneck-tee(Y):Light Gray",
+          "crewneck-tee(Y):Slate Blue",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Soft White",
+          "henley(C):Dusty Blue",
+          "ocbd(Y):Soft White",
+          "flannel(C):Burgundy",
+          "flannel(C):Dusty Teal",
+          "short-sleeve-shirt(W):Soft White",
+          "short-sleeve-shirt(W):Dusty Teal",
+          "polo(W):Sage",
+        ],
+        Bottoms: [
+          "jeans(Y):Slate Blue",
+          "jeans(Y):Charcoal",
+          "chinos(Y):Taupe",
+          "trousers(Y):Charcoal",
+          "shorts(W):Light Gray",
+          "shorts(W):Sage",
+          "lounge-shorts(W):Slate Blue",
+          "joggers(C):Slate Blue",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Sage",
+          "sweater(C):Burgundy",
+          "quarter-zip(C):Light Gray",
+          "overshirt(C):Sage",
+          "blazer(Y):Slate Blue",
+          "jacket(Y):Taupe",
+          "coat(C):Charcoal",
+        ],
+        Shoes: [
+          "sneakers(Y):Soft White",
+          "sneakers(Y):Light Gray",
+          "boots(C):Dark Brown",
+          "loafers(W):Taupe",
+          "dress-shoes(Y):Dark Brown",
+        ],
+        Accessories: [
+          "belt(Y):Dark Brown",
+          "watch(Y):Dark Brown",
+          "sunglasses(W):Charcoal",
+        ],
+      },
+    },
+    {
+      label: "3. mid-warm / rich / Four-Season Office+Formal / menswear",
+      paletteId: "mid-warm",
+      colorAppetite: "rich",
+      routine: FOUR_SEASON_OFFICE_FORMAL_ROUTINE,
+      track: "menswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Cream",
+          "crewneck-tee(Y):Olive",
+          "crewneck-tee(Y):Taupe",
+          "crewneck-tee(Y):Chocolate Brown",
+          "long-sleeve-tee(C):Forest Green",
+          "henley(C):Deep Teal",
+          "ocbd(Y):Chambray Blue",
+          "ocbd(Y):Cream",
+          "ocbd(Y):Burgundy",
+          "flannel(C):Burgundy",
+          "flannel(C):Deep Teal",
+          "short-sleeve-shirt(W):Chambray Blue",
+          "short-sleeve-shirt(W):Rust",
+          "polo(W):Khaki",
+          "polo(W):Rust",
+          "dress-shirt(Y):Cream",
+        ],
+        Bottoms: [
+          "jeans(Y):Dark Indigo",
+          "jeans(Y):Chocolate Brown",
+          "chinos(Y):Khaki",
+          "chinos(Y):Olive",
+          "trousers(Y):Chocolate Brown",
+          "shorts(W):Taupe",
+          "shorts(W):Forest Green",
+          "shorts(W):Khaki",
+          "lounge-shorts(W):Chocolate Brown",
+          "joggers(C):Chocolate Brown",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Khaki",
+          "sweater(C):Rust",
+          "quarter-zip(C):Burgundy",
+          "overshirt(C):Olive",
+          "blazer(Y):Dark Indigo",
+          "suit(Y):Chocolate Brown",
+          "jacket(Y):Taupe",
+          "coat(C):Dark Indigo",
+        ],
+        Shoes: [
+          "sneakers(Y):Cream",
+          "sneakers(Y):Taupe",
+          "boots(C):Chocolate Brown",
+          "loafers(W):Taupe",
+          "dress-shoes(Y):Chocolate Brown",
+          "oxfords(Y):Chocolate Brown",
+        ],
+        Accessories: [
+          "belt(Y):Chocolate Brown",
+          "watch(Y):Chocolate Brown",
+          "sunglasses(W):Chocolate Brown",
+          "tie(Y):Forest Green",
+          "pocket-square(Y):Cream",
+        ],
+      },
+    },
+    {
+      label: "4. light-cool / balanced / DEFAULT_STARTER_ROUTINE / womenswear",
+      paletteId: "light-cool",
+      colorAppetite: "balanced",
+      routine: DEFAULT_STARTER_ROUTINE,
+      track: "womenswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Dusty Blue",
+          "crewneck-tee(Y):Soft White",
+          "long-sleeve-tee(C):Light Gray",
+          "tank-top(W):Soft White",
+          "knit-top(Y):Dusty Teal",
+          "button-down(Y):Soft White",
+          "blouse(Y):Sage",
+          "turtleneck(C):Dusty Blue",
+        ],
+        Bottoms: [
+          "jeans(Y):Slate Blue",
+          "jeans(Y):Charcoal",
+          "trousers(Y):Charcoal",
+          "shorts(W):Light Gray",
+          "shorts(W):Sage",
+          "lounge-shorts(W):Slate Blue",
+          "joggers(C):Slate Blue",
+          "leggings(Y):Slate Blue",
+          "midi-skirt(Y):Taupe",
+        ],
+        "Dresses & One-Pieces": [
+          "day-dress(W):Dusty Blue",
+          "work-dress(Y):Light Gray",
+        ],
+        "Layers & Outerwear": [
+          "hoodie(C):Sage",
+          "sweater(C):Burgundy",
+          "cardigan(Y):Dusty Teal",
+          "blazer(Y):Slate Blue",
+          "jacket(Y):Taupe",
+          "coat(C):Charcoal",
+        ],
+        Shoes: [
+          "sneakers(Y):Soft White",
+          "flats(Y):Taupe",
+          "sandals(W):Taupe",
+          "loafers(Y):Taupe",
+          "boots(C):Dark Brown",
+        ],
+        Accessories: [
+          "tote(Y):Charcoal",
+          "crossbody(Y):Slate Blue",
+          "belt(Y):Dark Brown",
+          "scarf(C):Burgundy",
+          "sunglasses(W):Charcoal",
+          "watch(Y):Dark Brown",
+        ],
+      },
+    },
+    {
+      label: "5. light-warm / rich / Mostly Warm / menswear",
+      paletteId: "light-warm",
+      colorAppetite: "rich",
+      routine: MOSTLY_WARM_ROUTINE,
+      track: "menswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Off-White",
+          "crewneck-tee(Y):Tan",
+          "crewneck-tee(Y):Navy",
+          "crewneck-tee(Y):Teal",
+          "ocbd(Y):Sky Blue",
+          "ocbd(Y):Off-White",
+          "ocbd(Y):Burgundy",
+          "short-sleeve-shirt(W):Teal",
+          "short-sleeve-shirt(W):Terracotta",
+          "polo(W):Oatmeal",
+          "polo(W):Terracotta",
+        ],
+        Bottoms: [
+          "jeans(Y):Navy",
+          "jeans(Y):Chocolate Brown",
+          "chinos(Y):Sand",
+          "chinos(Y):Tan",
+          "trousers(Y):Chocolate Brown",
+          "shorts(W):Oatmeal",
+          "shorts(W):Sage",
+          "shorts(W):Sand",
+          "lounge-shorts(W):Navy",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Oatmeal",
+          "sweater(C):Burgundy",
+          "blazer(Y):Navy",
+          "jacket(Y):Sage",
+        ],
+        Shoes: [
+          "sneakers(Y):Off-White",
+          "sneakers(Y):Oatmeal",
+          "loafers(W):Tan",
+          "dress-shoes(Y):Chocolate Brown",
+        ],
+        Accessories: [
+          "belt(Y):Tan",
+          "watch(Y):Chocolate Brown",
+          "sunglasses(W):Chocolate Brown",
+        ],
+      },
+    },
+    {
+      label:
+        "6. mid-cool / balanced / DEFAULT_STARTER_ROUTINE / gender-neutral",
+      paletteId: "mid-cool",
+      colorAppetite: "balanced",
+      routine: DEFAULT_STARTER_ROUTINE,
+      track: "gender-neutral",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Soft White",
+          "crewneck-tee(Y):Pine Green",
+          "crewneck-tee(Y):Olive",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Olive",
+          "long-sleeve-tee(C):Pine Green",
+          "tank-top(W):Soft White",
+          "tank-top(W):Light Blue",
+          "knit-top(Y):Slate Blue",
+          "knit-top(Y):Burgundy",
+          "button-down(Y):Light Blue",
+          "button-down(Y):Soft White",
+          "turtleneck(C):Stone",
+        ],
+        Bottoms: [
+          "jeans(Y):Navy",
+          "jeans(Y):Charcoal",
+          "trousers(Y):Charcoal",
+          "shorts(W):Stone",
+          "shorts(W):Olive",
+          "lounge-shorts(W):Navy",
+          "joggers(C):Navy",
+          "leggings(Y):Navy",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Light Blue",
+          "sweater(C):Burgundy",
+          "cardigan(C):Stone",
+          "blazer(Y):Navy",
+          "jacket(Y):Stone",
+          "coat(C):Navy",
+        ],
+        Shoes: [
+          "sneakers(Y):Soft White",
+          "sneakers(Y):Stone",
+          "boots(C):Dark Brown",
+          "loafers(Y):Stone",
+          "sandals(W):Stone",
+        ],
+        Accessories: [
+          "belt(Y):Dark Brown",
+          "watch(Y):Dark Brown",
+          "sunglasses(W):Charcoal",
+          "sling(Y):Navy",
+          "scarf(Y):Burgundy",
+        ],
+      },
+    },
+    {
+      label: "7. crisp-cool / rich / Office Biz / menswear",
+      paletteId: "crisp-cool",
+      colorAppetite: "rich",
+      routine: OFFICE_BIZ_ROUTINE,
+      track: "menswear",
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Crisp White",
+          "crewneck-tee(Y):Light Gray",
+          "crewneck-tee(Y):Black",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Light Blue",
+          "henley(C):Light Gray",
+          "ocbd(Y):Light Blue",
+          "ocbd(Y):Crisp White",
+          "ocbd(Y):Pewter",
+          "ocbd(Y):Light Gray",
+          "flannel(C):Burgundy",
+          "flannel(C):Emerald",
+          "short-sleeve-shirt(W):Emerald",
+          "short-sleeve-shirt(W):Royal Blue",
+          "polo(W):Pewter",
+          "polo(W):Royal Blue",
+          "polo(W):Burgundy",
+        ],
+        Bottoms: [
+          "jeans(Y):Navy",
+          "jeans(Y):Charcoal",
+          "chinos(Y):Pewter",
+          "chinos(Y):Slate Blue",
+          "trousers(Y):Black",
+          "trousers(Y):Navy",
+          "shorts(W):Light Gray",
+          "shorts(W):Pewter",
+          "shorts(W):Slate Blue",
+          "lounge-shorts(W):Black",
+          "joggers(C):Black",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Light Gray",
+          "sweater(C):Emerald",
+          "quarter-zip(C):Royal Blue",
+          "overshirt(C):Slate Blue",
+          "blazer(Y):Slate Blue",
+          "blazer(Y):Light Gray",
+          "jacket(Y):Black",
+          "coat(C):Navy",
+        ],
+        Shoes: [
+          "sneakers(Y):Crisp White",
+          "sneakers(Y):Light Gray",
+          "boots(C):Black",
+          "loafers(W):Pewter",
+          "dress-shoes(Y):Black",
+          "dress-shoes(Y):Burgundy",
+        ],
+        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(W):Black"],
+      },
+    },
+    {
+      label:
+        "8. mid-cool / balanced / vivid+contrast / DEFAULT_STARTER_ROUTINE / menswear",
+      paletteId: "mid-cool",
+      colorAppetite: "balanced",
+      routine: DEFAULT_STARTER_ROUTINE,
+      track: "menswear",
+      tuning: { vibrancy: "vivid", harmony: "contrast" },
+      expected: {
+        "Base Tops": [
+          "crewneck-tee(Y):Soft White",
+          "crewneck-tee(Y):Stone",
+          "crewneck-tee(Y):Charcoal",
+          "crewneck-tee(Y):Navy",
+          "long-sleeve-tee(C):Soft White",
+          "henley(C):Crimson",
+          "ocbd(Y):Soft White",
+          "flannel(C):Crimson",
+          "flannel(C):Pewter",
+          "short-sleeve-shirt(W):Pewter",
+          "short-sleeve-shirt(W):Stone",
+          "polo(W):Pewter",
+        ],
+        Bottoms: [
+          "jeans(Y):Navy",
+          "jeans(Y):Charcoal",
+          "chinos(Y):Stone",
+          "trousers(Y):Charcoal",
+          "shorts(W):Pewter",
+          "shorts(W):Stone",
+          "lounge-shorts(W):Navy",
+          "joggers(C):Navy",
+        ],
+        "Dresses & One-Pieces": [],
+        "Layers & Outerwear": [
+          "hoodie(C):Pewter",
+          "sweater(C):Electric Blue",
+          "quarter-zip(C):Crimson",
+          "overshirt(C):Stone",
+          "blazer(Y):Navy",
+          "jacket(Y):Pewter",
+          "coat(C):Navy",
+        ],
+        Shoes: [
+          "sneakers(Y):Soft White",
+          "sneakers(Y):Pewter",
+          "boots(C):Dark Brown",
+          "loafers(W):Pewter",
+          "dress-shoes(Y):Dark Brown",
+        ],
+        Accessories: [
+          "belt(Y):Dark Brown",
+          "watch(Y):Dark Brown",
+          "sunglasses(W):Charcoal",
+        ],
+      },
+    },
+  ];
+
+  for (const canary of canaries) {
+    it(`snapshots ${canary.label} with 0 unused palette swatches`, () => {
+      const items = buildStarterCapsule(
+        canary.paletteId,
+        canary.routine,
+        canary.colorAppetite,
+        canary.tuning,
+        canary.track,
+      );
+      const palette: ColorPalette = resolvePalette(
+        canary.paletteId,
+        canary.colorAppetite,
+        canary.tuning,
+      );
+      const usedNames = new Set(items.map((item) => item.colorName));
+      const unused = palette.swatches
+        .map((swatch) => swatch.name)
+        .filter((name) => !usedNames.has(name));
+
+      expect(unused).toEqual([]);
+      expect(formatClosetCanary(items)).toEqual(canary.expected);
+    });
+  }
+});
+
+describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 refinement)", () => {
+  const plumAccent: ColorSwatch = {
+    name: "Plum",
+    hex: "#6D4960",
+    role: "accent",
+  };
+  const burgundyAccent: ColorSwatch = {
+    name: "Burgundy",
+    hex: "#6B3442",
+    role: "accent",
+  };
+  const dustyTealAccent: ColorSwatch = {
+    name: "Dusty Teal",
+    hex: "#4A7577",
+    role: "accent",
+  };
+  const royalBlueStatement: ColorSwatch = {
+    name: "Royal Blue",
+    hex: "#2D5FA8",
+    role: "accent",
+    isStatement: true,
+  };
+
+  const RETAIL_RARE_SHIRT_TYPES: readonly GarmentType[] = [
+    "flannel",
+    "short-sleeve-shirt",
+  ];
+  const WARM_SHIRT_TYPES: readonly GarmentType[] = [
+    "flannel",
+    "short-sleeve-shirt",
+    "polo",
+  ];
+  const ACCENT_KEEPER_TYPES: readonly GarmentType[] = [
+    "crewneck-tee",
+    "long-sleeve-tee",
+    "quarter-zip",
+    "sweater",
+  ];
+
+  function buildLightCoolRichOfficeBizCapsule(): WardrobeItem[] {
+    return buildStarterCapsule(
+      "light-cool",
+      OFFICE_BIZ_ROUTINE,
+      "rich",
+      undefined,
+      "menswear",
+    );
+  }
+
+  function getAccentSwatchNames(palette: ColorPalette): ReadonlySet<string> {
+    return new Set(
+      palette.swatches
+        .filter((swatch) => swatch.role === "accent")
+        .map((swatch) => swatch.name),
+    );
+  }
+
+  describe("accent hue-family retail fit", () => {
+    it("demotes retail-rare purple-rose accents on flannel and short-sleeve shirts to niche", () => {
+      expect(evaluateShoppability("flannel", plumAccent, 0).tier).toBe("niche");
+      expect(
+        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+      ).toBe("niche");
+    });
+
+    it("keeps wine accents canonical on flannel and keeps teal fits off niche", () => {
+      expect(evaluateShoppability("flannel", burgundyAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).not.toBe(
+        "niche",
+      );
+    });
+
+    it("leaves polo and henley plum placements untouched", () => {
+      expect(evaluateShoppability("polo", plumAccent, 0).tier).not.toBe(
+        "niche",
+      );
+      expect(evaluateShoppability("henley", plumAccent, 0).tier).not.toBe(
+        "niche",
+      );
+    });
+
+    it("guardrail: tees and knitwear keep canonical plum accents", () => {
+      expect(evaluateShoppability("crewneck-tee", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("quarter-zip", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("sweater", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+    });
+
+    it("guardrail: forbidden stays forbidden on flannel for statement swatches", () => {
+      expect(evaluateShoppability("flannel", royalBlueStatement, 0).tier).toBe(
+        "forbidden",
+      );
+    });
+
+    it("exposes the hue-family fit tier only for fit-table garments", () => {
+      expect(getAccentHueFitTier("crewneck-tee", "Plum")).toBeUndefined();
+      expect(
+        getAccentHueFitTier("flannel", "Not A Palette Swatch"),
+      ).toBeUndefined();
+      expect(getAccentHueFitTier("flannel", "Plum")).toBe(
+        evaluateShoppability("flannel", plumAccent, 0).tier,
+      );
+      expect(getAccentHueFitTier("short-sleeve-shirt", "Plum")).toBe(
+        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+      );
+    });
+
+    it("maps accent-capable swatch names to hue families", () => {
+      const plumFamily: AccentHueFamily | undefined =
+        ACCENT_HUE_FAMILY_BY_NAME.Plum;
+      expect(plumFamily).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME.Burgundy).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME["Dusty Teal"]).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME["Not A Palette Swatch"]).toBeUndefined();
+    });
+
+    it("pins the shared refinement thresholds", () => {
+      expect(WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS).toBe(0.48);
+      expect(SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE).toBe(0.08);
+    });
+  });
+
+  describe("whole-closet properties (light-cool / rich / Office Biz / menswear)", () => {
+    it("relocates Plum off retail-rare shirts while keeping it on a keeper silhouette", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+
+      const retailRareNames = items
+        .filter((item) => RETAIL_RARE_SHIRT_TYPES.includes(item.garmentType))
+        .map((item) => item.colorName);
+      expect(retailRareNames).not.toContain("Plum");
+
+      const keeperNames = items
+        .filter((item) => ACCENT_KEEPER_TYPES.includes(item.garmentType))
+        .map((item) => item.colorName);
+      expect(keeperNames).toContain("Plum");
+    });
+
+    it("keeps flannel siblings perceptually distinct in OKLab", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const flannels = items
+        .filter((item) => item.garmentType === "flannel")
+        .map((item) => ({ name: item.colorName, hex: item.colorHex }));
+
+      const violations: string[] = [];
+      for (let first = 0; first < flannels.length; first += 1) {
+        for (let second = first + 1; second < flannels.length; second += 1) {
+          const firstLab = hexToOklab(flannels[first]?.hex ?? "");
+          const secondLab = hexToOklab(flannels[second]?.hex ?? "");
+          if (
+            firstLab !== null &&
+            secondLab !== null &&
+            oklabDistance(firstLab, secondLab) <
+              SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
+          ) {
+            violations.push(
+              `${flannels[first]?.name} vs ${flannels[second]?.name}`,
+            );
+          }
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+
+    it("keeps deep accents off warm-season retail shirt fabric", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const accentNames = getAccentSwatchNames(
+        resolvePalette("light-cool", "rich"),
+      );
+
+      const violations: string[] = [];
+      for (const item of items) {
+        if (
+          !WARM_SHIRT_TYPES.includes(item.garmentType) ||
+          item.season !== "Warm" ||
+          !accentNames.has(item.colorName)
+        ) {
+          continue;
+        }
+        const lab = hexToOklab(item.colorHex);
+        if (lab !== null && lab.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS) {
+          violations.push(`${item.garmentType}: ${item.colorName}`);
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+
+    it("user-locked: lounge-bottom placements hold the narrowed core-anchor baseline", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const colorNamesFor = (type: GarmentType): string[] =>
+        items
+          .filter((item) => item.garmentType === type)
+          .map((item) => item.colorName)
+          .sort();
+
+      // narrowed core-anchor baseline (user-approved Commit 2 + Commit 3 sizing):
+      expect(colorNamesFor("joggers")).toEqual(["Slate Blue"]);
+      expect(colorNamesFor("lounge-shorts")).toEqual(["Slate Blue"]);
+      // menswear seeds no leggings
+      expect(colorNamesFor("leggings")).toEqual([]);
+    });
+
+    it("user-locked: an accent still reaches a base tee after relocation", () => {
+      const wfhCasualRoutine: StarterRoutine = {
+        coverage: {
+          lounge: "7-10-days",
+          everyday: "3-5-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "rarely",
+          formal: "rarely",
+        },
+        climate: "four-season",
+      };
+      const items = buildStarterCapsule(
+        "light-cool",
+        wfhCasualRoutine,
+        "rich",
+        undefined,
+        "menswear",
+      );
+      const accentNames = getAccentSwatchNames(
+        resolvePalette("light-cool", "rich"),
+      );
+
+      const teeNames = items
+        .filter(
+          (item) =>
+            item.garmentType === "crewneck-tee" ||
+            item.garmentType === "long-sleeve-tee",
+        )
+        .map((item) => item.colorName);
+      expect(teeNames.some((name) => accentNames.has(name))).toBe(true);
+    });
+  });
+
+  it("documents the sibling-distinctness exemption scope when exported", async () => {
+    const coachingModule = (await import(
+      "../src/data/garmentCoaching"
+    )) as unknown as Record<string, unknown>;
+    const exempt = coachingModule.SIBLING_DISTINCTNESS_EXEMPT_TYPES;
+    if (exempt === undefined) {
+      // Not exported yet — this test skips rather than forcing the export.
+      return;
+    }
+    const exemptTypes = new Set(exempt as Iterable<GarmentType>);
+    expect(exemptTypes).toEqual(
+      new Set<GarmentType>([
+        "crewneck-tee",
+        "long-sleeve-tee",
+        "tank-top",
+        "joggers",
+        "leggings",
+        "lounge-shorts",
+      ]),
+    );
+  });
+
+  describe("cross-knitwear poolId distinctness and dedupe", () => {
+    it("prevents exact d=0.000 and near-duplicate d<0.08 cross-knitwear pairs across sweater, quarter-zip, and cardigan", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const slots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "coat",
+          season: "Cold",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "sweater",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "quarter-zip",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "cardigan",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+      ];
+
+      const colors = allocateWardrobeColors({
+        palette,
+        routine: OFFICE_BIZ_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots,
+      });
+
+      const knits = colors.slice(2);
+      expect(knits).toHaveLength(3);
+      for (let i = 0; i < knits.length; i += 1) {
+        for (let j = i + 1; j < knits.length; j += 1) {
+          const first = knits[i];
+          const second = knits[j];
+          expect(first?.name).not.toBe(second?.name);
+          const labA = hexToOklab(first?.hex ?? "");
+          const labB = hexToOklab(second?.hex ?? "");
+          expect(labA).not.toBeNull();
+          expect(labB).not.toBeNull();
+          if (labA !== null && labB !== null) {
+            expect(oklabDistance(labA, labB)).toBeGreaterThanOrEqual(
+              SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+            );
+          }
+        }
+      }
+    });
+
+    it("respects locked Owned knitwear pool siblings in planRoutineSync", () => {
+      const ownedSweater = makeLockedItem(
+        "light-cool",
+        "sweater",
+        "Burgundy",
+        "Cold",
+        "Owned",
+      );
+      const syncPlan = planRoutineSync(
+        [ownedSweater],
+        "light-cool",
+        OFFICE_BIZ_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      );
+
+      const addedKnits = syncPlan.toAdd.filter(
+        (item) =>
+          item.garmentType === "sweater" ||
+          item.garmentType === "quarter-zip" ||
+          item.garmentType === "cardigan",
+      );
+      expect(addedKnits.length).toBeGreaterThan(0);
+      const sweaterLab = hexToOklab(ownedSweater.colorHex);
+      expect(sweaterLab).not.toBeNull();
+      for (const added of addedKnits) {
+        expect(added.colorName).not.toBe("Burgundy");
+        const addedLab = hexToOklab(added.colorHex);
+        if (sweaterLab !== null && addedLab !== null) {
+          expect(oklabDistance(sweaterLab, addedLab)).toBeGreaterThanOrEqual(
+            SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+          );
+        }
+      }
+    });
+
+    it("never lets non-focal long-sleeve-tee block or penalize focal henley in cold-casual-tops", () => {
+      // Minimal light-cool has a single accent (Burgundy). Lock a Burgundy
+      // sweater so Pass 4A has 0 remaining accent budget and henley runs in
+      // Pass 4B neutrals. Comparing a locked crewneck-tee (poolId: null) vs a
+      // locked long-sleeve-tee (poolId: "cold-casual-tops") in the same base-top
+      // color keeps zone/global saturation identical; henley must pick the
+      // exact same swatch in both runs.
+      const palette = resolvePalette("light-cool", "minimal");
+      const baseSlots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "henley",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "cold-casual-tops",
+        },
+      ];
+      const lockedSweater = makeLockedItem(
+        "light-cool",
+        "sweater",
+        "Burgundy",
+        "Cold",
+        "Owned",
+      );
+      const lockedCrewneck = makeLockedItem(
+        "light-cool",
+        "crewneck-tee",
+        "Soft White",
+        "Year-Round",
+        "Owned",
+      );
+      const lockedLongSleeve = makeLockedItem(
+        "light-cool",
+        "long-sleeve-tee",
+        "Soft White",
+        "Cold",
+        "Owned",
+      );
+
+      const withCrewneck = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: baseSlots,
+        lockedItems: [lockedSweater, lockedCrewneck],
+      });
+      const withLongSleeve = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: baseSlots,
+        lockedItems: [lockedSweater, lockedLongSleeve],
+      });
+
+      expect(withLongSleeve[1]?.name).toBe(withCrewneck[1]?.name);
+    });
+  });
+
+  describe("lounge-bottom narrowing & RackLedger exclusion (commit 2)", () => {
+    it("cycles lounge bottoms strictly across top 2-3 non-forbidden core anchors", () => {
+      const wfhCasualRoutine: StarterRoutine = {
+        coverage: {
+          lounge: "7-10-days",
+          everyday: "3-5-days",
+          "smart-casual": "1-2-days",
+          "business-casual": "rarely",
+          formal: "rarely",
+        },
+        climate: "four-season",
+      };
+      const items = buildStarterCapsule(
+        "light-cool",
+        wfhCasualRoutine,
+        "rich",
+        undefined,
+        "menswear",
+      );
+      const anchorNames = new Set(
+        resolvePalette("light-cool", "rich").anchors.filter(
+          (name) => name !== "Dark Brown",
+        ),
+      );
+      const loungeBottoms = items.filter(
+        (item) =>
+          item.garmentType === "joggers" ||
+          item.garmentType === "lounge-shorts",
+      );
+
+      expect(loungeBottoms.length).toBeGreaterThanOrEqual(8);
+      for (const item of loungeBottoms) {
+        expect(anchorNames.has(item.colorName)).toBe(true);
+      }
+      expect(
+        new Set(
+          loungeBottoms
+            .filter((i) => i.garmentType === "joggers")
+            .map((i) => i.colorName),
+        ).size,
+      ).toBeLessThanOrEqual(3);
+    });
+
+    it("balances lounge-bottom anchor cycling around locked Owned items in planRoutineSync", () => {
+      const ownedSlateJoggers = makeLockedItem(
+        "light-cool",
+        "joggers",
+        "Slate Blue",
+        "Cold",
+        "Owned",
+      );
+      const ownedSlateJoggers2 = {
+        ...makeLockedItem(
+          "light-cool",
+          "joggers",
+          "Slate Blue",
+          "Cold",
+          "Owned",
+        ),
+        id: "locked-joggers-slate-blue-2",
+      };
+      const targetRoutine: StarterRoutine = {
+        coverage: {
+          lounge: "7-10-days",
+          everyday: "1-2-days",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "mostly-cold",
+      };
+
+      const syncPlan = planRoutineSync(
+        [ownedSlateJoggers, ownedSlateJoggers2],
+        "light-cool",
+        targetRoutine,
+        "balanced",
+        undefined,
+        "menswear",
+      );
+      const addedJoggers = syncPlan.toAdd.filter(
+        (item) => item.garmentType === "joggers",
+      );
+      expect(addedJoggers.length).toBeGreaterThan(0);
+      for (const item of addedJoggers) {
+        expect(item.colorName).not.toBe("Slate Blue");
+        expect(["Charcoal", "Taupe"]).toContain(item.colorName);
+      }
+    });
+
+    it("excludes lounge bottoms from RackLedger global saturation and accent budget", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const baseSlots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        { garmentType: "coat", season: "Cold", ordinal: 0, poolId: null },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 1,
+          poolId: null,
+        },
+        { garmentType: "hoodie", season: "Cold", ordinal: 0, poolId: null },
+      ];
+      const lockedLounge = Array.from({ length: 6 }, (_, idx) => ({
+        ...makeLockedItem(
+          "light-cool",
+          "joggers",
+          idx % 2 === 0 ? "Slate Blue" : "Charcoal",
+          "Cold",
+          "Owned",
+        ),
+        id: `locked-jogger-${idx}`,
+      }));
+
+      const withoutLounge = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: baseSlots,
+      });
+      const withLounge = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: baseSlots,
+        lockedItems: lockedLounge,
+      });
+
+      expect(withLounge.map((swatch) => swatch.name)).toEqual(
+        withoutLounge.map((swatch) => swatch.name),
+      );
+    });
+
+    it("keeps every non-lounge garment identical when lounge-bottom count changes from 2 to 6", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const nonLoungeSlots: CoachSlotRequest[] = [
+        {
+          garmentType: "jeans",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "chinos",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        { garmentType: "coat", season: "Cold", ordinal: 0, poolId: null },
+        {
+          garmentType: "jacket",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        { garmentType: "overshirt", season: "Cold", ordinal: 0, poolId: null },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 1,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 2,
+          poolId: null,
+        },
+        {
+          garmentType: "crewneck-tee",
+          season: "Year-Round",
+          ordinal: 3,
+          poolId: null,
+        },
+        {
+          garmentType: "short-sleeve-shirt",
+          season: "Warm",
+          ordinal: 0,
+          poolId: null,
+        },
+        {
+          garmentType: "sweater",
+          season: "Cold",
+          ordinal: 0,
+          poolId: "knitwear",
+        },
+        {
+          garmentType: "sneakers",
+          season: "Year-Round",
+          ordinal: 0,
+          poolId: null,
+        },
+      ];
+      const makeLounge = (count: number): CoachSlotRequest[] =>
+        Array.from({ length: count }, (_, idx) => ({
+          garmentType:
+            idx % 2 === 0 ? ("joggers" as const) : ("lounge-shorts" as const),
+          season: idx % 2 === 0 ? ("Cold" as const) : ("Warm" as const),
+          ordinal: Math.floor(idx / 2),
+          poolId: null,
+        }));
+
+      const slots2 = [...nonLoungeSlots, ...makeLounge(2)];
+      const slots6 = [...nonLoungeSlots, ...makeLounge(6)];
+
+      const colors2 = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots2,
+      })
+        .slice(0, nonLoungeSlots.length)
+        .map((s) => s.name);
+
+      const colors6 = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: slots6,
+      })
+        .slice(0, nonLoungeSlots.length)
+        .map((s) => s.name);
+
+      expect(colors6).toEqual(colors2);
+    });
+  });
+
+  describe("tiered Pass 4B guardrails", () => {
+    it("prefers an unused canonical neutral over niche even when zoneAndConc penalizes the canonical", () => {
+      const palette = resolvePalette("light-cool", "minimal", {
+        vibrancy: "pastel",
+        harmony: "tonal",
+      });
+      const locked = [
+        makeLockedItem("light-cool", "polo", "Charcoal", "Warm"),
+        makeLockedItem("light-cool", "crewneck-tee", "Taupe", "Year-Round"),
+        makeLockedItem("light-cool", "long-sleeve-tee", "Taupe", "Cold"),
+        makeLockedItem("light-cool", "ocbd", "Taupe", "Year-Round"),
+      ];
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: OFFICE_BIZ_ROUTINE,
+        colorAppetite: "minimal",
+        track: "menswear",
+        slotsToFill: [
+          { garmentType: "polo", season: "Warm", ordinal: 1, poolId: null },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Dark Brown");
+    });
+
+    it("repeats a canonical neutral on crewneck-tee once distinct canonicals are exhausted rather than picking niche", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const canonicalTeeSwatches = palette.swatches.filter(
+        (s) =>
+          s.role !== "accent" &&
+          evaluateShoppability("crewneck-tee", s, 2).tier !== "niche" &&
+          evaluateShoppability("crewneck-tee", s, 2).tier !== "forbidden",
+      );
+      const locked = canonicalTeeSwatches.map((s, idx) => ({
+        ...makeLockedItem("light-cool", "crewneck-tee", s.name, "Year-Round"),
+        id: `locked-tee-${idx}`,
+      }));
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "crewneck-tee",
+            season: "Year-Round",
+            ordinal: canonicalTeeSwatches.length,
+            poolId: null,
+          },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Dark Brown");
+    });
+
+    it("avoids jacket's exact swatch on overshirt when another canonical neutral exists", () => {
+      const palette = resolvePalette("light-cool", "rich");
+      const locked = [
+        makeLockedItem("light-cool", "jacket", "Sage", "Year-Round"),
+        makeLockedItem("light-cool", "coat", "Charcoal", "Cold"),
+      ];
+      const placed = allocateWardrobeColors({
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "overshirt",
+            season: "Cold",
+            ordinal: 0,
+            poolId: null,
+          },
+        ],
+        lockedItems: locked,
+      });
+      expect(placed[0]?.name).not.toBe("Sage");
+    });
+
+    it("avoids deep neutrals (OKLab L < 0.48) on Warm short-sleeve-shirt when lighter canonical neutrals exist", () => {
+      const basePalette = resolvePalette("light-cool", "rich");
+      const charcoal = basePalette.swatches.find((s) => s.name === "Charcoal");
+      const lightGray = basePalette.swatches.find(
+        (s) => s.name === "Light Gray",
+      );
+      expect(charcoal).toBeDefined();
+      expect(lightGray).toBeDefined();
+      if (!charcoal || !lightGray) return;
+
+      const noAccentPalette = {
+        ...basePalette,
+        anchors: [charcoal.name],
+        topsAndLayers: [lightGray.name],
+        accents: [],
+        compatibleAccents: [],
+        swatches: [charcoal, lightGray],
+      };
+
+      const placed = allocateWardrobeColors({
+        palette: noAccentPalette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: "rich",
+        track: "menswear",
+        slotsToFill: [
+          {
+            garmentType: "short-sleeve-shirt",
+            season: "Warm",
+            ordinal: 0,
+            poolId: null,
+          },
+        ],
+      });
+      expect(placed[0]).toBeDefined();
+      expect(placed[0]?.role).not.toBe("accent");
+      expect(placed[0]?.name).not.toBe("Charcoal");
+      const oklch = placed[0] ? hexToOklch(placed[0].hex) : null;
+      expect(oklch).not.toBeNull();
+      expect((oklch?.L ?? 0) >= 0.48).toBe(true);
+    });
+  });
+});

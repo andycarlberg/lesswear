@@ -4,7 +4,7 @@ import {
   planCuratedNeedColors,
   updateDefaultItemTitle,
 } from "@/data/starterCapsule";
-import { isValidHex } from "@/lib/color";
+import { hexToOklab, squaredOklabDistance } from "@/lib/color";
 import {
   type ColorPalette,
   type ColorSwatch,
@@ -12,49 +12,8 @@ import {
   type WardrobeItem,
 } from "@/types/wardrobe";
 
-interface OklabColor {
-  readonly L: number;
-  readonly a: number;
-  readonly b: number;
-}
-
 function normalizeHex(hex: string): string {
   return hex.trim().toUpperCase();
-}
-
-function srgbChannelToLinear(channel255: number): number {
-  const normalized = channel255 / 255;
-  return normalized <= 0.04045
-    ? normalized / 12.92
-    : ((normalized + 0.055) / 1.055) ** 2.4;
-}
-
-function hexToOklab(hex: string): OklabColor | null {
-  const trimmed = hex.trim();
-  if (!isValidHex(trimmed)) {
-    return null;
-  }
-
-  const r = srgbChannelToLinear(Number.parseInt(trimmed.slice(1, 3), 16));
-  const g = srgbChannelToLinear(Number.parseInt(trimmed.slice(3, 5), 16));
-  const b = srgbChannelToLinear(Number.parseInt(trimmed.slice(5, 7), 16));
-
-  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-
-  return {
-    L: 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
-    a: 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
-    b: 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s,
-  };
-}
-
-function squaredOklabDistance(first: OklabColor, second: OklabColor): number {
-  const dL = first.L - second.L;
-  const da = first.a - second.a;
-  const db = first.b - second.b;
-  return dL * dL + da * da + db * db;
 }
 
 /** Return whether an item's hex color matches any swatch in `palette`. */
