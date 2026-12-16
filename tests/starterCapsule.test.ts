@@ -8,6 +8,7 @@ import {
   resolvePalette,
 } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import {
   buildStarterCapsule,
   getEligibleSwatchesForGarment,
@@ -19,10 +20,9 @@ import {
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
   computeStarterCounts,
-  GARMENT_POOLS,
   getGarmentPools,
   summarizeStarterCapsule,
-} from "../src/lib/scheduleSizing";
+} from "../src/lib/seeding";
 import {
   CLIMATES,
   COLOR_APPETITES,
@@ -993,7 +993,7 @@ describe("schedule-driven starter sizing", () => {
   });
 
   it("distributes knitwear and cold-casual-tops pools round-robin and achieves 100% cold casual top coverage", () => {
-    expect(GARMENT_POOLS.map((pool) => pool.id)).toEqual([
+    expect(GARMENT_POOLS_BY_TRACK.menswear.map((pool) => pool.id)).toEqual([
       "knitwear",
       "cold-casual-tops",
     ]);

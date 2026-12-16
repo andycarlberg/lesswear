@@ -1,8 +1,6 @@
 import {
   areZonesCoWearable,
-  COVERAGE_DAYS_BY_TIER,
   evaluateShoppability,
-  type FunctionalPoolId,
   GARMENT_ZONE_BY_TYPE,
   getFocalMultiplier,
   getGarmentPoolId,
@@ -29,6 +27,10 @@ import {
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
+import {
+  COVERAGE_DAYS_BY_TIER,
+  type FunctionalPoolId,
+} from "@/data/scheduleSizingTables";
 import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   hexToOklch,

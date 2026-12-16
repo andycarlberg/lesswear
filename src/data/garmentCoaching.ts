@@ -4,7 +4,6 @@ import {
   GARMENT_CATEGORY_BY_TYPE,
   type GarmentType,
   type StarterRoutine,
-  type TierCoverage,
   type WardrobeItem,
   type WardrobeTrack,
 } from "../types/wardrobe";
@@ -14,6 +13,11 @@ import {
   LEATHER_TONE_NAMES,
 } from "./garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "./garmentShoppability";
+import {
+  COVERAGE_DAYS_BY_TIER,
+  type FunctionalPoolId,
+  type FunctionalScheduleDemand,
+} from "./scheduleSizingTables";
 
 /** Maximum number of vivid statement pieces recommended across a starter capsule. */
 export const MAX_VIVID_ITEMS = 2;
@@ -1214,28 +1218,6 @@ export function getFocalMultiplier(type: GarmentType, ordinal: number): number {
       return 0;
   }
 }
-
-/** Interchangeable functional garment pools allocated by the silhouette coach. */
-export type FunctionalPoolId =
-  | "knitwear"
-  | "cold-casual-tops"
-  | "lounge-bottoms";
-
-/** Functional schedule output separating fixed silhouette counts from interchangeable pool totals. */
-export interface FunctionalScheduleDemand {
-  readonly fixedCounts: Readonly<Record<GarmentType, number>>;
-  readonly poolTotals: Readonly<Record<FunctionalPoolId, number>>;
-}
-
-/** Nominal days covered per routine tier coverage option. */
-export const COVERAGE_DAYS_BY_TIER: Readonly<Record<TierCoverage, number>> = {
-  never: 0,
-  rarely: 1,
-  "1-2-days": 2,
-  "3-5-days": 5,
-  "7-10-days": 9,
-  "2-weeks": 14,
-};
 
 export interface CoachPoolSpec {
   readonly id: FunctionalPoolId;

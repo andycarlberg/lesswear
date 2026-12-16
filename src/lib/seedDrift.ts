@@ -3,7 +3,7 @@ import {
   buildStarterCapsule,
   updateDefaultItemTitle,
 } from "@/data/starterCapsule";
-import { computeStarterCounts } from "@/lib/scheduleSizing";
+import { computeStarterCounts } from "@/lib/seeding";
 import {
   type ColorAppetite,
   type ColorSwatch,
