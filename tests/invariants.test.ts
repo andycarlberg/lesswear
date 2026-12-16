@@ -10544,19 +10544,119 @@ interface ModuleBoundaryReference {
   readonly isTypeOnly: boolean;
 }
 
-function stripSourceComments(text: string): string {
-  return text.replace(
-    /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\$]|\$(?!\{))*`|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
-    (token) => (token.startsWith("/") ? "" : token),
+function maskCommentsAndStrings(rawSource: string): {
+  masked: string;
+  stringValues: string[];
+} {
+  const stringValues: string[] = [];
+  const masked = rawSource.replace(
+    /\/\*[\s\S]*?\*\/|\/\/.*$|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/gm,
+    (token) => {
+      if (token.startsWith("/")) {
+        return token.replace(/[^\n]/g, " ");
+      }
+      const quote = token[0] ?? '"';
+      const index = stringValues.length;
+      stringValues.push(token.slice(1, -1));
+      return `${quote}__STR_${index}__${quote}`;
+    },
   );
+  return { masked, stringValues };
 }
 
-function stripCommentsAndStaticStrings(text: string): string {
-  return text.replace(
-    /\/\*[\s\S]*?\*\/|\/\/.*$|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\$]|\$(?!\{))*`/gm,
-    (token) =>
-      token.startsWith("/") ? "" : `${token[0] ?? ""}${token[0] ?? ""}`,
-  );
+function decodeMaskedText(
+  text: string,
+  stringValues: readonly string[],
+): string {
+  return text.replace(/__STR_(\d+)__/g, (full, rawIndex: string) => {
+    const index = Number(rawIndex);
+    return stringValues[index] ?? full;
+  });
+}
+
+function stripTypeAndInterfaceDeclarations(masked: string): string {
+  const chars = [...masked];
+  const declPattern =
+    /(?:^|\n)[ \t]*(?:export[ \t]+)?(interface|type)[ \t]+[A-Za-z_$][\w$]*\b/g;
+
+  for (const match of masked.matchAll(declPattern)) {
+    const kind = match[1];
+    const startOffset = match.index + (match[0].startsWith("\n") ? 1 : 0);
+    let cursor = match.index + match[0].length;
+    let braceDepth = 0;
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let seenBodyDelimiter = false;
+
+    if (kind === "interface") {
+      while (cursor < chars.length && chars[cursor] !== "{") {
+        cursor += 1;
+      }
+      if (cursor >= chars.length) {
+        continue;
+      }
+      braceDepth = 1;
+      cursor += 1;
+      while (cursor < chars.length && braceDepth > 0) {
+        if (chars[cursor] === "{") braceDepth += 1;
+        else if (chars[cursor] === "}") braceDepth -= 1;
+        cursor += 1;
+      }
+    } else {
+      while (cursor < chars.length) {
+        const ch = chars[cursor];
+        if (ch === "=" && chars[cursor + 1] !== ">") {
+          seenBodyDelimiter = true;
+          cursor += 1;
+          break;
+        }
+        if (ch === ";" || ch === "\n") {
+          break;
+        }
+        cursor += 1;
+      }
+      if (!seenBodyDelimiter) {
+        continue;
+      }
+      while (cursor < chars.length) {
+        const ch = chars[cursor];
+        if (ch === "{") braceDepth += 1;
+        else if (ch === "}") {
+          braceDepth = Math.max(0, braceDepth - 1);
+          if (
+            braceDepth === 0 &&
+            parenDepth === 0 &&
+            bracketDepth === 0 &&
+            (chars[cursor + 1] === "\n" || cursor + 1 >= chars.length)
+          ) {
+            cursor += 1;
+            break;
+          }
+        } else if (ch === "(") parenDepth += 1;
+        else if (ch === ")") parenDepth = Math.max(0, parenDepth - 1);
+        else if (ch === "[") bracketDepth += 1;
+        else if (ch === "]") bracketDepth = Math.max(0, bracketDepth - 1);
+        else if (
+          ch === ";" &&
+          braceDepth === 0 &&
+          parenDepth === 0 &&
+          bracketDepth === 0
+        ) {
+          cursor += 1;
+          break;
+        }
+        cursor += 1;
+      }
+    }
+
+    for (let i = startOffset; i < cursor && i < chars.length; i += 1) {
+      if (chars[i] !== "\n") {
+        chars[i] = " ";
+      }
+    }
+  }
+
+  return chars.join("");
 }
 
 function isTypeOnlyModuleStatement(statement: string): boolean {
@@ -10579,15 +10679,22 @@ function isTypeOnlyModuleStatement(statement: string): boolean {
 }
 
 function collectModuleBoundaryReferences(
-  codeWithoutComments: string,
+  rawSource: string,
+  preMasked?: {
+    readonly masked: string;
+    readonly stringValues: readonly string[];
+  },
 ): ModuleBoundaryReference[] {
+  const { masked, stringValues } =
+    preMasked ?? maskCommentsAndStrings(rawSource);
   const refs: ModuleBoundaryReference[] = [];
   const staticPattern =
     /(?:^|\n)\s*(?:import\s*["']([^"']+)["']|import(?=\s|[{*])[\s\S]*?from\s+["']([^"']+)["']|export\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s+["']([^"']+)["'])\s*;?/g;
 
-  for (const match of codeWithoutComments.matchAll(staticPattern)) {
-    const statement = match[0].trim();
-    const specifier = match[1] ?? match[2] ?? match[3] ?? "";
+  for (const match of masked.matchAll(staticPattern)) {
+    const statement = decodeMaskedText(match[0].trim(), stringValues);
+    const rawSpecifier = match[1] ?? match[2] ?? match[3] ?? "";
+    const specifier = decodeMaskedText(rawSpecifier, stringValues);
     if (!specifier) {
       continue;
     }
@@ -10599,15 +10706,16 @@ function collectModuleBoundaryReferences(
     });
   }
 
-  for (const match of codeWithoutComments.matchAll(
+  for (const match of masked.matchAll(
     /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
   )) {
-    const specifier = match[1] ?? "";
+    const rawSpecifier = match[1] ?? "";
+    const specifier = decodeMaskedText(rawSpecifier, stringValues);
     if (!specifier) {
       continue;
     }
     refs.push({
-      statement: match[0].trim(),
+      statement: decodeMaskedText(match[0].trim(), stringValues),
       specifier,
       isReExport: false,
       isTypeOnly: false,
@@ -10662,14 +10770,15 @@ function collectPurifiedDataViolations(
   legacyImpureFiles: ReadonlySet<string>,
 ): string[] {
   const violations: string[] = [];
-  const code = stripSourceComments(rawSource);
-  const codeWithoutStrings = stripCommentsAndStaticStrings(rawSource);
+  const maskedResult = maskCommentsAndStrings(rawSource);
+  const { masked } = maskedResult;
+  const runtimeCode = stripTypeAndInterfaceDeclarations(masked);
 
-  if (/\bimport\s*\(/.test(code)) {
+  if (/\bimport\s*\(/.test(masked)) {
     violations.push(`${relPath}: must not use dynamic import()`);
   }
 
-  for (const ref of collectModuleBoundaryReferences(code)) {
+  for (const ref of collectModuleBoundaryReferences(rawSource, maskedResult)) {
     const { statement, specifier, isTypeOnly } = ref;
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
 
@@ -10708,22 +10817,20 @@ function collectPurifiedDataViolations(
     }
   }
 
-  if (
-    /\bexport\s+(?:default\s+)?(?:async\s+)?function\b/.test(codeWithoutStrings)
-  ) {
+  if (/\bexport\s+(?:default\s+)?(?:async\s+)?function\b/.test(masked)) {
     violations.push(`${relPath}: must not export functions`);
-  } else if (/\b(?:async\s+)?function\b/.test(codeWithoutStrings)) {
+  } else if (/\b(?:async\s+)?function\b/.test(masked)) {
     violations.push(`${relPath}: must not declare functions`);
   }
-  if (/\bexport\s+(?:default\s+)?class\b/.test(codeWithoutStrings)) {
+  if (/\bexport\s+(?:default\s+)?class\b/.test(masked)) {
     violations.push(`${relPath}: must not export classes`);
-  } else if (/\bclass\b/.test(codeWithoutStrings)) {
+  } else if (/\bclass\b/.test(masked)) {
     violations.push(`${relPath}: must not declare classes`);
   }
-  if (/=>/.test(codeWithoutStrings)) {
+  if (/=>/.test(runtimeCode)) {
     violations.push(`${relPath}: must not contain arrow functions`);
   }
-  if (/\bexport\s+(?:let|var)\b/.test(codeWithoutStrings)) {
+  if (/\bexport\s+(?:let|var)\b/.test(masked)) {
     violations.push(`${relPath}: must export const data, not mutable let/var`);
   }
 
@@ -10738,10 +10845,9 @@ function collectSeedingBoundaryViolations(
   dataDir: string,
 ): string[] {
   const violations: string[] = [];
-  const code = stripSourceComments(rawSource);
   const insideSeeding = isWithinOrEqualDir(fromFile, seedingDir);
 
-  for (const ref of collectModuleBoundaryReferences(code)) {
+  for (const ref of collectModuleBoundaryReferences(rawSource)) {
     const { specifier, isReExport, isTypeOnly } = ref;
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
     if (!resolvedTarget) {
@@ -11188,7 +11294,10 @@ describe("seed drift disclosure boundaries (#63)", () => {
         join(DATA_DIR, "probe.ts"),
         [
           'import type { SwatchId } from "./swatchCatalog";',
+          "export type Formatter = (value: string) => string;",
           'export const HINT = "Dual-function class";',
+          "export const DYNAMIC_HINT = \"import('./palettes')\";",
+          "export const TEMPLATE_HINT = `\nimport { x } from '../lib/scheduleSizing';\n`;",
         ].join("\n"),
         DATA_DIR,
         LEGACY_IMPURE_DATA_FILES,
@@ -11201,6 +11310,7 @@ describe("seed drift disclosure boundaries (#63)", () => {
       [
         'export { recommendPalette } from "../lib/seeding";',
         'import { resolvePalette } from "./palettes";',
+        'export const dyn = import("./palettes");',
         "export const fn: (x: string) => string = (x) => x;",
         "function helper() { return 1; }",
         "export { helper };",
@@ -11209,8 +11319,10 @@ describe("seed drift disclosure boundaries (#63)", () => {
       LEGACY_IMPURE_DATA_FILES,
     );
     expect(probeViolations).toEqual([
+      "probe.ts: must not use dynamic import()",
       "probe.ts: must not import or re-export from lib/, hooks/, or components/: ../lib/seeding",
       'probe.ts: non-data import or re-export must be type-only: export { recommendPalette } from "../lib/seeding";',
+      "probe.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
       "probe.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
       "probe.ts: must not declare functions",
       "probe.ts: must not contain arrow functions",
