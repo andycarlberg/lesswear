@@ -1,7 +1,3 @@
-import {
-  getGarmentColorRotation,
-  getStarterTemplateForGarment,
-} from "../data/starterCapsule";
 import { SWATCH_CATALOG_LIST } from "../data/swatchCatalog";
 import type {
   ColorAppetite,
@@ -14,6 +10,10 @@ import type {
   WardrobeItem,
   WardrobeTrack,
 } from "../types/wardrobe";
+import {
+  getGarmentColorRotation,
+  getStarterTemplateForGarment,
+} from "./seeding";
 
 const FALLBACK_SWATCH: ColorSwatch = {
   name: "Navy",

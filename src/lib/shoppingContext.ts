@@ -1,4 +1,3 @@
-import { resolvePalette } from "@/data/palettes";
 import { getCategorySize } from "@/lib/categorySizing";
 import {
   DEFAULT_PALETTE_HARMONY,
@@ -6,6 +5,7 @@ import {
   PALETTE_HARMONY_OPTIONS,
   PALETTE_VIBRANCY_OPTIONS,
 } from "@/lib/paletteTuning";
+import { resolvePalette } from "@/lib/seeding";
 import {
   type AppState,
   SIZABLE_CATEGORIES,

@@ -1,25 +1,16 @@
-import {
-  DEFAULT_PALETTE_HARMONY,
-  DEFAULT_PALETTE_VIBRANCY,
-} from "../lib/paletteTuning";
 import type {
-  AvoidColorGuidance,
   ColorAppetite,
-  ColorPalette,
-  ColorSwatch,
   PaletteCharacteristics,
-  PaletteHarmony,
   PaletteId,
-  PaletteMoodTuning,
-  PaletteVibrancy,
-  SwatchChroma,
-  SwatchRole,
 } from "../types/wardrobe";
-import { getCatalogSwatch, type SwatchId } from "./swatchCatalog";
+import type { SwatchId } from "./swatchCatalog";
 
-type AvoidTuple = readonly [label: string, sampleHexes: readonly string[]];
+export type AvoidTuple = readonly [
+  label: string,
+  sampleHexes: readonly string[],
+];
 
-interface PaletteDefinition {
+export interface PaletteDefinition {
   readonly id: PaletteId;
   readonly name: string;
   readonly subtitle: string;
@@ -38,71 +29,6 @@ interface PaletteDefinition {
   readonly pastelAccents: readonly [SwatchId, SwatchId, SwatchId];
   readonly contrastAccent: SwatchId;
   readonly avoid: readonly AvoidTuple[];
-}
-
-function toSwatch(id: SwatchId, role: SwatchRole): ColorSwatch {
-  const entry = getCatalogSwatch(id);
-  return entry.chroma === "vivid"
-    ? { name: entry.name, hex: entry.hex, role, isStatement: true }
-    : { name: entry.name, hex: entry.hex, role };
-}
-
-function toSwatches(
-  swatchIds: readonly SwatchId[],
-  role: SwatchRole,
-): readonly ColorSwatch[] {
-  return swatchIds.map((id) => toSwatch(id, role));
-}
-
-function toAvoidGuidance(
-  entries: readonly AvoidTuple[],
-): readonly AvoidColorGuidance[] {
-  return entries.map(([label, sampleHexes]) => ({ label, sampleHexes }));
-}
-
-const CHROMA_ORDER_MUTED_FIRST: Readonly<Record<SwatchChroma, number>> = {
-  muted: 0,
-  balanced: 1,
-  clear: 2,
-  vivid: 3,
-};
-
-const CHROMA_ORDER_RICH_FIRST: Readonly<Record<SwatchChroma, number>> = {
-  clear: 0,
-  balanced: 1,
-  muted: 2,
-  vivid: 3,
-};
-
-function sortByChroma(
-  ids: readonly SwatchId[],
-  order: Readonly<Record<SwatchChroma, number>>,
-): readonly SwatchId[] {
-  return [...ids].sort(
-    (a, b) =>
-      order[getCatalogSwatch(a).chroma] - order[getCatalogSwatch(b).chroma],
-  );
-}
-
-function createPalette(definition: PaletteDefinition): ColorPalette {
-  const anchorSwatches = toSwatches(definition.anchors, "anchor");
-  const topSwatches = toSwatches(definition.topsAndLayers, "top");
-  const accentSwatches = toSwatches(definition.accents, "accent");
-
-  return {
-    id: definition.id,
-    name: definition.name,
-    subtitle: definition.subtitle,
-    characteristics: definition.characteristics,
-    anchors: anchorSwatches.map((swatch) => swatch.name),
-    topsAndLayers: topSwatches.map((swatch) => swatch.name),
-    accents: accentSwatches.map((swatch) => swatch.name),
-    compatibleAccents: definition.compatibleAccents.map(
-      (id) => getCatalogSwatch(id).name,
-    ),
-    avoid: toAvoidGuidance(definition.avoid),
-    swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
-  };
 }
 
 const MID_COOL_DEFINITION: PaletteDefinition = {
@@ -370,7 +296,20 @@ const CRISP_WARM_DEFINITION: PaletteDefinition = {
   ],
 };
 
-const PALETTE_DEFINITIONS_BY_ID: Record<PaletteId, PaletteDefinition> = {
+export const PALETTE_DEFINITIONS: readonly PaletteDefinition[] = [
+  MID_COOL_DEFINITION,
+  LIGHT_COOL_DEFINITION,
+  DEEP_COOL_DEFINITION,
+  CRISP_COOL_DEFINITION,
+  LIGHT_WARM_DEFINITION,
+  MID_WARM_DEFINITION,
+  DEEP_WARM_DEFINITION,
+  CRISP_WARM_DEFINITION,
+];
+
+export const PALETTE_DEFINITIONS_BY_ID: Readonly<
+  Record<PaletteId, PaletteDefinition>
+> = {
   "mid-cool": MID_COOL_DEFINITION,
   "light-cool": LIGHT_COOL_DEFINITION,
   "deep-cool": DEEP_COOL_DEFINITION,
@@ -379,37 +318,6 @@ const PALETTE_DEFINITIONS_BY_ID: Record<PaletteId, PaletteDefinition> = {
   "mid-warm": MID_WARM_DEFINITION,
   "deep-warm": DEEP_WARM_DEFINITION,
   "crisp-warm": CRISP_WARM_DEFINITION,
-};
-
-const MID_COOL = createPalette(MID_COOL_DEFINITION);
-const LIGHT_COOL = createPalette(LIGHT_COOL_DEFINITION);
-const DEEP_COOL = createPalette(DEEP_COOL_DEFINITION);
-const CRISP_COOL = createPalette(CRISP_COOL_DEFINITION);
-const LIGHT_WARM = createPalette(LIGHT_WARM_DEFINITION);
-const MID_WARM = createPalette(MID_WARM_DEFINITION);
-const DEEP_WARM = createPalette(DEEP_WARM_DEFINITION);
-const CRISP_WARM = createPalette(CRISP_WARM_DEFINITION);
-
-export const PALETTES: readonly ColorPalette[] = [
-  MID_COOL,
-  LIGHT_COOL,
-  DEEP_COOL,
-  CRISP_COOL,
-  LIGHT_WARM,
-  MID_WARM,
-  DEEP_WARM,
-  CRISP_WARM,
-];
-
-export const PALETTES_BY_ID: Record<PaletteId, ColorPalette> = {
-  "mid-cool": MID_COOL,
-  "light-cool": LIGHT_COOL,
-  "deep-cool": DEEP_COOL,
-  "crisp-cool": CRISP_COOL,
-  "light-warm": LIGHT_WARM,
-  "mid-warm": MID_WARM,
-  "deep-warm": DEEP_WARM,
-  "crisp-warm": CRISP_WARM,
 };
 
 export const DEFAULT_PALETTE_ID: PaletteId = "mid-cool";
@@ -421,186 +329,3 @@ export const ACCENT_COUNT_BY_APPETITE: Readonly<Record<ColorAppetite, number>> =
     balanced: 2,
     rich: 3,
   };
-
-export function getPalette(id: PaletteId): ColorPalette {
-  return PALETTES_BY_ID[id];
-}
-
-function collectUniqueSwatches(
-  ids: readonly SwatchId[],
-  role: SwatchRole,
-  seenNames: Set<string>,
-  limit?: number,
-): ColorSwatch[] {
-  const result: ColorSwatch[] = [];
-  for (const id of ids) {
-    if (limit !== undefined && result.length >= limit) {
-      break;
-    }
-    const swatch = toSwatch(id, role);
-    if (!seenNames.has(swatch.name)) {
-      seenNames.add(swatch.name);
-      result.push(swatch);
-    }
-  }
-  return result;
-}
-
-function getAccentCandidateIds(
-  definition: PaletteDefinition,
-  vibrancy: PaletteVibrancy,
-  harmony: PaletteHarmony,
-  accentCount: number,
-): readonly SwatchId[] {
-  if (vibrancy === "vivid") {
-    if (harmony === "contrast") {
-      if (accentCount === 1) {
-        return [
-          definition.vividAccents[1],
-          definition.contrastAccent,
-          definition.vividAccents[0],
-          ...definition.richAccents,
-          ...definition.accents,
-        ];
-      }
-      return [
-        definition.vividAccents[0],
-        definition.contrastAccent,
-        definition.vividAccents[1],
-        ...definition.richAccents,
-        ...definition.accents,
-      ];
-    }
-    if (harmony === "tonal") {
-      return [
-        definition.vividAccents[0],
-        ...sortByChroma(definition.tonalAccents, CHROMA_ORDER_RICH_FIRST),
-        ...definition.accents,
-      ];
-    }
-    return [
-      ...definition.vividAccents,
-      ...definition.richAccents,
-      ...definition.accents,
-    ];
-  }
-
-  if (vibrancy === "pastel") {
-    if (harmony === "contrast") {
-      return [definition.contrastAccent, ...definition.pastelAccents];
-    }
-    if (harmony === "tonal") {
-      return [definition.pastelAccents[1], ...definition.tonalAccents];
-    }
-    return definition.pastelAccents;
-  }
-
-  if (harmony === "tonal") {
-    const tonalOrder =
-      vibrancy === "rich" ? CHROMA_ORDER_RICH_FIRST : CHROMA_ORDER_MUTED_FIRST;
-    return sortByChroma(definition.tonalAccents, tonalOrder);
-  }
-
-  const baseAccents =
-    vibrancy === "rich" ? definition.richAccents : definition.accents;
-
-  if (harmony === "contrast") {
-    return [definition.contrastAccent, ...baseAccents];
-  }
-
-  return baseAccents;
-}
-
-/** Resolves a biological core palette with its active accents sliced to the chosen color appetite and mood tuning. */
-export function resolvePalette(
-  id: PaletteId,
-  colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
-  tuning?: PaletteMoodTuning,
-): ColorPalette {
-  const base = PALETTES_BY_ID[id];
-  const vibrancy = tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY;
-  const harmony = tuning?.harmony ?? DEFAULT_PALETTE_HARMONY;
-  const accentCount = ACCENT_COUNT_BY_APPETITE[colorAppetite];
-
-  if (
-    vibrancy === DEFAULT_PALETTE_VIBRANCY &&
-    harmony === DEFAULT_PALETTE_HARMONY
-  ) {
-    const activeAccents = base.accents.slice(0, accentCount);
-    const activeAccentSet = new Set(activeAccents);
-
-    return {
-      ...base,
-      accents: activeAccents,
-      swatches: base.swatches.filter(
-        (swatch) =>
-          swatch.role !== "accent" || activeAccentSet.has(swatch.name),
-      ),
-    };
-  }
-
-  const definition = PALETTE_DEFINITIONS_BY_ID[id];
-  const anchorIds =
-    vibrancy === "vivid" ? definition.compressedAnchors : definition.anchors;
-  const topIds =
-    vibrancy === "vivid"
-      ? harmony === "tonal"
-        ? definition.tonalTops
-        : definition.compressedTops
-      : vibrancy === "pastel"
-        ? definition.pastelTops
-        : harmony === "tonal"
-          ? definition.tonalTops
-          : definition.topsAndLayers;
-  const accentCandidateIds = getAccentCandidateIds(
-    definition,
-    vibrancy,
-    harmony,
-    accentCount,
-  );
-
-  const seenNames = new Set<string>();
-  const anchorSwatches = collectUniqueSwatches(anchorIds, "anchor", seenNames);
-  const topSwatches = collectUniqueSwatches(topIds, "top", seenNames);
-  const anchorAndTopNames = new Set(seenNames);
-  const accentSwatches = collectUniqueSwatches(
-    accentCandidateIds,
-    "accent",
-    seenNames,
-    accentCount,
-  );
-
-  const anchorNames = anchorSwatches.map((swatch) => swatch.name);
-  const topNames = topSwatches.map((swatch) => swatch.name);
-  const accentNames = accentSwatches.map((swatch) => swatch.name);
-
-  const compatibleSet = new Set<string>(accentNames);
-  for (const compatName of base.compatibleAccents) {
-    if (!anchorAndTopNames.has(compatName)) {
-      compatibleSet.add(compatName);
-    }
-  }
-
-  const avoid =
-    vibrancy === "vivid"
-      ? [
-          ...base.avoid.filter((entry) => entry.label !== "Neons"),
-          {
-            label: "Multiple brights at once",
-            sampleHexes: ["#1F5EFF", "#F97316"],
-          },
-        ]
-      : vibrancy === "pastel"
-        ? base.avoid.filter((entry) => !/pastel/i.test(entry.label))
-        : base.avoid;
-
-  return {
-    ...base,
-    anchors: anchorNames,
-    topsAndLayers: topNames,
-    accents: accentNames,
-    compatibleAccents: [...compatibleSet],
-    avoid,
-    swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
-  };
-}

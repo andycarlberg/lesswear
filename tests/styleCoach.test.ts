@@ -5,17 +5,13 @@ import {
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
-import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
-import {
-  buildStarterCapsule,
-  planRoutineSync,
-} from "../src/data/starterCapsule";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
   allocateWardrobeColors,
   areZonesCoWearable,
+  buildStarterCapsule,
   type CoachSlotRequest,
   computeScheduleDemand,
   evaluateShoppability,
@@ -24,6 +20,9 @@ import {
   getActiveCoachPools,
   getGarmentPoolId,
   getSwatchFinishAffinities,
+  PALETTES_BY_ID,
+  planRoutineSync,
+  resolvePalette,
   selectCoachSilhouettes,
 } from "../src/lib/seeding";
 import {

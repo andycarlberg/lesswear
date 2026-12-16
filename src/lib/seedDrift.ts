@@ -1,9 +1,9 @@
-import { resolvePalette } from "@/data/palettes";
 import {
   buildStarterCapsule,
+  computeStarterCounts,
+  resolvePalette,
   updateDefaultItemTitle,
-} from "@/data/starterCapsule";
-import { computeStarterCounts } from "@/lib/seeding";
+} from "@/lib/seeding";
 import {
   type ColorAppetite,
   type ColorSwatch,

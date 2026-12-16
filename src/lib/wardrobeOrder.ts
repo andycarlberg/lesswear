@@ -1,6 +1,6 @@
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import { buildStarterCapsule } from "@/data/starterCapsule";
+import { buildStarterCapsule } from "@/lib/seeding";
 import {
   type ColorAppetite,
   DEFAULT_WARDROBE_TRACK,

@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { resolvePalette } from "../src/data/palettes";
+import { planSeedDrift, type SeedDriftItem } from "../src/lib/seedDrift";
 import {
   buildStarterCapsule,
+  resolvePalette,
   updateDefaultItemTitle,
-} from "../src/data/starterCapsule";
-import { planSeedDrift, type SeedDriftItem } from "../src/lib/seedDrift";
+} from "../src/lib/seeding";
 import type { StarterRoutine } from "../src/types/wardrobe";
 
 const PALETTE_ID = "light-cool" as const;

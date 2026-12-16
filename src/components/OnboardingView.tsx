@@ -9,7 +9,6 @@ import {
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SiteFooter } from "@/components/SiteFooter";
-import { PALETTES, resolvePalette } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
@@ -18,7 +17,12 @@ import {
   saveOnboardingDraft,
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
-import { hasActiveRoutineTier, summarizeStarterCapsule } from "@/lib/seeding";
+import {
+  hasActiveRoutineTier,
+  PALETTES,
+  resolvePalette,
+  summarizeStarterCapsule,
+} from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import {
   getPreviewGarmentTypes,

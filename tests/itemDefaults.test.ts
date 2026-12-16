@@ -8,16 +8,13 @@ import {
 import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
-import { resolvePalette } from "@/data/palettes";
-import {
-  getGarmentColorRotation,
-  MAX_VIVID_ITEMS,
-} from "@/data/starterCapsule";
+import { MAX_VIVID_ITEMS } from "@/data/garmentCoaching";
 import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   getDefaultSeasonForGarment,
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
+import { getGarmentColorRotation, resolvePalette } from "@/lib/seeding";
 import {
   type ColorValue,
   GARMENT_CATEGORY_BY_TYPE,

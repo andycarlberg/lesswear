@@ -11,7 +11,7 @@ import { createElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { ReferenceView } from "../src/components/ReferenceView";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
+import { buildStarterCapsule } from "../src/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,

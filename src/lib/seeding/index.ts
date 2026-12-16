@@ -1,3 +1,17 @@
+export {
+  buildStarterCapsule,
+  type CuratedNeedColorAssignment,
+  type CuratedNeedColorOptions,
+  getEligibleSwatchesForGarment,
+  getGarmentColorRotation,
+  getStarterTemplateForGarment,
+  getStarterTemplates,
+  planCuratedNeedColors,
+  planRoutineSync,
+  type RoutineSyncPlan,
+  resolveGeneratedNotes,
+  updateDefaultItemTitle,
+} from "./capsuleAssembly";
 export { type SelectionOption, toOptionList } from "./options";
 export {
   CLOSE_RUNNER_UP_DELTA,
@@ -8,6 +22,12 @@ export {
   recommendPalette,
   type ScoredPalette,
 } from "./paletteRecommender";
+export {
+  getPalette,
+  PALETTES,
+  PALETTES_BY_ID,
+  resolvePalette,
+} from "./palettes";
 export { computeStarterCounts } from "./pipeline";
 export {
   computeScheduleDemand,
