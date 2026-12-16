@@ -13,11 +13,10 @@ import { GarmentContactSheet } from "../src/components/GarmentContactSheet";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
-import { resolvePalette } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
+import { buildStarterCapsule, resolvePalette } from "../src/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,

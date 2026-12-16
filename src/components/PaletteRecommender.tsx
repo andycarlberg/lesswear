@@ -8,11 +8,11 @@ import {
   SKIN_DEPTH_OPTION_BY_VALUE,
   UNDERTONE_OPTION_BY_VALUE,
 } from "@/data/paletteRecommenderOptions";
-import { resolvePalette } from "@/data/palettes";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
   type PaletteRecommendation,
   recommendPalette,
+  resolvePalette,
   type SelectionOption,
   toOptionList,
 } from "@/lib/seeding";

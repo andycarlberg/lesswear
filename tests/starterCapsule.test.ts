@@ -1,26 +1,26 @@
 import { describe, expect, it } from "vitest";
 import {
+  MAX_VIVID_ITEMS,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
+} from "../src/data/garmentCoaching";
+import {
   DEFAULT_COLOR_APPETITE,
   DEFAULT_PALETTE_ID,
-  getPalette,
-  PALETTES,
-  PALETTES_BY_ID,
-  resolvePalette,
 } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
-import {
-  buildStarterCapsule,
-  getEligibleSwatchesForGarment,
-  getGarmentColorRotation,
-  MAX_VIVID_ITEMS,
-  planRoutineSync,
-  VIVID_ELIGIBLE_GARMENT_TYPES,
-} from "../src/data/starterCapsule";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
+  buildStarterCapsule,
   computeStarterCounts,
+  getEligibleSwatchesForGarment,
+  getGarmentColorRotation,
   getGarmentPools,
+  getPalette,
+  PALETTES,
+  PALETTES_BY_ID,
+  planRoutineSync,
+  resolvePalette,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
 import {

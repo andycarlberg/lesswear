@@ -37,10 +37,12 @@ import {
   FORMAL_SAFE_ACCENT_NAMES,
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  MAX_VIVID_ITEMS,
   PURE_LEATHER_BROWN_NAMES,
   SHIRTING_BLUE_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   STRICT_LEATHER_NAMES,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
   WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
 import {
@@ -53,10 +55,11 @@ import {
 } from "../src/data/garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentShoppability";
 import {
+  ACCENT_COUNT_BY_APPETITE,
   DEFAULT_COLOR_APPETITE,
-  getPalette,
-  PALETTES,
-  resolvePalette,
+  DEFAULT_PALETTE_ID,
+  PALETTE_DEFINITIONS,
+  PALETTE_DEFINITIONS_BY_ID,
 } from "../src/data/palettes";
 import {
   CLIMATE_OPTION_BY_VALUE,
@@ -78,17 +81,12 @@ import {
   SOCIAL_TIER_WEIGHT,
 } from "../src/data/silhouetteCoachingTables";
 import {
-  buildStarterCapsule,
-  getEligibleSwatchesForGarment,
-  getGarmentColorRotation,
-  getStarterTemplateForGarment,
-  getStarterTemplates,
-  MAX_VIVID_ITEMS,
-  planRoutineSync,
-  updateDefaultItemTitle,
-  VIVID_ELIGIBLE_GARMENT_TYPES,
+  GENDER_NEUTRAL_TEMPLATES,
+  MENSWEAR_TEMPLATES,
+  STARTER_TEMPLATES_BY_TRACK,
+  WOMENSWEAR_TEMPLATES,
 } from "../src/data/starterCapsule";
-import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
+import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import {
@@ -127,22 +125,37 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "../src/lib/paletteCohesion";
+import {
+  DEFAULT_PALETTE_HARMONY,
+  DEFAULT_PALETTE_VIBRANCY,
+} from "../src/lib/paletteTuning";
 import { planSeedDrift } from "../src/lib/seedDrift";
 import {
   allocateWardrobeColors,
   areZonesCoWearable,
+  buildStarterCapsule,
   computeScheduleDemand,
   computeStarterCounts,
   evaluateShoppability,
   type FunctionalPoolId,
   getAccentHueFitTier,
   getActiveCoachPools,
+  getEligibleSwatchesForGarment,
+  getGarmentColorRotation,
   getGarmentPoolId,
   getGarmentPools,
+  getPalette,
+  getStarterTemplateForGarment,
+  getStarterTemplates,
   getSwatchFinishAffinities,
   isFootwearLeadAllowed,
+  PALETTES,
+  PALETTES_BY_ID,
+  planRoutineSync,
+  resolvePalette,
   selectCoachSilhouettes,
   summarizeStarterCapsule,
+  updateDefaultItemTitle,
 } from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
@@ -226,14 +239,20 @@ const DIST_DIR = join(ROOT_DIR, "dist");
 const STORAGE_FIXTURES_DIR = join(ROOT_DIR, "tests", "fixtures", "storage");
 const LEGAL_DIR = join(ROOT_DIR, "legal");
 
-function collectSourceFiles(dir: string): string[] {
-  const entries = readdirSync(dir);
+function collectSourceFiles(
+  dir: string,
+  fsOps: {
+    readdirSync: typeof readdirSync;
+    statSync: typeof statSync;
+  } = { readdirSync, statSync },
+): string[] {
+  const entries = fsOps.readdirSync(dir);
   const files: string[] = [];
   for (const entry of entries) {
     const fullPath = join(dir, entry);
-    if (statSync(fullPath).isDirectory()) {
-      files.push(...collectSourceFiles(fullPath));
-    } else if (/\.(ts|tsx)$/.test(entry)) {
+    if (fsOps.statSync(fullPath).isDirectory()) {
+      files.push(...collectSourceFiles(fullPath, fsOps));
+    } else if (/\.(?:[cm]?[jt]sx?)$/.test(entry)) {
       files.push(fullPath);
     }
   }
@@ -940,6 +959,189 @@ describe("domain invariants", () => {
         if (!validAccentFitTiers.has(tier)) {
           violations.push(
             `ACCENT_HUE_FIT_TIER_BY_TYPE[${garmentType}][${family}]: expected canonical/common/niche (evaluateShoppability ignores forbidden), got ${tier}`,
+          );
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("validates Stage 4 purified data tables (palettes, starterCapsule) against PALETTE_IDS, SWATCH_CATALOG, WARDROBE_TRACKS, GARMENT_TRACKS_BY_TYPE, and FINISH_ORDER_BY_GARMENT_TYPE (#78)", () => {
+    const violations: string[] = [];
+
+    expect(PALETTE_DEFINITIONS.length).toBe(8);
+    expect(new Set(PALETTE_DEFINITIONS.map((entry) => entry.id)).size).toBe(8);
+    expect(PALETTE_DEFINITIONS.map((entry) => entry.id)).toEqual([
+      ...PALETTE_IDS,
+    ]);
+    expect(Object.keys(PALETTE_DEFINITIONS_BY_ID).sort()).toEqual(
+      [...PALETTE_IDS].sort(),
+    );
+    expect(DEFAULT_PALETTE_ID).toBe("mid-cool");
+    expect(DEFAULT_COLOR_APPETITE).toBe("balanced");
+    expect(ACCENT_COUNT_BY_APPETITE).toEqual({
+      minimal: 1,
+      balanced: 2,
+      rich: 3,
+    });
+    expect(SWATCH_CATALOG_LIST).toEqual(Object.values(SWATCH_CATALOG));
+    const seenCatalogHexes = new Set<string>();
+    for (const [swatchId, swatch] of Object.entries(SWATCH_CATALOG)) {
+      const normalizedHex = swatch.hex.trim().toUpperCase();
+      if (!/^#[0-9A-F]{6}$/.test(normalizedHex)) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: invalid hex ${swatch.hex}`,
+        );
+      }
+      if (seenCatalogHexes.has(normalizedHex)) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: duplicate hex ${normalizedHex}`,
+        );
+      }
+      seenCatalogHexes.add(normalizedHex);
+    }
+    expect(PALETTES.map((entry) => entry.id)).toEqual([...PALETTE_IDS]);
+    for (const paletteId of PALETTE_IDS) {
+      expect(getPalette(paletteId)).toBe(PALETTES_BY_ID[paletteId]);
+      expect(
+        resolvePalette(paletteId, undefined, {
+          vibrancy: undefined,
+          harmony: undefined,
+        }),
+      ).toEqual(resolvePalette(paletteId));
+      expect(resolvePalette(paletteId)).toEqual(
+        resolvePalette(paletteId, DEFAULT_COLOR_APPETITE, {
+          vibrancy: DEFAULT_PALETTE_VIBRANCY,
+          harmony: DEFAULT_PALETTE_HARMONY,
+        }),
+      );
+    }
+
+    const swatchArrayFields = [
+      "anchors",
+      "topsAndLayers",
+      "accents",
+      "compatibleAccents",
+      "richAccents",
+      "vividAccents",
+      "compressedAnchors",
+      "compressedTops",
+      "tonalTops",
+      "tonalAccents",
+      "pastelTops",
+      "pastelAccents",
+    ] as const;
+
+    for (const definition of PALETTE_DEFINITIONS) {
+      if (PALETTE_DEFINITIONS_BY_ID[definition.id] !== definition) {
+        violations.push(
+          `PALETTE_DEFINITIONS_BY_ID[${definition.id}] does not match PALETTE_DEFINITIONS entry`,
+        );
+      }
+      for (const field of swatchArrayFields) {
+        const swatchIds = definition[field];
+        if (swatchIds.length === 0) {
+          violations.push(
+            `PALETTE_DEFINITIONS[${definition.id}].${field} must not be empty`,
+          );
+        }
+        for (const swatchId of swatchIds) {
+          if (!Object.hasOwn(SWATCH_CATALOG, swatchId)) {
+            violations.push(
+              `PALETTE_DEFINITIONS[${definition.id}].${field}: unknown SwatchId "${swatchId}"`,
+            );
+          }
+        }
+      }
+      if (!Object.hasOwn(SWATCH_CATALOG, definition.contrastAccent)) {
+        violations.push(
+          `PALETTE_DEFINITIONS[${definition.id}].contrastAccent: unknown SwatchId "${definition.contrastAccent}"`,
+        );
+      }
+      if (definition.avoid.length === 0) {
+        violations.push(
+          `PALETTE_DEFINITIONS[${definition.id}].avoid must not be empty`,
+        );
+      }
+      for (const [label, sampleHexes] of definition.avoid) {
+        if (label.trim().length === 0 || sampleHexes.length === 0) {
+          violations.push(
+            `PALETTE_DEFINITIONS[${definition.id}].avoid: invalid entry "${label}"`,
+          );
+        }
+        for (const hex of sampleHexes) {
+          if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+            violations.push(
+              `PALETTE_DEFINITIONS[${definition.id}].avoid[${label}]: invalid hex "${hex}"`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(Object.keys(STARTER_TEMPLATES_BY_TRACK).sort()).toEqual(
+      [...WARDROBE_TRACKS].sort(),
+    );
+    expect(STARTER_TEMPLATES_BY_TRACK.menswear).toBe(MENSWEAR_TEMPLATES);
+    expect(STARTER_TEMPLATES_BY_TRACK.womenswear).toBe(WOMENSWEAR_TEMPLATES);
+    expect(STARTER_TEMPLATES_BY_TRACK["gender-neutral"]).toBe(
+      GENDER_NEUTRAL_TEMPLATES,
+    );
+
+    for (const track of WARDROBE_TRACKS) {
+      const templates = STARTER_TEMPLATES_BY_TRACK[track];
+      const seenSlotKeys = new Set<string>();
+      const seenGarmentTypes = new Set<GarmentType>();
+
+      for (const template of templates) {
+        if (!GARMENT_TRACKS_BY_TYPE[template.garmentType].includes(track)) {
+          violations.push(
+            `STARTER_TEMPLATES_BY_TRACK[${track}]: garmentType "${template.garmentType}" is not in GARMENT_TRACKS_BY_TYPE`,
+          );
+        }
+        if (
+          template.titleSuffix.trim().length === 0 ||
+          template.notes.trim().length === 0
+        ) {
+          violations.push(
+            `STARTER_TEMPLATES_BY_TRACK[${track}][${template.slotKey}]: titleSuffix and notes must be non-empty`,
+          );
+        }
+        if (seenSlotKeys.has(template.slotKey)) {
+          violations.push(
+            `STARTER_TEMPLATES_BY_TRACK[${track}]: duplicate slotKey "${template.slotKey}"`,
+          );
+        }
+        seenSlotKeys.add(template.slotKey);
+
+        if (seenGarmentTypes.has(template.garmentType)) {
+          violations.push(
+            `STARTER_TEMPLATES_BY_TRACK[${track}]: duplicate garmentType "${template.garmentType}"`,
+          );
+        }
+        seenGarmentTypes.add(template.garmentType);
+
+        if (template.notesByFinish) {
+          const validFinishes: readonly string[] =
+            FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType] ?? [];
+          for (const finish of Object.keys(template.notesByFinish)) {
+            if (!validFinishes.includes(finish)) {
+              violations.push(
+                `STARTER_TEMPLATES_BY_TRACK[${track}][${template.slotKey}].notesByFinish: invalid finish "${finish}" for garmentType "${template.garmentType}"`,
+              );
+            }
+          }
+        }
+      }
+
+      for (const garmentType of GARMENT_TYPES) {
+        if (
+          GARMENT_TRACKS_BY_TYPE[garmentType].includes(track) &&
+          !seenGarmentTypes.has(garmentType)
+        ) {
+          violations.push(
+            `STARTER_TEMPLATES_BY_TRACK[${track}]: missing template for track-eligible garmentType "${garmentType}"`,
           );
         }
       }
@@ -11139,6 +11341,7 @@ interface PurifiedDataSyntaxFlags {
   readonly hasDeclaredClass: boolean;
   readonly hasArrowFunction: boolean;
   readonly hasMutableExport: boolean;
+  readonly hasDisallowedCallOrConstructor: boolean;
 }
 
 function collectPatternBindingNames(pattern: unknown, out: Set<string>): void {
@@ -11199,6 +11402,56 @@ function collectPurifiedDataSyntaxFlags(
   let hasDeclaredClass = false;
   let hasArrowFunction = false;
   let hasMutableExport = false;
+  let hasDisallowedCallOrConstructor = false;
+  const ALLOWED_PURE_OBJECT_METHODS = new Set([
+    "values",
+    "keys",
+    "entries",
+    "freeze",
+    "fromEntries",
+  ]);
+
+  const isImportMetaGlobCallee = (callee: unknown): boolean => {
+    if (callee === null || typeof callee !== "object") {
+      return false;
+    }
+    const calleeRec = callee as Record<string, unknown>;
+    if (calleeRec.type !== "MemberExpression") {
+      return false;
+    }
+    const obj = calleeRec.object as Record<string, unknown> | undefined;
+    const prop = calleeRec.property as Record<string, unknown> | undefined;
+    const meta = obj?.meta as Record<string, unknown> | undefined;
+    const metaProp = obj?.property as Record<string, unknown> | undefined;
+    return (
+      obj?.type === "MetaProperty" &&
+      meta?.type === "Identifier" &&
+      meta.name === "import" &&
+      metaProp?.type === "Identifier" &&
+      metaProp.name === "meta" &&
+      prop?.type === "Identifier" &&
+      prop.name === "glob"
+    );
+  };
+
+  const isAllowedPureObjectCall = (callee: unknown): boolean => {
+    if (callee === null || typeof callee !== "object") {
+      return false;
+    }
+    const calleeRec = callee as Record<string, unknown>;
+    if (calleeRec.type !== "MemberExpression" || calleeRec.computed === true) {
+      return false;
+    }
+    const obj = calleeRec.object as Record<string, unknown> | undefined;
+    const prop = calleeRec.property as Record<string, unknown> | undefined;
+    return (
+      obj?.type === "Identifier" &&
+      obj.name === "Object" &&
+      prop?.type === "Identifier" &&
+      typeof prop.name === "string" &&
+      ALLOWED_PURE_OBJECT_METHODS.has(prop.name)
+    );
+  };
 
   const mutableTopLevelBindings = new Set<string>();
   const programBody = (program as unknown as Record<string, unknown>).body;
@@ -11242,6 +11495,18 @@ function collectPurifiedDataSyntaxFlags(
 
     if (nodeType === "ImportExpression") {
       hasDynamicImport = true;
+    } else if (nodeType === "NewExpression") {
+      const callee = record.callee as Record<string, unknown> | undefined;
+      if (!(callee?.type === "Identifier" && callee.name === "Set")) {
+        hasDisallowedCallOrConstructor = true;
+      }
+    } else if (nodeType === "CallExpression") {
+      if (
+        !isImportMetaGlobCallee(record.callee) &&
+        !isAllowedPureObjectCall(record.callee)
+      ) {
+        hasDisallowedCallOrConstructor = true;
+      }
     } else if (
       nodeType === "FunctionDeclaration" ||
       nodeType === "FunctionExpression"
@@ -11316,6 +11581,7 @@ function collectPurifiedDataSyntaxFlags(
     hasDeclaredClass,
     hasArrowFunction,
     hasMutableExport,
+    hasDisallowedCallOrConstructor,
   };
 }
 
@@ -11700,7 +11966,6 @@ function collectPurifiedDataViolations(
   fromFile: string,
   rawSource: string,
   dataDir: string,
-  legacyImpureFiles: ReadonlySet<string>,
 ): string[] {
   const violations: string[] = [];
   const syntaxFlags = collectPurifiedDataSyntaxFlags(relPath, rawSource);
@@ -11738,19 +12003,6 @@ function collectPurifiedDataViolations(
     const isSiblingDataModule =
       resolvedTarget !== null && isWithinOrEqualDir(resolvedTarget, dataDir);
 
-    if (isSiblingDataModule && !isTypeOnly && resolvedTarget !== null) {
-      const targetRel = getRelativePathWithin(resolvedTarget, dataDir) ?? "";
-      const targetTs =
-        targetRel.endsWith(".ts") || targetRel.endsWith(".tsx")
-          ? targetRel
-          : `${targetRel}.ts`;
-      if (legacyImpureFiles.has(targetTs) || legacyImpureFiles.has(targetRel)) {
-        violations.push(
-          `${relPath}: must not runtime-import or re-export legacy impure data module: ${specifier}`,
-        );
-      }
-    }
-
     if (!isSiblingDataModule && !isTypeOnly) {
       violations.push(
         `${relPath}: non-data import or re-export must be type-only: ${statement}`,
@@ -11773,6 +12025,11 @@ function collectPurifiedDataViolations(
   }
   if (syntaxFlags.hasMutableExport) {
     violations.push(`${relPath}: must export const data, not mutable let/var`);
+  }
+  if (syntaxFlags.hasDisallowedCallOrConstructor) {
+    violations.push(
+      `${relPath}: must not call non-pure runtime functions or constructors`,
+    );
   }
 
   return violations;
@@ -11846,6 +12103,17 @@ function collectSeedingBoundaryViolations(
     }
     const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
     if (!resolvedTarget) {
+      if (insideSeeding) {
+        if (sourceSubpath === "index") {
+          violations.push(
+            `${relFile}: seeding façade index.ts must only export from internal seeding modules: ${specifier}`,
+          );
+        } else {
+          violations.push(
+            `${relFile}: seeding modules must not import or re-export external packages: ${specifier}`,
+          );
+        }
+      }
       continue;
     }
 
@@ -11861,12 +12129,14 @@ function collectSeedingBoundaryViolations(
       continue;
     }
 
+    let isRestrictedDir = false;
     for (const restrictedDir of [
       ["hooks", join(SRC_DIR, "hooks")],
       ["components", join(SRC_DIR, "components")],
       ["storageProviders", join(SRC_DIR, "lib", "storageProviders")],
     ] as const) {
       if (isWithinOrEqualDir(resolvedTarget, restrictedDir[1])) {
+        isRestrictedDir = true;
         violations.push(
           `${relFile}: seeding modules must not import or re-export from ${restrictedDir[0]}/: ${specifier}`,
         );
@@ -11884,12 +12154,14 @@ function collectSeedingBoundaryViolations(
       );
     }
 
+    let isFacadeImport = false;
     if (
       sourceSubpath !== "index" &&
       isWithinOrEqualDir(resolvedTarget, seedingDir)
     ) {
       const targetSubpath = normalizeTsSubpath(resolvedTarget, seedingDir);
       if (targetSubpath === "" || targetSubpath === "index") {
+        isFacadeImport = true;
         violations.push(
           `${relFile}: internal seeding modules must not import or re-export the seeding façade: ${specifier}`,
         );
@@ -11908,6 +12180,9 @@ function collectSeedingBoundaryViolations(
       : null;
     const libSubpath = inLib
       ? normalizeTsSubpath(resolvedTarget, join(SRC_DIR, "lib"))
+      : null;
+    const typesSubpath = inTypes
+      ? normalizeTsSubpath(resolvedTarget, join(SRC_DIR, "types"))
       : null;
 
     if (
@@ -11950,7 +12225,13 @@ function collectSeedingBoundaryViolations(
         (inSeeding &&
           seedingSubpath !== "" &&
           seedingSubpath !== "index" &&
-          seedingSubpath !== "scheduleSizing")
+          seedingSubpath !== "scheduleSizing") ||
+        (!isFacadeImport &&
+          !isRestrictedDir &&
+          !inData &&
+          !inLib &&
+          !inSeeding &&
+          !(inTypes && typesSubpath === "wardrobe"))
       ) {
         violations.push(
           `${relFile}: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ${specifier}`,
@@ -11960,6 +12241,19 @@ function collectSeedingBoundaryViolations(
 
     if (sourceSubpath === "options" || sourceSubpath === "paletteRecommender") {
       if (
+        (sourceSubpath === "options" &&
+          ((inData && dataSubpath !== "routineOptions") ||
+            (inSeeding &&
+              seedingSubpath !== "" &&
+              seedingSubpath !== "index" &&
+              seedingSubpath !== "options") ||
+            (inLib && !inSeeding) ||
+            (!isFacadeImport &&
+              !isRestrictedDir &&
+              !inData &&
+              !inLib &&
+              !inSeeding &&
+              !(inTypes && typesSubpath === "wardrobe")))) ||
         dataSubpath === "scheduleSizingTables" ||
         dataSubpath === "silhouetteCoachingTables" ||
         dataSubpath === "garmentCoaching" ||
@@ -11973,7 +12267,11 @@ function collectSeedingBoundaryViolations(
           seedingSubpath !== "" &&
           seedingSubpath !== "index" &&
           seedingSubpath !== "options" &&
-          seedingSubpath !== "paletteRecommender") ||
+          seedingSubpath !== "paletteRecommender" &&
+          !(
+            sourceSubpath === "paletteRecommender" &&
+            seedingSubpath === "palettes"
+          )) ||
         libSubpath === "styleCoach" ||
         libSubpath === "paletteCohesion" ||
         libSubpath === "seedDrift" ||
@@ -11982,6 +12280,54 @@ function collectSeedingBoundaryViolations(
       ) {
         violations.push(
           `${relFile}: Stage 0 ${sourceSubpath} must not import or re-export from Stage 1/2/3: ${specifier}`,
+        );
+      } else if (
+        sourceSubpath === "paletteRecommender" &&
+        !isFacadeImport &&
+        !isRestrictedDir &&
+        !(
+          (inData && dataSubpath === "paletteRecommenderOptions") ||
+          (inLib && !inSeeding && libSubpath === "paletteTuning") ||
+          (inSeeding &&
+            (seedingSubpath === "options" ||
+              seedingSubpath === "paletteRecommender" ||
+              seedingSubpath === "palettes")) ||
+          (inTypes && typesSubpath === "wardrobe")
+        )
+      ) {
+        violations.push(
+          `${relFile}: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: ${specifier}`,
+        );
+      }
+    }
+
+    if (sourceSubpath === "palettes") {
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inData &&
+          (dataSubpath === "palettes" || dataSubpath === "swatchCatalog")) ||
+        (inLib && !inSeeding && libSubpath === "paletteTuning") ||
+        (inTypes && typesSubpath === "wardrobe");
+      if (!allowed) {
+        violations.push(
+          `${relFile}: palettes must only import from its color-core allowlist: ${specifier}`,
+        );
+      }
+    }
+
+    if (sourceSubpath === "pipeline") {
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inData && dataSubpath === "routineOptions") ||
+        (inSeeding &&
+          (seedingSubpath === "scheduleSizing" ||
+            seedingSubpath === "silhouetteCoaching")) ||
+        (inTypes && typesSubpath === "wardrobe");
+      if (!allowed) {
+        violations.push(
+          `${relFile}: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ${specifier}`,
         );
       }
     }
@@ -11999,7 +12345,13 @@ function collectSeedingBoundaryViolations(
       if (
         (inData && !allowedDataSubpath) ||
         (inLib && !inSeeding) ||
-        (inSeeding && !allowedSeedingSubpath)
+        (inSeeding && !allowedSeedingSubpath) ||
+        (!isFacadeImport &&
+          !isRestrictedDir &&
+          !inData &&
+          !inLib &&
+          !inSeeding &&
+          !(inTypes && typesSubpath === "wardrobe"))
       ) {
         violations.push(
           `${relFile}: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ${specifier}`,
@@ -12034,6 +12386,7 @@ function collectSeedingBoundaryViolations(
         dataSubpath === "starterCapsule" ||
         dataSubpath === "paletteRecommenderOptions" ||
         seedingSubpath === "pipeline" ||
+        seedingSubpath === "capsuleAssembly" ||
         seedingSubpath === "options" ||
         seedingSubpath === "paletteRecommender" ||
         libSubpath === "paletteCohesion" ||
@@ -12059,6 +12412,32 @@ function collectSeedingBoundaryViolations(
       ) {
         violations.push(
           `${relFile}: Stage 3 ${sourceSubpath} must not import or re-export module outside Stage 3 allowlist: ${specifier}`,
+        );
+      }
+    }
+
+    if (sourceSubpath === "capsuleAssembly") {
+      const allowedDataSubpath =
+        dataSubpath === "garmentMaterials" ||
+        dataSubpath === "palettes" ||
+        dataSubpath === "routineOptions" ||
+        dataSubpath === "starterCapsule";
+      const allowedSeedingSubpath =
+        seedingSubpath === "palettes" ||
+        seedingSubpath === "pipeline" ||
+        seedingSubpath === "scheduleSizing" ||
+        seedingSubpath === "silhouetteCoaching" ||
+        seedingSubpath === "shoppability" ||
+        seedingSubpath === "styleCoach";
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inData && allowedDataSubpath) ||
+        (inSeeding && allowedSeedingSubpath) ||
+        (inTypes && typesSubpath === "wardrobe");
+      if (!allowed) {
+        violations.push(
+          `${relFile}: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ${specifier}`,
         );
       }
     }
@@ -12450,21 +12829,9 @@ describe("seed drift disclosure boundaries (#63)", () => {
     ).toEqual([]);
   });
 
-  it("enforces ratcheting data-only purity for src/data/ modules outside LEGACY_IMPURE_DATA_FILES", () => {
+  it("enforces data-only purity for all src/data/ modules", () => {
     const DATA_DIR = join(SRC_DIR, "data");
-    const LEGACY_IMPURE_DATA_FILES = new Set([
-      "palettes.ts",
-      "starterCapsule.ts",
-      "swatchCatalog.ts",
-    ]);
-
     const violations: string[] = [];
-
-    for (const legacyFile of LEGACY_IMPURE_DATA_FILES) {
-      if (!existsSync(join(DATA_DIR, legacyFile))) {
-        violations.push(`stale LEGACY_IMPURE_DATA_FILES entry: ${legacyFile}`);
-      }
-    }
 
     expect(
       collectPurifiedDataViolations(
@@ -12472,15 +12839,17 @@ describe("seed drift disclosure boundaries (#63)", () => {
         join(DATA_DIR, "probe.ts"),
         [
           'import type { SwatchId } from "./swatchCatalog";',
+          'import { SWATCH_CATALOG } from "./swatchCatalog";',
           "export type Formatter = (value: string) => string;",
           "export const EMPTY: Record<string, (value: string) => string> = {};",
           'export const HINT = "Dual-function class";',
           "export const DYNAMIC_HINT = \"import('./palettes')\";",
           "export const TEMPLATE_HINT = `\nimport { x } from '../lib/scheduleSizing';\n`;",
           "const okLocal = 1; export { okLocal };",
+          "export const OK_VALUES = Object.values(SWATCH_CATALOG);",
+          'export const OK_SET = new Set(["a"]);',
         ].join("\n"),
         DATA_DIR,
-        LEGACY_IMPURE_DATA_FILES,
       ),
     ).toEqual([]);
 
@@ -12489,21 +12858,20 @@ describe("seed drift disclosure boundaries (#63)", () => {
       join(DATA_DIR, "probe.ts"),
       [
         'export { recommendPalette } from "../lib/seeding";',
-        'import { resolvePalette } from "./palettes";',
+        'import { DEFAULT_WARDROBE_TRACK } from "../types/wardrobe";',
+        'import { PALETTE_DEFINITIONS } from "./palettes";',
         'export const dyn = import("./palettes");',
         "export const fn: (x: string) => string = (x) => x;",
         "function helper() { return 1; }",
         "export { helper };",
       ].join("\n"),
       DATA_DIR,
-      LEGACY_IMPURE_DATA_FILES,
     );
     expect(probeViolations).toEqual([
       "probe.ts: must not use dynamic import()",
       "probe.ts: must not import or re-export from lib/, hooks/, or components/: ../lib/seeding",
       'probe.ts: non-data import or re-export must be type-only: export { recommendPalette } from "../lib/seeding";',
-      "probe.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
-      "probe.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
+      'probe.ts: non-data import or re-export must be type-only: import { DEFAULT_WARDROBE_TRACK } from "../types/wardrobe";',
       "probe.ts: must not declare functions",
       "probe.ts: must not contain arrow functions",
     ]);
@@ -12517,19 +12885,33 @@ describe("seed drift disclosure boundaries (#63)", () => {
           "export const OBJ = { run() { return 1; } };",
           // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing template-literal interpolation bypasses
           "export const TEMPLATE = `${import(modName)}${(() => 1)()}`;",
-          'import { type SwatchId } from "./palettes";',
+          'import { type WardrobeTrack } from "../types/wardrobe";',
           'export const GLOBS = import.meta.glob("./*.ts");',
         ].join("\n"),
         DATA_DIR,
-        LEGACY_IMPURE_DATA_FILES,
       ),
     ).toEqual([
       "probe-evasion.ts: must not use dynamic import()",
-      "probe-evasion.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
+      'probe-evasion.ts: non-data import or re-export must be type-only: import { type WardrobeTrack } from "../types/wardrobe";',
       "probe-evasion.ts: must not use import.meta.glob()",
       "probe-evasion.ts: must not declare functions",
       "probe-evasion.ts: must not contain arrow functions",
       "probe-evasion.ts: must export const data, not mutable let/var",
+      "probe-evasion.ts: must not call non-pure runtime functions or constructors",
+    ]);
+
+    expect(
+      collectPurifiedDataViolations(
+        "probe-stateful.ts",
+        join(DATA_DIR, "probe-stateful.ts"),
+        [
+          "export const PALETTE_LOADED_AT = new Date();",
+          "export const NOW = Date.now();",
+        ].join("\n"),
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "probe-stateful.ts: must not call non-pure runtime functions or constructors",
     ]);
 
     expect(
@@ -12538,21 +12920,16 @@ describe("seed drift disclosure boundaries (#63)", () => {
         join(DATA_DIR, "probe-local-mutable.ts"),
         "let badLocal = 1; export { badLocal };",
         DATA_DIR,
-        LEGACY_IMPURE_DATA_FILES,
       ),
     ).toEqual([
       "probe-local-mutable.ts: must export const data, not mutable let/var",
     ]);
 
     const dataFiles = collectSourceFiles(DATA_DIR);
-    const purifiedFiles = dataFiles.filter((file) => {
-      const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
-      return !LEGACY_IMPURE_DATA_FILES.has(relPath);
-    });
 
-    expect(purifiedFiles.length).toBeGreaterThanOrEqual(7);
+    expect(dataFiles.length).toBeGreaterThanOrEqual(10);
 
-    for (const file of purifiedFiles) {
+    for (const file of dataFiles) {
       const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
       violations.push(
         ...collectPurifiedDataViolations(
@@ -12560,7 +12937,6 @@ describe("seed drift disclosure boundaries (#63)", () => {
           file,
           readFileSync(file, "utf8"),
           DATA_DIR,
-          LEGACY_IMPURE_DATA_FILES,
         ),
       );
     }
@@ -12936,10 +13312,356 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/paletteTuning",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/App",
     ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { PALETTES, resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/options.ts",
+        join(SEEDING_DIR, "options.ts"),
+        [
+          'import type { OptionCopy } from "@/data/routineOptions";',
+          'import { PALETTES } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: ./palettes",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: ./paletteRecommender",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/data/paletteRecommenderOptions",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/palettes.ts",
+        join(SEEDING_DIR, "palettes.ts"),
+        [
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG } from "@/data/swatchCatalog";',
+          'import { DEFAULT_PALETTE_HARMONY } from "@/lib/paletteTuning";',
+          'import type { PaletteId } from "@/types/wardrobe";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/data/routineOptions",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/lib/color",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: ./paletteRecommender",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: ./capsuleAssembly",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/types/storage",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/pipeline.ts",
+        join(SEEDING_DIR, "pipeline.ts"),
+        [
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import type { GarmentType } from "@/types/wardrobe";',
+          'import { PALETTES } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./palettes",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./paletteRecommender",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./shoppability",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./styleCoach",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./capsuleAssembly",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/data/palettes",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/lib/color",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/lib/seedDrift",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/capsuleAssembly.ts",
+        join(SEEDING_DIR, "capsuleAssembly.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { computeStarterCounts } from "./pipeline";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { getSwatchFinishAffinities } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { FINISH_ORDER_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
+          'import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { STARTER_TEMPLATES_BY_TRACK } from "@/data/starterCapsule";',
+          'import type { WardrobeItem } from "@/types/wardrobe";',
+          'import { toOptionList } from "./options";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+          'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
+          'import { recommendNextColorForGarment } from "@/lib/itemDefaults";',
+          'import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+          'import { ReferenceView } from "@/components/ReferenceView";',
+          'import { getStorageProvider } from "@/lib/storageProviders";',
+          'import { buildStarterCapsule as fromFacade } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./options",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./paletteRecommender",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/data/paletteRecommenderOptions",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/seedDrift",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/paletteCohesion",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/itemDefaults",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/wardrobeOrder",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from storageProviders/: @/lib/storageProviders",
+      "lib/seeding/capsuleAssembly.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./palettes",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./palettes",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG } from "@/data/swatchCatalog";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/data/palettes",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/data/swatchCatalog",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/lib/color",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/types/storage",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/options.ts",
+        join(SEEDING_DIR, "options.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/types/storage",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/types/storage",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/types/storage",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/App",
+    ]);
 
+    const REGISTERED_SEEDING_MODULES = new Set([
+      "index",
+      "options",
+      "paletteRecommender",
+      "palettes",
+      "pipeline",
+      "scheduleSizing",
+      "silhouetteCoaching",
+      "shoppability",
+      "styleCoach",
+      "capsuleAssembly",
+    ]);
+    for (const file of collectSourceFiles(SEEDING_DIR)) {
+      const subpath = normalizeTsSubpath(file, SEEDING_DIR);
+      expect(
+        REGISTERED_SEEDING_MODULES.has(subpath),
+        `unregistered seeding module without stage boundary rule: src/lib/seeding/${subpath}`,
+      ).toBe(true);
+    }
+
+    const indexSource = readFileSync(join(SEEDING_DIR, "index.ts"), "utf8");
+    const indexAst = parseSync("index.ts", indexSource);
+    expect(indexAst.errors).toEqual([]);
+    for (const stmt of indexAst.program.body) {
+      const isPureReExport =
+        (stmt.type === "ExportNamedDeclaration" ||
+          stmt.type === "ExportAllDeclaration") &&
+        stmt.source !== null;
+      expect(
+        isPureReExport,
+        "src/lib/seeding/index.ts must remain a pure re-export façade",
+      ).toBe(true);
+    }
+
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/palettes.ts",
+        join(SEEDING_DIR, "palettes.ts"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/palettes.ts: seeding modules must not import or re-export external packages: react",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/index.ts",
+        join(SEEDING_DIR, "index.ts"),
+        'export { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/index.ts: seeding façade index.ts must only export from internal seeding modules: react",
+    ]);
+
+    const TESTS_DIR = join(ROOT_DIR, "tests");
+    const discoveredMts = collectSourceFiles(TESTS_DIR, {
+      readdirSync: () => ["seeding.test.mts", "notes.md"],
+      statSync: () => ({ isDirectory: () => false }),
+    });
+    expect(discoveredMts).toEqual([join(TESTS_DIR, "seeding.test.mts")]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "tests/seeding.test.mts",
+        discoveredMts[0] ?? join(TESTS_DIR, "seeding.test.mts"),
+        'import { resolvePalette } from "../src/lib/seeding/palettes";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "tests/seeding.test.mts: must import from the seeding façade (@/lib/seeding) instead of internal module ../src/lib/seeding/palettes",
+    ]);
     const violations: string[] = [];
-    for (const file of collectSourceFiles(SRC_DIR)) {
-      const relFile = getRelativePathWithin(file, SRC_DIR) ?? file;
+    for (const file of [
+      ...collectSourceFiles(SRC_DIR),
+      ...collectSourceFiles(TESTS_DIR),
+    ]) {
+      const relFile = getRelativePathWithin(file, ROOT_DIR) ?? file;
       violations.push(
         ...collectSeedingBoundaryViolations(
           relFile,

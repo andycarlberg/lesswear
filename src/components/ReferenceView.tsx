@@ -38,9 +38,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { PALETTES, resolvePalette } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import { planRoutineSync } from "@/data/starterCapsule";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
@@ -48,7 +46,13 @@ import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
 import { findOffPaletteItems, planNeedRecolor } from "@/lib/paletteCohesion";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import { planSeedDrift } from "@/lib/seedDrift";
-import { hasActiveRoutineTier, recommendPalette } from "@/lib/seeding";
+import {
+  hasActiveRoutineTier,
+  PALETTES,
+  planRoutineSync,
+  recommendPalette,
+  resolvePalette,
+} from "@/lib/seeding";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
 import type { ValidationResult } from "@/lib/storage";
 import { cn } from "@/lib/utils";

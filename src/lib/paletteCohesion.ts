@@ -1,10 +1,10 @@
+import { hexToOklab, squaredOklabDistance } from "@/lib/color";
 import {
   type CuratedNeedColorOptions,
   getEligibleSwatchesForGarment,
   planCuratedNeedColors,
   updateDefaultItemTitle,
-} from "@/data/starterCapsule";
-import { hexToOklab, squaredOklabDistance } from "@/lib/color";
+} from "@/lib/seeding";
 import {
   type ColorPalette,
   type ColorSwatch,

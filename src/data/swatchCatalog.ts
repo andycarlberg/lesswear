@@ -478,7 +478,3 @@ export type SwatchId = keyof typeof SWATCH_CATALOG;
 
 export const SWATCH_CATALOG_LIST: readonly CatalogSwatch[] =
   Object.values(SWATCH_CATALOG);
-
-export function getCatalogSwatch(id: SwatchId): CatalogSwatch {
-  return SWATCH_CATALOG[id];
-}

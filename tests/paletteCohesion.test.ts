@@ -1,12 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { resolvePalette } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import {
-  buildStarterCapsule,
-  getStarterTemplateForGarment,
-} from "@/data/starterCapsule";
-import { getCatalogSwatch } from "@/data/swatchCatalog";
+import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import {
   findClosestPaletteSwatch,
@@ -15,6 +10,11 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
+import {
+  buildStarterCapsule,
+  getStarterTemplateForGarment,
+  resolvePalette,
+} from "@/lib/seeding";
 import { STORAGE_KEY } from "@/lib/storage";
 import type {
   ColorSwatch,
@@ -25,7 +25,7 @@ import type {
 import { PALETTE_IDS, WARDROBE_TRACKS } from "@/types/wardrobe";
 
 function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
-  const navy = getCatalogSwatch("navy");
+  const navy = SWATCH_CATALOG.navy;
   return {
     id: "item-1",
     title: "Navy Crewneck Tee",
@@ -82,8 +82,8 @@ describe("paletteCohesion", () => {
   });
 
   it("distinguishes same-name swatches with different hexes (cool-olive vs warm-olive)", () => {
-    const coolOlive = getCatalogSwatch("cool-olive");
-    const warmOlive = getCatalogSwatch("warm-olive");
+    const coolOlive = SWATCH_CATALOG["cool-olive"];
+    const warmOlive = SWATCH_CATALOG["warm-olive"];
 
     expect(coolOlive.name).toBe("Olive");
     expect(warmOlive.name).toBe("Olive");
@@ -137,7 +137,7 @@ describe("paletteCohesion", () => {
 
   it("matches strictly by hex regardless of custom or misleading colorName", () => {
     const midCoolPalette = resolvePalette("mid-cool");
-    const navy = getCatalogSwatch("navy");
+    const navy = SWATCH_CATALOG.navy;
 
     const renamedInPaletteItem = makeItem({
       id: "renamed-in-palette",
@@ -166,9 +166,9 @@ describe("paletteCohesion", () => {
     const richPalette = resolvePalette("mid-cool", "rich");
     const minimalPalette = resolvePalette("mid-cool", "minimal");
 
-    const burgundy = getCatalogSwatch("burgundy");
-    const slateBlue = getCatalogSwatch("slate-blue");
-    const plum = getCatalogSwatch("plum");
+    const burgundy = SWATCH_CATALOG.burgundy;
+    const slateBlue = SWATCH_CATALOG["slate-blue"];
+    const plum = SWATCH_CATALOG.plum;
 
     const firstAccentItem = makeItem({
       id: "accent-1",
@@ -206,7 +206,7 @@ describe("paletteCohesion", () => {
     const midCoolPalette = resolvePalette("mid-cool");
     expect(findOffPaletteItems([], midCoolPalette)).toEqual([]);
 
-    const navy = getCatalogSwatch("navy");
+    const navy = SWATCH_CATALOG.navy;
     const first = Object.freeze(
       makeItem({
         id: "frozen-1",
@@ -237,10 +237,10 @@ describe("paletteCohesion", () => {
 describe("findClosestPaletteSwatch", () => {
   it("matches perceptually closest swatches in OKLab (espresso -> dark brown over navy, cream -> soft white)", () => {
     const midCoolPalette = resolvePalette("mid-cool");
-    const espresso = getCatalogSwatch("espresso");
-    const darkBrown = getCatalogSwatch("dark-brown");
-    const cream = getCatalogSwatch("cream");
-    const softWhite = getCatalogSwatch("soft-white");
+    const espresso = SWATCH_CATALOG.espresso;
+    const darkBrown = SWATCH_CATALOG["dark-brown"];
+    const cream = SWATCH_CATALOG.cream;
+    const softWhite = SWATCH_CATALOG["soft-white"];
 
     const espressoMatch = findClosestPaletteSwatch(
       { colorHex: espresso.hex },
@@ -327,11 +327,11 @@ describe("findClosestPaletteSwatch", () => {
 describe("planNeedRecolor", () => {
   it("targets only off-palette Need items in input order without mutating inputs", () => {
     const midCoolPalette = resolvePalette("mid-cool");
-    const navy = getCatalogSwatch("navy");
-    const espresso = getCatalogSwatch("espresso");
-    const cream = getCatalogSwatch("cream");
-    const stone = getCatalogSwatch("stone");
-    const coolOlive = getCatalogSwatch("cool-olive");
+    const navy = SWATCH_CATALOG.navy;
+    const espresso = SWATCH_CATALOG.espresso;
+    const cream = SWATCH_CATALOG.cream;
+    const stone = SWATCH_CATALOG.stone;
+    const coolOlive = SWATCH_CATALOG["cool-olive"];
 
     const inPaletteNeed = Object.freeze(
       makeItem({
@@ -430,8 +430,8 @@ describe("planNeedRecolor", () => {
 
   it("updates only exact default color-prefixed titles and preserves custom titles", () => {
     const warmEarth = resolvePalette("mid-warm");
-    const navy = getCatalogSwatch("navy");
-    const lightBlue = getCatalogSwatch("light-blue");
+    const navy = SWATCH_CATALOG.navy;
+    const lightBlue = SWATCH_CATALOG["light-blue"];
 
     const defaultTitledTee = makeItem({
       id: "default-tee",
@@ -547,7 +547,7 @@ describe("useWardrobeStore recolorItems", () => {
     if (sneakerTemplate === undefined) {
       throw new Error("sneakers starter template must exist");
     }
-    const lightGray = getCatalogSwatch("light-gray");
+    const lightGray = SWATCH_CATALOG["light-gray"];
 
     let generatedId = "";
     let authoredId = "";
@@ -667,8 +667,8 @@ describe("useWardrobeStore recolorItems", () => {
 describe("suggestOffPaletteReplacement", () => {
   it("never suggests Pine Green for menswear jeans (Need or Owned) and skips covered slots for Need", () => {
     const classicCool = resolvePalette("mid-cool");
-    const forestGreen = getCatalogSwatch("forest-green");
-    const navy = getCatalogSwatch("navy");
+    const forestGreen = SWATCH_CATALOG["forest-green"];
+    const navy = SWATCH_CATALOG.navy;
 
     const needJeans = makeItem({
       id: "need-jeans",
@@ -731,7 +731,7 @@ describe("suggestOffPaletteReplacement", () => {
 
   it("recognizes cross-track default title suffixes when track changes", () => {
     const warmEarth = resolvePalette("mid-warm");
-    const stone = getCatalogSwatch("stone");
+    const stone = SWATCH_CATALOG.stone;
     const menswearShorts = makeItem({
       id: "mens-shorts",
       title: "Stone Chino Shorts",
@@ -756,8 +756,8 @@ describe("suggestOffPaletteReplacement", () => {
       vibrancy: "vivid",
       harmony: "balanced",
     });
-    const softWhite = getCatalogSwatch("soft-white");
-    const rust = getCatalogSwatch("rust");
+    const softWhite = SWATCH_CATALOG["soft-white"];
+    const rust = SWATCH_CATALOG.rust;
 
     const customLabeledOwned = makeItem({
       id: "owned-softwhite-custom-label",
@@ -799,8 +799,8 @@ describe("suggestOffPaletteReplacement", () => {
     // leaves the vivid caps open and the polo takes Hyper Magenta; with a
     // genuine statement hex tee the caps close and the polo stays
     // non-statement.
-    const navy = getCatalogSwatch("navy");
-    const hyperMagenta = getCatalogSwatch("hyper-magenta");
+    const navy = SWATCH_CATALOG.navy;
+    const hyperMagenta = SWATCH_CATALOG["hyper-magenta"];
     const inPalettePolos = [
       makeItem({
         id: "owned-navy-polo",
@@ -856,8 +856,8 @@ describe("suggestOffPaletteReplacement", () => {
 
   it("falls back to closest-swatch matching for swatch-only objects that include id", () => {
     const classicCool = resolvePalette("mid-cool");
-    const espresso = getCatalogSwatch("espresso");
-    const darkBrown = getCatalogSwatch("dark-brown");
+    const espresso = SWATCH_CATALOG.espresso;
+    const darkBrown = SWATCH_CATALOG["dark-brown"];
     const offNeed = makeItem({
       id: "off-need-swatch-only",
       colorName: espresso.name,
@@ -929,7 +929,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
 
   it("avoids re-suggesting a neutral already claimed by core bottoms (light-cool sneakers vs Taupe chinos)", () => {
     const lightCool = resolvePalette("light-cool");
-    const taupe = getCatalogSwatch("taupe");
+    const taupe = SWATCH_CATALOG.taupe;
 
     const taupeChinos = makeItem({
       id: "in-palette-taupe-chinos",
@@ -1110,7 +1110,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
     // the second must not also land on Taupe just because its planned slot
     // color is Taupe; the guard re-routes it to the next best neutral.
     const lightCool = resolvePalette("light-cool");
-    const softWhite = getCatalogSwatch("soft-white");
+    const softWhite = SWATCH_CATALOG["soft-white"];
 
     const softWhiteJeans = makeItem({
       id: "in-palette-soft-white-jeans",
@@ -1141,7 +1141,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
     // its hex. "My beige" chinos on the Taupe hex must still claim Taupe, so
     // the second remediated sneaker does not duplicate it.
     const lightCool = resolvePalette("light-cool");
-    const taupe = getCatalogSwatch("taupe");
+    const taupe = SWATCH_CATALOG.taupe;
 
     const renamedChinos = makeItem({
       id: "renamed-taupe-chinos",
@@ -1177,7 +1177,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
     // off-palette sneaker together must let the sneaker see the chinos' new
     // color, not just the surviving wardrobe's claims.
     const lightCool = resolvePalette("light-cool");
-    const softWhite = getCatalogSwatch("soft-white");
+    const softWhite = SWATCH_CATALOG["soft-white"];
 
     const retainedSneaker = makeItem({
       id: "retained-soft-white-sneaker",

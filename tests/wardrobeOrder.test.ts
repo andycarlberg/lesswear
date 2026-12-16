@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
+import { buildStarterCapsule, planRoutineSync } from "@/lib/seeding";
 import {
   type CuratedColorRanks,
   getCuratedColorRanks,

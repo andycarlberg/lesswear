@@ -8,13 +8,13 @@ import {
 import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReferenceView } from "../src/components/ReferenceView";
-import { resolvePalette } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
 import {
   buildStarterCapsule,
+  resolvePalette,
   updateDefaultItemTitle,
-} from "../src/data/starterCapsule";
-import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
+} from "../src/lib/seeding";
 import { clearSavedAppState, createDefaultState } from "../src/lib/storage";
 import type {
   AppState,

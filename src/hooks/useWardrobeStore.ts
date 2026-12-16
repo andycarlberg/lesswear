@@ -4,7 +4,7 @@ import {
   buildStarterCapsule,
   planRoutineSync,
   resolveGeneratedNotes,
-} from "@/data/starterCapsule";
+} from "@/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,

@@ -10,15 +10,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { ReferenceView } from "../src/components/ReferenceView";
-import { resolvePalette } from "../src/data/palettes";
-import { buildStarterCapsule } from "../src/data/starterCapsule";
-import { getCatalogSwatch } from "../src/data/swatchCatalog";
+import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
 import {
   findOffPaletteItems,
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "../src/lib/paletteCohesion";
+import { buildStarterCapsule, resolvePalette } from "../src/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -37,7 +36,7 @@ afterEach(() => {
 });
 
 function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
-  const navy = getCatalogSwatch("navy");
+  const navy = SWATCH_CATALOG.navy;
   return {
     id: "item-1",
     title: "Navy Trousers",
@@ -154,9 +153,9 @@ describe("ReferenceView off-palette disclosure", () => {
 
   it("renders singular and plural readouts collapsed by default and reveals items on expand", () => {
     const baseState = createDefaultState("mid-cool");
-    const rust = getCatalogSwatch("rust");
-    const camel = getCatalogSwatch("camel");
-    const navy = getCatalogSwatch("navy");
+    const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
+    const navy = SWATCH_CATALOG.navy;
 
     const singleOffItem = makeItem({
       id: "off-1",
@@ -481,9 +480,9 @@ describe("ReferenceView off-palette disclosure", () => {
   it("previews and applies bulk Need re-color to activePalette without touching Owned or Upgrade items", () => {
     const baseState = createDefaultState("mid-cool");
     const classicCool = resolvePalette("mid-cool", "balanced");
-    const rust = getCatalogSwatch("rust");
-    const camel = getCatalogSwatch("camel");
-    const navy = getCatalogSwatch("navy");
+    const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
+    const navy = SWATCH_CATALOG.navy;
 
     const needRust = makeItem({
       id: "need-rust",
@@ -607,7 +606,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
   it("shows closest-swatch suggestion for off-palette items in ItemDetailSheet edit mode", () => {
     const classicCool = resolvePalette("mid-cool", "balanced");
-    const rust = getCatalogSwatch("rust");
+    const rust = SWATCH_CATALOG.rust;
     const offItem = makeItem({
       id: "off-sheet-1",
       title: "Rust Overshirt",
@@ -682,7 +681,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
   it("suggests curated slot and updates untouched default title for Need jeans without suggesting Pine Green", () => {
     const classicCool = resolvePalette("mid-cool", "balanced");
-    const forestGreen = getCatalogSwatch("forest-green");
+    const forestGreen = SWATCH_CATALOG["forest-green"];
     const needJeans = makeItem({
       id: "need-jeans-1",
       title: "Forest Green Jeans",
@@ -734,10 +733,10 @@ describe("ReferenceView off-palette disclosure", () => {
 
     try {
       const warmEarth = resolvePalette("mid-warm", "balanced");
-      const navy = getCatalogSwatch("navy");
-      const charcoal = getCatalogSwatch("charcoal");
-      const slate = getCatalogSwatch("slate-blue");
-      const olive = getCatalogSwatch("warm-olive");
+      const navy = SWATCH_CATALOG.navy;
+      const charcoal = SWATCH_CATALOG.charcoal;
+      const slate = SWATCH_CATALOG["slate-blue"];
+      const olive = SWATCH_CATALOG["warm-olive"];
 
       const firstOff = makeItem({
         id: "triage-1",
@@ -902,8 +901,8 @@ describe("ReferenceView off-palette disclosure", () => {
 
   it("clears stale recolorDialogOpen when plan empties and keeps focus inside Profile after last confirm", () => {
     const baseState = createDefaultState("mid-cool");
-    const rust = getCatalogSwatch("rust");
-    const navy = getCatalogSwatch("navy");
+    const rust = SWATCH_CATALOG.rust;
+    const navy = SWATCH_CATALOG.navy;
 
     const needRust = makeItem({
       id: "need-rust-only",

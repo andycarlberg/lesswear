@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { buildStarterCapsule, planRoutineSync } from "@/data/starterCapsule";
 import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import {
   migrateAppState,
@@ -12,6 +11,7 @@ import {
   migrateV6ToV7,
   runMigrationPipeline,
 } from "@/lib/migrations";
+import { buildStarterCapsule, planRoutineSync } from "@/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,

@@ -10,7 +10,6 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { ReferenceView } from "@/components/ReferenceView";
 import { WardrobeView } from "@/components/WardrobeView";
-import { resolvePalette } from "@/data/palettes";
 import {
   buildItemSearchQuery,
   buildItemSearchUrl,
@@ -18,6 +17,7 @@ import {
   SEARCH_ENGINE_OPTIONS,
   shouldShowItemSearch,
 } from "@/lib/itemSearch";
+import { resolvePalette } from "@/lib/seeding";
 import { createDefaultState } from "@/lib/storage";
 import {
   type AppState,

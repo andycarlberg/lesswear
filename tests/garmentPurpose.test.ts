@@ -3,13 +3,12 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { WardrobeView } from "@/components/WardrobeView";
-import { resolvePalette } from "@/data/palettes";
 import { DRESS_TIER_LABEL_BY_TIER } from "@/data/routineOptions";
 import {
   formatGarmentDressTiers,
   getGarmentDressTiers,
 } from "@/lib/garmentPurpose";
-import { computeStarterCounts } from "@/lib/seeding";
+import { computeStarterCounts, resolvePalette } from "@/lib/seeding";
 import {
   DRESS_TIERS,
   type DressTier,

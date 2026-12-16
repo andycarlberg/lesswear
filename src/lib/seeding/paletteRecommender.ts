@@ -5,7 +5,6 @@ import {
   LEATHER_LABEL,
   TEMPERATURE_PHRASE,
 } from "@/data/paletteRecommenderOptions";
-import { PALETTES, resolvePalette } from "@/data/palettes";
 import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";
 import type {
   ColorAppetite,
@@ -21,6 +20,7 @@ import type {
   RecommenderAnswers,
   SkinDepth,
 } from "@/types/wardrobe";
+import { PALETTES, resolvePalette } from "./palettes";
 
 export interface DerivedColorProfile {
   readonly temperature: ColorTemperature;
