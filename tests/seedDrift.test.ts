@@ -46,20 +46,12 @@ const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-3": "Slate Blue",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-6": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
 };
 
 const ROTATION_ONLY_RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-3": "Slate Blue",
-  "starter-light-cool-bottoms-lounge-shorts-4": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-5": "Taupe",
-  "starter-light-cool-bottoms-lounge-shorts-6": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
 };
 
 function buildTarget(): SeedDriftItem[] {

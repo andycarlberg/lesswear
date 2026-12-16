@@ -10575,4 +10575,86 @@ describe("seed drift disclosure boundaries (#63)", () => {
       "seed-drift plans must keep actionable item ids unique and never surface kept rows",
     ).toEqual([]);
   });
+
+  it("keeps WEARS_PER_WASH and ROTATION_SHARES authoritative with zero dead entries or inline divisors", () => {
+    const source = readFileSync(
+      join(SRC_DIR, "lib", "scheduleSizing.ts"),
+      "utf8",
+    );
+    const stripComments = (text: string): string =>
+      text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, "");
+
+    const wearsMatch = source.match(
+      /const WEARS_PER_WASH\s*=\s*\{([\s\S]*?)\}\s*as const;/,
+    );
+    expect(wearsMatch).not.toBeNull();
+    const wearsBody = stripComments(wearsMatch?.[1] ?? "");
+    const wearsKeys = [...wearsBody.matchAll(/^\s*([A-Za-z0-9_]+)\s*:/gm)].map(
+      (match) => match[1],
+    );
+    expect(wearsKeys.length).toBeGreaterThan(0);
+
+    const codeWithoutComments = stripComments(source);
+    const deadWearsKeys = wearsKeys.filter(
+      (key) =>
+        !new RegExp(`\\bWEARS_PER_WASH\\.${key}\\b`).test(codeWithoutComments),
+    );
+    expect(deadWearsKeys, "dead WEARS_PER_WASH keys").toEqual([]);
+
+    const sharesMatch = source.match(
+      /const ROTATION_SHARES\s*=\s*\{([\s\S]*?)\n\}\s*as const;/,
+    );
+    expect(sharesMatch).not.toBeNull();
+    const sharesBody = stripComments(sharesMatch?.[1] ?? "");
+    const sectionMatches = [
+      ...sharesBody.matchAll(
+        /^\s*(shared|menswear|womenswear|genderNeutral)\s*:\s*\{([\s\S]*?)^\s*\},/gm,
+      ),
+    ];
+    expect(sectionMatches.length).toBe(4);
+    const deadShareKeys: string[] = [];
+    for (const sectionMatch of sectionMatches) {
+      const section = sectionMatch[1];
+      const sectionBody = sectionMatch[2] ?? "";
+      const keys = [...sectionBody.matchAll(/^\s*([A-Za-z0-9_]+)\s*:/gm)].map(
+        (match) => match[1],
+      );
+      expect(keys.length).toBeGreaterThan(0);
+      for (const key of keys) {
+        if (
+          !new RegExp(`\\bROTATION_SHARES\\.${section}\\.${key}\\b`).test(
+            codeWithoutComments,
+          )
+        ) {
+          deadShareKeys.push(`${section}.${key}`);
+        }
+      }
+    }
+    expect(deadShareKeys, "dead ROTATION_SHARES keys").toEqual([]);
+
+    const fnNames = [
+      "computeHoodieCount",
+      "computeMenswearDemand",
+      "computeWomenswearDemand",
+      "computeGenderNeutralDemand",
+    ] as const;
+    const inlineDivisors: string[] = [];
+    for (const fnName of fnNames) {
+      const start = source.indexOf(`function ${fnName}(`);
+      expect(start, `missing ${fnName}`).toBeGreaterThan(-1);
+      const nextFn = source.indexOf("\nfunction ", start + 1);
+      const nextExport = source.indexOf("\nexport ", start + 1);
+      const endCandidates = [nextFn, nextExport].filter((idx) => idx > -1);
+      const end =
+        endCandidates.length > 0 ? Math.min(...endCandidates) : source.length;
+      const fnCode = stripComments(source.slice(start, end));
+      for (const match of fnCode.matchAll(/\/\s*(\d+(?:\.\d+)?)\b/g)) {
+        inlineDivisors.push(`${fnName}: / ${match[1]}`);
+      }
+    }
+    expect(
+      inlineDivisors,
+      "inline numeric divisors inside demand functions",
+    ).toEqual([]);
+  });
 });

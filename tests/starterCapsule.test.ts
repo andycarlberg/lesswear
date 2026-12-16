@@ -783,14 +783,14 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("scales lounge-shorts at 1.5 wears/wash in warm and four-season climates", () => {
+  it("scales lounge-shorts at 2.0 wears/wash (capped at 7) in warm and four-season climates", () => {
     const expectedByCoverage = [
       ["never", 0],
       ["rarely", 1],
-      ["1-2-days", 2],
-      ["3-5-days", 4],
-      ["7-10-days", 6],
-      ["2-weeks", 10],
+      ["1-2-days", 1],
+      ["3-5-days", 3],
+      ["7-10-days", 5],
+      ["2-weeks", 7],
     ] as const;
 
     for (const climate of ["four-season", "mostly-warm"] as const) {
@@ -807,14 +807,14 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("scales joggers at 1.5 wears/wash and keeps base tops uncapped through 2 weeks", () => {
+  it("scales joggers at 2.5 wears/wash (capped at 6) and keeps base tops uncapped through 2 weeks", () => {
     const expectedJoggers = [
       ["never", 0],
       ["rarely", 1],
-      ["1-2-days", 2],
-      ["3-5-days", 4],
-      ["7-10-days", 6],
-      ["2-weeks", 10],
+      ["1-2-days", 1],
+      ["3-5-days", 2],
+      ["7-10-days", 4],
+      ["2-weeks", 6],
     ] as const;
 
     for (const climate of ["four-season", "mostly-cold"] as const) {
@@ -841,7 +841,7 @@ describe("schedule-driven starter sizing", () => {
       climate: "mostly-warm",
     });
     expect(warmTwoWeekLounge["crewneck-tee"]).toBe(12);
-    expect(warmTwoWeekLounge["lounge-shorts"]).toBe(10);
+    expect(warmTwoWeekLounge["lounge-shorts"]).toBe(7);
 
     const coldTwoWeekBiz = computeStarterCounts({
       coverage: {
@@ -1232,7 +1232,7 @@ describe("schedule-driven starter sizing", () => {
     expect(restoredTees).toHaveLength(1);
     expect(restoredTees[0]?.colorName).toBe("Olive");
 
-    // Symmetric case: Soft White retained -> restoring adds Light Blue
+    // Symmetric case: Soft White retained -> restoring adds Stone
     const warmWithWhiteOwned = seededWarm.map((item) =>
       item.garmentType === "crewneck-tee" && item.colorName === "Soft White"
         ? { ...item, status: "Owned" as const }
@@ -1486,7 +1486,7 @@ describe("schedule-driven starter sizing", () => {
     expect(new Set(loungeShorts.map((item) => item.colorName)).size).toBe(3);
 
     const joggers = items.filter((item) => item.garmentType === "joggers");
-    expect(joggers.length).toBeGreaterThanOrEqual(5);
+    expect(joggers.length).toBeGreaterThanOrEqual(4);
     for (const item of joggers) {
       expect(loungeAnchorNames.has(item.colorName)).toBe(true);
     }
@@ -3887,5 +3887,27 @@ describe("footwear finish & collision behavior (#66)", () => {
       }
     }
     expect(rotationViolations).toEqual([]);
+  });
+
+  it("does not subtract Warm-only day-dress from Year-Round womenswear jeans in four-season or mostly-cold climates", () => {
+    const baseCoverage = {
+      lounge: "never" as const,
+      everyday: "7-10-days" as const,
+      "smart-casual": "never" as const,
+      "business-casual": "never" as const,
+      formal: "never" as const,
+    };
+    const fourSeasonCounts = computeStarterCounts(
+      { coverage: baseCoverage, climate: "four-season" },
+      "womenswear",
+    );
+    const mostlyWarmCounts = computeStarterCounts(
+      { coverage: baseCoverage, climate: "mostly-warm" },
+      "womenswear",
+    );
+    expect(fourSeasonCounts["day-dress"]).toBe(2);
+    expect(fourSeasonCounts.jeans).toBe(3);
+    expect(mostlyWarmCounts["day-dress"]).toBe(3);
+    expect(mostlyWarmCounts.jeans).toBe(2);
   });
 });

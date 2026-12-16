@@ -549,9 +549,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Taupe",
           "shorts(W):Sage",
           "lounge-shorts(W):Slate Blue",
-          "lounge-shorts(W):Charcoal",
           "joggers(C):Slate Blue",
-          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -610,9 +608,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Light Gray",
           "shorts(W):Sage",
           "lounge-shorts(W):Slate Blue",
-          "lounge-shorts(W):Charcoal",
           "joggers(C):Slate Blue",
-          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -673,9 +669,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Forest Green",
           "shorts(W):Khaki",
           "lounge-shorts(W):Chocolate Brown",
-          "lounge-shorts(W):Olive",
           "joggers(C):Chocolate Brown",
-          "joggers(C):Olive",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -792,7 +786,6 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Sage",
           "shorts(W):Sand",
           "lounge-shorts(W):Navy",
-          "lounge-shorts(W):Chocolate Brown",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -909,9 +902,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Pewter",
           "shorts(W):Slate Blue",
           "lounge-shorts(W):Black",
-          "lounge-shorts(W):Charcoal",
           "joggers(C):Black",
-          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -966,9 +957,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Pewter",
           "shorts(W):Stone",
           "lounge-shorts(W):Navy",
-          "lounge-shorts(W):Charcoal",
           "joggers(C):Navy",
-          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -1222,12 +1211,9 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
           .map((item) => item.colorName)
           .sort();
 
-      // narrowed core-anchor baseline (user-approved Commit 2):
-      expect(colorNamesFor("joggers")).toEqual(["Charcoal", "Slate Blue"]);
-      expect(colorNamesFor("lounge-shorts")).toEqual([
-        "Charcoal",
-        "Slate Blue",
-      ]);
+      // narrowed core-anchor baseline (user-approved Commit 2 + Commit 3 sizing):
+      expect(colorNamesFor("joggers")).toEqual(["Slate Blue"]);
+      expect(colorNamesFor("lounge-shorts")).toEqual(["Slate Blue"]);
       // menswear seeds no leggings
       expect(colorNamesFor("leggings")).toEqual([]);
     });
@@ -1483,7 +1469,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
           item.garmentType === "lounge-shorts",
       );
 
-      expect(loungeBottoms.length).toBeGreaterThanOrEqual(10);
+      expect(loungeBottoms.length).toBeGreaterThanOrEqual(8);
       for (const item of loungeBottoms) {
         expect(anchorNames.has(item.colorName)).toBe(true);
       }
@@ -1516,7 +1502,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       };
       const targetRoutine: StarterRoutine = {
         coverage: {
-          lounge: "3-5-days",
+          lounge: "7-10-days",
           everyday: "1-2-days",
           "smart-casual": "never",
           "business-casual": "never",
