@@ -1,7 +1,7 @@
 import {
   COLOR_APPETITE_OPTIONS,
   type RecommenderOption,
-} from "@/lib/paletteRecommender";
+} from "@/data/paletteRecommenderOptions";
 import {
   PALETTE_HARMONY_OPTIONS,
   PALETTE_VIBRANCY_OPTIONS,

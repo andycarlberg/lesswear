@@ -10,6 +10,7 @@ import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PALETTES, resolvePalette } from "@/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
   clearOnboardingDraft,
@@ -18,7 +19,6 @@ import {
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
-  DEFAULT_STARTER_ROUTINE,
   hasActiveRoutineTier,
   summarizeStarterCapsule,
 } from "@/lib/scheduleSizing";

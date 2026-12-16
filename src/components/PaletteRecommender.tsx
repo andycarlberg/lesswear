@@ -1,30 +1,29 @@
 import { Check, Compass } from "lucide-react";
 import { useId, useState } from "react";
-import { resolvePalette } from "@/data/palettes";
-import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
   BLACK_WHITE_OPTIONS,
-  type BlackWhiteResult,
   COLOR_APPETITE_OPTIONS,
-  type ColorAppetite,
   EYE_COLOR_OPTIONS,
-  type EyeColor,
   HAIR_COLOR_OPTIONS,
-  type HairColor,
-  type PaletteRecommendation,
-  type RecommenderAnswers,
   type RecommenderOption,
-  recommendPalette,
   SKIN_DEPTH_OPTIONS,
-  type SkinDepth,
   UNDERTONE_OPTIONS,
-  type Undertone,
-} from "@/lib/paletteRecommender";
+} from "@/data/paletteRecommenderOptions";
+import { resolvePalette } from "@/data/palettes";
+import { SWATCH_ROLE_LABEL } from "@/lib/color";
+import { type PaletteRecommendation, recommendPalette } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import type {
+  BlackWhiteResult,
+  ColorAppetite,
   ColorPalette,
+  EyeColor,
+  HairColor,
   PaletteId,
   PaletteMoodTuning,
+  RecommenderAnswers,
+  SkinDepth,
+  Undertone,
 } from "@/types/wardrobe";
 
 export interface PaletteRecommenderDraft {

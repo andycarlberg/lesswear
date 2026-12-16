@@ -1,8 +1,8 @@
 import {
   CLIMATE_OPTIONS,
-  getDressTierOptions,
+  DRESS_TIER_OPTIONS_BY_TRACK,
   TIER_COVERAGE_OPTIONS,
-} from "@/lib/scheduleSizing";
+} from "@/data/routineOptions";
 import { cn } from "@/lib/utils";
 import {
   type Climate,
@@ -28,7 +28,7 @@ export function RoutineSelector({
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
 }: RoutineSelectorProps) {
   const HeadingTag = headingLevel === 2 ? "h2" : "h3";
-  const dressTierOptions = getDressTierOptions(wardrobeTrack);
+  const dressTierOptions = DRESS_TIER_OPTIONS_BY_TRACK[wardrobeTrack];
   function handleCoverageChange(tier: DressTier, nextCoverage: TierCoverage) {
     onChange({
       ...value,

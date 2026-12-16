@@ -9,12 +9,12 @@ import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { resolvePalette } from "../src/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import {
   buildStarterCapsule,
   updateDefaultItemTitle,
 } from "../src/data/starterCapsule";
 import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
-import { DEFAULT_STARTER_ROUTINE } from "../src/lib/scheduleSizing";
 import { clearSavedAppState, createDefaultState } from "../src/lib/storage";
 import type {
   AppState,

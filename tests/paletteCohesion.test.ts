@@ -1,6 +1,7 @@
 import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resolvePalette } from "@/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
   buildStarterCapsule,
   getStarterTemplateForGarment,
@@ -14,7 +15,6 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
-import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import { STORAGE_KEY } from "@/lib/storage";
 import type {
   ColorSwatch,

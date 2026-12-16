@@ -13,12 +13,12 @@ import { ReferenceView } from "@/components/ReferenceView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WardrobeView } from "@/components/WardrobeView";
 import { DEFAULT_COLOR_APPETITE, resolvePalette } from "@/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { useStorageSync } from "@/hooks/useStorageSync";
 import {
   useWardrobeStore,
   type WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
-import { DEFAULT_STARTER_ROUTINE } from "@/lib/scheduleSizing";
 import { cn } from "@/lib/utils";
 import { getCuratedColorRanks } from "@/lib/wardrobeOrder";
 import {

@@ -36,6 +36,12 @@ import {
   resolvePalette,
 } from "../src/data/palettes";
 import {
+  DEFAULT_STARTER_ROUTINE,
+  DRESS_TIER_OPTIONS,
+  DRESS_TIER_OPTIONS_BY_TRACK,
+  TIER_COVERAGE_OPTIONS,
+} from "../src/data/routineOptions";
+import {
   buildStarterCapsule,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
@@ -88,13 +94,9 @@ import {
 import {
   computeScheduleDemand,
   computeStarterCounts,
-  DEFAULT_STARTER_ROUTINE,
-  DRESS_TIER_OPTIONS,
   type FunctionalPoolId,
-  getDressTierOptions,
   getGarmentPools,
   summarizeStarterCapsule,
-  TIER_COVERAGE_OPTIONS,
 } from "../src/lib/scheduleSizing";
 import { planSeedDrift } from "../src/lib/seedDrift";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
@@ -248,7 +250,7 @@ describe("domain invariants", () => {
 
   it("aligns dress tier options, starter templates, and garment pools cleanly across all 3 wardrobe tracks", () => {
     for (const track of WARDROBE_TRACKS) {
-      const tierOptions = getDressTierOptions(track);
+      const tierOptions = DRESS_TIER_OPTIONS_BY_TRACK[track];
       expect(tierOptions.map((option) => option.value)).toEqual([
         ...DRESS_TIERS,
       ]);
@@ -10537,6 +10539,256 @@ describe("garment dress-tier purpose invariants (#55)", () => {
   });
 });
 
+interface ModuleBoundaryReference {
+  readonly statement: string;
+  readonly specifier: string;
+  readonly isReExport: boolean;
+  readonly isTypeOnly: boolean;
+}
+
+function stripSourceComments(text: string): string {
+  return text.replace(
+    /"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\$]|\$(?!\{))*`|\/\*[\s\S]*?\*\/|\/\/.*$/gm,
+    (token) => (token.startsWith("/") ? "" : token),
+  );
+}
+
+function stripCommentsAndStaticStrings(text: string): string {
+  return text.replace(
+    /\/\*[\s\S]*?\*\/|\/\/.*$|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\$]|\$(?!\{))*`/gm,
+    (token) =>
+      token.startsWith("/") ? "" : `${token[0] ?? ""}${token[0] ?? ""}`,
+  );
+}
+
+function isTypeOnlyModuleStatement(statement: string): boolean {
+  if (/^(?:import|export)\s+type\b/.test(statement)) {
+    return true;
+  }
+  const braceBodyMatch = statement.match(
+    /^(?:import|export)\s*\{([\s\S]*)\}\s*from\b/,
+  );
+  if (!braceBodyMatch) {
+    return false;
+  }
+  const specifiers = (braceBodyMatch[1] ?? "")
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  return (
+    specifiers.length > 0 && specifiers.every((part) => /^type\s+/.test(part))
+  );
+}
+
+function collectModuleBoundaryReferences(
+  codeWithoutComments: string,
+): ModuleBoundaryReference[] {
+  const refs: ModuleBoundaryReference[] = [];
+  const staticPattern =
+    /(?:^|\n)\s*(?:import\s*["']([^"']+)["']|import(?=\s|[{*])[\s\S]*?from\s+["']([^"']+)["']|export\s+(?:type\s+)?(?:\*(?:\s+as\s+[A-Za-z_$][\w$]*)?|\{[^}]*\})\s+from\s+["']([^"']+)["'])\s*;?/g;
+
+  for (const match of codeWithoutComments.matchAll(staticPattern)) {
+    const statement = match[0].trim();
+    const specifier = match[1] ?? match[2] ?? match[3] ?? "";
+    if (!specifier) {
+      continue;
+    }
+    refs.push({
+      statement,
+      specifier,
+      isReExport: statement.startsWith("export"),
+      isTypeOnly: isTypeOnlyModuleStatement(statement),
+    });
+  }
+
+  for (const match of codeWithoutComments.matchAll(
+    /\bimport\s*\(\s*["']([^"']+)["']\s*\)/g,
+  )) {
+    const specifier = match[1] ?? "";
+    if (!specifier) {
+      continue;
+    }
+    refs.push({
+      statement: match[0].trim(),
+      specifier,
+      isReExport: false,
+      isTypeOnly: false,
+    });
+  }
+
+  return refs;
+}
+
+function resolveSrcImportTarget(
+  fromFile: string,
+  specifier: string,
+): string | null {
+  if (specifier.startsWith("@/")) {
+    return resolve(SRC_DIR, specifier.slice(2));
+  }
+  if (specifier.startsWith("./") || specifier.startsWith("../")) {
+    return resolve(fromFile, "..", specifier);
+  }
+  return null;
+}
+
+function getRelativePathWithin(
+  targetPath: string,
+  dirPath: string,
+): string | null {
+  const normalizedTarget = targetPath.replace(/\\/g, "/");
+  const normalizedDir = dirPath.replace(/\\/g, "/").replace(/\/+$/, "");
+  if (normalizedTarget === normalizedDir) {
+    return "";
+  }
+  if (normalizedTarget.startsWith(`${normalizedDir}/`)) {
+    return normalizedTarget.slice(normalizedDir.length + 1);
+  }
+  return null;
+}
+
+function isWithinOrEqualDir(targetPath: string, dirPath: string): boolean {
+  return getRelativePathWithin(targetPath, dirPath) !== null;
+}
+
+function normalizeTsSubpath(targetPath: string, dirPath: string): string {
+  const rel = getRelativePathWithin(targetPath, dirPath);
+  return (rel ?? "").replace(/\.(?:[cm]?[jt]s|tsx)$/, "");
+}
+
+function collectPurifiedDataViolations(
+  relPath: string,
+  fromFile: string,
+  rawSource: string,
+  dataDir: string,
+  legacyImpureFiles: ReadonlySet<string>,
+): string[] {
+  const violations: string[] = [];
+  const code = stripSourceComments(rawSource);
+  const codeWithoutStrings = stripCommentsAndStaticStrings(rawSource);
+
+  if (/\bimport\s*\(/.test(code)) {
+    violations.push(`${relPath}: must not use dynamic import()`);
+  }
+
+  for (const ref of collectModuleBoundaryReferences(code)) {
+    const { statement, specifier, isTypeOnly } = ref;
+    const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
+
+    if (
+      /(?:@\/|\.\.\/)+(?:lib|hooks|components)(?:\/|$)/.test(specifier) ||
+      (resolvedTarget !== null &&
+        (["lib", "hooks", "components"] as const).some((dir) =>
+          isWithinOrEqualDir(resolvedTarget, join(SRC_DIR, dir)),
+        ))
+    ) {
+      violations.push(
+        `${relPath}: must not import or re-export from lib/, hooks/, or components/: ${specifier}`,
+      );
+    }
+
+    const isSiblingDataModule =
+      resolvedTarget !== null && isWithinOrEqualDir(resolvedTarget, dataDir);
+
+    if (isSiblingDataModule && !isTypeOnly && resolvedTarget !== null) {
+      const targetRel = getRelativePathWithin(resolvedTarget, dataDir) ?? "";
+      const targetTs =
+        targetRel.endsWith(".ts") || targetRel.endsWith(".tsx")
+          ? targetRel
+          : `${targetRel}.ts`;
+      if (legacyImpureFiles.has(targetTs) || legacyImpureFiles.has(targetRel)) {
+        violations.push(
+          `${relPath}: must not runtime-import or re-export legacy impure data module: ${specifier}`,
+        );
+      }
+    }
+
+    if (!isSiblingDataModule && !isTypeOnly) {
+      violations.push(
+        `${relPath}: non-data import or re-export must be type-only: ${statement}`,
+      );
+    }
+  }
+
+  if (
+    /\bexport\s+(?:default\s+)?(?:async\s+)?function\b/.test(codeWithoutStrings)
+  ) {
+    violations.push(`${relPath}: must not export functions`);
+  } else if (/\b(?:async\s+)?function\b/.test(codeWithoutStrings)) {
+    violations.push(`${relPath}: must not declare functions`);
+  }
+  if (/\bexport\s+(?:default\s+)?class\b/.test(codeWithoutStrings)) {
+    violations.push(`${relPath}: must not export classes`);
+  } else if (/\bclass\b/.test(codeWithoutStrings)) {
+    violations.push(`${relPath}: must not declare classes`);
+  }
+  if (/=>/.test(codeWithoutStrings)) {
+    violations.push(`${relPath}: must not contain arrow functions`);
+  }
+  if (/\bexport\s+(?:let|var)\b/.test(codeWithoutStrings)) {
+    violations.push(`${relPath}: must export const data, not mutable let/var`);
+  }
+
+  return violations;
+}
+
+function collectSeedingBoundaryViolations(
+  relFile: string,
+  fromFile: string,
+  rawSource: string,
+  seedingDir: string,
+  dataDir: string,
+): string[] {
+  const violations: string[] = [];
+  const code = stripSourceComments(rawSource);
+  const insideSeeding = isWithinOrEqualDir(fromFile, seedingDir);
+
+  for (const ref of collectModuleBoundaryReferences(code)) {
+    const { specifier, isReExport, isTypeOnly } = ref;
+    const resolvedTarget = resolveSrcImportTarget(fromFile, specifier);
+    if (!resolvedTarget) {
+      continue;
+    }
+
+    if (!insideSeeding) {
+      if (isWithinOrEqualDir(resolvedTarget, seedingDir)) {
+        const subpath = normalizeTsSubpath(resolvedTarget, seedingDir);
+        if (subpath !== "" && subpath !== "index") {
+          violations.push(
+            `${relFile}: must import from the seeding façade (@/lib/seeding) instead of internal module ${specifier}`,
+          );
+        }
+      }
+      continue;
+    }
+
+    for (const restrictedDir of [
+      ["hooks", join(SRC_DIR, "hooks")],
+      ["components", join(SRC_DIR, "components")],
+      ["storageProviders", join(SRC_DIR, "lib", "storageProviders")],
+    ] as const) {
+      if (isWithinOrEqualDir(resolvedTarget, restrictedDir[1])) {
+        violations.push(
+          `${relFile}: seeding modules must not import or re-export from ${restrictedDir[0]}/: ${specifier}`,
+        );
+      }
+    }
+
+    if (
+      isReExport &&
+      !isTypeOnly &&
+      (isWithinOrEqualDir(resolvedTarget, dataDir) ||
+        isWithinOrEqualDir(resolvedTarget, join(SRC_DIR, "types")))
+    ) {
+      violations.push(
+        `${relFile}: seeding modules must not runtime-re-export from data/ or types/: ${specifier}`,
+      );
+    }
+  }
+
+  return violations;
+}
+
 describe("seed drift disclosure boundaries (#63)", () => {
   const DRIFT_PALETTE_ID = "light-cool" as const;
   const DRIFT_APPETITE = "rich" as const;
@@ -10912,5 +11164,153 @@ describe("seed drift disclosure boundaries (#63)", () => {
       inlineDivisors,
       "inline numeric divisors inside demand functions",
     ).toEqual([]);
+  });
+
+  it("enforces ratcheting data-only purity for src/data/ modules outside LEGACY_IMPURE_DATA_FILES", () => {
+    const DATA_DIR = join(SRC_DIR, "data");
+    const LEGACY_IMPURE_DATA_FILES = new Set([
+      "garmentCoaching.ts",
+      "garmentMaterials.ts",
+      "palettes.ts",
+      "starterCapsule.ts",
+      "swatchCatalog.ts",
+    ]);
+
+    const violations: string[] = [];
+
+    for (const legacyFile of LEGACY_IMPURE_DATA_FILES) {
+      if (!existsSync(join(DATA_DIR, legacyFile))) {
+        violations.push(`stale LEGACY_IMPURE_DATA_FILES entry: ${legacyFile}`);
+      }
+    }
+
+    expect(
+      collectPurifiedDataViolations(
+        "probe.ts",
+        join(DATA_DIR, "probe.ts"),
+        [
+          'import type { SwatchId } from "./swatchCatalog";',
+          'export const HINT = "Dual-function class";',
+        ].join("\n"),
+        DATA_DIR,
+        LEGACY_IMPURE_DATA_FILES,
+      ),
+    ).toEqual([]);
+
+    const probeViolations = collectPurifiedDataViolations(
+      "probe.ts",
+      join(DATA_DIR, "probe.ts"),
+      [
+        'export { recommendPalette } from "../lib/seeding";',
+        'import { resolvePalette } from "./palettes";',
+        "export const fn: (x: string) => string = (x) => x;",
+        "function helper() { return 1; }",
+        "export { helper };",
+      ].join("\n"),
+      DATA_DIR,
+      LEGACY_IMPURE_DATA_FILES,
+    );
+    expect(probeViolations).toEqual([
+      "probe.ts: must not import or re-export from lib/, hooks/, or components/: ../lib/seeding",
+      'probe.ts: non-data import or re-export must be type-only: export { recommendPalette } from "../lib/seeding";',
+      "probe.ts: must not runtime-import or re-export legacy impure data module: ./palettes",
+      "probe.ts: must not declare functions",
+      "probe.ts: must not contain arrow functions",
+    ]);
+
+    const dataFiles = collectSourceFiles(DATA_DIR);
+    const purifiedFiles = dataFiles.filter((file) => {
+      const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
+      return !LEGACY_IMPURE_DATA_FILES.has(relPath);
+    });
+
+    expect(purifiedFiles.length).toBeGreaterThanOrEqual(3);
+
+    for (const file of purifiedFiles) {
+      const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");
+      violations.push(
+        ...collectPurifiedDataViolations(
+          relPath,
+          file,
+          readFileSync(file, "utf8"),
+          DATA_DIR,
+          LEGACY_IMPURE_DATA_FILES,
+        ),
+      );
+    }
+
+    expect(violations, "src/data/ purity invariant violations").toEqual([]);
+  });
+});
+
+describe("seeding pipeline & façade isolation boundaries (#78)", () => {
+  const DATA_DIR = join(SRC_DIR, "data");
+  const SEEDING_DIR = join(SRC_DIR, "lib", "seeding");
+
+  it("keeps deleted legacy seeding entrypoints removed (no compatibility shims)", () => {
+    expect(existsSync(join(SRC_DIR, "lib", "paletteRecommender.ts"))).toBe(
+      false,
+    );
+  });
+
+  it("restricts src/lib/seeding internal imports to the seeding façade and keeps seeding dependencies downward-only", () => {
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'import { recommendPalette } from "@/lib/seeding";',
+          'import type { PaletteRecommendation } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'import { recommendPalette } from "@/lib/seeding/paletteRecommender";',
+          'export { deriveColorProfile } from "../lib/seeding/paletteRecommender";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module @/lib/seeding/paletteRecommender",
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seeding/paletteRecommender",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/probe.ts",
+        join(SEEDING_DIR, "probe.ts"),
+        [
+          'import { ReferenceView } from "@/components/ReferenceView";',
+          'export { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/probe.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
+      "lib/seeding/probe.ts: seeding modules must not runtime-re-export from data/ or types/: @/data/paletteRecommenderOptions",
+    ]);
+
+    const violations: string[] = [];
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      const relFile = getRelativePathWithin(file, SRC_DIR) ?? file;
+      violations.push(
+        ...collectSeedingBoundaryViolations(
+          relFile,
+          file,
+          readFileSync(file, "utf8"),
+          SEEDING_DIR,
+          DATA_DIR,
+        ),
+      );
+    }
+
+    expect(violations, "seeding boundary invariant violations").toEqual([]);
   });
 });

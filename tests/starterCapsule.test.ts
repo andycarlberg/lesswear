@@ -7,6 +7,7 @@ import {
   PALETTES_BY_ID,
   resolvePalette,
 } from "../src/data/palettes";
+import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import {
   buildStarterCapsule,
   getEligibleSwatchesForGarment,
@@ -18,7 +19,6 @@ import {
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
   computeStarterCounts,
-  DEFAULT_STARTER_ROUTINE,
   GARMENT_POOLS,
   getGarmentPools,
   summarizeStarterCapsule,

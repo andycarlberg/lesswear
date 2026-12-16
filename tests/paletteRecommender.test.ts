@@ -1,24 +1,29 @@
 import { describe, expect, it } from "vitest";
 import {
   BLACK_WHITE_OPTIONS,
-  BLACK_WHITE_RESULTS,
-  CLOSE_RUNNER_UP_DELTA,
   COLOR_APPETITE_OPTIONS,
-  COLOR_APPETITES,
-  deriveColorProfile,
   EYE_COLOR_OPTIONS,
-  EYE_COLORS,
   HAIR_COLOR_OPTIONS,
-  HAIR_COLORS,
-  MAX_RECOMMENDER_SCORE,
-  type RecommenderAnswers,
-  recommendPalette,
   SKIN_DEPTH_OPTIONS,
-  SKIN_DEPTHS,
   UNDERTONE_OPTIONS,
+} from "@/data/paletteRecommenderOptions";
+import {
+  CLOSE_RUNNER_UP_DELTA,
+  deriveColorProfile,
+  MAX_RECOMMENDER_SCORE,
+  recommendPalette,
+} from "@/lib/seeding";
+import {
+  BLACK_WHITE_RESULTS,
+  COLOR_APPETITES,
+  EYE_COLORS,
+  HAIR_COLORS,
+  PALETTE_IDS,
+  type PaletteId,
+  type RecommenderAnswers,
+  SKIN_DEPTHS,
   UNDERTONES,
-} from "@/lib/paletteRecommender";
-import { PALETTE_IDS, type PaletteId } from "@/types/wardrobe";
+} from "@/types/wardrobe";
 
 const HEX_PATTERN = /#[0-9A-Fa-f]{6}/;
 const RAW_TOKEN_PATTERN =

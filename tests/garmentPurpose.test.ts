@@ -4,12 +4,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { WardrobeView } from "@/components/WardrobeView";
 import { resolvePalette } from "@/data/palettes";
+import { DRESS_TIER_OPTIONS } from "@/data/routineOptions";
 import {
   DRESS_TIER_LABEL_BY_TIER,
   formatGarmentDressTiers,
   getGarmentDressTiers,
 } from "@/lib/garmentPurpose";
-import { computeStarterCounts, DRESS_TIER_OPTIONS } from "@/lib/scheduleSizing";
+import { computeStarterCounts } from "@/lib/scheduleSizing";
 import {
   DRESS_TIERS,
   type DressTier,
