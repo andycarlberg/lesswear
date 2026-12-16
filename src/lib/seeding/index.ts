@@ -19,3 +19,10 @@ export {
   type StarterCapsuleSummary,
   summarizeStarterCapsule,
 } from "./scheduleSizing";
+export {
+  areZonesCoWearable,
+  getActiveCoachPools,
+  getFocalMultiplier,
+  getGarmentPoolId,
+  selectCoachSilhouettes,
+} from "./silhouetteCoaching";

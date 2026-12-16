@@ -1,4 +1,11 @@
-import { computeScheduleDemand, computeStarterCounts } from "../lib/seeding";
+import {
+  computeScheduleDemand,
+  computeStarterCounts,
+  type GarmentPool,
+  getActiveCoachPools,
+  getGarmentPoolId,
+  selectCoachSilhouettes,
+} from "../lib/seeding";
 import {
   allocateWardrobeColors,
   type CoachSlotRequest,
@@ -24,11 +31,7 @@ import {
   type WardrobeTrack,
 } from "../types/wardrobe";
 import {
-  type CoachPoolSpec,
-  getActiveCoachPools,
-  getGarmentPoolId,
   MAX_VIVID_ITEMS,
-  selectCoachSilhouettes,
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "./garmentCoaching";
 import {
@@ -1167,7 +1170,7 @@ interface PoolPartition {
 }
 
 function partitionPoolByClimate(
-  pool: CoachPoolSpec,
+  pool: GarmentPool,
   climate: Climate,
   poolTarget: number,
   targetCounts: Readonly<Record<GarmentType, number>>,

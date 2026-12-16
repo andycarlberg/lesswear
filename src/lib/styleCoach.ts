@@ -1,19 +1,10 @@
 import {
-  areZonesCoWearable,
   evaluateShoppability,
-  GARMENT_ZONE_BY_TYPE,
-  getFocalMultiplier,
-  getGarmentPoolId,
   isEarthGreenTwillName,
   isPureLeatherBrownName,
   MAX_VIVID_ITEMS,
-  type OutfitZone,
-  SIBLING_DISTINCTNESS_EXEMPT_TYPES,
-  SIBLING_DISTINCTNESS_FOCAL_TYPES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
-  SOCIAL_TIER_WEIGHT,
-  selectCoachSilhouettes,
   VIVID_ELIGIBLE_GARMENT_TYPES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
@@ -31,6 +22,13 @@ import {
   COVERAGE_DAYS_BY_TIER,
   type FunctionalPoolId,
 } from "@/data/scheduleSizingTables";
+import {
+  GARMENT_ZONE_BY_TYPE,
+  type OutfitZone,
+  SIBLING_DISTINCTNESS_EXEMPT_TYPES,
+  SIBLING_DISTINCTNESS_FOCAL_TYPES,
+  SOCIAL_TIER_WEIGHT,
+} from "@/data/silhouetteCoachingTables";
 import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   hexToOklch,
@@ -39,6 +37,11 @@ import {
   oklabDistance,
 } from "@/lib/color";
 import { getGarmentDressTiers } from "@/lib/garmentPurpose";
+import {
+  areZonesCoWearable,
+  getFocalMultiplier,
+  getGarmentPoolId,
+} from "@/lib/seeding";
 import {
   type Category,
   type ColorAppetite,
@@ -55,8 +58,6 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
-
-export { selectCoachSilhouettes };
 
 const VIVID_CATALOG_NAMES: ReadonlySet<string> = new Set(
   SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(

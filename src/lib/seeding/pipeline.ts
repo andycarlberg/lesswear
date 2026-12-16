@@ -1,4 +1,3 @@
-import { selectCoachSilhouettes } from "@/data/garmentCoaching";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
   DEFAULT_WARDROBE_TRACK,
@@ -7,6 +6,7 @@ import {
   type WardrobeTrack,
 } from "@/types/wardrobe";
 import { computeScheduleDemand } from "./scheduleSizing";
+import { selectCoachSilhouettes } from "./silhouetteCoaching";
 
 /**
  * Computes deterministic starting garment counts from 5-tier coverage
