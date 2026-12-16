@@ -579,7 +579,9 @@ describe("schedule-driven starter sizing", () => {
         );
       }
     }
-  });
+    // Runs ~2.5s standalone but inflates past the 5s default under full-suite
+    // parallel workers; pin an explicit budget so the sweep is load-stable.
+  }, 30_000);
 
   it("cycles base neutrals first, then adds color, then repeats core neutrals cleanly", () => {
     const maxWarmRoutine: StarterRoutine = {
@@ -1499,7 +1501,14 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    expect(warmCollaredColors).toEqual(["Plum", "Dusty Teal", "Dusty Blue"]);
+    // #80 accent refit: Plum is a niche hue-family fit for warm collared
+    // shirts, so the first slot defers to a neutral (Charcoal) and the accent
+    // budget flows to the non-deep Dusty Teal instead.
+    expect(warmCollaredColors).toEqual([
+      "Charcoal",
+      "Dusty Teal",
+      "Dusty Blue",
+    ]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")

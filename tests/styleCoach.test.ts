@@ -1,10 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCENT_HUE_FAMILY_BY_NAME,
+  type AccentHueFamily,
   areZonesCoWearable,
   evaluateShoppability,
+  getAccentHueFitTier,
+  SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+  WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
 import { PALETTES_BY_ID, resolvePalette } from "../src/data/palettes";
 import { buildStarterCapsule } from "../src/data/starterCapsule";
+import { hexToOklab, oklabDistance } from "../src/lib/color";
 import {
   computeScheduleDemand,
   DEFAULT_STARTER_ROUTINE,
@@ -515,19 +521,19 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
-          "crewneck-tee(Y):Dusty Blue",
           "crewneck-tee(Y):Taupe",
+          "crewneck-tee(Y):Plum",
           "long-sleeve-tee(C):Sage",
-          "henley(C):Dusty Teal",
+          "henley(C):Plum",
           "ocbd(Y):Soft White",
           "ocbd(Y):Dusty Blue",
-          "ocbd(Y):Plum",
-          "flannel(C):Dusty Teal",
+          "ocbd(Y):Burgundy",
           "flannel(C):Burgundy",
+          "flannel(C):Dusty Teal",
+          "short-sleeve-shirt(W):Dusty Blue",
           "short-sleeve-shirt(W):Dusty Teal",
-          "short-sleeve-shirt(W):Plum",
           "polo(W):Charcoal",
-          "polo(W):Burgundy",
+          "polo(W):Dusty Teal",
           "dress-shirt(Y):Soft White",
         ],
         Bottoms: [
@@ -582,14 +588,14 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Dusty Blue",
-          "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Slate Blue",
+          "crewneck-tee(Y):Taupe",
           "long-sleeve-tee(C):Light Gray",
           "henley(C):Dusty Blue",
           "ocbd(Y):Soft White",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Teal",
-          "short-sleeve-shirt(W):Burgundy",
+          "short-sleeve-shirt(W):Charcoal",
           "short-sleeve-shirt(W):Dusty Teal",
           "polo(W):Sage",
         ],
@@ -607,9 +613,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Sage",
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
-          "quarter-zip(C):Light Gray",
+          "quarter-zip(C):Dusty Teal",
           "overshirt(C):Sage",
           "blazer(Y):Slate Blue",
           "jacket(Y):Taupe",
@@ -640,16 +646,16 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Khaki",
           "crewneck-tee(Y):Chocolate Brown",
-          "crewneck-tee(Y):Taupe",
+          "crewneck-tee(Y):Deep Teal",
           "long-sleeve-tee(C):Forest Green",
-          "henley(C):Burgundy",
+          "henley(C):Deep Teal",
           "ocbd(Y):Chambray Blue",
           "ocbd(Y):Cream",
-          "ocbd(Y):Deep Teal",
+          "ocbd(Y):Burgundy",
+          "flannel(C):Burgundy",
           "flannel(C):Deep Teal",
-          "flannel(C):Rust",
-          "short-sleeve-shirt(W):Deep Teal",
-          "short-sleeve-shirt(W):Burgundy",
+          "short-sleeve-shirt(W):Olive",
+          "short-sleeve-shirt(W):Rust",
           "polo(W):Chambray Blue",
           "polo(W):Rust",
           "dress-shirt(Y):Cream",
@@ -767,11 +773,11 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Teal",
           "ocbd(Y):Sky Blue",
           "ocbd(Y):Off-White",
-          "ocbd(Y):Terracotta",
+          "ocbd(Y):Burgundy",
           "short-sleeve-shirt(W):Teal",
           "short-sleeve-shirt(W):Terracotta",
           "polo(W):Oatmeal",
-          "polo(W):Burgundy",
+          "polo(W):Terracotta",
         ],
         Bottoms: [
           "jeans(Y):Navy",
@@ -938,15 +944,15 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Pewter",
-          "crewneck-tee(Y):Stone",
           "crewneck-tee(Y):Navy",
+          "crewneck-tee(Y):Crimson",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Crimson",
           "ocbd(Y):Soft White",
           "flannel(C):Crimson",
           "flannel(C):Stone",
           "short-sleeve-shirt(W):Charcoal",
-          "short-sleeve-shirt(W):Crimson",
+          "short-sleeve-shirt(W):Stone",
           "polo(W):Pewter",
         ],
         Bottoms: [
@@ -1010,4 +1016,269 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expect(formatClosetCanary(items)).toEqual(canary.expected);
     });
   }
+});
+
+describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 refinement)", () => {
+  const plumAccent: ColorSwatch = {
+    name: "Plum",
+    hex: "#6D4960",
+    role: "accent",
+  };
+  const burgundyAccent: ColorSwatch = {
+    name: "Burgundy",
+    hex: "#6B3442",
+    role: "accent",
+  };
+  const dustyTealAccent: ColorSwatch = {
+    name: "Dusty Teal",
+    hex: "#4A7577",
+    role: "accent",
+  };
+  const royalBlueStatement: ColorSwatch = {
+    name: "Royal Blue",
+    hex: "#2D5FA8",
+    role: "accent",
+    isStatement: true,
+  };
+
+  const RETAIL_RARE_SHIRT_TYPES: readonly GarmentType[] = [
+    "flannel",
+    "short-sleeve-shirt",
+  ];
+  const WARM_SHIRT_TYPES: readonly GarmentType[] = [
+    "flannel",
+    "short-sleeve-shirt",
+    "polo",
+  ];
+  const ACCENT_KEEPER_TYPES: readonly GarmentType[] = [
+    "crewneck-tee",
+    "long-sleeve-tee",
+    "quarter-zip",
+    "sweater",
+  ];
+
+  function buildLightCoolRichOfficeBizCapsule(): WardrobeItem[] {
+    return buildStarterCapsule(
+      "light-cool",
+      OFFICE_BIZ_ROUTINE,
+      "rich",
+      undefined,
+      "menswear",
+    );
+  }
+
+  function getAccentSwatchNames(palette: ColorPalette): ReadonlySet<string> {
+    return new Set(
+      palette.swatches
+        .filter((swatch) => swatch.role === "accent")
+        .map((swatch) => swatch.name),
+    );
+  }
+
+  describe("accent hue-family retail fit", () => {
+    it("demotes retail-rare purple-rose accents on flannel and short-sleeve shirts to niche", () => {
+      expect(evaluateShoppability("flannel", plumAccent, 0).tier).toBe("niche");
+      expect(
+        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+      ).toBe("niche");
+    });
+
+    it("keeps wine accents canonical on flannel and keeps teal fits off niche", () => {
+      expect(evaluateShoppability("flannel", burgundyAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).not.toBe(
+        "niche",
+      );
+    });
+
+    it("leaves polo and henley plum placements untouched", () => {
+      expect(evaluateShoppability("polo", plumAccent, 0).tier).not.toBe(
+        "niche",
+      );
+      expect(evaluateShoppability("henley", plumAccent, 0).tier).not.toBe(
+        "niche",
+      );
+    });
+
+    it("guardrail: tees and knitwear keep canonical plum accents", () => {
+      expect(evaluateShoppability("crewneck-tee", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("quarter-zip", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+      expect(evaluateShoppability("sweater", plumAccent, 0).tier).toBe(
+        "canonical",
+      );
+    });
+
+    it("guardrail: forbidden stays forbidden on flannel for statement swatches", () => {
+      expect(evaluateShoppability("flannel", royalBlueStatement, 0).tier).toBe(
+        "forbidden",
+      );
+    });
+
+    it("exposes the hue-family fit tier only for fit-table garments", () => {
+      expect(getAccentHueFitTier("crewneck-tee", "Plum")).toBeUndefined();
+      expect(
+        getAccentHueFitTier("flannel", "Not A Palette Swatch"),
+      ).toBeUndefined();
+      expect(getAccentHueFitTier("flannel", "Plum")).toBe(
+        evaluateShoppability("flannel", plumAccent, 0).tier,
+      );
+      expect(getAccentHueFitTier("short-sleeve-shirt", "Plum")).toBe(
+        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+      );
+    });
+
+    it("maps accent-capable swatch names to hue families", () => {
+      const plumFamily: AccentHueFamily | undefined =
+        ACCENT_HUE_FAMILY_BY_NAME.Plum;
+      expect(plumFamily).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME.Burgundy).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME["Dusty Teal"]).toBeDefined();
+      expect(ACCENT_HUE_FAMILY_BY_NAME["Not A Palette Swatch"]).toBeUndefined();
+    });
+
+    it("pins the shared refinement thresholds", () => {
+      expect(WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS).toBe(0.48);
+      expect(SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE).toBe(0.08);
+    });
+  });
+
+  describe("whole-closet properties (light-cool / rich / Office Biz / menswear)", () => {
+    it("relocates Plum off retail-rare shirts while keeping it on a keeper silhouette", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+
+      const retailRareNames = items
+        .filter((item) => RETAIL_RARE_SHIRT_TYPES.includes(item.garmentType))
+        .map((item) => item.colorName);
+      expect(retailRareNames).not.toContain("Plum");
+
+      const keeperNames = items
+        .filter((item) => ACCENT_KEEPER_TYPES.includes(item.garmentType))
+        .map((item) => item.colorName);
+      expect(keeperNames).toContain("Plum");
+    });
+
+    it("keeps flannel siblings perceptually distinct in OKLab", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const flannels = items
+        .filter((item) => item.garmentType === "flannel")
+        .map((item) => ({ name: item.colorName, hex: item.colorHex }));
+
+      const violations: string[] = [];
+      for (let first = 0; first < flannels.length; first += 1) {
+        for (let second = first + 1; second < flannels.length; second += 1) {
+          const firstLab = hexToOklab(flannels[first]?.hex ?? "");
+          const secondLab = hexToOklab(flannels[second]?.hex ?? "");
+          if (
+            firstLab !== null &&
+            secondLab !== null &&
+            oklabDistance(firstLab, secondLab) <
+              SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
+          ) {
+            violations.push(
+              `${flannels[first]?.name} vs ${flannels[second]?.name}`,
+            );
+          }
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+
+    it("keeps deep accents off warm-season retail shirt fabric", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const accentNames = getAccentSwatchNames(
+        resolvePalette("light-cool", "rich"),
+      );
+
+      const violations: string[] = [];
+      for (const item of items) {
+        if (
+          !WARM_SHIRT_TYPES.includes(item.garmentType) ||
+          item.season !== "Warm" ||
+          !accentNames.has(item.colorName)
+        ) {
+          continue;
+        }
+        const lab = hexToOklab(item.colorHex);
+        if (lab !== null && lab.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS) {
+          violations.push(`${item.garmentType}: ${item.colorName}`);
+        }
+      }
+      expect(violations).toEqual([]);
+    });
+
+    it("user-locked: lounge-bottom placements hold the pre-refinement baseline", () => {
+      const items = buildLightCoolRichOfficeBizCapsule();
+      const colorNamesFor = (type: GarmentType): string[] =>
+        items
+          .filter((item) => item.garmentType === type)
+          .map((item) => item.colorName)
+          .sort();
+
+      // pre-refinement baseline (user-locked):
+      // joggers(C):Dusty Blue, joggers(C):Light Gray
+      expect(colorNamesFor("joggers")).toEqual(["Dusty Blue", "Light Gray"]);
+      // lounge-shorts(W):Charcoal, lounge-shorts(W):Slate Blue
+      expect(colorNamesFor("lounge-shorts")).toEqual([
+        "Charcoal",
+        "Slate Blue",
+      ]);
+      // menswear seeds no leggings
+      expect(colorNamesFor("leggings")).toEqual([]);
+    });
+
+    it("user-locked: an accent still reaches a base tee after relocation", () => {
+      // The plan's driving capsule (light-cool / rich / four-season menswear,
+      // per .workflow/plans/issue-80-accent-retail-fit.md): with niche-fit
+      // and warm-depth slots skipped, the freed accent budget flows past the
+      // retail shirts into the base-tee canvas. The Office Biz routine cannot
+      // carry this property — its extra polo/ocbd focal slots outrank tees for
+      // the fixed accent budget, so tees legitimately stay neutral there.
+      const items = buildStarterCapsule(
+        "light-cool",
+        FOUR_SEASON_OFFICE_FORMAL_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      );
+      const accentNames = getAccentSwatchNames(
+        resolvePalette("light-cool", "rich"),
+      );
+
+      const teeNames = items
+        .filter(
+          (item) =>
+            item.garmentType === "crewneck-tee" ||
+            item.garmentType === "long-sleeve-tee",
+        )
+        .map((item) => item.colorName);
+      expect(teeNames.some((name) => accentNames.has(name))).toBe(true);
+    });
+  });
+
+  it("documents the sibling-distinctness exemption scope when exported", async () => {
+    const coachingModule = (await import(
+      "../src/data/garmentCoaching"
+    )) as unknown as Record<string, unknown>;
+    const exempt = coachingModule.SIBLING_DISTINCTNESS_EXEMPT_TYPES;
+    if (exempt === undefined) {
+      // Not exported yet — this test skips rather than forcing the export.
+      return;
+    }
+    const exemptTypes = new Set(exempt as Iterable<GarmentType>);
+    expect(exemptTypes).toEqual(
+      new Set<GarmentType>([
+        "crewneck-tee",
+        "long-sleeve-tee",
+        "tank-top",
+        "joggers",
+        "leggings",
+        "lounge-shorts",
+      ]),
+    );
+  });
 });

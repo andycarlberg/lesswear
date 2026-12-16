@@ -8,9 +8,15 @@ import {
   isPureLeatherBrownName,
   MAX_VIVID_ITEMS,
   type OutfitZone,
+  SIBLING_DISTINCTNESS_EXEMPT_TYPES,
+  SIBLING_DISTINCTNESS_FOCAL_TYPES,
+  SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+  SIBLING_NEAR_DUPLICATE_PENALTY,
   SOCIAL_TIER_WEIGHT,
   selectCoachSilhouettes,
   VIVID_ELIGIBLE_GARMENT_TYPES,
+  WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
+  WARM_SEASON_DEEP_ACCENT_PENALTY,
 } from "@/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
@@ -452,6 +458,13 @@ export interface RackLedger {
   readonly track: WardrobeTrack;
   readonly totalClothingCount: number;
   readonly hasOvershirtInScope: boolean;
+  /**
+   * Whether the resolved palette offers at least one accent light enough
+   * (OKLab L >= WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS) for warm-season
+   * fabric. When false, deep accents are the only accents available and
+   * still spend the Pass 4A budget on Warm-season slots.
+   */
+  readonly hasNonDeepAccent: boolean;
   readonly placed: PlacedRackEntry[];
   readonly typeColorCounts: Map<GarmentType, Map<string, number>>;
   readonly coreBottomClaims: Set<string>;
@@ -545,12 +558,26 @@ function createRackLedger(params: {
     dressTiersByType.set(garmentType, getGarmentDressTiers(garmentType, track));
   }
 
+  let hasNonDeepAccent = false;
+  for (const swatch of palette.swatches) {
+    const oklch = swatchOklchByHex.get(normalizeHex(swatch.hex)) ?? null;
+    if (
+      swatch.role === "accent" &&
+      oklch !== null &&
+      oklch.L >= WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
+    ) {
+      hasNonDeepAccent = true;
+      break;
+    }
+  }
+
   return {
     palette,
     routine,
     track,
     totalClothingCount,
     hasOvershirtInScope,
+    hasNonDeepAccent,
     placed,
     typeColorCounts,
     coreBottomClaims,
@@ -818,6 +845,14 @@ interface ScoreSlotOptions {
   readonly swatchIndex: number;
 }
 
+/** Returns whether an accent swatch's OKLab lightness reads as a cold-weather textile. */
+function isDeepAccentSwatch(ledger: RackLedger, swatch: ColorSwatch): boolean {
+  const oklch =
+    ledger.swatchOklchByHex.get(normalizeHex(swatch.hex)) ??
+    hexToOklch(swatch.hex);
+  return oklch !== null && oklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS;
+}
+
 function isSwatchFeasibleForSlot(
   ledger: RackLedger,
   slot: CoachSlotRequest,
@@ -826,6 +861,29 @@ function isSwatchFeasibleForSlot(
 ): boolean {
   if (options.forceAccentOnly) {
     if (swatch.role !== "accent") {
+      return false;
+    }
+    // Pass 4A accent-budget filter: niche-tier swatches never spend the
+    // budget (a solid plum flannel is a rare retail find). This is a filter,
+    // not a penalty — the slot is skipped without consuming budget, and the
+    // swatch stays reachable on keeper silhouettes in later passes.
+    if (
+      evaluateShoppability(slot.garmentType, swatch, slot.ordinal).tier ===
+      "niche"
+    ) {
+      return false;
+    }
+    // Pass 4A warm-depth budget guard: a deep accent never spends the accent
+    // budget on a Warm-season slot while the palette offers a lighter accent
+    // (deep accents read as cold-weather textiles); the slot defers to Pass
+    // 4B neutrals and the budget flows to lower-ROI focal slots. When every
+    // palette accent is deep, deep accents are the only accents available
+    // and still place — the scored penalty below then applies.
+    if (
+      slot.season === "Warm" &&
+      ledger.hasNonDeepAccent &&
+      isDeepAccentSwatch(ledger, swatch)
+    ) {
       return false;
     }
     const sameTypeUsed =
@@ -902,6 +960,43 @@ function scoreSwatchForSlot(
 
   let score =
     shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) - sameTypeUsed * 2000;
+
+  // Warm-season depth: deep accents (OKLab L below the warm threshold — Plum,
+  // Burgundy) read as cold-weather textiles; warm-season garments lean lighter
+  // and airier. Scored across all passes, never a veto — a deep accent must
+  // still place when it is the only accent available. Scoped to Warm slots
+  // only: Year-Round tees legitimately carry deep accents, and Cold slots
+  // want depth.
+  if (
+    slot.season === "Warm" &&
+    swatch.role === "accent" &&
+    swatchOklch !== null &&
+    swatchOklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
+  ) {
+    score -= WARM_SEASON_DEEP_ACCENT_PENALTY;
+  }
+
+  // Sibling distinctness: two near-identical focal garments (two flannels a
+  // whisper apart in Oklab) read as an accidental repeat. Scoped to focal
+  // plaids/shirts/knits by user ruling — base tees and lounge bottoms are
+  // exempt (tonal sets there are an intentional casual feature), and
+  // bottoms/footwear stay out of scope entirely.
+  if (
+    SIBLING_DISTINCTNESS_FOCAL_TYPES.has(slot.garmentType) &&
+    !SIBLING_DISTINCTNESS_EXEMPT_TYPES.has(slot.garmentType)
+  ) {
+    for (const entry of ledger.placed) {
+      if (
+        entry.garmentType === slot.garmentType &&
+        entry.oklch !== null &&
+        swatchOklch !== null &&
+        oklabDistance(swatchOklch, entry.oklch) <
+          SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
+      ) {
+        score -= SIBLING_NEAR_DUPLICATE_PENALTY;
+      }
+    }
+  }
 
   if (!isFlagshipOvercoatLead) {
     score += computeCoWearContrastScore(

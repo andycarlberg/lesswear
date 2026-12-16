@@ -785,11 +785,198 @@ function evaluateOuterAndTailoringShoppability(
   }
 }
 
+/** Retail hue families for accent-role swatches, grouped by how stores stock them. */
+export type AccentHueFamily =
+  | "wine"
+  | "purple-rose"
+  | "teal-green"
+  | "blue"
+  | "earth"
+  | "citrus";
+
+/**
+ * Maps accent-capable swatch display names to their retail hue family. Camel is
+ * accent-capable in warm palettes and belongs to `earth`; Khaki is never
+ * accent-role and is deliberately absent.
+ */
+export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
+  Record<string, AccentHueFamily>
+> = {
+  Burgundy: "wine",
+  Crimson: "wine",
+  Plum: "purple-rose",
+  Violet: "purple-rose",
+  "Soft Lavender": "purple-rose",
+  "Powder Pink": "purple-rose",
+  "Hyper Magenta": "purple-rose",
+  "Dusty Teal": "teal-green",
+  "Deep Teal": "teal-green",
+  Teal: "teal-green",
+  Emerald: "teal-green",
+  "Pine Green": "teal-green",
+  "Forest Green": "teal-green",
+  Sage: "teal-green",
+  "Kelly Green": "teal-green",
+  Pistachio: "teal-green",
+  Olive: "teal-green",
+  "Cool Mint": "teal-green",
+  "Royal Blue": "blue",
+  Cobalt: "blue",
+  "Slate Blue": "blue",
+  "Dusty Blue": "blue",
+  "Electric Blue": "blue",
+  "Vivid Cobalt": "blue",
+  "Chambray Blue": "blue",
+  "Bright Cyan": "blue",
+  Terracotta: "earth",
+  Rust: "earth",
+  Mustard: "earth",
+  Amber: "earth",
+  Ochre: "earth",
+  Camel: "earth",
+  Coral: "earth",
+  "Acid Lime": "citrus",
+  "Bright Tangerine": "citrus",
+  "Sun Yellow": "citrus",
+  "Butter Yellow": "citrus",
+  "Soft Peach": "citrus",
+};
+
+/**
+ * Accent hue-family retail fit tiers per garment type. Flannels are almost
+ * always plaids stocked in wine/red, green/teal, and blue families — a solid
+ * plum flannel is a rare retail find. Linen camp / short-sleeve shirts skew
+ * blue, teal, sage, and earth. Plum (and purple generally) stays canonical
+ * retail stock on knitwear, tees, and dresses, which is exactly why those
+ * types sit outside this table.
+ */
+const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
+  Partial<
+    Record<GarmentType, Readonly<Record<AccentHueFamily, ShoppabilityTier>>>
+  >
+> = {
+  flannel: {
+    wine: "canonical",
+    "teal-green": "common",
+    blue: "common",
+    earth: "common",
+    "purple-rose": "niche",
+    citrus: "niche",
+  },
+  "short-sleeve-shirt": {
+    blue: "canonical",
+    "teal-green": "canonical",
+    wine: "common",
+    earth: "common",
+    citrus: "common",
+    "purple-rose": "niche",
+  },
+  polo: {
+    "teal-green": "canonical",
+    blue: "canonical",
+    earth: "common",
+    citrus: "common",
+    wine: "common",
+    "purple-rose": "common",
+  },
+  henley: {
+    "teal-green": "canonical",
+    blue: "canonical",
+    earth: "common",
+    citrus: "common",
+    wine: "common",
+    "purple-rose": "common",
+  },
+};
+
+/**
+ * Returns the accent hue-family retail fit tier for a `(GarmentType, swatch
+ * name)` pair, or `undefined` when either the garment type has no fit table
+ * (tees, knitwear, quarter-zips, dresses stay canonical for every family) or
+ * the swatch name has no hue-family entry.
+ */
+export function getAccentHueFitTier(
+  type: GarmentType,
+  swatchName: string,
+): ShoppabilityTier | undefined {
+  const familyTiers = ACCENT_HUE_FIT_TIER_BY_TYPE[type];
+  if (familyTiers === undefined) {
+    return undefined;
+  }
+  const family = ACCENT_HUE_FAMILY_BY_NAME[swatchName];
+  return family === undefined ? undefined : familyTiers[family];
+}
+
+/** Signed weight a niche-family accent fit demotes to in `evaluateShoppability`. */
+export const NICHE_ACCENT_FIT_SCORE = -1.0;
+
+/**
+ * OKLab lightness below which accent colors read as cold-weather textiles
+ * (wool, flannel); warm-season garments lean lighter and airier.
+ */
+export const WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS = 0.48;
+
+/** Scored (never vetoed) penalty for deep accents on Warm-season garments. */
+export const WARM_SEASON_DEEP_ACCENT_PENALTY = 2.0;
+
+/** Minimum OKLab distance between same-type focal siblings in a seeded closet. */
+export const SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE = 0.08;
+
+/** Scored penalty per near-duplicate same-type focal sibling pair. */
+export const SIBLING_NEAR_DUPLICATE_PENALTY = 1.5;
+
+/**
+ * Focal garment types whose same-type seeded colors must stay perceptually
+ * distinct (mirrors the sweep scope in tests/invariants.test.ts): focal
+ * plaids, camp shirts, and knits. Near-duplicate focal garments read as an
+ * accidental repeat; base tees, lounge bottoms, jeans, and footwear are
+ * deliberately outside — tonal sets there are a casual-capsule feature.
+ */
+export const SIBLING_DISTINCTNESS_FOCAL_TYPES: ReadonlySet<GarmentType> =
+  new Set(["flannel", "short-sleeve-shirt", "sweater", "quarter-zip"]);
+
+/**
+ * Garments exempt from sibling distinctness by explicit user ruling: base
+ * tees and lounge bottoms legitimately form tonal sets (Taupe/Sage joggers,
+ * Burgundy + Plum tees) — near-duplicates there are a feature of a casual
+ * capsule, not a bug.
+ */
+export const SIBLING_DISTINCTNESS_EXEMPT_TYPES: ReadonlySet<GarmentType> =
+  new Set([
+    "crewneck-tee",
+    "long-sleeve-tee",
+    "tank-top",
+    "joggers",
+    "leggings",
+    "lounge-shorts",
+  ]);
+
 /**
  * Evaluates palette-independent retail shoppability and substrate affinity for a
  * `(GarmentType, ColorSwatch, ordinal)` triple.
  */
 export function evaluateShoppability(
+  type: GarmentType,
+  swatch: ColorSwatch,
+  ordinal = 0,
+): ShoppabilityEvaluation {
+  const evaluation = evaluateBaseShoppability(type, swatch, ordinal);
+  // Accent hue-family retail fit: a niche-family accent (a solid plum flannel,
+  // a citrus plaid) demotes to niche. Never raises a tier — common/canonical
+  // family fits leave the substrate evaluation untouched, and forbidden
+  // always wins.
+  if (
+    swatch.role === "accent" &&
+    evaluation.tier !== "forbidden" &&
+    getAccentHueFitTier(type, swatch.name) === "niche"
+  ) {
+    return shoppability("niche", NICHE_ACCENT_FIT_SCORE);
+  }
+  return evaluation;
+}
+
+/** Substrate-and-category shoppability before accent hue-family fit demotion. */
+function evaluateBaseShoppability(
   type: GarmentType,
   swatch: ColorSwatch,
   ordinal = 0,

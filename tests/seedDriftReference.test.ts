@@ -49,13 +49,15 @@ function hexFor(colorName: string): string {
  * Canonical pre/post-audit drift case (same recolor pattern as
  * tests/seedDrift.test.ts), built on the default starter routine. Every
  * entry mutates its item away from the Style Coach baseline and strips
- * Burgundy across henley, flannel-2, and sweater.
+ * Burgundy across flannel, sweater, and the fourth tee. Regenerated for the
+ * #80 accent refit: the old henley/flannel-2 entries no longer drift (the
+ * refit made those colors the new baseline), so the Burgundy-stripping edit
+ * moved onto flannel #1.
  */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
   "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
-  "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
-  "starter-light-cool-base-tops-henley": "Plum",
+  "starter-light-cool-base-tops-flannel": "Dusty Teal",
   "starter-light-cool-base-tops-polo": "Plum",
   "starter-light-cool-layers-sweater": "Plum",
   "starter-light-cool-accessories-watch": "Light Gray",
@@ -300,18 +302,18 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const toggle = screen.getByRole("button", {
-      name: /8 pieces match an earlier capsule version/i,
+      name: /7 pieces match an earlier capsule version/i,
     });
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
     expect(toggle.classList.contains("min-h-11")).toBe(true);
     const panelId = toggle.getAttribute("aria-controls");
     expect(panelId).toBeTruthy();
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
-    expect(toggle.textContent ?? "").toContain("1 Owned · 7 Need");
-    // Six unique target swatches, all within the dot cap.
+    expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
+    // Five unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     unmount();
   });
 
@@ -392,9 +394,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Slate Blue",
-        colorHex: hexFor("Slate Blue"),
-        title: "Slate Blue Crewneck Tee",
+        colorName: "Burgundy",
+        colorHex: hexFor("Burgundy"),
+        title: "Burgundy Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -474,27 +476,26 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: "Update 8 suggested colors",
+        name: "Update 7 suggested colors",
       }),
     );
 
     const dialog = screen.getByRole("alertdialog");
     expect(
       within(dialog).getByRole("heading", {
-        name: "Update 8 suggested colors?",
+        name: "Update 7 suggested colors?",
       }),
     ).toBeTruthy();
     const mappingList = within(dialog).getByRole("list", {
       name: "Planned color updates",
     });
-    expect(within(mappingList).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Plum Henley", "Plum", "Burgundy"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Burgundy"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Slate Blue"],
       ["Plum Polo", "Plum", "Sage"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
@@ -516,7 +517,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: "Update 8 suggested colors",
+        name: "Update 7 suggested colors",
       }),
     );
     fireEvent.click(
@@ -531,9 +532,13 @@ describe("ReferenceView seed-drift disclosure", () => {
       colorName: string,
       title: string,
     ][] = [
-      ["starter-light-cool-base-tops-henley", "Burgundy", "Burgundy Henley"],
       [
-        "starter-light-cool-base-tops-flannel-2",
+        "starter-light-cool-base-tops-crewneck-tee-4",
+        "Burgundy",
+        "Burgundy Crewneck Tee",
+      ],
+      [
+        "starter-light-cool-base-tops-flannel",
         "Burgundy",
         "Burgundy Flannel Shirt",
       ],
@@ -547,11 +552,6 @@ describe("ReferenceView seed-drift disclosure", () => {
         "starter-light-cool-bottoms-lounge-shorts",
         "Light Gray",
         "Light Gray Lounge Shorts",
-      ],
-      [
-        "starter-light-cool-base-tops-crewneck-tee-4",
-        "Slate Blue",
-        "Slate Blue Crewneck Tee",
       ],
       ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [
@@ -587,7 +587,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: "Update 8 suggested colors",
+        name: "Update 7 suggested colors",
       }),
     );
     fireEvent.click(
@@ -599,10 +599,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).not.toHaveBeenCalled();
     expect(
       screen.getByRole("button", {
-        name: /8 pieces match an earlier capsule version/i,
+        name: /7 pieces match an earlier capsule version/i,
       }),
     ).toBeTruthy();
-    expect(within(panel).getAllByRole("listitem")).toHaveLength(8);
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(7);
   });
 
   it("renders the coverage-gap line when a palette swatch is absent and omits it once represented", () => {
