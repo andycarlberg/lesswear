@@ -11832,7 +11832,6 @@ describe("seed drift disclosure boundaries (#63)", () => {
           "export const OBJ = { run() { return 1; } };",
           // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing template-literal interpolation bypasses
           "export const TEMPLATE = `${import(modName)}${(() => 1)()}`;",
-          "let badLocal = 1; export { badLocal };",
           'import { type SwatchId } from "./palettes";',
           'export const GLOBS = import.meta.glob("./*.ts");',
         ].join("\n"),
@@ -11846,6 +11845,18 @@ describe("seed drift disclosure boundaries (#63)", () => {
       "probe-evasion.ts: must not declare functions",
       "probe-evasion.ts: must not contain arrow functions",
       "probe-evasion.ts: must export const data, not mutable let/var",
+    ]);
+
+    expect(
+      collectPurifiedDataViolations(
+        "probe-local-mutable.ts",
+        join(DATA_DIR, "probe-local-mutable.ts"),
+        "let badLocal = 1; export { badLocal };",
+        DATA_DIR,
+        LEGACY_IMPURE_DATA_FILES,
+      ),
+    ).toEqual([
+      "probe-local-mutable.ts: must export const data, not mutable let/var",
     ]);
 
     const dataFiles = collectSourceFiles(DATA_DIR);
