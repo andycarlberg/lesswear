@@ -7,6 +7,7 @@ import type {
 
 export type OuterwearGarmentType =
   | "hoodie"
+  | "sweatshirt"
   | "sweater"
   | "quarter-zip"
   | "cardigan"
@@ -199,6 +200,24 @@ const HOODIE_GEOMETRY = createGarmentGeometry(HOODIE_OUTLINE, (detail) => {
     </>
   );
 });
+
+const SWEATSHIRT_GEOMETRY = createGarmentGeometry(
+  KNIT_TORSO_OUTLINE,
+  (detail) => {
+    const attrs = detailStrokeProps(detail);
+    return (
+      <>
+        <path d="M 46.5 22 Q 60 34 73.5 22" {...attrs} />
+        <path d="M 49.5 21.5 Q 60 27.5 70.5 21.5" {...attrs} />
+        <path d="M 55.5 27.5 L 60 34.5 L 64.5 27.5" {...attrs} />
+        {renderArmholes(36, 26, 39, 36, 38, 47, detail)}
+        {renderKnitRibbedCuffs(detail)}
+        <path d="M 38.5 90 L 81.5 90" {...attrs} />
+        {renderVerticalTicks([45, 50, 55, 60, 65, 70, 75], 91.5, 95.5, detail)}
+      </>
+    );
+  },
+);
 
 const SWEATER_GEOMETRY = createGarmentGeometry(KNIT_TORSO_OUTLINE, (detail) => {
   const attrs = detailStrokeProps(detail);
@@ -427,6 +446,7 @@ const TRENCH_COAT_GEOMETRY = createGarmentGeometry(
 export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
   {
     hoodie: HOODIE_GEOMETRY,
+    sweatshirt: SWEATSHIRT_GEOMETRY,
     sweater: SWEATER_GEOMETRY,
     "quarter-zip": QUARTER_ZIP_GEOMETRY,
     cardigan: CARDIGAN_GEOMETRY,

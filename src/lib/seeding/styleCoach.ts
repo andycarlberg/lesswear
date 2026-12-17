@@ -1794,6 +1794,7 @@ function getSecondaryTierBucket(
       return 7;
     }
     case "hoodie":
+    case "sweatshirt":
       if (name === "Charcoal") return 0;
       if (name === "Black") return 1;
       if (isStatement) return 2;

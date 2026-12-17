@@ -189,6 +189,14 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Mid-to-heavyweight loopback French terry or fleece hoodie (pullover or full-zip) with a clean structured hood.",
   },
   {
+    slotKey: "layers-sweatshirt",
+    garmentType: "sweatshirt",
+    season: "Cold",
+    titleSuffix: "Crewneck Sweatshirt",
+    notes:
+      "Mid-to-heavyweight loopback French terry or fleece crewneck sweatshirt with clean ribbed collar and cuffs that layers smoothly under coats, jackets, and overshirts without hood bulk.",
+  },
+  {
     slotKey: "layers-sweater",
     garmentType: "sweater",
     season: "Cold",
@@ -522,6 +530,14 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Relaxed midweight loopback French terry pullover or zip hoodie sized for easy layering over tees and leggings.",
   },
   {
+    slotKey: "layers-sweatshirt",
+    garmentType: "sweatshirt",
+    season: "Cold",
+    titleSuffix: "Crewneck Sweatshirt",
+    notes:
+      "Mid-to-heavyweight loopback French terry or fleece crewneck sweatshirt with clean ribbed collar and cuffs that layers smoothly under coats, jackets, and blazers without hood bulk.",
+  },
+  {
     slotKey: "layers-sweater",
     garmentType: "sweater",
     season: "Cold",
@@ -785,6 +801,14 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Hoodie",
     notes:
       "Mid-to-heavyweight French terry hoodie with a clean drape that layers easily under trench coats and wool overcoats.",
+  },
+  {
+    slotKey: "layers-sweatshirt",
+    garmentType: "sweatshirt",
+    season: "Cold",
+    titleSuffix: "Crewneck Sweatshirt",
+    notes:
+      "Mid-to-heavyweight loopback French terry or fleece crewneck sweatshirt with clean ribbed collar and cuffs that layers smoothly under coats, jackets, and trench coats without hood bulk.",
   },
   {
     slotKey: "layers-sweater",

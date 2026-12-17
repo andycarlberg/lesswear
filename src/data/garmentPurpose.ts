@@ -45,6 +45,7 @@ export const BASE_GARMENT_DRESS_TIERS: Readonly<
 
   // Layers & Outerwear
   hoodie: ["lounge", "everyday"],
+  sweatshirt: ["lounge", "everyday"],
   sweater: ["everyday", "smart-casual", "business-casual"],
   "quarter-zip": ["everyday", "smart-casual", "business-casual"],
   cardigan: ["everyday", "smart-casual", "business-casual"],

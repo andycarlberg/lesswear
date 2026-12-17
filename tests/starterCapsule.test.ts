@@ -1001,6 +1001,7 @@ describe("schedule-driven starter sizing", () => {
     expect(GARMENT_POOLS_BY_TRACK.menswear.map((pool) => pool.id)).toEqual([
       "knitwear",
       "cold-casual-tops",
+      "casual-fleece",
     ]);
 
     // Knitwear pool: 1 -> Sweater only; at 2, non-office routines
@@ -1190,6 +1191,129 @@ describe("schedule-driven starter sizing", () => {
     expect(remainingKnits).toHaveLength(1);
     expect(remainingKnits[0]?.garmentType).toBe("cardigan");
     expect(remainingKnits[0]?.status).toBe("Owned");
+  });
+
+  it("distributes casual-fleece round-robin across hoodie and sweatshirt and recognizes locked sweatshirt swaps", () => {
+    const oneFleeceRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const twoFleeceRoutine: StarterRoutine = {
+      ...oneFleeceRoutine,
+      coverage: {
+        ...oneFleeceRoutine.coverage,
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+      },
+    };
+    const threeFleeceRoutine: StarterRoutine = {
+      ...oneFleeceRoutine,
+      coverage: {
+        ...oneFleeceRoutine.coverage,
+        lounge: "2-weeks",
+      },
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      const oneCounts = computeStarterCounts(oneFleeceRoutine, track);
+      expect([oneCounts.hoodie, oneCounts.sweatshirt]).toEqual([1, 0]);
+
+      const twoCounts = computeStarterCounts(twoFleeceRoutine, track);
+      expect([twoCounts.hoodie, twoCounts.sweatshirt]).toEqual([1, 1]);
+
+      const threeCounts = computeStarterCounts(threeFleeceRoutine, track);
+      expect([threeCounts.hoodie, threeCounts.sweatshirt]).toEqual([2, 1]);
+
+      // One saved Owned hoodie satisfies casual-fleece = 1 across all tracks without adding a sweatshirt or second hoodie.
+      const savedWithHoodie = buildStarterCapsule(
+        "mid-cool",
+        oneFleeceRoutine,
+        undefined,
+        undefined,
+        track,
+      ).map((item) =>
+        item.garmentType === "hoodie"
+          ? { ...item, status: "Owned" as const }
+          : item,
+      );
+      const savedHoodieSync = planRoutineSync(
+        savedWithHoodie,
+        "mid-cool",
+        oneFleeceRoutine,
+        undefined,
+        undefined,
+        track,
+      );
+      expect(
+        savedHoodieSync.toAdd.filter(
+          (item) =>
+            item.garmentType === "hoodie" || item.garmentType === "sweatshirt",
+        ),
+      ).toHaveLength(0);
+      expect(savedHoodieSync.toRemoveIds).toHaveLength(0);
+    }
+
+    // Swapping the seeded hoodie into a sweatshirt satisfies casual-fleece = 1 with no churn.
+    const seededOne = buildStarterCapsule("mid-cool", oneFleeceRoutine);
+    const swappedToSweatshirt = seededOne.map((item) =>
+      item.garmentType === "hoodie"
+        ? {
+            ...item,
+            garmentType: "sweatshirt" as const,
+            title: "Light Gray Crewneck Sweatshirt",
+          }
+        : item,
+    );
+    const noOpSync = planRoutineSync(
+      swappedToSweatshirt,
+      "mid-cool",
+      oneFleeceRoutine,
+    );
+    expect(
+      noOpSync.toAdd.some(
+        (item) =>
+          item.garmentType === "hoodie" || item.garmentType === "sweatshirt",
+      ),
+    ).toBe(false);
+    expect(noOpSync.toRemoveIds).toHaveLength(0);
+
+    // Growing casual-fleece 1 -> 2 when sweatshirt is held adds the missing hoodie.
+    const grownSync = planRoutineSync(
+      swappedToSweatshirt,
+      "mid-cool",
+      twoFleeceRoutine,
+    );
+    const addedFleece = grownSync.toAdd.filter(
+      (item) =>
+        item.garmentType === "hoodie" || item.garmentType === "sweatshirt",
+    );
+    expect(addedFleece).toHaveLength(1);
+    expect(addedFleece[0]?.garmentType).toBe("hoodie");
+
+    // Marking sweatshirt Owned and shrinking 2 -> 1 preserves Owned sweatshirt and trims Need hoodie.
+    const withOwnedSweatshirt = grownSync.nextItems.map((item) =>
+      item.garmentType === "sweatshirt"
+        ? { ...item, status: "Owned" as const }
+        : item,
+    );
+    const shrunkSync = planRoutineSync(
+      withOwnedSweatshirt,
+      "mid-cool",
+      oneFleeceRoutine,
+    );
+    const remainingFleece = shrunkSync.nextItems.filter(
+      (item) =>
+        item.garmentType === "hoodie" || item.garmentType === "sweatshirt",
+    );
+    expect(remainingFleece).toHaveLength(1);
+    expect(remainingFleece[0]?.garmentType).toBe("sweatshirt");
+    expect(remainingFleece[0]?.status).toBe("Owned");
   });
 
   it("trims surplus Need items in active routine-specific pool order while preserving Owned and Upgrade", () => {
@@ -2899,6 +3023,7 @@ describe("schedule-driven starter sizing", () => {
     expect(getGarmentPools("womenswear").map((pool) => pool.id)).toEqual([
       "knitwear",
       "lounge-bottoms",
+      "casual-fleece",
     ]);
     const womensBase = DEFAULT_STARTER_ROUTINE;
     const womensFormal: StarterRoutine = {
@@ -2989,6 +3114,7 @@ describe("schedule-driven starter sizing", () => {
     expect(getGarmentPools("gender-neutral").map((pool) => pool.id)).toEqual([
       "knitwear",
       "lounge-bottoms",
+      "casual-fleece",
     ]);
     const neutralWarmBase: StarterRoutine = {
       ...DEFAULT_STARTER_ROUTINE,
@@ -4259,6 +4385,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       knitwear: 0,
       "cold-casual-tops": 1,
       "lounge-bottoms": 0,
+      "casual-fleece": 1,
     });
 
     const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
@@ -4462,6 +4589,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       knitwear: 1,
       "cold-casual-tops": 0,
       "lounge-bottoms": 0,
+      "casual-fleece": 1,
     });
 
     const leggingsItem: WardrobeItem = {

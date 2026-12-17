@@ -685,6 +685,7 @@ function evaluateBaseShoppability(
       }
       return shoppability("canonical", 2.2);
     case "hoodie":
+    case "sweatshirt":
       if (PURE_LEATHER_BROWN_NAMES.has(name)) {
         return shoppability("niche", -1.0);
       }

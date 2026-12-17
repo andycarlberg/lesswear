@@ -41,7 +41,9 @@ export function areZonesCoWearable(
     (typeA === "overshirt" && typeB === "jacket") ||
     (typeA === "jacket" && typeB === "overshirt") ||
     (typeA === "hoodie" && typeB === "blazer") ||
-    (typeA === "blazer" && typeB === "hoodie")
+    (typeA === "blazer" && typeB === "hoodie") ||
+    (typeA === "sweatshirt" && typeB === "blazer") ||
+    (typeA === "blazer" && typeB === "sweatshirt")
   ) {
     return false;
   }
@@ -97,23 +99,33 @@ export function getActiveCoachPools(
                 ],
               };
         }
-        return hasUtilityFloor
-          ? { id: pool.id, types: [...pool.types].reverse() }
-          : pool;
+        if (pool.id === "cold-casual-tops") {
+          return hasUtilityFloor
+            ? { id: pool.id, types: [...pool.types].reverse() }
+            : pool;
+        }
+        return pool;
       });
     }
     case "womenswear":
       if (routine.climate !== "mostly-warm") {
         return GARMENT_POOLS_BY_TRACK.womenswear;
       }
-      return GARMENT_POOLS_BY_TRACK.womenswear.map(
-        (pool): GarmentPool => ({
-          id: pool.id,
-          types: pool.types.filter((type) =>
-            pool.id === "knitwear" ? type === "cardigan" : type === "leggings",
-          ),
-        }),
-      );
+      return GARMENT_POOLS_BY_TRACK.womenswear.map((pool): GarmentPool => {
+        if (pool.id === "knitwear") {
+          return {
+            id: pool.id,
+            types: pool.types.filter((type) => type === "cardigan"),
+          };
+        }
+        if (pool.id === "lounge-bottoms") {
+          return {
+            id: pool.id,
+            types: pool.types.filter((type) => type === "leggings"),
+          };
+        }
+        return pool;
+      });
     case "gender-neutral":
       return GARMENT_POOLS_BY_TRACK["gender-neutral"];
   }
