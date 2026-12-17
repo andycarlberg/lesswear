@@ -570,6 +570,53 @@ describe("styleCoach Tier 1 isolated rules", () => {
       );
       expect(lightGrayHoodie.score).toBeGreaterThan(softWhiteHoodie.score);
     });
+
+    it("leads loafers/flats/sandals #1 with smooth calfskin leather over eligible suede (#86)", () => {
+      expect(
+        evaluateShoppability(
+          "loafers",
+          getSwatch("light-cool", "Dark Brown"),
+          0,
+        ).score,
+      ).toBe(4.2);
+      expect(
+        evaluateShoppability("flats", getSwatch("crisp-cool", "Black"), 0)
+          .score,
+      ).toBe(4.2);
+      // Tan is claimed by the calfskin branch (it lives in both the calfskin
+      // and suede-affine sets) at the same 4.2 it scored before #86.
+      expect(
+        evaluateShoppability("loafers", getSwatch("light-warm", "Tan"), 0)
+          .score,
+      ).toBe(4.2);
+      expect(
+        evaluateShoppability("loafers", getSwatch("light-cool", "Taupe"), 0)
+          .score,
+      ).toBe(1.6);
+      expect(
+        evaluateShoppability("sandals", getSwatch("crisp-cool", "Pewter"), 0)
+          .score,
+      ).toBe(1.6);
+      expect(
+        evaluateShoppability("loafers", getSwatch("light-cool", "Taupe"), 1)
+          .score,
+      ).toBe(1.8);
+      expect(
+        evaluateShoppability(
+          "loafers",
+          getSwatch("light-cool", "Dark Brown"),
+          0,
+        ).tier,
+      ).toBe("canonical");
+      expect(
+        evaluateShoppability("loafers", getSwatch("light-warm", "Sand"), 0)
+          .tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateShoppability("sandals", getSwatch("crisp-warm", "Camel"), 0)
+          .tier,
+      ).toBe("forbidden");
+    });
   });
 
   describe("controlled mini-rack allocateWardrobeColors", () => {
@@ -788,7 +835,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Soft White",
           "sneakers(Y):Light Gray",
           "boots(C):Dark Brown",
-          "loafers(W):Taupe",
+          "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
           "oxfords(Y):Dark Brown",
         ],
@@ -846,7 +893,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Soft White",
           "sneakers(Y):Light Gray",
           "boots(C):Dark Brown",
-          "loafers(W):Taupe",
+          "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
         ],
         Accessories: [
@@ -908,7 +955,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Cream",
           "sneakers(Y):Taupe",
           "boots(C):Chocolate Brown",
-          "loafers(W):Taupe",
+          "loafers(W):Chocolate Brown",
           "dress-shoes(Y):Chocolate Brown",
           "oxfords(Y):Chocolate Brown",
         ],
@@ -963,9 +1010,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Shoes: [
           "sneakers(Y):Soft White",
-          "flats(Y):Taupe",
-          "sandals(W):Taupe",
-          "loafers(Y):Taupe",
+          "flats(Y):Dark Brown",
+          "sandals(W):Dark Brown",
+          "loafers(Y):Dark Brown",
           "boots(C):Dark Brown",
         ],
         Accessories: [
@@ -1075,8 +1122,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Soft White",
           "sneakers(Y):Stone",
           "boots(C):Dark Brown",
-          "loafers(Y):Stone",
-          "sandals(W):Stone",
+          "loafers(Y):Dark Brown",
+          "sandals(W):Dark Brown",
         ],
         Accessories: [
           "belt(Y):Dark Brown",
@@ -1098,7 +1145,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Crisp White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Black",
-          "crewneck-tee(Y):Charcoal",
+          "crewneck-tee(Y):Navy",
           "long-sleeve-tee(C):Light Blue",
           "henley(C):Light Gray",
           "ocbd(Y):Light Blue",
@@ -1109,7 +1156,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Emerald",
           "short-sleeve-shirt(W):Emerald",
           "short-sleeve-shirt(W):Royal Blue",
-          "polo(W):Pewter",
+          "polo(W):Charcoal",
           "polo(W):Royal Blue",
           "polo(W):Burgundy",
         ],
@@ -1128,7 +1175,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
+          "hoodie(C):Pewter",
           "sweater(C):Emerald",
           "quarter-zip(C):Royal Blue",
           "overshirt(C):Slate Blue",
@@ -1141,7 +1188,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Crisp White",
           "sneakers(Y):Light Gray",
           "boots(C):Black",
-          "loafers(W):Pewter",
+          "loafers(W):Black",
           "dress-shoes(Y):Black",
           "dress-shoes(Y):Burgundy",
         ],
@@ -1195,7 +1242,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "sneakers(Y):Soft White",
           "sneakers(Y):Pewter",
           "boots(C):Dark Brown",
-          "loafers(W):Pewter",
+          "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
         ],
         Accessories: [

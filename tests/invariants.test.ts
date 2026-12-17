@@ -4544,13 +4544,22 @@ describe("palette core slot integrity", () => {
     // Acceptance landings (audit WI-4 §6c):
     expect(leadOf("light-warm", "oxfords")).toBe("Chocolate Brown");
     expect(leadOf("light-warm", "dress-shoes")).toBe("Chocolate Brown");
-    // Tan demotes to #2 and keeps leading the casual leathers:
+    // #86 inverts the soft-shoe lead: Chocolate Brown (calfskin) now ties
+    // Tan at canonical 4.2 and wins the rotation on swatch index, so Tan
+    // demotes to #2 instead of leading the casual leathers.
     expect(
       getGarmentColorRotation({
         garmentType: "loafers",
         activePalette: resolvePalette("light-warm"),
         wardrobeTrack: "menswear",
       })[0]?.name,
+    ).toBe("Chocolate Brown");
+    expect(
+      getGarmentColorRotation({
+        garmentType: "loafers",
+        activePalette: resolvePalette("light-warm"),
+        wardrobeTrack: "menswear",
+      })[1]?.name,
     ).toBe("Tan");
     expect(leadOf("light-cool", "coat")).toBe("Charcoal");
     expect(leadOf("light-cool", "overshirt", { appetite: "rich" })).toBe(
@@ -5256,10 +5265,11 @@ describe("capsule material & formal safety", () => {
                       continue;
                     }
                     const first = colorsByType.get(type)?.[0];
-                    // Issue #66: suede-first steering legitimately leads
-                    // loafers/sandals/flats on a suede-affine neutral
-                    // (Taupe/Stone/Pewter) whenever the palette offers one;
-                    // smooth-leather heels stay on the leather lead.
+                    // Issue #66 + #86: soft-shoe leads resolve to either a
+                    // smooth-leather tone or a suede-affine neutral — leather
+                    // tones lead when the palette offers one, and suede
+                    // neutrals remain the permitted fallback (Taupe/Stone/
+                    // Pewter); smooth-leather heels stay on the leather lead.
                     const suedeNeutralAllowed =
                       type !== "heels" && SUEDE_NEUTRAL_NAMES.has(first ?? "");
                     if (
@@ -5635,8 +5645,8 @@ describe("footwear finish & collision safety (#66)", () => {
     // differentiates via silhouette and material copy, not color exclusivity),
     // (ii) keeps boots/oxfords/dress-shoes #1 in leather tones (re-asserted
     // from the material sweep so the new mechanism cannot regress it), and
-    // (iii) makes loafers/flats/sandals #1 prefer an eligible suede-affine
-    // neutral whenever the palette offers one (else leather tones) — never an
+    // (iii) makes loafers/flats/sandals #1 prefer a leather tone whenever the
+    // palette offers one (else an eligible suede-affine neutral) — never an
     // accent-role swatch or a pale/casual footwear-first color.
     const violations: string[] = [];
     let combinations = 0;
@@ -5655,6 +5665,17 @@ describe("footwear finish & collision safety (#66)", () => {
                 !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
                 (SUEDE_NEUTRAL_NAMES.has(swatch.name) ||
                   SMOOTH_LEATHER_SUEDE_AFFINE.has(swatch.name)),
+            )
+            .map((swatch) => swatch.name),
+        );
+        const eligibleLeatherNames = new Set(
+          palette.swatches
+            .filter(
+              (swatch) =>
+                swatch.role !== "accent" &&
+                swatch.isStatement !== true &&
+                !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
+                MATERIAL_LEATHER_TONE_NAMES.has(swatch.name),
             )
             .map((swatch) => swatch.name),
         );
@@ -5706,19 +5727,26 @@ describe("footwear finish & collision safety (#66)", () => {
                 lead.type === "flats" ||
                 lead.type === "sandals"
               ) {
-                // Refined (i): shared leather leads are allowed; the
-                // load-bearing assertion is the suede-first preference —
-                // whenever the palette keeps an eligible suede-affine
-                // neutral, the lead must be one of them.
-                if (eligibleSuedeNames.size > 0) {
+                // Refined (i) (#86): smooth calfskin leather now leads
+                // loafers/flats/sandals #1; eligible suede neutrals are the
+                // fallback when the palette offers no leather tone. Shared
+                // leather leads remain allowed (no formality-distinctness
+                // floor); the load-bearing assertion is leather-first.
+                if (eligibleLeatherNames.size > 0) {
+                  if (!eligibleLeatherNames.has(lead.colorName)) {
+                    violations.push(
+                      `${context}: ${lead.type} #1 = ${lead.colorName} ignored eligible leather tones [${[...eligibleLeatherNames].join(", ")}]`,
+                    );
+                  }
+                } else if (eligibleSuedeNames.size > 0) {
                   if (!eligibleSuedeNames.has(lead.colorName)) {
                     violations.push(
                       `${context}: ${lead.type} #1 = ${lead.colorName} ignored eligible suede neutrals [${[...eligibleSuedeNames].join(", ")}]`,
                     );
                   }
-                } else if (!LEATHER_TONE_NAMES.has(lead.colorName)) {
+                } else {
                   violations.push(
-                    `${context}: ${lead.type} #1 = ${lead.colorName} (neither leather nor suede-neutral)`,
+                    `${context}: ${lead.type} #1 = ${lead.colorName} with neither eligible leather nor suede in palette`,
                   );
                 }
                 if (roleByName.get(lead.colorName) === "accent") {
@@ -5825,16 +5853,18 @@ describe("footwear finish & collision safety (#66)", () => {
   );
 
   it(
-    "keeps casual-earth suede tones off suede-first footwear leads across all 2592 builds (issue #66 reflect)",
+    "keeps casual-earth suede tones off soft-shoe leads across all 2592 builds (issue #66 reflect)",
     () => {
       // Reflect pin for the CASUAL_EARTH_SUEDE_NAMES exclusion in
-      // findSuedeFirstLead: Sand/Khaki/Camel are suede-affine in
-      // FINISH_AFFINITY_BY_SWATCH_NAME yet deliberately never lead
-      // loafers/flats/sandals — formal-adjacent soft shoes stay off casual
-      // earths, and the frozen WI-3 formalwear ordinal sweep keeps owning
-      // that boundary untouched. The lead-role sweep's eligible set
-      // intentionally includes these names, so a drive-by removal of the
-      // exclusion can pass every other #66 sweep; this is the backstop.
+      // evaluateFootwearShoppability (historically findSuedeFirstLead):
+      // Sand/Khaki/Camel are suede-affine in FINISH_AFFINITY_BY_SWATCH_NAME
+      // yet deliberately never lead loafers/flats/sandals — formal-adjacent
+      // soft shoes stay off casual earths under both the pre-#86 suede-first
+      // and the #86 calfskin-first steering, and the frozen WI-3 formalwear
+      // ordinal sweep keeps owning that boundary untouched. The lead-role
+      // sweep's eligible set intentionally includes these names, so a
+      // drive-by removal of the exclusion can pass every other #66 sweep;
+      // this is the backstop.
       const CASUAL_EARTH_SUEDE_LEAD_NAMES: ReadonlySet<string> = new Set([
         "Sand",
         "Khaki",
@@ -5892,14 +5922,19 @@ describe("footwear finish & collision safety (#66)", () => {
   it("resolves unclaimed Need footwear remediation to the seeded #1 lead across all palettes and tracks (issue #66 reflect)", () => {
     // planCuratedNeedColors flows through the same pickMissingColors seam as
     // buildStarterCapsule, so a single unclaimed off-palette Need shoe must
-    // take the same retail-canonical #1 lead the seeded capsule leads with.
-    // Reflect pin for the wave's authoring lesson: a remediation expectation
-    // authored independently of the pinned seeding flagship (Light Gray vs
-    // the pinned Soft White sneakers #1) is unsatisfiable — derive it from
-    // the pinned lead instead of inventing a second resolution.
+    // take a retail-canonical lead consistent with the seeding pins. #86 puts
+    // several calfskin tones at the same canonical 4.2 on warm palettes, and
+    // the whole-closet ledger then deliberately diversifies the seeded
+    // soft-shoe lead to the next calfskin tone (Tan, shared with boots) while
+    // single-slot remediation (existingItems = []) resolves the tie to the
+    // palette's top rotation lead — the documented single-slot-vs-ledger
+    // split from the issue #80 notes, now visible through the #86 tie. The
+    // sweep therefore accepts either canonical resolution and still rejects
+    // every non-canonical drift.
     const violations: string[] = [];
     for (const paletteId of PALETTE_IDS) {
       for (const track of WARDROBE_TRACKS) {
+        const resolvedPalette = resolvePalette(paletteId);
         const seeded = buildStarterCapsule(
           paletteId,
           DEFAULT_STARTER_ROUTINE,
@@ -5915,6 +5950,11 @@ describe("footwear finish & collision safety (#66)", () => {
           if (lead === undefined) {
             continue;
           }
+          const rotationLead = getGarmentColorRotation({
+            garmentType: type,
+            activePalette: resolvedPalette,
+            wardrobeTrack: track,
+          })[0]?.name;
           const suggestion = suggestOffPaletteReplacement(
             {
               id: `off-palette-${type}-${paletteId}`,
@@ -5924,7 +5964,7 @@ describe("footwear finish & collision safety (#66)", () => {
               colorHex: "#FF00AA",
               status: "Need",
             },
-            resolvePalette(paletteId),
+            resolvedPalette,
             [],
             { wardrobeTrack: track },
           );
@@ -5934,9 +5974,12 @@ describe("footwear finish & collision safety (#66)", () => {
             );
             continue;
           }
-          if (suggestion.swatch.name !== lead.colorName) {
+          if (
+            suggestion.swatch.name !== lead.colorName &&
+            suggestion.swatch.name !== rotationLead
+          ) {
             violations.push(
-              `${paletteId} (${track}): ${type} remediation = ${suggestion.swatch.name} but seeding #1 = ${lead.colorName}`,
+              `${paletteId} (${track}): ${type} remediation = ${suggestion.swatch.name} but seeding #1 = ${lead.colorName} and rotation #1 = ${rotationLead}`,
             );
           }
         }

@@ -61,7 +61,7 @@ export const FINISH_AFFINITY_BY_SWATCH_NAME: Readonly<
 /**
  * Defines finish eligibility per footwear type (used for `notesByFinish`
  * resolution, sneaker finish-eligibility checks, and Light Gray
- * textile-footwear gating), while #1 retail/suede-first scoring lives in
+ * textile-footwear gating), while #1 retail/calfskin-first scoring lives in
  * `evaluateFootwearShoppability` (`src/lib/seeding/shoppability.ts`). Types
  * without an entry (belts, watches, sunglasses, and all non-footwear
  * templates) keep today's resolution byte-for-byte. There is deliberately NO

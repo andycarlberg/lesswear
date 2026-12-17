@@ -182,10 +182,10 @@ function evaluateFootwearShoppability(
         (SUEDE_NEUTRAL_NAMES.has(name) || name === "Tan") &&
         !CASUAL_EARTH_SUEDE_NAMES.has(name);
       if (ordinal <= 0) {
-        if (isEligibleSuede) {
+        if (CORE_CALFSKIN_LEATHER_NAMES.has(name)) {
           return shoppability("canonical", 4.2);
         }
-        return CORE_CALFSKIN_LEATHER_NAMES.has(name)
+        return isEligibleSuede
           ? shoppability("canonical", 1.6)
           : FORBIDDEN_EVALUATION;
       }

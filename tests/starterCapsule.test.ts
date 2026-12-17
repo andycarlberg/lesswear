@@ -1504,10 +1504,11 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(leatherItems).toHaveLength(4);
 
-    // Issue #66 (refined): material/finish roles are decoupled from palette
-    // pools — boots/dress-shoes/belt keep smooth-leather leads (the shared
-    // single-belt/watch cohesion lead is intentional) while the suede-first
-    // loafers lead prefers an eligible suede-affine neutral. There is NO
+    // Issue #66 (refined) + #86: material/finish roles are decoupled from
+    // palette pools — boots/dress-shoes/belt keep smooth-leather leads (the
+    // shared single-belt/watch cohesion lead is intentional) while the
+    // soft-shoe loafers lead prefers a smooth-leather tone and keeps the
+    // eligible suede-affine neutral as its permitted fallback. There is NO
     // cross-type distinctness floor: formality differentiates via silhouette
     // and material copy, not color exclusivity.
     for (const item of leatherItems) {
@@ -3211,11 +3212,11 @@ describe("schedule-driven starter sizing", () => {
     const shoes = items.filter((item) => item.category === "Shoes");
     const accessories = items.filter((item) => item.category === "Accessories");
 
-    // Issue #66: secondary casual footwear stops duplicating core bottom
-    // colors, and the suede-first steering leads flats/sandals/loafers on the
-    // earliest eligible suede-affine neutral (Pewter on crisp-cool; Light
-    // Gray is footwear-first forbidden). Smooth-leather heels keep
-    // leatherPrimary (Black) and sneakers keep their light top swatch.
+    // Issue #66 + #86: secondary casual footwear stops duplicating core
+    // bottom colors, and the leather-first steering leads flats/sandals on
+    // the palette's calfskin tone (Black on crisp-cool, shared with heels #1
+    // and the smooth-leather tiers — footwear is exempt from focal
+    // distinctness). Sneakers keep their light top swatch.
     const firstByType = new Map<string, string>();
     for (const shoe of shoes) {
       if (!firstByType.has(shoe.garmentType)) {
@@ -3223,7 +3224,7 @@ describe("schedule-driven starter sizing", () => {
       }
     }
     for (const type of ["flats", "sandals"] as const) {
-      expect(firstByType.get(type)).toBe("Pewter");
+      expect(firstByType.get(type)).toBe("Black");
     }
     expect(firstByType.get("heels")).toBe("Black");
     expect(firstByType.get("sneakers")).toBe("Crisp White");
@@ -3722,14 +3723,16 @@ describe("footwear finish & collision behavior (#66)", () => {
       "full-grain",
     );
 
-    // Suede-first steering: the loafers lead prefers the earliest active
-    // suede-affine neutral (Taupe) even though chinos #1 claims it — the
-    // pre-authorized brushed-twill-vs-suede texture pair — and carries the
-    // unlined-suede note.
-    expect(findFirst("loafers")?.colorName).toBe("Taupe");
+    // Smooth-leather-first soft shoes (#86): the loafers lead now prefers the
+    // palette's calfskin tone (Dark Brown) over eligible suede neutrals,
+    // sharing the belt/watch leather lead — formality differentiates via
+    // silhouette and material copy, not color exclusivity. Footwear is exempt
+    // from focal distinctness, so sharing Dark Brown with boots/dress-shoes
+    // is by design. The Warm-season loafers template resolves its
+    // smooth-leather fallback note ("Unlined leather or suede loafers...").
+    expect(findFirst("loafers")?.colorName).toBe("Dark Brown");
     const loafersNotes = (findFirst("loafers")?.notes ?? "").toLowerCase();
-    expect(loafersNotes).toMatch(SUEDE_NOTE_PATTERN);
-    expect(loafersNotes).not.toContain("full-grain");
+    expect(loafersNotes).toContain("leather");
 
     const sneakers = items.filter((item) => item.garmentType === "sneakers");
     expect(sneakers).toHaveLength(2);
@@ -3801,13 +3804,23 @@ describe("footwear finish & collision behavior (#66)", () => {
   });
 
   it("pins lead finish roles instead of formality-tier distinctness", () => {
-    // Refined contract (#66): smooth-leather footwear tiers MAY share the
+    // Refined contract (#66, #86): smooth-leather footwear tiers MAY share the
     // palette's primary leather lead (single-belt/watch cohesion is
     // intentional; formality differentiates via silhouette and material
-    // copy, not color exclusivity), while suede-first types prefer an
-    // eligible suede-affine neutral whenever the palette offers one, else
-    // smooth leather. No lead may be an accent-role swatch or a
-    // footwear-first forbidden color.
+    // copy, not color exclusivity), while soft shoes (loafers/flats/sandals)
+    // lead with a leather tone whenever the palette offers one — eligible
+    // suede-affine neutrals are only the fallback. No lead may be an
+    // accent-role swatch or a footwear-first forbidden color.
+    // Eligible leather tones for soft-shoe leads (#86): the five calfskin
+    // tones the scorer rewards, NOT the Burgundy-inclusive smooth set —
+    // Burgundy is an accent and must never count as eligible leather.
+    const LEATHER_TONE_MEMBERSHIP: ReadonlySet<string> = new Set([
+      "Black",
+      "Dark Brown",
+      "Chocolate Brown",
+      "Espresso",
+      "Tan",
+    ]);
     const violations: string[] = [];
     for (const paletteId of PALETTE_IDS) {
       const palette = resolvePalette(paletteId, "balanced");
@@ -3822,6 +3835,17 @@ describe("footwear finish & collision behavior (#66)", () => {
               swatch.isStatement !== true &&
               !LOAFER_FORBIDDEN_SET.has(swatch.name) &&
               (SUEDE_NEUTRAL_SET.has(swatch.name) || swatch.name === "Tan"),
+          )
+          .map((swatch) => swatch.name),
+      );
+      const eligibleLeatherNames = new Set(
+        palette.swatches
+          .filter(
+            (swatch) =>
+              swatch.role !== "accent" &&
+              swatch.isStatement !== true &&
+              !LOAFER_FORBIDDEN_SET.has(swatch.name) &&
+              LEATHER_TONE_MEMBERSHIP.has(swatch.name),
           )
           .map((swatch) => swatch.name),
       );
@@ -3842,6 +3866,12 @@ describe("footwear finish & collision behavior (#66)", () => {
             if (!SMOOTH_LEATHER_TONE_SET.has(lead.colorName)) {
               violations.push(
                 `${context} '${lead.colorName}' left the smooth-leather set`,
+              );
+            }
+          } else if (eligibleLeatherNames.size > 0) {
+            if (!eligibleLeatherNames.has(lead.colorName)) {
+              violations.push(
+                `${context} '${lead.colorName}' ignored eligible leather tones [${[...eligibleLeatherNames].join(", ")}]`,
               );
             }
           } else if (eligibleSuedeNames.size > 0) {
