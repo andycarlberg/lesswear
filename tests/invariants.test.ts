@@ -89,6 +89,7 @@ import {
   POOL_CATEGORY_BY_ID,
   SNEAKER_ROTATION_THRESHOLD_DAYS,
   TIE_DAYS_PER_ROTATION,
+  WEARS_PER_WASH,
 } from "../src/data/scheduleSizingTables";
 import {
   CO_WEARABLE_ZONE_PAIRS,
@@ -331,6 +332,8 @@ describe("domain invariants", () => {
     ] as const) {
       expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(formalType)).toBe(false);
     }
+    // #90: jackets are the capsule's primary outer shell — never vivid-eligible
+    expect(VIVID_ELIGIBLE_GARMENT_TYPES.has("jacket")).toBe(false);
   });
 
   it("aligns dress tier options, starter templates, and garment pools cleanly across all 3 wardrobe tracks", () => {
@@ -1019,6 +1022,32 @@ describe("domain invariants", () => {
       }
       seenCatalogHexes.add(normalizedHex);
     }
+    // #93: near-neutral whites carry no hue, so channel ordering is the only
+    // temperature signal — cool-tagged whites must have blue > red and
+    // warm-tagged whites red > blue.
+    const whiteFamily = new Set([
+      "Crisp White",
+      "Soft White",
+      "White",
+      "Off-White",
+      "Cream",
+      "Ivory",
+    ]);
+    for (const [swatchId, swatch] of Object.entries(SWATCH_CATALOG)) {
+      if (!whiteFamily.has(swatch.name)) continue;
+      const r = Number.parseInt(swatch.hex.slice(1, 3), 16);
+      const b = Number.parseInt(swatch.hex.slice(5, 7), 16);
+      if (swatch.temperature === "cool" && b <= r) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: cool white has blue ${b} <= red ${r}`,
+        );
+      }
+      if (swatch.temperature === "warm" && r <= b) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: warm white has red ${r} <= blue ${b}`,
+        );
+      }
+    }
     expect(PALETTES.map((entry) => entry.id)).toEqual([...PALETTE_IDS]);
     for (const paletteId of PALETTE_IDS) {
       expect(getPalette(paletteId)).toBe(PALETTES_BY_ID[paletteId]);
@@ -1192,6 +1221,13 @@ describe("domain invariants", () => {
     if (MAX_LOUNGE_BOTTOM_POOL < MAX_LOUNGE_SHORTS) {
       violations.push(
         `scheduleSizingTables: MAX_LOUNGE_BOTTOM_POOL (${MAX_LOUNGE_BOTTOM_POOL}) < MAX_LOUNGE_SHORTS (${MAX_LOUNGE_SHORTS})`,
+      );
+    }
+    // #92: a linen-cotton short-sleeve shirt worn solo never out-wears a
+    // collared shirt (polo parity).
+    if (WEARS_PER_WASH.shortSleeveShirt > WEARS_PER_WASH.ocbd) {
+      violations.push(
+        `scheduleSizingTables.WEARS_PER_WASH.shortSleeveShirt (${WEARS_PER_WASH.shortSleeveShirt}) must not exceed ocbd (${WEARS_PER_WASH.ocbd})`,
       );
     }
     const sizingTablesSource = readFileSync(
@@ -4568,8 +4604,10 @@ describe("palette core slot integrity", () => {
       })[1]?.name,
     ).toBe("Tan");
     expect(leadOf("light-cool", "coat")).toBe("Charcoal");
+    // #91: Sage demoted below the core dark neutrals, so light-cool rich
+    // leads with Slate Blue and Charcoal takes rotation #2.
     expect(leadOf("light-cool", "overshirt", { appetite: "rich" })).toBe(
-      "Sage",
+      "Slate Blue",
     );
     expect(
       getGarmentColorRotation({
@@ -4578,7 +4616,7 @@ describe("palette core slot integrity", () => {
         wardrobeTrack: "menswear",
         colorAppetite: "rich",
       })[1]?.name,
-    ).toBe("Slate Blue");
+    ).toBe("Charcoal");
 
     // No-regression leads — byte-identical except the light-cool coat. Trench
     // leads are pinned as literals (independent of PALETTE_SEEDING_SLOTS) so

@@ -75,8 +75,8 @@ export const WEARS_PER_WASH = {
   buttonDown: 1.0,
   /** Lower end of Whirlpool shirts & blouses 1-2 band (ACI dress shirts = a few); mostly single-wear Oxford with occasional re-wear over a tee. */
   ocbd: 1.2,
-  /** Whirlpool shirts & blouses 1-2 midpoint (linen-cotton slub worn solo). */
-  shortSleeveShirt: 1.5,
+  /** Parity with polo: linen-cotton slub worn solo, next to skin in peak heat (#92). */
+  shortSleeveShirt: 1.0,
   /** proxy: worn buttoned or open over a tee (between Whirlpool solo shirt 1-2 and layered sweater up to 6 / ACI sweater 3-4). */
   flannel: 3.0,
   /** proxy/adjusted: low-sweat sedentary indoor loungewear over underwear in opaque compression knit (diverges from ACI 1.0 for sweaty activewear). */

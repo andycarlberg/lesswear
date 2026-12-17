@@ -807,6 +807,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Dusty Teal",
           "short-sleeve-shirt(W):Light Gray",
           "short-sleeve-shirt(W):Dusty Teal",
+          // #92: shortSleeveShirt wears 1.5 -> 1.0 raises warm collared
+          // demand to the count cap of 3.
+          "short-sleeve-shirt(W):Sage",
           "polo(W):Dusty Blue",
           "polo(W):Dusty Teal",
           "dress-shirt(Y):Soft White",
@@ -828,7 +831,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "quarter-zip(C):Dusty Teal",
-          "overshirt(C):Sage",
+          // #91: Sage demoted below the dark neutrals; jacket/coat hold
+          // Slate Blue/Charcoal, so the composite score lands Light Gray.
+          "overshirt(C):Light Gray",
           "blazer(Y):Slate Blue",
           "suit(Y):Charcoal",
           "jacket(Y):Slate Blue",
@@ -845,7 +850,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "tie(Y):Slate Blue",
           "pocket-square(Y):Soft White",
         ],
@@ -902,7 +907,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
         ],
       },
     },
@@ -916,8 +921,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Olive",
-          "crewneck-tee(Y):Taupe",
           "crewneck-tee(Y):Chocolate Brown",
+          // #92: the third short-sleeve shirt claims Taupe, so the 4th tee
+          // rotates to Dark Indigo.
+          "crewneck-tee(Y):Dark Indigo",
           "long-sleeve-tee(C):Forest Green",
           "henley(C):Deep Teal",
           "ocbd(Y):Chambray Blue",
@@ -927,6 +934,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Deep Teal",
           "short-sleeve-shirt(W):Chambray Blue",
           "short-sleeve-shirt(W):Rust",
+          "short-sleeve-shirt(W):Taupe",
           "polo(W):Khaki",
           "polo(W):Rust",
           "dress-shirt(Y):Cream",
@@ -965,7 +973,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Chocolate Brown",
           "watch(Y):Chocolate Brown",
-          "sunglasses(W):Chocolate Brown",
+          "sunglasses(Y):Chocolate Brown",
           "tie(Y):Forest Green",
           "pocket-square(Y):Cream",
         ],
@@ -1023,7 +1031,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crossbody(Y):Slate Blue",
           "belt(Y):Dark Brown",
           "scarf(C):Burgundy",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "watch(Y):Dark Brown",
         ],
       },
@@ -1043,8 +1051,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "ocbd(Y):Sky Blue",
           "ocbd(Y):Off-White",
           "ocbd(Y):Burgundy",
-          "short-sleeve-shirt(W):Teal",
+          // #92: the third shirt re-runs the warm collared rotation.
+          "short-sleeve-shirt(W):Sage",
           "short-sleeve-shirt(W):Terracotta",
+          "short-sleeve-shirt(W):Teal",
           "polo(W):Oatmeal",
           "polo(W):Terracotta",
         ],
@@ -1075,7 +1085,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Tan",
           "watch(Y):Chocolate Brown",
-          "sunglasses(W):Chocolate Brown",
+          "sunglasses(Y):Chocolate Brown",
         ],
       },
     },
@@ -1131,7 +1141,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "sling(Y):Navy",
           "scarf(Y):Burgundy",
         ],
@@ -1151,14 +1161,19 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Navy",
           "long-sleeve-tee(C):Light Blue",
           "henley(C):Pewter",
-          "ocbd(Y):Light Blue",
+          // #93: the cooler Crisp White hex nudges OKLab allocation scores
+          // and swaps the first two ocbd slots.
           "ocbd(Y):Crisp White",
+          "ocbd(Y):Light Blue",
           "ocbd(Y):Light Gray",
           "ocbd(Y):Pewter",
-          "flannel(C):Burgundy",
+          // #92: the third shirt claims Burgundy, so Emerald backfills
+          // flannel #2 and the shirts re-run their rotation.
           "flannel(C):Royal Blue",
-          "short-sleeve-shirt(W):Emerald",
+          "flannel(C):Emerald",
+          "short-sleeve-shirt(W):Crisp White",
           "short-sleeve-shirt(W):Royal Blue",
+          "short-sleeve-shirt(W):Burgundy",
           "polo(W):Charcoal",
           "polo(W):Emerald",
           "polo(W):Burgundy",
@@ -1195,7 +1210,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "dress-shoes(Y):Black",
           "dress-shoes(Y):Burgundy",
         ],
-        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(W):Black"],
+        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(Y):Black"],
       },
     },
     {
@@ -1251,7 +1266,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
         ],
       },
     },

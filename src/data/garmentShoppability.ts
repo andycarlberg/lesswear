@@ -58,7 +58,6 @@ export const TRENCH_CANONICAL_LEADS: readonly string[] = [
 
 export const SHACKET_CANONICAL_LEADS: readonly string[] = [
   "Olive",
-  "Sage",
   "Forest Green",
   "Pine Green",
   "Navy",
@@ -68,6 +67,7 @@ export const SHACKET_CANONICAL_LEADS: readonly string[] = [
   "Black",
   "Chocolate Brown",
   "Espresso",
+  "Sage",
   "Tan",
   "Camel",
   "Taupe",

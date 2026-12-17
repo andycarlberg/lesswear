@@ -86,7 +86,7 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Boots",
     notes:
-      "Goodyear-welted calfskin or suede with a slim rubber lug sole for wet weather.",
+      "Goodyear-welted calfskin with a slim rubber lug sole for wet weather.",
   },
   {
     slotKey: "shoes-loafers",
@@ -271,7 +271,7 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
   {
     slotKey: "accessories-sunglasses",
     garmentType: "sunglasses",
-    season: "Warm",
+    season: "Year-Round",
     titleSuffix: "Sunglasses",
     notes:
       "Medium-scale keyhole bridge frame in cured cellulose acetate with polarized lenses.",
@@ -620,7 +620,7 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
   {
     slotKey: "accessories-sunglasses",
     garmentType: "sunglasses",
-    season: "Warm",
+    season: "Year-Round",
     titleSuffix: "Sunglasses",
     notes:
       "Balanced medium-scale acetate frames with polarized lenses suited to year-round daylight.",
@@ -861,7 +861,7 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
   {
     slotKey: "accessories-sunglasses",
     garmentType: "sunglasses",
-    season: "Warm",
+    season: "Year-Round",
     titleSuffix: "Sunglasses",
     notes:
       "Balanced keyhole-bridge acetate frames with polarized lenses suited to year-round glare.",
