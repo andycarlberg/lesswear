@@ -12,7 +12,9 @@ import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
   buildStarterCapsule,
+  computeScheduleDemand,
   computeStarterCounts,
+  getActiveCoachPools,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
   getGarmentPools,
@@ -20,6 +22,9 @@ import {
   PALETTES,
   PALETTES_BY_ID,
   planRoutineSync,
+  type RoutineSyncPlan,
+  type RoutineSyncPoolBreakdown,
+  type RoutineSyncSilhouetteBreakdown,
   resolvePalette,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
@@ -4004,5 +4009,605 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(fourSeasonCounts.jeans).toBe(3);
     expect(mostlyWarmCounts["day-dress"]).toBe(3);
     expect(mostlyWarmCounts.jeans).toBe(2);
+  });
+});
+
+describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
+  // Unanchored so embedded tokens anywhere in serialized breakdown JSON match.
+  const BREAKDOWN_HEX_PATTERN = /#[0-9A-Fa-f]{6}/;
+
+  const CASUAL_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "3-5-days",
+      everyday: "3-5-days",
+      "smart-casual": "1-2-days",
+      "business-casual": "never",
+      formal: "never",
+    },
+    climate: "four-season",
+  };
+  const LEAN_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "1-2-days",
+      everyday: "never",
+      "smart-casual": "never",
+      "business-casual": "never",
+      formal: "never",
+    },
+    climate: "four-season",
+  };
+  const OFFICE_BIZ_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "1-2-days",
+      everyday: "3-5-days",
+      "smart-casual": "3-5-days",
+      "business-casual": "3-5-days",
+      formal: "never",
+    },
+    climate: "four-season",
+  };
+  const NEUTRAL_LOUNGE_NEVER_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "never",
+      everyday: "1-2-days",
+      "smart-casual": "never",
+      "business-casual": "never",
+      formal: "never",
+    },
+    climate: "four-season",
+  };
+
+  /**
+   * Collects every violation of the issue #21 breakdown contract for one
+   * sync plan (collect-then-assert-once per the repo's #58 convention).
+   * Covers: delta-only silhouette entries in GARMENT_TYPES order (1),
+   * delta-only pool entries in active-pool declaration order (2), poolId
+   * active-membership tagging (3), the three reconciliation sums (4), and
+   * label fidelity plus hex leakage (5).
+   */
+  function collectBreakdownViolations(
+    plan: RoutineSyncPlan,
+    context: string,
+    routine: StarterRoutine,
+    track: WardrobeTrack,
+  ): string[] {
+    const silhouette: readonly RoutineSyncSilhouetteBreakdown[] =
+      plan.silhouetteBreakdown;
+    const pools: readonly RoutineSyncPoolBreakdown[] = plan.poolBreakdown;
+    const violations: string[] = [];
+
+    // Invariant 5: no breakdown object may carry a hex token.
+    if (BREAKDOWN_HEX_PATTERN.test(JSON.stringify([silhouette, pools]) ?? "")) {
+      violations.push(`${context}: breakdown JSON leaks a #RRGGBB token`);
+    }
+
+    // Invariant 5: labels mirror GARMENT_LABEL_BY_TYPE.
+    const knownLabels = new Set(Object.values(GARMENT_LABEL_BY_TYPE));
+    for (const entry of silhouette) {
+      if (entry.label !== GARMENT_LABEL_BY_TYPE[entry.garmentType]) {
+        violations.push(
+          `${context}: silhouette '${entry.garmentType}' label '${entry.label}' does not match GARMENT_LABEL_BY_TYPE`,
+        );
+      }
+    }
+    for (const pool of pools) {
+      for (const memberLabel of pool.memberLabels) {
+        if (!knownLabels.has(memberLabel)) {
+          violations.push(
+            `${context}: pool '${pool.poolId}' member label '${memberLabel}' is not a GARMENT_LABEL_BY_TYPE value`,
+          );
+        }
+      }
+    }
+
+    // Invariant 1: silhouette entries carry a delta and follow GARMENT_TYPES order.
+    let lastTypeIndex = -1;
+    for (const entry of silhouette) {
+      if (
+        entry.toAddCount + entry.toRemoveCount + entry.protectedSurplusCount <=
+        0
+      ) {
+        violations.push(
+          `${context}: silhouette entry '${entry.garmentType}' carries no delta`,
+        );
+      }
+      const typeIndex = GARMENT_TYPES.indexOf(entry.garmentType);
+      if (typeIndex < 0 || typeIndex <= lastTypeIndex) {
+        violations.push(
+          `${context}: silhouette entry '${entry.garmentType}' is out of GARMENT_TYPES order`,
+        );
+      }
+      lastTypeIndex = typeIndex;
+    }
+
+    // Contract point 3: poolId tags active-pool membership (including
+    // climate-ineligible members); null marks the fixed-count branch.
+    const activePools = getActiveCoachPools(
+      computeScheduleDemand(routine, track),
+      routine,
+      track,
+    );
+    for (const entry of silhouette) {
+      const owningPool = activePools.find((pool) =>
+        pool.types.includes(entry.garmentType),
+      );
+      const expectedPoolId = owningPool?.id ?? null;
+      if (entry.poolId !== expectedPoolId) {
+        violations.push(
+          `${context}: silhouette '${entry.garmentType}' poolId '${entry.poolId}' !== expected '${expectedPoolId}'`,
+        );
+      }
+    }
+
+    // Invariant 2: pool entries carry a delta and follow active-pool order.
+    const poolIdsWithEntries = new Set(pools.map((pool) => pool.poolId));
+    const expectedPoolOrder = activePools
+      .map((pool) => pool.id)
+      .filter((poolId) => poolIdsWithEntries.has(poolId));
+    const actualPoolOrder = pools.map((pool) => pool.poolId);
+    if (actualPoolOrder.join("|") !== expectedPoolOrder.join("|")) {
+      violations.push(
+        `${context}: pool entries [${actualPoolOrder.join(", ")}] are not the active pools with deltas in declaration order [${expectedPoolOrder.join(", ")}]`,
+      );
+    }
+    for (const pool of pools) {
+      if (
+        pool.toAddCount + pool.toRemoveCount + pool.protectedSurplusCount <=
+        0
+      ) {
+        violations.push(
+          `${context}: pool entry '${pool.poolId}' carries no delta`,
+        );
+      }
+    }
+
+    // Invariant 4: reconciliation against the plan totals.
+    const addSum = silhouette.reduce((sum, entry) => sum + entry.toAddCount, 0);
+    if (addSum !== plan.toAdd.length) {
+      violations.push(
+        `${context}: silhouette toAddCount sum ${addSum} !== plan.toAdd.length ${plan.toAdd.length}`,
+      );
+    }
+    const removeSum = silhouette.reduce(
+      (sum, entry) => sum + entry.toRemoveCount,
+      0,
+    );
+    if (removeSum !== plan.toRemoveIds.length) {
+      violations.push(
+        `${context}: silhouette toRemoveCount sum ${removeSum} !== plan.toRemoveIds.length ${plan.toRemoveIds.length}`,
+      );
+    }
+    const silhouetteProtectedSum = silhouette.reduce(
+      (sum, entry) => sum + entry.protectedSurplusCount,
+      0,
+    );
+    const poolProtectedSum = pools.reduce(
+      (sum, pool) => sum + pool.protectedSurplusCount,
+      0,
+    );
+    if (
+      silhouetteProtectedSum + poolProtectedSum !==
+      plan.protectedSurplusCount
+    ) {
+      violations.push(
+        `${context}: protected sums ${silhouetteProtectedSum} + ${poolProtectedSum} !== plan.protectedSurplusCount ${plan.protectedSurplusCount}`,
+      );
+    }
+
+    return violations;
+  }
+
+  it("scenario A — add-only growth: breakdown mirrors business-casual adds", () => {
+    const officeRoutine: StarterRoutine = {
+      ...CASUAL_ROUTINE,
+      coverage: { ...CASUAL_ROUTINE.coverage, "business-casual": "3-5-days" },
+    };
+    const seeded = buildStarterCapsule("mid-cool", CASUAL_ROUTINE);
+    const plan = planRoutineSync(seeded, "mid-cool", officeRoutine);
+
+    expect(plan.toRemoveIds).toEqual([]);
+    expect(plan.protectedSurplusCount).toBe(0);
+    expect(plan.poolBreakdown).toEqual([]);
+
+    const addCounts = new Map<GarmentType, number>();
+    for (const item of plan.toAdd) {
+      addCounts.set(
+        item.garmentType,
+        (addCounts.get(item.garmentType) ?? 0) + 1,
+      );
+    }
+    expect(Object.fromEntries(addCounts)).toEqual({
+      chinos: 1,
+      trousers: 2,
+      "dress-shoes": 2,
+      ocbd: 2,
+      polo: 1,
+      blazer: 1,
+    });
+
+    // Every added silhouette carries an entry whose toAddCount matches its
+    // add count, in GARMENT_TYPES declaration order, on the fixed branch.
+    expect(plan.silhouetteBreakdown.map((entry) => entry.garmentType)).toEqual([
+      "chinos",
+      "trousers",
+      "dress-shoes",
+      "ocbd",
+      "polo",
+      "blazer",
+    ]);
+    for (const entry of plan.silhouetteBreakdown) {
+      expect(entry.poolId).toBeNull();
+      const added = plan.toAdd.filter(
+        (item) => item.garmentType === entry.garmentType,
+      );
+      expect(entry.toAddCount).toBe(added.length);
+      expect(added.length).toBeGreaterThan(0);
+      // No removals or protected surplus here, so the ledger closes exactly.
+      expect(entry.existingCount + entry.toAddCount - entry.toRemoveCount).toBe(
+        entry.targetCount,
+      );
+    }
+
+    expect(
+      collectBreakdownViolations(plan, "scenario A", officeRoutine, "menswear"),
+    ).toEqual([]);
+  });
+
+  it("scenario B — remove-only Need trims: breakdown mirrors lean-routine removals", () => {
+    const leanDemand = computeScheduleDemand(LEAN_ROUTINE, "menswear");
+    expect(leanDemand.poolTotals).toEqual({
+      knitwear: 0,
+      "cold-casual-tops": 1,
+      "lounge-bottoms": 0,
+    });
+
+    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const plan = planRoutineSync(seeded, "mid-cool", LEAN_ROUTINE);
+
+    expect(plan.toAdd).toEqual([]);
+    expect(plan.protectedSurplusCount).toBe(0);
+
+    const removedCounts = new Map<GarmentType, number>();
+    for (const item of seeded) {
+      if (plan.toRemoveIds.includes(item.id)) {
+        removedCounts.set(
+          item.garmentType,
+          (removedCounts.get(item.garmentType) ?? 0) + 1,
+        );
+      }
+    }
+    expect(Object.fromEntries(removedCounts)).toEqual({
+      jeans: 2,
+      chinos: 1,
+      trousers: 1,
+      shorts: 2,
+      sneakers: 1,
+      boots: 1,
+      loafers: 1,
+      "dress-shoes": 1,
+      "crewneck-tee": 2,
+      henley: 1,
+      ocbd: 1,
+      flannel: 2,
+      "short-sleeve-shirt": 2,
+      polo: 1,
+      sweater: 1,
+      "quarter-zip": 1,
+      overshirt: 1,
+      blazer: 1,
+      belt: 1,
+    });
+
+    for (const [garmentType, count] of removedCounts) {
+      const entry = plan.silhouetteBreakdown.find(
+        (candidate) => candidate.garmentType === garmentType,
+      );
+      expect(entry, `${garmentType} missing a silhouette entry`).toBeDefined();
+      expect(entry?.toRemoveCount).toBe(count);
+    }
+
+    // Entries exist only where a current piece or a demand target exists.
+    for (const entry of plan.silhouetteBreakdown) {
+      expect(entry.existingCount === 0 && entry.targetCount === 0).toBe(false);
+    }
+
+    // Pool entries: knitwear trims to 0, cold-casual-tops trims to 1, both
+    // fully climate-eligible in four-season, in active-pool order.
+    expect(plan.poolBreakdown.map((pool) => pool.poolId)).toEqual([
+      "knitwear",
+      "cold-casual-tops",
+    ]);
+    const knitwearPool = plan.poolBreakdown[0];
+    expect(knitwearPool?.targetCount).toBe(0);
+    expect(knitwearPool?.toAddCount).toBe(0);
+    expect(knitwearPool?.toRemoveCount).toBe(2);
+    expect(knitwearPool?.protectedSurplusCount).toBe(0);
+    expect(knitwearPool?.memberLabels).toEqual([
+      "Sweater",
+      "Cardigan",
+      "Quarter-Zip",
+    ]);
+    const coldCasualTopsPool = plan.poolBreakdown[1];
+    expect(coldCasualTopsPool?.targetCount).toBe(1);
+    expect(coldCasualTopsPool?.toAddCount).toBe(0);
+    expect(coldCasualTopsPool?.toRemoveCount).toBe(1);
+    expect(coldCasualTopsPool?.memberLabels).toEqual([
+      "Long-Sleeve Tee",
+      "Henley",
+    ]);
+
+    expect(
+      collectBreakdownViolations(plan, "scenario B", LEAN_ROUTINE, "menswear"),
+    ).toEqual([]);
+  });
+
+  it("scenario C — protected-only: surplus is reported per silhouette without status alteration", () => {
+    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const allOwned = seeded.map((item) => ({
+      ...item,
+      status: "Owned" as const,
+    }));
+    const plan = planRoutineSync(allOwned, "mid-cool", LEAN_ROUTINE);
+
+    expect(plan.toAdd).toHaveLength(0);
+    expect(plan.toRemoveIds).toHaveLength(0);
+    expect(plan.protectedSurplusCount).toBe(24);
+
+    for (const entry of plan.silhouetteBreakdown) {
+      expect(entry.toAddCount).toBe(0);
+      expect(entry.toRemoveCount).toBe(0);
+      expect(entry.protectedSurplusCount).toBeGreaterThan(0);
+      // No framing beyond the contract's count fields: the breakdown never
+      // carries status-alteration data.
+      expect(Object.keys(entry).sort()).toEqual([
+        "existingCount",
+        "garmentType",
+        "label",
+        "poolId",
+        "protectedSurplusCount",
+        "targetCount",
+        "toAddCount",
+        "toRemoveCount",
+      ]);
+    }
+    for (const pool of plan.poolBreakdown) {
+      expect(pool.toAddCount).toBe(0);
+      expect(pool.toRemoveCount).toBe(0);
+      expect(pool.protectedSurplusCount).toBeGreaterThan(0);
+    }
+
+    expect(
+      collectBreakdownViolations(plan, "scenario C", LEAN_ROUTINE, "menswear"),
+    ).toEqual([]);
+  });
+
+  it("scenario D — locked Owned knitwear sibling: no sweater entry, pool carries the sibling add", () => {
+    const demand = computeScheduleDemand(OFFICE_BIZ_ROUTINE, "menswear");
+    expect(demand.poolTotals.knitwear).toBe(2);
+    expect(demand.poolTotals["cold-casual-tops"]).toBe(2);
+
+    const ownedSweater: WardrobeItem = {
+      id: "locked-sweater-burgundy",
+      title: "Burgundy Sweater",
+      category: GARMENT_CATEGORY_BY_TYPE.sweater,
+      garmentType: "sweater",
+      colorName: "Burgundy",
+      colorHex: "#6B2737",
+      season: "Cold",
+      status: "Owned",
+      notes: "",
+    };
+    const plan = planRoutineSync(
+      [ownedSweater],
+      "light-cool",
+      OFFICE_BIZ_ROUTINE,
+      "rich",
+      undefined,
+      "menswear",
+    );
+
+    expect(plan.toRemoveIds).toEqual([]);
+    expect(plan.protectedSurplusCount).toBe(0);
+
+    // The locked sweater fills its knitwear slot: no add and no silhouette
+    // entry may claim a sweater delta.
+    expect(plan.toAdd.some((item) => item.garmentType === "sweater")).toBe(
+      false,
+    );
+    expect(
+      plan.silhouetteBreakdown.find((entry) => entry.garmentType === "sweater"),
+    ).toBeUndefined();
+
+    const addedQuarterZips = plan.toAdd.filter(
+      (item) => item.garmentType === "quarter-zip",
+    );
+    expect(addedQuarterZips).toHaveLength(1);
+    const quarterZipEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "quarter-zip",
+    );
+    expect(quarterZipEntry?.toAddCount).toBe(1);
+    expect(quarterZipEntry?.poolId).toBe("knitwear");
+
+    const addedKnits = plan.toAdd.filter((item) =>
+      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+    );
+    const knitwearPool = plan.poolBreakdown.find(
+      (pool) => pool.poolId === "knitwear",
+    );
+    expect(knitwearPool).toBeDefined();
+    expect(knitwearPool?.toAddCount).toBe(addedKnits.length);
+    expect(knitwearPool?.targetCount).toBe(2);
+    expect(knitwearPool?.memberLabels).toEqual([
+      "Sweater",
+      "Quarter-Zip",
+      "Cardigan",
+    ]);
+
+    expect(
+      collectBreakdownViolations(
+        plan,
+        "scenario D",
+        OFFICE_BIZ_ROUTINE,
+        "menswear",
+      ),
+    ).toEqual([]);
+  });
+
+  it("scenario E — zero-demand pool: ineligible members stay pool-tagged with per-type deltas", () => {
+    const demand = computeScheduleDemand(
+      NEUTRAL_LOUNGE_NEVER_ROUTINE,
+      "gender-neutral",
+    );
+    expect(demand.poolTotals).toEqual({
+      knitwear: 1,
+      "cold-casual-tops": 0,
+      "lounge-bottoms": 0,
+    });
+
+    const leggingsItem: WardrobeItem = {
+      id: "neutral-leggings-1",
+      title: "Charcoal Leggings",
+      category: GARMENT_CATEGORY_BY_TYPE.leggings,
+      garmentType: "leggings",
+      colorName: "Charcoal",
+      colorHex: "#3E4A52",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+    const joggersItem: WardrobeItem = {
+      id: "neutral-joggers-1",
+      title: "Taupe Joggers",
+      category: GARMENT_CATEGORY_BY_TYPE.joggers,
+      garmentType: "joggers",
+      colorName: "Taupe",
+      colorHex: "#8B7D6B",
+      season: "Year-Round",
+      status: "Owned",
+      notes: "",
+    };
+    const plan = planRoutineSync(
+      [leggingsItem, joggersItem],
+      "mid-cool",
+      NEUTRAL_LOUNGE_NEVER_ROUTINE,
+      DEFAULT_COLOR_APPETITE,
+      undefined,
+      "gender-neutral",
+    );
+
+    expect(plan.toRemoveIds).toEqual([leggingsItem.id]);
+
+    // The Need leggings is trimmed per-type; the Owned joggers is protected
+    // per-type; both stay tagged to their (ineligible) lounge-bottoms pool.
+    const leggingsEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "leggings",
+    );
+    expect(leggingsEntry, "leggings missing a silhouette entry").toBeDefined();
+    expect(leggingsEntry?.toRemoveCount).toBe(1);
+    expect(leggingsEntry?.protectedSurplusCount).toBe(0);
+    expect(leggingsEntry?.poolId).toBe("lounge-bottoms");
+    const joggersEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "joggers",
+    );
+    expect(joggersEntry, "joggers missing a silhouette entry").toBeDefined();
+    expect(joggersEntry?.toRemoveCount).toBe(0);
+    expect(joggersEntry?.protectedSurplusCount).toBe(1);
+    expect(joggersEntry?.poolId).toBe("lounge-bottoms");
+
+    // The zero-demand lounge-bottoms pool yields no pool entry while the
+    // knitwear pool grows by one sweater.
+    expect(
+      plan.poolBreakdown.find((pool) => pool.poolId === "lounge-bottoms"),
+    ).toBeUndefined();
+    const addedSweaters = plan.toAdd.filter(
+      (item) => item.garmentType === "sweater",
+    );
+    expect(addedSweaters).toHaveLength(1);
+    const knitwearPool = plan.poolBreakdown.find(
+      (pool) => pool.poolId === "knitwear",
+    );
+    expect(knitwearPool).toBeDefined();
+    expect(knitwearPool?.toAddCount).toBe(1);
+    expect(knitwearPool?.toRemoveCount).toBe(0);
+    expect(knitwearPool?.protectedSurplusCount).toBe(0);
+    expect(knitwearPool?.memberLabels).toEqual(["Sweater", "Cardigan"]);
+    const sweaterEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "sweater",
+    );
+    expect(sweaterEntry?.toAddCount).toBe(1);
+    expect(sweaterEntry?.poolId).toBe("knitwear");
+
+    expect(
+      collectBreakdownViolations(
+        plan,
+        "scenario E",
+        NEUTRAL_LOUNGE_NEVER_ROUTINE,
+        "gender-neutral",
+      ),
+    ).toEqual([]);
+  });
+
+  it("scenario F — exact-match wardrobe yields empty breakdowns", () => {
+    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const plan = planRoutineSync(
+      seeded,
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      DEFAULT_COLOR_APPETITE,
+      undefined,
+      "menswear",
+    );
+
+    expect(plan.toAdd).toEqual([]);
+    expect(plan.toRemoveIds).toEqual([]);
+    expect(plan.protectedSurplusCount).toBe(0);
+    expect(plan.silhouetteBreakdown).toEqual([]);
+    expect(plan.poolBreakdown).toEqual([]);
+
+    expect(
+      collectBreakdownViolations(
+        plan,
+        "scenario F",
+        DEFAULT_STARTER_ROUTINE,
+        "menswear",
+      ),
+    ).toEqual([]);
+  });
+
+  it("scenario G — aggregate reconciliation sweep across palettes, tracks, and routines", () => {
+    const sweepPalettes = ["mid-cool", "light-warm"] as const;
+    const sweepRoutines = [DEFAULT_STARTER_ROUTINE, LEAN_ROUTINE];
+
+    const violations: string[] = [];
+    for (const paletteId of sweepPalettes) {
+      for (const track of WARDROBE_TRACKS) {
+        const seeded = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          DEFAULT_COLOR_APPETITE,
+          undefined,
+          track,
+        );
+        for (const routine of sweepRoutines) {
+          const plan = planRoutineSync(
+            seeded,
+            paletteId,
+            routine,
+            DEFAULT_COLOR_APPETITE,
+            undefined,
+            track,
+          );
+          violations.push(
+            ...collectBreakdownViolations(
+              plan,
+              `${paletteId}/${track}`,
+              routine,
+              track,
+            ),
+          );
+        }
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

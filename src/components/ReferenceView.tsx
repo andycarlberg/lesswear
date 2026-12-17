@@ -50,6 +50,8 @@ import {
   hasActiveRoutineTier,
   PALETTES,
   planRoutineSync,
+  type RoutineSyncPoolBreakdown,
+  type RoutineSyncSilhouetteBreakdown,
   recommendPalette,
   resolvePalette,
 } from "@/lib/seeding";
@@ -195,6 +197,57 @@ function formatCoverageGapCopy(
   return `${names.slice(0, -1).join(", ")} and ${last} are in your palette but not your wardrobe.`;
 }
 
+/**
+ * Neutral count-only delta parts for a sync-breakdown row (issue #21).
+ * `surplusSuffix` distinguishes silhouette copy from the pool-scoped variant.
+ */
+function formatSyncDeltaParts(
+  toAddCount: number,
+  toRemoveCount: number,
+  protectedSurplusCount: number,
+  surplusSuffix: string,
+): readonly string[] {
+  const parts: string[] = [];
+  if (toAddCount > 0) {
+    parts.push(`adds ${toAddCount}`);
+  }
+  if (toRemoveCount > 0) {
+    parts.push(`removes ${toRemoveCount} unbought`);
+  }
+  if (protectedSurplusCount > 0) {
+    const noun = protectedSurplusCount === 1 ? "piece" : "pieces";
+    const verb = protectedSurplusCount === 1 ? "stays" : "stay";
+    parts.push(
+      `${protectedSurplusCount} extra Owned or Upgrade ${noun} ${verb}${surplusSuffix}`,
+    );
+  }
+  return parts;
+}
+
+function formatSilhouetteDeltaCopy(
+  entry: RoutineSyncSilhouetteBreakdown,
+): string {
+  return formatSyncDeltaParts(
+    entry.toAddCount,
+    entry.toRemoveCount,
+    entry.protectedSurplusCount,
+    "",
+  ).join(" · ");
+}
+
+function formatPoolDeltaCopy(pool: RoutineSyncPoolBreakdown): string {
+  return [
+    "interchangeable pool",
+    `target ${pool.targetCount}`,
+    ...formatSyncDeltaParts(
+      pool.toAddCount,
+      pool.toRemoveCount,
+      pool.protectedSurplusCount,
+      " in this pool",
+    ),
+  ].join(" · ");
+}
+
 export function ReferenceView({
   state,
   onUpdateProfile,
@@ -248,6 +301,7 @@ export function ReferenceView({
   const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
   const [seedDriftOpen, setSeedDriftOpen] = useState(false);
   const [seedDriftDialogOpen, setSeedDriftDialogOpen] = useState(false);
+  const [syncBreakdownOpen, setSyncBreakdownOpen] = useState(false);
   const [offPaletteStatusFilter, setOffPaletteStatusFilter] = useState<
     "All" | ItemStatus
   >("All");
@@ -378,6 +432,9 @@ export function ReferenceView({
     syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
   const isSyncReady = hasSyncChanges && canSyncRoutine;
+  const hasSyncBreakdown =
+    canSyncRoutine && (hasSyncChanges || syncPlan.protectedSurplusCount > 0);
+  const syncBreakdownPanelId = `${fieldIdPrefix}-sync-breakdown-panel`;
 
   const seedDriftPlan = useMemo(
     () =>
@@ -1651,6 +1708,72 @@ export function ReferenceView({
             <span>Sync roadmap to routine</span>
           </button>
         </div>
+
+        {hasSyncBreakdown ? (
+          <div className="mt-3 rounded-lg border border-hairline bg-canvas/60">
+            <button
+              type="button"
+              aria-expanded={syncBreakdownOpen}
+              aria-controls={syncBreakdownPanelId}
+              onClick={() => setSyncBreakdownOpen((prev) => !prev)}
+              className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-muted/50 sm:px-4"
+            >
+              <span className="min-w-0 text-xs font-medium text-ink">
+                See the exact pieces
+              </span>
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-medium text-ink-muted">
+                <span>{syncBreakdownOpen ? "Hide" : "Review"}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-4 w-4 transition-transform",
+                    syncBreakdownOpen && "rotate-180",
+                  )}
+                  aria-hidden="true"
+                />
+              </span>
+            </button>
+
+            {syncBreakdownOpen ? (
+              <div
+                id={syncBreakdownPanelId}
+                className="border-t border-hairline px-3.5 py-3 sm:px-4"
+              >
+                <ul className="space-y-2">
+                  {syncPlan.silhouetteBreakdown.map((entry) => (
+                    <li
+                      key={entry.garmentType}
+                      className="rounded-lg border border-hairline bg-surface px-3 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="text-sm font-medium text-ink">
+                          {entry.label}
+                        </span>
+                        <span className="text-xs text-ink-muted">
+                          {formatSilhouetteDeltaCopy(entry)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                  {syncPlan.poolBreakdown.map((pool) => (
+                    <li
+                      key={pool.poolId}
+                      className="rounded-lg border border-hairline bg-surface px-3 py-2.5"
+                    >
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="text-sm font-medium text-ink">
+                          {pool.memberLabels.join(" · ")}
+                        </span>
+                        <span className="text-xs text-ink-muted">
+                          {formatPoolDeltaCopy(pool)}
+                        </span>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <div className="mt-5">
           <RoutineSelector
