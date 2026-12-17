@@ -535,7 +535,7 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Crewneck Sweatshirt",
     notes:
-      "Mid-to-heavyweight loopback French terry or fleece crewneck sweatshirt with clean ribbed collar and cuffs that layers smoothly under coats, jackets, and blazers without hood bulk.",
+      "Mid-to-heavyweight loopback French terry or fleece crewneck sweatshirt with clean ribbed collar and cuffs that layers smoothly under coats and jackets without hood bulk.",
   },
   {
     slotKey: "layers-sweater",
