@@ -1845,8 +1845,9 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("caps vivid statement items at <= 2 total, 0 on Bottoms, and <= 1 on Base Tops while preserving category variety", () => {
-    for (const paletteId of PALETTE_IDS) {
+  it.each(PALETTE_IDS)(
+    "caps vivid statement items at <= 2 total, 0 on Bottoms, and <= 1 on Base Tops for %s",
+    (paletteId) => {
       for (const colorAppetite of COLOR_APPETITES) {
         for (const harmony of PALETTE_HARMONIES) {
           const tuning = { vibrancy: "vivid" as const, harmony };
@@ -1880,8 +1881,10 @@ describe("schedule-driven starter sizing", () => {
           }
         }
       }
-    }
+    },
+  );
 
+  it("preserves category variety and distinct vivid swatches in vivid mode", () => {
     const wfhCasual: StarterRoutine = {
       coverage: {
         lounge: "7-10-days",
