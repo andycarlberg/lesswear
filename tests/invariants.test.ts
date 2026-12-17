@@ -717,7 +717,8 @@ describe("domain invariants", () => {
       "wine",
       "pink-rose",
       "purple",
-      "teal-green",
+      "green",
+      "teal",
       "blue",
       "earth",
       "citrus",
@@ -1192,6 +1193,76 @@ describe("domain invariants", () => {
             `STARTER_TEMPLATES_BY_TRACK[${track}]: missing template for track-eligible garmentType "${garmentType}"`,
           );
         }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps swatch-hex fixtures in tests/color.test.ts registered and synced with SWATCH_CATALOG (#102 reflect)", () => {
+    // #102 retuned six catalog hexes and the duplicated Emerald fixture in
+    // tests/color.test.ts had to be synced by hand. The sync is
+    // silent-if-missed: the pure conversion helpers accept any well-formed
+    // hex, so a stale literal keeps passing while the fixture silently
+    // detaches from the swatch it names. Every catalog-swatch hex literal
+    // used as a fixture in tests/color.test.ts must be registered below —
+    // a catalog retune fails here until the literal is synced. Non-swatch
+    // hexes (pure conversion inputs like #000000 and derived smoked-lens
+    // outputs) are exempt by design.
+    const colorTestSwatchHexFixtures = {
+      "Dark Brown": "#4A372D",
+      Tan: "#946D46",
+      Black: "#1C1E21",
+      Sand: "#CFC0A6",
+      Charcoal: "#363B40",
+      Navy: "#1E2A3A",
+      "Soft White": "#EFEDE8",
+      Taupe: "#83766B",
+      Burgundy: "#6B3442",
+      Emerald: "#1D7A54",
+      Espresso: "#3B261D",
+    } as const;
+
+    const catalogHexByName = new Map<string, string>();
+    for (const swatch of SWATCH_CATALOG_LIST) {
+      catalogHexByName.set(swatch.name, swatch.hex);
+    }
+
+    const colorTestSource = readFileSync(
+      join(ROOT_DIR, "tests", "color.test.ts"),
+      "utf8",
+    );
+    const violations: string[] = [];
+
+    for (const [name, hex] of Object.entries(colorTestSwatchHexFixtures)) {
+      const catalogHex = catalogHexByName.get(name);
+      if (catalogHex !== hex) {
+        violations.push(
+          `tests/color.test.ts fixture "${name}" pins ${hex} but SWATCH_CATALOG has ${catalogHex ?? "no swatch of that name"} — sync the literal after a retune`,
+        );
+      }
+      if (!colorTestSource.includes(hex)) {
+        violations.push(
+          `tests/color.test.ts no longer uses the registered ${name} hex ${hex} — update this registry`,
+        );
+      }
+    }
+
+    // Completeness: a catalog-swatch hex literal added to tests/color.test.ts
+    // without a registry entry above fails loudly instead of silently
+    // detaching from the catalog on the next retune.
+    const catalogHexes = new Set<string>(
+      SWATCH_CATALOG_LIST.map((swatch) => swatch.hex.toUpperCase()),
+    );
+    const registeredHexes = new Set<string>(
+      Object.values(colorTestSwatchHexFixtures).map((hex) => hex.toUpperCase()),
+    );
+    for (const match of colorTestSource.matchAll(/#[0-9A-Fa-f]{6}\b/g)) {
+      const hex = match[0].toUpperCase();
+      if (catalogHexes.has(hex) && !registeredHexes.has(hex)) {
+        violations.push(
+          `tests/color.test.ts uses catalog swatch hex ${hex} without a colorTestSwatchHexFixtures registry entry`,
+        );
       }
     }
 

@@ -222,7 +222,7 @@ export const SWATCH_CATALOG = {
   },
   "forest-green": {
     name: "Forest Green",
-    hex: "#2F4938",
+    hex: "#314A2E",
     temperature: "warm",
     value: "dark",
     chroma: "balanced",
@@ -243,14 +243,14 @@ export const SWATCH_CATALOG = {
   },
   emerald: {
     name: "Emerald",
-    hex: "#295C46",
+    hex: "#1D7A54",
     temperature: "cool",
     value: "dark",
     chroma: "clear",
   },
   "royal-blue": {
     name: "Royal Blue",
-    hex: "#2D5182",
+    hex: "#2440A6",
     temperature: "cool",
     value: "dark",
     chroma: "clear",
@@ -383,7 +383,7 @@ export const SWATCH_CATALOG = {
   },
   cobalt: {
     name: "Cobalt",
-    hex: "#2B4C8C",
+    hex: "#1A6AD4",
     temperature: "cool",
     value: "mid",
     chroma: "clear",
@@ -397,7 +397,7 @@ export const SWATCH_CATALOG = {
   },
   violet: {
     name: "Violet",
-    hex: "#5B3E7A",
+    hex: "#6942A8",
     temperature: "cool",
     value: "dark",
     chroma: "clear",
@@ -467,7 +467,7 @@ export const SWATCH_CATALOG = {
   },
   "warm-aqua": {
     name: "Warm Aqua",
-    hex: "#AED6CF",
+    hex: "#84CFC4",
     temperature: "warm",
     value: "light",
     chroma: "balanced",

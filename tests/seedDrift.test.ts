@@ -123,8 +123,11 @@ function suggestionTuples(plan: {
 }
 
 const CANONICAL_EXPECTED: [string, string, string][] = [
-  ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Plum"],
+  ["starter-light-cool-base-tops-crewneck-tee-3", "Dusty Teal", "Plum"],
   ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
+  // #101: teal flannels demote to niche; the regenerated target seeds the
+  // flannel #2 slot with Light Gray instead of Dusty Teal.
+  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Light Gray"],
   [
     "starter-light-cool-base-tops-short-sleeve-shirt",
     "Dusty Blue",
@@ -137,7 +140,7 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
 ];
 
 describe("planSeedDrift", () => {
-  it("surfaces the canonical pre/post-audit drift as exactly 7 actionable suggestions", () => {
+  it("surfaces the canonical pre/post-audit drift as exactly 8 actionable suggestions", () => {
     const wardrobe = buildCanonicalWardrobe();
     const plan = planSeedDrift({
       items: wardrobe,
@@ -148,7 +151,7 @@ describe("planSeedDrift", () => {
     });
 
     expect(suggestionTuples(plan)).toEqual(CANONICAL_EXPECTED);
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
     expect(plan.suggestions.every((row) => row.informational === false)).toBe(
       true,
     );
@@ -233,7 +236,7 @@ describe("planSeedDrift", () => {
       track: TRACK,
     });
 
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
     const sweaterRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "sweater",
     );
@@ -246,7 +249,7 @@ describe("planSeedDrift", () => {
     const [nonInformationalCount] = [
       plan.suggestions.filter((row) => row.informational === false).length,
     ];
-    expect(nonInformationalCount).toBe(6);
+    expect(nonInformationalCount).toBe(7);
   });
 
   it("never suggests or shows colorEdited Need surplus holders", () => {
@@ -264,7 +267,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(6);
+    expect(plan.suggestions).toHaveLength(7);
     // The regenerated target also seeds Burgundy on flannel #1 (untouched
     // by the canonical recolors), so the deficit stays represented and never
     // surfaces as a coverage gap here — gap-surfacing for a globally absent
@@ -275,9 +278,9 @@ describe("planSeedDrift", () => {
   });
 
   it("never assigns the same absorber to two deficit colors", () => {
-    // Target tees hold Plum (#3) and Burgundy (#4) alongside the wardrobe's
-    // other tee colors; collapsing two tee holders onto Dusty Blue creates
-    // two deficits against one surplus color with two units — each unit must
+    // Target tees hold Plum and Slate Blue alongside the wardrobe's other
+    // tee colors; collapsing two tee holders onto Dusty Blue creates two
+    // deficits against one surplus color with two units — each unit must
     // pair with a distinct absorber so RECOLOR_ITEMS' by-id map stays
     // consistent with the preview.
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
@@ -301,11 +304,11 @@ describe("planSeedDrift", () => {
     const teeRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "crewneck-tee",
     );
-    expect(teeRows).toHaveLength(3);
+    expect(teeRows).toHaveLength(2);
     const teeIds = teeRows.map((row) => row.item.id);
     expect(new Set(teeIds).size).toBe(teeIds.length);
     expect(new Set(teeRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Plum", "Slate Blue", "Taupe"]),
+      new Set(["Plum", "Slate Blue"]),
     );
   });
 
@@ -327,7 +330,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(6);
+    expect(plan.suggestions).toHaveLength(7);
     // The kept color still contributes to composition; the regenerated
     // target also seeds Burgundy on flannel #1, so the deficit stays covered
     // by the wardrobe and never surfaces as a coverage gap here.
@@ -357,7 +360,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(6);
+    expect(plan.suggestions).toHaveLength(7);
   });
 
   it("excludes trailing surplus Need items from the baseline", () => {
@@ -408,16 +411,19 @@ describe("planSeedDrift", () => {
       (row) => row.item.garmentType === "flannel",
     );
     // The baseline Burgundy flannel (recolored to Dusty Teal) receives a
-    // Burgundy suggestion, while neither trailing extra flannel produces a row.
+    // Burgundy suggestion, the canonical flannel #2 (also recolored to Dusty
+    // Teal) receives a Light Gray suggestion, while neither trailing extra
+    // flannel produces a row.
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
       [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
+      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Light Gray"],
     ]);
     expect(
       plan.suggestions.some((row) =>
         extraFlannels.some((extra) => extra.id === row.item.id),
       ),
     ).toBe(false);
-    expect(plan.suggestions).toHaveLength(8);
+    expect(plan.suggestions).toHaveLength(9);
   });
 
   it("returns empty coverageGaps when the wardrobe represents every resolved swatch", () => {
@@ -440,7 +446,7 @@ describe("planSeedDrift", () => {
 
     expect(plan.coverageGaps).toEqual([]);
     // The off-routine manual piece satisfies coverage without creating rows.
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
   });
 
   it("returns an empty plan with full coverage gaps for an empty wardrobe", () => {

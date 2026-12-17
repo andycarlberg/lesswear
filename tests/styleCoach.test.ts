@@ -797,14 +797,16 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Sage",
           "crewneck-tee(Y):Taupe",
-          "crewneck-tee(Y):Charcoal",
+          // #101: teal flannels demote to niche; Burgundy takes the freed tee slot.
+          "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Plum",
           "ocbd(Y):Dusty Blue",
           "ocbd(Y):Soft White",
           "ocbd(Y):Plum",
           "flannel(C):Burgundy",
-          "flannel(C):Dusty Teal",
+          // #101: teal flannels demote to niche; Dusty Blue takes the Pass 4A flannel slot.
+          "flannel(C):Dusty Blue",
           "short-sleeve-shirt(W):Light Gray",
           "short-sleeve-shirt(W):Dusty Teal",
           // #92: shortSleeveShirt wears 1.5 -> 1.0 raises warm collared
@@ -867,12 +869,14 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Dusty Blue",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Slate Blue",
-          "crewneck-tee(Y):Charcoal",
+          // #101: teal flannels demote to niche; Taupe takes the freed tee slot.
+          "crewneck-tee(Y):Taupe",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Dusty Blue",
           "ocbd(Y):Soft White",
           "flannel(C):Burgundy",
-          "flannel(C):Dusty Teal",
+          // #101: teal flannels demote to niche; Light Gray takes the freed flannel slot.
+          "flannel(C):Light Gray",
           "short-sleeve-shirt(W):Soft White",
           "short-sleeve-shirt(W):Dusty Teal",
           "polo(W):Sage",
@@ -889,9 +893,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Sage",
+          // #101: teal flannels demote to niche; cascade reshuffles Layers — Light Gray hoodie, Dusty Teal quarter-zip.
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
-          "quarter-zip(C):Light Gray",
+          "quarter-zip(C):Dusty Teal",
           "overshirt(C):Sage",
           "blazer(Y):Slate Blue",
           "jacket(Y):Taupe",
@@ -926,12 +931,15 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           // rotates to Dark Indigo.
           "crewneck-tee(Y):Dark Indigo",
           "long-sleeve-tee(C):Forest Green",
-          "henley(C):Deep Teal",
+          // #101: teal henley drops to common; Burgundy takes the freed henley slot.
+          "henley(C):Burgundy",
           "ocbd(Y):Chambray Blue",
           "ocbd(Y):Cream",
-          "ocbd(Y):Burgundy",
+          // #101: teal flannels demote to niche; the Deep Teal accent moves onto ocbd.
+          "ocbd(Y):Deep Teal",
           "flannel(C):Burgundy",
-          "flannel(C):Deep Teal",
+          // #101: teal flannels demote to niche; Rust takes the freed flannel slot.
+          "flannel(C):Rust",
           "short-sleeve-shirt(W):Chambray Blue",
           "short-sleeve-shirt(W):Rust",
           "short-sleeve-shirt(W):Taupe",
@@ -955,7 +963,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Layers & Outerwear": [
           "hoodie(C):Khaki",
           "sweater(C):Rust",
-          "quarter-zip(C):Burgundy",
+          // #101: the Deep Teal accent moves from the demoted flannel to quarter-zip.
+          "quarter-zip(C):Deep Teal",
           "overshirt(C):Olive",
           "blazer(Y):Dark Indigo",
           "suit(Y):Chocolate Brown",
@@ -1165,18 +1174,22 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           // and swaps the first two ocbd slots.
           "ocbd(Y):Crisp White",
           "ocbd(Y):Light Blue",
-          "ocbd(Y):Light Gray",
-          "ocbd(Y):Pewter",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "ocbd(Y):Royal Blue",
+          "ocbd(Y):Burgundy",
           // #92: the third shirt claims Burgundy, so Emerald backfills
           // flannel #2 and the shirts re-run their rotation.
-          "flannel(C):Royal Blue",
+          "flannel(C):Burgundy",
           "flannel(C):Emerald",
           "short-sleeve-shirt(W):Crisp White",
-          "short-sleeve-shirt(W):Royal Blue",
-          "short-sleeve-shirt(W):Burgundy",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "short-sleeve-shirt(W):Emerald",
+          "short-sleeve-shirt(W):Light Gray",
           "polo(W):Charcoal",
           "polo(W):Emerald",
-          "polo(W):Burgundy",
+          "polo(W):Pewter",
         ],
         Bottoms: [
           "jeans(Y):Navy",
@@ -1194,8 +1207,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
           "hoodie(C):Light Gray",
-          "sweater(C):Emerald",
-          "quarter-zip(C):Royal Blue",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "sweater(C):Royal Blue",
+          "quarter-zip(C):Burgundy",
           "overshirt(C):Slate Blue",
           "blazer(Y):Slate Blue",
           "blazer(Y):Light Gray",
@@ -1313,6 +1328,16 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
     hex: "#4A7577",
     role: "accent",
   };
+  const pineGreenAccent: ColorSwatch = {
+    name: "Pine Green",
+    hex: "#314E43",
+    role: "accent",
+  };
+  const deepTealAccent: ColorSwatch = {
+    name: "Deep Teal",
+    hex: "#245E66",
+    role: "accent",
+  };
   const royalBlueStatement: ColorSwatch = {
     name: "Royal Blue",
     hex: "#2D5FA8",
@@ -1372,12 +1397,40 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       ).toBe("niche");
     });
 
-    it("keeps wine accents canonical on flannel and keeps teal fits off niche", () => {
+    it("keeps wine accents canonical on flannel and demotes teal flannels to niche (#101)", () => {
       expect(evaluateShoppability("flannel", burgundyAccent, 0).tier).toBe(
         "canonical",
       );
-      expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).not.toBe(
+      expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).toBe(
         "niche",
+      );
+    });
+
+    it("splits the teal-green family: green flannels stay off niche while teal flannels demote to niche (#101)", () => {
+      // Green keeps the "common" family fit in the tier table, but the accent
+      // fit table is demotion-only ("common" never demotes the substrate
+      // canonical flannel evaluation), so the evaluator pins canonical —
+      // pinning both realities per the #89 unsatisfiable-pin posture.
+      expect(getAccentHueFitTier("flannel", "Pine Green")).toBe("common");
+      expect(evaluateShoppability("flannel", pineGreenAccent, 0).tier).toBe(
+        "canonical",
+      );
+      // Deep Teal carries the "niche" family fit and demotes.
+      expect(evaluateShoppability("flannel", deepTealAccent, 0).tier).toBe(
+        "niche",
+      );
+      // Short-sleeve shirts and polos stay canonical for both split families.
+      expect(
+        evaluateShoppability("short-sleeve-shirt", dustyTealAccent, 0).tier,
+      ).toBe("canonical");
+      expect(evaluateShoppability("polo", dustyTealAccent, 0).tier).toBe(
+        "canonical",
+      );
+      // Teal henley carries the "common" family fit, but "common" never
+      // demotes the substrate-canonical henley evaluation — both realities pinned.
+      expect(getAccentHueFitTier("henley", "Dusty Teal")).toBe("common");
+      expect(evaluateShoppability("henley", dustyTealAccent, 0).tier).toBe(
+        "canonical",
       );
     });
 

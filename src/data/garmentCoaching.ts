@@ -155,7 +155,8 @@ export type AccentHueFamily =
   | "wine"
   | "pink-rose"
   | "purple"
-  | "teal-green"
+  | "green"
+  | "teal"
   | "blue"
   | "earth"
   | "citrus";
@@ -175,17 +176,17 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
   "Soft Lavender": "purple",
   "Powder Pink": "pink-rose",
   "Hyper Magenta": "pink-rose",
-  "Dusty Teal": "teal-green",
-  "Deep Teal": "teal-green",
-  Teal: "teal-green",
-  Emerald: "teal-green",
-  "Pine Green": "teal-green",
-  "Forest Green": "teal-green",
-  Sage: "teal-green",
-  "Kelly Green": "teal-green",
-  Pistachio: "teal-green",
-  Olive: "teal-green",
-  "Cool Mint": "teal-green",
+  Emerald: "green",
+  "Pine Green": "green",
+  "Forest Green": "green",
+  Sage: "green",
+  "Kelly Green": "green",
+  Pistachio: "green",
+  Olive: "green",
+  "Dusty Teal": "teal",
+  "Deep Teal": "teal",
+  Teal: "teal",
+  "Cool Mint": "teal",
   "Royal Blue": "blue",
   Cobalt: "blue",
   "Slate Blue": "blue",
@@ -210,14 +211,16 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
 
 /**
  * Accent hue-family retail fit tiers per garment type. Flannels are almost
- * always plaids stocked in wine/red, green/teal, and blue families — a solid
- * plum flannel is a rare retail find. Linen camp / short-sleeve shirts skew
- * blue, teal, sage, and earth. Pink pastels and corals are standard
- * warm-weather retail on camp/linen shirts and polos but rare as pink/coral
- * henleys and solid pink/coral flannels, which is why `pink-rose` splits from
- * purple. Plum (and purple generally) stays canonical retail stock on
- * knitwear, tees, and dresses, which is exactly why those types sit outside
- * this table.
+ * always plaids stocked in wine/red, green, teal, and blue families — a solid
+ * plum flannel is a rare retail find. Green shirting (sage/olive/forest
+ * greens) is mainstream flannel retail, while solid teal flannels are rare,
+ * so the green/teal family splits: teal flannel demotes to niche and teal
+ * henley drops to common. Linen camp / short-sleeve shirts skew blue, teal,
+ * sage, and earth. Pink pastels and corals are standard warm-weather retail
+ * on camp/linen shirts and polos but rare as pink/coral henleys and solid
+ * pink/coral flannels, which is why `pink-rose` splits from purple. Plum (and
+ * purple generally) stays canonical retail stock on knitwear, tees, and
+ * dresses, which is exactly why those types sit outside this table.
  */
 export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
   Partial<
@@ -228,14 +231,16 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
     wine: "canonical",
     "pink-rose": "niche",
     purple: "niche",
-    "teal-green": "common",
+    green: "common",
+    teal: "niche",
     blue: "common",
     earth: "common",
     citrus: "niche",
   },
   "short-sleeve-shirt": {
     blue: "canonical",
-    "teal-green": "canonical",
+    green: "canonical",
+    teal: "canonical",
     wine: "common",
     "pink-rose": "common",
     purple: "niche",
@@ -243,7 +248,8 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
     citrus: "common",
   },
   polo: {
-    "teal-green": "canonical",
+    green: "canonical",
+    teal: "canonical",
     blue: "canonical",
     earth: "common",
     citrus: "common",
@@ -252,7 +258,8 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
     purple: "common",
   },
   henley: {
-    "teal-green": "canonical",
+    green: "canonical",
+    teal: "common",
     blue: "canonical",
     earth: "common",
     citrus: "common",
