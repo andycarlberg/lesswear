@@ -14,6 +14,7 @@ import {
   type ColorPalette,
   type ColorSwatch,
   DEFAULT_WARDROBE_TRACK,
+  GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
@@ -28,7 +29,11 @@ import {
 } from "@/types/wardrobe";
 import { resolvePalette } from "./palettes";
 import { computeStarterCounts } from "./pipeline";
-import { computeScheduleDemand, type GarmentPool } from "./scheduleSizing";
+import {
+  computeScheduleDemand,
+  type FunctionalPoolId,
+  type GarmentPool,
+} from "./scheduleSizing";
 import { getSwatchFinishAffinities } from "./shoppability";
 import {
   getActiveCoachPools,
@@ -253,6 +258,33 @@ export interface RoutineSyncPlan {
   readonly toRemoveIds: readonly string[];
   readonly protectedSurplusCount: number;
   readonly nextItems: WardrobeItem[];
+  /** Per-silhouette delta ledger for the pending sync (issue #21). */
+  readonly silhouetteBreakdown: readonly RoutineSyncSilhouetteBreakdown[];
+  /** Per-pool delta ledger over each active pool's eligible members. */
+  readonly poolBreakdown: readonly RoutineSyncPoolBreakdown[];
+}
+
+/** Issue #21: per-silhouette view of the pending routine-sync diff. */
+export interface RoutineSyncSilhouetteBreakdown {
+  readonly garmentType: GarmentType;
+  readonly label: string;
+  readonly poolId: FunctionalPoolId | null;
+  readonly targetCount: number;
+  readonly existingCount: number;
+  readonly toAddCount: number;
+  readonly toRemoveCount: number;
+  readonly protectedSurplusCount: number;
+}
+
+/** Issue #21: per-pool view of the pending routine-sync diff. */
+export interface RoutineSyncPoolBreakdown {
+  readonly poolId: FunctionalPoolId;
+  readonly memberLabels: readonly string[];
+  readonly targetCount: number;
+  readonly existingCount: number;
+  readonly toAddCount: number;
+  readonly toRemoveCount: number;
+  readonly protectedSurplusCount: number;
 }
 
 function isSeasonCompatibleWithClimate(
@@ -336,17 +368,20 @@ export function planRoutineSync(
   const pooledTypes = new Set<GarmentType>(
     garmentPools.flatMap((pool) => pool.types),
   );
-  const poolPartitions = garmentPools.map((pool) =>
-    partitionPoolByClimate(
+  const poolPartitions = garmentPools.map((pool) => ({
+    pool,
+    partition: partitionPoolByClimate(
       pool,
       routine.climate,
       demand.poolTotals[pool.id],
       targetCounts,
       templateByType,
     ),
-  );
+  }));
   const toRemoveIds: string[] = [];
   let protectedSurplusCount = 0;
+  const protectedSurplusByType = new Map<GarmentType, number>();
+  const protectedSurplusByPool = new Map<FunctionalPoolId, number>();
 
   for (const garmentType of GARMENT_TYPES) {
     if (pooledTypes.has(garmentType)) {
@@ -372,10 +407,16 @@ export function planRoutineSync(
         }
       }
       protectedSurplusCount += remainingToRemove;
+      if (remainingToRemove > 0) {
+        protectedSurplusByType.set(
+          garmentType,
+          (protectedSurplusByType.get(garmentType) ?? 0) + remainingToRemove,
+        );
+      }
     }
   }
 
-  for (const partition of poolPartitions) {
+  for (const { pool, partition } of poolPartitions) {
     // Trim climate-ineligible items outside the interchangeable pool so they cannot mask eligible deficits.
     for (const ineligibleType of partition.ineligibleTypes) {
       const existingIneligible = currentItems.filter(
@@ -388,6 +429,10 @@ export function planRoutineSync(
           toRemoveIds.push(candidate.id);
         } else {
           protectedSurplusCount += 1;
+          protectedSurplusByType.set(
+            candidate.garmentType,
+            (protectedSurplusByType.get(candidate.garmentType) ?? 0) + 1,
+          );
         }
       }
     }
@@ -425,7 +470,14 @@ export function planRoutineSync(
           }
         }
       }
+      // The eligible-pool remainder is pool-level, never attributed to member silhouettes.
       protectedSurplusCount += remainingToRemove;
+      if (remainingToRemove > 0) {
+        protectedSurplusByPool.set(
+          pool.id,
+          (protectedSurplusByPool.get(pool.id) ?? 0) + remainingToRemove,
+        );
+      }
     }
   }
 
@@ -490,10 +542,157 @@ export function planRoutineSync(
       buildTemplateItem(pending.template, palette.id, swatch, usedIds),
     );
   }
+  // Surface minted adds in canonical wardrobe order — category
+  // (GARMENT_CATEGORIES), then silhouette (GARMENT_TYPES) — instead of
+  // starter-template file order, which interleaves categories and differs
+  // across tracks. Stable per-type ordering keeps minted id ordinals intact.
+  const categoryRankByType = new Map<GarmentType, number>();
+  for (const garmentType of GARMENT_TYPES) {
+    categoryRankByType.set(
+      garmentType,
+      GARMENT_CATEGORIES.indexOf(GARMENT_CATEGORY_BY_TYPE[garmentType]),
+    );
+  }
+  toAdd.sort((first, second) => {
+    const categoryRank =
+      (categoryRankByType.get(first.garmentType) ?? 0) -
+      (categoryRankByType.get(second.garmentType) ?? 0);
+    if (categoryRank !== 0) {
+      return categoryRank;
+    }
+    return (
+      GARMENT_TYPES.indexOf(first.garmentType) -
+      GARMENT_TYPES.indexOf(second.garmentType)
+    );
+  });
 
   const nextItems = [...survivingItems, ...toAdd];
 
-  return { toAdd, toRemoveIds, protectedSurplusCount, nextItems };
+  // Issue #21 breakdown: instrument the plan's own data, never recompute it.
+  const itemById = new Map(currentItems.map((item) => [item.id, item]));
+  const existingCountByType = new Map<GarmentType, number>();
+  for (const item of currentItems) {
+    existingCountByType.set(
+      item.garmentType,
+      (existingCountByType.get(item.garmentType) ?? 0) + 1,
+    );
+  }
+  const addCountByType = new Map<GarmentType, number>();
+  for (const item of toAdd) {
+    addCountByType.set(
+      item.garmentType,
+      (addCountByType.get(item.garmentType) ?? 0) + 1,
+    );
+  }
+  const removeCountByType = new Map<GarmentType, number>();
+  for (const id of toRemoveIds) {
+    const removed = itemById.get(id);
+    if (removed) {
+      removeCountByType.set(
+        removed.garmentType,
+        (removeCountByType.get(removed.garmentType) ?? 0) + 1,
+      );
+    }
+  }
+  const activePoolIdByType = new Map<GarmentType, FunctionalPoolId>();
+  for (const pool of garmentPools) {
+    for (const poolType of pool.types) {
+      if (!activePoolIdByType.has(poolType)) {
+        activePoolIdByType.set(poolType, pool.id);
+      }
+    }
+  }
+
+  const silhouetteBreakdown: RoutineSyncSilhouetteBreakdown[] = [];
+  for (const garmentType of GARMENT_TYPES) {
+    const toAddCount = addCountByType.get(garmentType) ?? 0;
+    const toRemoveCount = removeCountByType.get(garmentType) ?? 0;
+    const typeProtectedSurplus = protectedSurplusByType.get(garmentType) ?? 0;
+    if (toAddCount + toRemoveCount + typeProtectedSurplus <= 0) {
+      continue;
+    }
+    silhouetteBreakdown.push({
+      garmentType,
+      label: GARMENT_LABEL_BY_TYPE[garmentType],
+      poolId: activePoolIdByType.get(garmentType) ?? null,
+      targetCount: pooledTypes.has(garmentType)
+        ? coachCounts[garmentType]
+        : demand.fixedCounts[garmentType],
+      existingCount: existingCountByType.get(garmentType) ?? 0,
+      toAddCount,
+      toRemoveCount,
+      protectedSurplusCount: typeProtectedSurplus,
+    });
+  }
+
+  const poolBreakdown: RoutineSyncPoolBreakdown[] = [];
+  for (const { pool, partition } of poolPartitions) {
+    if (partition.eligibleTypes.length === 0) {
+      // Zero-demand pool (partitioned fully ineligible): surface an entry only
+      // when the pool trims to empty. Any surviving Owned or Upgrade member
+      // keeps its delta at the silhouette level instead (issue #21 scenario E).
+      let memberProtectedSurplus = 0;
+      let poolToAddCount = 0;
+      let poolToRemoveCount = 0;
+      let poolExistingCount = 0;
+      for (const poolType of pool.types) {
+        memberProtectedSurplus += protectedSurplusByType.get(poolType) ?? 0;
+        poolToAddCount += addCountByType.get(poolType) ?? 0;
+        poolToRemoveCount += removeCountByType.get(poolType) ?? 0;
+        poolExistingCount += existingCountByType.get(poolType) ?? 0;
+      }
+      if (memberProtectedSurplus > 0) {
+        continue;
+      }
+      if (poolToAddCount + poolToRemoveCount <= 0) {
+        continue;
+      }
+      poolBreakdown.push({
+        poolId: pool.id,
+        memberLabels: pool.types.map(
+          (poolType) => GARMENT_LABEL_BY_TYPE[poolType],
+        ),
+        targetCount: demand.poolTotals[pool.id],
+        existingCount: poolExistingCount,
+        toAddCount: poolToAddCount,
+        toRemoveCount: poolToRemoveCount,
+        protectedSurplusCount: 0,
+      });
+      continue;
+    }
+    let poolToAddCount = 0;
+    let poolToRemoveCount = 0;
+    let poolExistingCount = 0;
+    for (const eligibleType of partition.eligibleTypes) {
+      poolToAddCount += addCountByType.get(eligibleType) ?? 0;
+      poolToRemoveCount += removeCountByType.get(eligibleType) ?? 0;
+      poolExistingCount += existingCountByType.get(eligibleType) ?? 0;
+    }
+    const poolProtectedSurplus = protectedSurplusByPool.get(pool.id) ?? 0;
+    if (poolToAddCount + poolToRemoveCount + poolProtectedSurplus <= 0) {
+      continue;
+    }
+    poolBreakdown.push({
+      poolId: pool.id,
+      memberLabels: partition.eligibleTypes.map(
+        (eligibleType) => GARMENT_LABEL_BY_TYPE[eligibleType],
+      ),
+      targetCount: demand.poolTotals[pool.id],
+      existingCount: poolExistingCount,
+      toAddCount: poolToAddCount,
+      toRemoveCount: poolToRemoveCount,
+      protectedSurplusCount: poolProtectedSurplus,
+    });
+  }
+
+  return {
+    toAdd,
+    toRemoveIds,
+    protectedSurplusCount,
+    nextItems,
+    silhouetteBreakdown,
+    poolBreakdown,
+  };
 }
 
 export interface CuratedNeedColorAssignment {

@@ -680,6 +680,63 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     await expectNoA11yViolations(document.body);
   });
 
+  it("passes axe-core in ReferenceView with the expanded sync-breakdown disclosure for pending routine changes", async () => {
+    const defaultState = createDefaultState("mid-warm");
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const pendingRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days" as const,
+      },
+    };
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items: buildStarterCapsule("mid-warm", initialRoutine),
+      profile: {
+        ...defaultState.profile,
+        starterRoutine: pendingRoutine,
+      },
+    };
+
+    const { container } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+          onSelectItem: vi.fn(),
+          onRecolorItems: vi.fn(),
+        }),
+      ),
+    );
+
+    const disclosureToggle = screen.getByRole("button", {
+      name: /See the exact pieces/i,
+    });
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(disclosureToggle);
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    await expectNoA11yViolations(container);
+  });
+
   it("passes axe-core on the Profile seed-drift disclosure expanded with rows, Keep/Update controls, and bulk AlertDialog", async () => {
     const defaultState = createDefaultState("light-cool");
     const palette = resolvePalette("light-cool", "rich");

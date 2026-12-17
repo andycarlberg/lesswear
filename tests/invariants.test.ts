@@ -6952,6 +6952,466 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     expect(syncButton.className).not.toContain("bg-ink");
   });
 
+  // Shared recipe for the sync-breakdown disclosure tests: the starter capsule
+  // is seeded with a routine whose business-casual tier is Never, mirroring the
+  // first test above, so bumping that tier produces a deterministic pending
+  // sync (adds only, no removals, no protected surplus).
+  const ROUTINE_SEED_TUNING: PaletteMoodTuning = {
+    vibrancy: DEFAULT_PALETTE_VIBRANCY,
+    harmony: DEFAULT_PALETTE_HARMONY,
+  };
+
+  function buildSeededRoutineState(
+    paletteId: PaletteId,
+    routine: StarterRoutine,
+  ): AppState {
+    const baseState = createDefaultState(paletteId);
+    return {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule(paletteId, routine),
+      profile: {
+        ...baseState.profile,
+        starterRoutine: routine,
+      },
+    };
+  }
+
+  it("discloses the exact pending sync silhouettes in a collapsed-by-default panel", () => {
+    const onSyncRoutine = vi.fn();
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const updatedRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days" as const,
+      },
+    };
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+    const pendingState = {
+      ...matchingState,
+      profile: {
+        ...matchingState.profile,
+        starterRoutine: updatedRoutine,
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state: pendingState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine,
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: pendingState }),
+      }),
+    );
+
+    // Resolve the label the same way the view does: plan the sync on identical
+    // inputs and take the first added silhouette's display label.
+    const syncPlan = planRoutineSync(
+      matchingState.items,
+      "mid-warm",
+      updatedRoutine,
+      DEFAULT_COLOR_APPETITE,
+      ROUTINE_SEED_TUNING,
+      DEFAULT_WARDROBE_TRACK,
+    );
+    const firstAdded = syncPlan.toAdd[0];
+    if (!firstAdded) {
+      throw new Error("Expected the bumped routine to have pending adds");
+    }
+    const addedLabel = GARMENT_LABEL_BY_TYPE[firstAdded.garmentType];
+
+    const disclosureToggle = screen.getByRole("button", {
+      name: /See the exact pieces/i,
+    }) as HTMLButtonElement;
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(disclosureToggle.textContent ?? "").toContain("Review");
+    // Structural collapsed check: the controlled panel is unrendered entirely,
+    // so the leakage probe does not depend on text-absence alone.
+    const collapsedPanelId = disclosureToggle.getAttribute("aria-controls");
+    expect(collapsedPanelId).toBeTruthy();
+    expect(document.getElementById(collapsedPanelId ?? "")).toBeNull();
+    expect(screen.queryByText(addedLabel)).toBeNull();
+    expect(container.textContent ?? "").not.toContain(addedLabel);
+
+    fireEvent.click(disclosureToggle);
+
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(disclosureToggle.textContent ?? "").toContain("Hide");
+    expect(disclosureToggle.className).toContain("min-h-11");
+
+    const panelId = disclosureToggle.getAttribute("aria-controls");
+    if (!panelId) {
+      throw new Error("Expected the disclosure toggle to control a panel id");
+    }
+    const panel = document.getElementById(panelId);
+    expect(panel).toBeTruthy();
+    expect(panel?.textContent ?? "").toContain(addedLabel);
+    expect(/\d/.test(panel?.textContent ?? "")).toBe(true);
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const pendingSyncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(pendingSyncButton.disabled).toBe(false);
+    fireEvent.click(pendingSyncButton);
+    expect(onSyncRoutine).toHaveBeenCalledWith(updatedRoutine);
+  });
+
+  it("keeps planRoutineSync toAdd in canonical category and silhouette order (issue #21)", () => {
+    // Load-bearing for the collapsed-leakage probe above: the probe asserts
+    // that toAdd[0]'s label appears nowhere on the page while collapsed, and
+    // starter-template file order would lead with "Chinos", which permanently
+    // occurs in the always-visible menswear track hint ("Chinos, button-downs,
+    // oxfords, suits & ties"). planRoutineSync must therefore surface minted
+    // adds in canonical wardrobe order — GARMENT_CATEGORIES, then
+    // GARMENT_TYPES — and removing that sort is a regression, not a
+    // simplification. Ids, colors, and counts are minted per-slot before the
+    // sort, so only output ordering is pinned here.
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const updatedRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days" as const,
+      },
+    };
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+    const syncPlan = planRoutineSync(
+      matchingState.items,
+      "mid-warm",
+      updatedRoutine,
+      DEFAULT_COLOR_APPETITE,
+      ROUTINE_SEED_TUNING,
+      DEFAULT_WARDROBE_TRACK,
+    );
+    expect(syncPlan.toAdd.length).toBeGreaterThan(0);
+
+    const orderingViolations: string[] = [];
+    let lastCategoryRank = -1;
+    let lastTypeIndex = -1;
+    for (const added of syncPlan.toAdd) {
+      const categoryRank = GARMENT_CATEGORIES.indexOf(
+        GARMENT_CATEGORY_BY_TYPE[added.garmentType],
+      );
+      const typeIndex = GARMENT_TYPES.indexOf(added.garmentType);
+      if (categoryRank < lastCategoryRank) {
+        orderingViolations.push(
+          `'${added.garmentType}' regresses category order after category rank ${lastCategoryRank}`,
+        );
+      } else if (
+        categoryRank === lastCategoryRank &&
+        typeIndex < lastTypeIndex
+      ) {
+        orderingViolations.push(
+          `'${added.garmentType}' regresses silhouette order within category rank ${categoryRank}`,
+        );
+      }
+      lastCategoryRank = categoryRank;
+      lastTypeIndex = typeIndex;
+    }
+    expect(orderingViolations).toEqual([]);
+  });
+
+  it("discloses protected surplus per silhouette even when no sync changes are pending", () => {
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+    const shrunkRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "never",
+      } as const,
+      climate: "four-season" as const,
+    };
+    const protectedState = {
+      ...matchingState,
+      items: matchingState.items.map((item) => ({
+        ...item,
+        status: "Owned" as const,
+      })),
+      profile: {
+        ...matchingState.profile,
+        starterRoutine: shrunkRoutine,
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state: protectedState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: protectedState }),
+      }),
+    );
+
+    const syncPlan = planRoutineSync(
+      protectedState.items,
+      "mid-warm",
+      shrunkRoutine,
+      DEFAULT_COLOR_APPETITE,
+      ROUTINE_SEED_TUNING,
+      DEFAULT_WARDROBE_TRACK,
+    );
+    expect(syncPlan.toAdd.length).toBe(0);
+    expect(syncPlan.toRemoveIds.length).toBe(0);
+    expect(syncPlan.protectedSurplusCount).toBeGreaterThan(0);
+
+    // Pick a guaranteed protected-surplus silhouette the plan must report: a
+    // non-pooled garment type whose Owned count exceeds its fixed target.
+    const demand = computeScheduleDemand(shrunkRoutine, DEFAULT_WARDROBE_TRACK);
+    const pooledTypes = new Set<GarmentType>(
+      getActiveCoachPools(
+        demand,
+        shrunkRoutine,
+        DEFAULT_WARDROBE_TRACK,
+      ).flatMap((pool) => pool.types),
+    );
+    const existingCountByType = new Map<GarmentType, number>();
+    for (const item of protectedState.items) {
+      existingCountByType.set(
+        item.garmentType,
+        (existingCountByType.get(item.garmentType) ?? 0) + 1,
+      );
+    }
+    let protectedSurplusLabel: string | undefined;
+    for (const [garmentType, existingCount] of existingCountByType) {
+      if (
+        !pooledTypes.has(garmentType) &&
+        existingCount > demand.fixedCounts[garmentType]
+      ) {
+        protectedSurplusLabel = GARMENT_LABEL_BY_TYPE[garmentType];
+        break;
+      }
+    }
+    if (!protectedSurplusLabel) {
+      throw new Error(
+        "Expected a protected surplus silhouette outside the active pools",
+      );
+    }
+
+    const disclosureToggle = screen.getByRole("button", {
+      name: /See the exact pieces/i,
+    }) as HTMLButtonElement;
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(disclosureToggle);
+    expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
+
+    const panelId = disclosureToggle.getAttribute("aria-controls");
+    if (!panelId) {
+      throw new Error("Expected the disclosure toggle to control a panel id");
+    }
+    const panel = document.getElementById(panelId);
+    expect(panel).toBeTruthy();
+    expect(panel?.textContent ?? "").toContain(protectedSurplusLabel);
+    expect(/\d/.test(panel?.textContent ?? "")).toBe(true);
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    expect(
+      screen.getByText(/Nothing to change—\d+ extra Owned or Upgrade/),
+    ).toBeTruthy();
+    const syncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(syncButton.disabled).toBe(true);
+  });
+
+  it("omits the sync breakdown disclosure when the wardrobe already matches the routine", () => {
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+
+    render(
+      createElement(ReferenceView, {
+        state: matchingState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: matchingState }),
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /See the exact pieces/i }),
+    ).toBeNull();
+    expect(
+      screen.getByText("Your wardrobe already matches this routine."),
+    ).toBeTruthy();
+  });
+
+  it("omits the sync breakdown disclosure and keeps the guidance copy when every tier is Never", () => {
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+    const allNeverState = {
+      ...matchingState,
+      profile: {
+        ...matchingState.profile,
+        starterRoutine: {
+          coverage: {
+            lounge: "never",
+            everyday: "never",
+            "smart-casual": "never",
+            "business-casual": "never",
+            formal: "never",
+          } as const,
+          climate: "four-season" as const,
+        },
+      },
+    };
+
+    render(
+      createElement(ReferenceView, {
+        state: allNeverState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: allNeverState }),
+      }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /See the exact pieces/i }),
+    ).toBeNull();
+    expect(
+      screen.getByText(/Select at least one active style below/),
+    ).toBeTruthy();
+  });
+
+  it("keeps the sync breakdown disclosure between the sync status row and the routine controls", () => {
+    const initialRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    } as const;
+    const updatedRoutine = {
+      ...initialRoutine,
+      coverage: {
+        ...initialRoutine.coverage,
+        "business-casual": "3-5-days" as const,
+      },
+    };
+    const matchingState = buildSeededRoutineState("mid-warm", initialRoutine);
+    const pendingState = {
+      ...matchingState,
+      profile: {
+        ...matchingState.profile,
+        starterRoutine: updatedRoutine,
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state: pendingState,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: pendingState }),
+      }),
+    );
+
+    const statusRowCopy = screen.getByText(
+      /Owned and Upgrade items stay untouched\./,
+    );
+    const disclosureToggle = screen.getByRole("button", {
+      name: /See the exact pieces/i,
+    });
+    expect(
+      statusRowCopy.compareDocumentPosition(disclosureToggle) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    const routineControlsHeading = screen.getByText(
+      "Days to cover per dress level",
+    );
+    expect(
+      disclosureToggle.compareDocumentPosition(routineControlsHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(disclosureToggle.parentElement?.className ?? "").toContain("mt-3");
+    expect(disclosureToggle.parentElement?.className ?? "").toContain(
+      "border-hairline",
+    );
+    expect(disclosureToggle.parentElement?.className ?? "").toContain(
+      "rounded-lg",
+    );
+
+    // The pre-existing pending-sync assertions of the first test still hold.
+    expect(
+      screen.getByText(/Owned and Upgrade items stay untouched\./),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Your wardrobe already matches this routine."),
+    ).toBeNull();
+    const pendingSyncButton = screen.getByRole("button", {
+      name: "Sync roadmap to routine",
+    }) as HTMLButtonElement;
+    expect(pendingSyncButton.disabled).toBe(false);
+    expect(pendingSyncButton.className).toContain("bg-ink");
+    expect(pendingSyncButton.className).toContain("text-surface");
+    expect(
+      pendingSyncButton.compareDocumentPosition(routineControlsHeading) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
   it("guards Re-seed with danger styling, exact Owned/Upgrade blast radius, inline JSON backup, and acknowledgment checkbox when Owned or Upgrade items exist", () => {
     const baseState = createDefaultState("mid-cool");
     const items = buildStarterCapsule("mid-cool").map((item, index) => {

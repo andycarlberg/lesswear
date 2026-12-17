@@ -9,6 +9,8 @@ export {
   planCuratedNeedColors,
   planRoutineSync,
   type RoutineSyncPlan,
+  type RoutineSyncPoolBreakdown,
+  type RoutineSyncSilhouetteBreakdown,
   resolveGeneratedNotes,
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
