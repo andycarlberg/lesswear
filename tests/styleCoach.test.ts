@@ -1174,18 +1174,22 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           // and swaps the first two ocbd slots.
           "ocbd(Y):Crisp White",
           "ocbd(Y):Light Blue",
-          "ocbd(Y):Light Gray",
-          "ocbd(Y):Pewter",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "ocbd(Y):Royal Blue",
+          "ocbd(Y):Burgundy",
           // #92: the third shirt claims Burgundy, so Emerald backfills
           // flannel #2 and the shirts re-run their rotation.
-          "flannel(C):Royal Blue",
+          "flannel(C):Burgundy",
           "flannel(C):Emerald",
           "short-sleeve-shirt(W):Crisp White",
-          "short-sleeve-shirt(W):Royal Blue",
-          "short-sleeve-shirt(W):Burgundy",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "short-sleeve-shirt(W):Emerald",
+          "short-sleeve-shirt(W):Light Gray",
           "polo(W):Charcoal",
           "polo(W):Emerald",
-          "polo(W):Burgundy",
+          "polo(W):Pewter",
         ],
         Bottoms: [
           "jeans(Y):Navy",
@@ -1203,8 +1207,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
           "hoodie(C):Light Gray",
-          "sweater(C):Emerald",
-          "quarter-zip(C):Royal Blue",
+          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
+          // re-run the crisp-cool rotation.
+          "sweater(C):Royal Blue",
+          "quarter-zip(C):Burgundy",
           "overshirt(C):Slate Blue",
           "blazer(Y):Slate Blue",
           "blazer(Y):Light Gray",

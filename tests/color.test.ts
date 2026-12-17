@@ -104,7 +104,7 @@ describe("hexToOklch", () => {
 
   it("computes higher chroma and valid hue angles for chromatic swatches", () => {
     const burgundy = hexToOklch("#6B3442");
-    const emerald = hexToOklch("#295C46");
+    const emerald = hexToOklch("#1D7A54");
 
     expect(burgundy).not.toBeNull();
     expect(emerald).not.toBeNull();
