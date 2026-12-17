@@ -1380,10 +1380,42 @@ describe("domain invariants", () => {
     }
 
     for (const garmentType of PASS_1_PRIMARY_BOTTOM_TYPES) {
-      if (!pass1Set.has(garmentType)) {
+      const routesSecondaryOrdinals = getFocalMultiplier(garmentType, 1) > 0;
+      if (!pass1Set.has(garmentType) && !pass4BSet.has(garmentType)) {
         violations.push(
-          `PASS_1_PRIMARY_BOTTOM_TYPES: "${garmentType}" missing from PASS_1_ORDERED_TYPES`,
+          `PASS_1_PRIMARY_BOTTOM_TYPES: "${garmentType}" missing from PASS_1_ORDERED_TYPES and PASS_4B_ORDERED_TYPES`,
         );
+      }
+      if (routesSecondaryOrdinals && !pass4BSet.has(garmentType)) {
+        violations.push(
+          `PASS_4B_ORDERED_TYPES: "${garmentType}" has a positive ordinal-1 focal multiplier, so secondary ordinals must route through Pass 4A/4B (#85), not Pass 1B`,
+        );
+      }
+      if (routesSecondaryOrdinals && pass1Set.has(garmentType)) {
+        violations.push(
+          `PASS_1_ORDERED_TYPES: "${garmentType}" has a positive ordinal-1 focal multiplier and must not be allocated in Pass 1B (#85)`,
+        );
+      }
+    }
+    // #85: Pass 1B claims every ordinal of its member types with Pass-1
+    // tiers before the Pass 4A ROI budget runs, so a member carrying any
+    // positive focal multiplier at ordinals >= 1 both bypasses the accent
+    // competition and gets tiered like a utility anchor — the bug class the
+    // removed per-slot work-dress accent hack papered over. Pass 1B is for
+    // non-focal utility anchors; focal secondary ordinals route through
+    // Pass 4A/4B membership instead.
+    for (const garmentType of PASS_1_ORDERED_TYPES) {
+      const multipliers = FOCAL_MULTIPLIER_BY_GARMENT_TYPE[garmentType];
+      if (multipliers === undefined) {
+        continue;
+      }
+      for (let ordinal = 1; ordinal <= multipliers.length; ordinal += 1) {
+        if (getFocalMultiplier(garmentType, ordinal) > 0) {
+          violations.push(
+            `PASS_1_ORDERED_TYPES: "${garmentType}" has a positive focal multiplier at ordinals >= 1, so it must route secondary ordinals through Pass 4A/4B (#85), not Pass 1B`,
+          );
+          break;
+        }
       }
     }
     if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.size === 0) {

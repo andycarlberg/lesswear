@@ -1525,26 +1525,14 @@ export function allocateWardrobeColors(
     allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
   }
 
-  // Pass 1B: remaining bottoms, shoes, belt, watch
+  // Pass 1B: remaining bottoms, shoes, belt, watch. Secondary work-dress
+  // slots (ordinal >= 1) wait for Pass 4A accent competition (#85) and fall
+  // back to Pass 4B neutrals like day-dress.
   for (const garmentType of PASS_1_ORDERED_TYPES) {
     const indices = (indicesByType.get(garmentType) ?? []).filter(
       (idx) => results[idx] === undefined,
     );
-    for (const idx of indices) {
-      const slot = slotsToFill[idx];
-      if (slot === undefined) {
-        continue;
-      }
-      const allowAccents = garmentType === "work-dress" && slot.ordinal >= 1;
-      allocateSlotIndices(
-        ledger,
-        slotsToFill,
-        [idx],
-        allowAccents,
-        true,
-        results,
-      );
-    }
+    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
   }
 
   // Pass 2: Outer shells & tailoring
