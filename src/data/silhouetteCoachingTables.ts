@@ -72,6 +72,7 @@ export const GARMENT_ZONE_BY_TYPE: Readonly<Record<GarmentType, OutfitZone>> = {
 /** Alphabetically sorted unordered zone pairs that can be worn together. */
 export const CO_WEARABLE_ZONE_PAIRS: ReadonlySet<string> = new Set([
   "base-top|bottom",
+  "base-top|one-piece",
   "bottom|knit-mid",
   "bottom|outer-shell",
   "bottom|shirt-jacket",
@@ -79,6 +80,7 @@ export const CO_WEARABLE_ZONE_PAIRS: ReadonlySet<string> = new Set([
   "bottom|footwear",
   "footwear|one-piece",
   "one-piece|outer-shell",
+  "one-piece|shirt-jacket",
   "one-piece|tailored-layer",
   "knit-mid|one-piece",
   "base-top|knit-mid",
@@ -86,6 +88,7 @@ export const CO_WEARABLE_ZONE_PAIRS: ReadonlySet<string> = new Set([
   "base-top|shirt-jacket",
   "base-top|tailored-layer",
   "knit-mid|outer-shell",
+  "knit-mid|shirt-jacket",
   "outer-shell|shirt-jacket",
   "outer-shell|tailored-layer",
   "knit-mid|tailored-layer",
