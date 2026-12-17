@@ -4570,8 +4570,10 @@ describe("palette core slot integrity", () => {
       })[1]?.name,
     ).toBe("Tan");
     expect(leadOf("light-cool", "coat")).toBe("Charcoal");
+    // #91: Sage demoted below the core dark neutrals, so light-cool rich
+    // leads with Slate Blue and Charcoal takes rotation #2.
     expect(leadOf("light-cool", "overshirt", { appetite: "rich" })).toBe(
-      "Sage",
+      "Slate Blue",
     );
     expect(
       getGarmentColorRotation({
@@ -4580,7 +4582,7 @@ describe("palette core slot integrity", () => {
         wardrobeTrack: "menswear",
         colorAppetite: "rich",
       })[1]?.name,
-    ).toBe("Slate Blue");
+    ).toBe("Charcoal");
 
     // No-regression leads — byte-identical except the light-cool coat. Trench
     // leads are pinned as literals (independent of PALETTE_SEEDING_SLOTS) so

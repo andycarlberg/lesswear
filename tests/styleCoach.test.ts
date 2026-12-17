@@ -828,7 +828,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "quarter-zip(C):Dusty Teal",
-          "overshirt(C):Sage",
+          // #91: Sage demoted below the dark neutrals; jacket/coat hold
+          // Slate Blue/Charcoal, so the composite score lands Light Gray.
+          "overshirt(C):Light Gray",
           "blazer(Y):Slate Blue",
           "suit(Y):Charcoal",
           "jacket(Y):Slate Blue",
