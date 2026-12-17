@@ -331,6 +331,8 @@ describe("domain invariants", () => {
     ] as const) {
       expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(formalType)).toBe(false);
     }
+    // #90: jackets are the capsule's primary outer shell — never vivid-eligible
+    expect(VIVID_ELIGIBLE_GARMENT_TYPES.has("jacket")).toBe(false);
   });
 
   it("aligns dress tier options, starter templates, and garment pools cleanly across all 3 wardrobe tracks", () => {

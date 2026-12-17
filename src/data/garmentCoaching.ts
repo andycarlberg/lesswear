@@ -17,7 +17,6 @@ export const VIVID_ELIGIBLE_GARMENT_TYPES: ReadonlySet<GarmentType> = new Set([
   "hoodie",
   "sweater",
   "overshirt",
-  "jacket",
   "sneakers",
   "tote",
   "scarf",
