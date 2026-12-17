@@ -159,3 +159,18 @@ export const ROTATION_SHARES = {
     buttonDownCold: 0.75,
   },
 } as const;
+
+/** Maximum joggers seeded in the menswear starter capsule. */
+export const MAX_MENSWEAR_JOGGERS = 6;
+
+/** Maximum lounge shorts seeded across warm-capable tracks. */
+export const MAX_LOUNGE_SHORTS = 7;
+
+/** Maximum combined pieces seeded in the interchangeable lounge-bottoms pool. */
+export const MAX_LOUNGE_BOTTOM_POOL = 8;
+
+/** Nominal formal days covered per tie in the formal rotation. */
+export const TIE_DAYS_PER_ROTATION = 3;
+
+/** Combined lounge and everyday days threshold for seeding a second pair of sneakers. */
+export const SNEAKER_ROTATION_THRESHOLD_DAYS = 5;

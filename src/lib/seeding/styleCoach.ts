@@ -1,4 +1,5 @@
 import {
+  BRIGHT_POP_CATEGORY_ORDER,
   DARK_BLUE_ANCHOR_NAMES,
   DARK_NEUTRAL_FABRIC_NAMES,
   EARTH_GREEN_TWILL_NAMES,
@@ -6,6 +7,17 @@ import {
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
+  NAVY_TRIAD_TYPES,
+  OXBLOOD_SECONDARY_ALLOWED_TYPES,
+  PASS_1_ORDERED_TYPES,
+  PASS_1_PRIMARY_BOTTOM_TYPES,
+  PASS_2_ORDERED_TYPES,
+  PASS_3_ORDERED_TYPES,
+  PASS_4B_EXEMPT_UTILITY_TOP_TYPES,
+  PASS_4B_ORDERED_TYPES,
+  PASS_5_ACCENT_ELIGIBLE_TYPES,
+  PASS_5_ALWAYS_ACCENT_TYPES,
+  PASS_5_ORDERED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
   SHIRTING_BLUE_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
@@ -17,11 +29,14 @@ import {
 } from "@/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
-  FINISH_ORDER_BY_GARMENT_TYPE,
+  ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   LEATHER_TONE_NAMES,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
-import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
+import {
+  DEFAULT_COLOR_APPETITE,
+  TARGET_ACCENT_RATIO_BY_APPETITE,
+} from "@/data/palettes";
 import {
   COVERAGE_DAYS_BY_TIER,
   type FunctionalPoolId,
@@ -80,26 +95,10 @@ const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
   ),
 );
 
-const OXBLOOD_SECONDARY_ALLOWED_TYPES: ReadonlySet<GarmentType> = new Set([
-  "oxfords",
-  "dress-shoes",
-  "boots",
-  "loafers",
-  "flats",
-  "watch",
-  "belt",
-]);
-
 const FLAGSHIP_OVERCOAT_LEAD_TYPES: ReadonlySet<GarmentType> = new Set([
   "coat",
   "trench-coat",
   "suit",
-]);
-
-const NAVY_TRIAD_TYPES: ReadonlySet<GarmentType> = new Set([
-  "jeans",
-  "blazer",
-  "coat",
 ]);
 
 const LOUNGE_BOTTOM_TYPES: ReadonlySet<GarmentType> = new Set([
@@ -120,15 +119,6 @@ const FORMAL_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
   "scarf",
 ]);
 
-const PASS_1_PRIMARY_BOTTOM_TYPES: readonly GarmentType[] = [
-  "jeans",
-  "chinos",
-  "trousers",
-  "midi-skirt",
-  "work-dress",
-  "shorts",
-];
-
 const CARRY_AND_EVENING_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
   "clutch",
   "crossbody",
@@ -136,118 +126,6 @@ const CARRY_AND_EVENING_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
   "bag",
   "sling",
 ]);
-
-const PASS_1_ORDERED_TYPES: readonly GarmentType[] = [
-  "jeans",
-  "chinos",
-  "trousers",
-  "midi-skirt",
-  "work-dress",
-  "shorts",
-  "leggings",
-  "joggers",
-  "lounge-shorts",
-  "oxfords",
-  "dress-shoes",
-  "boots",
-  "heels",
-  "belt",
-  "watch",
-  "sneakers",
-  "loafers",
-  "flats",
-  "sandals",
-];
-
-const PASS_2_ORDERED_TYPES: readonly GarmentType[] = [
-  "suit",
-  "coat",
-  "trench-coat",
-  "blazer",
-  "jacket",
-];
-
-const PASS_3_ORDERED_TYPES: readonly GarmentType[] = [
-  "dress-shirt",
-  "ocbd",
-  "button-down",
-  "crewneck-tee",
-  "long-sleeve-tee",
-  "tank-top",
-  "blouse",
-  "polo",
-  "short-sleeve-shirt",
-];
-
-const PASS_4B_EXEMPT_UTILITY_TOP_TYPES: ReadonlySet<GarmentType> = new Set([
-  "crewneck-tee",
-  "long-sleeve-tee",
-  "tank-top",
-]);
-
-const PASS_4B_ORDERED_TYPES: readonly GarmentType[] = [
-  "overshirt",
-  "sweater",
-  "cardigan",
-  "quarter-zip",
-  "flannel",
-  "hoodie",
-  "turtleneck",
-  "knit-top",
-  "blouse",
-  "henley",
-  "short-sleeve-shirt",
-  "polo",
-  "ocbd",
-  "button-down",
-  "day-dress",
-  "long-sleeve-tee",
-  "tank-top",
-  "crewneck-tee",
-];
-
-const PASS_5_ORDERED_TYPES: readonly GarmentType[] = [
-  "formal-dress",
-  "tie",
-  "pocket-square",
-  "scarf",
-  "clutch",
-  "crossbody",
-  "tote",
-  "sling",
-  "bag",
-  "sunglasses",
-];
-
-const PASS_5_ACCENT_ELIGIBLE_TYPES: ReadonlySet<GarmentType> = new Set([
-  "tie",
-  "pocket-square",
-  "scarf",
-  "clutch",
-  "crossbody",
-  "formal-dress",
-]);
-
-const PASS_5_ALWAYS_ACCENT_TYPES: ReadonlySet<GarmentType> = new Set([
-  "tie",
-  "formal-dress",
-  "clutch",
-]);
-
-const TARGET_ACCENT_RATIO_BY_APPETITE: Readonly<Record<ColorAppetite, number>> =
-  {
-    minimal: 0.08,
-    balanced: 0.16,
-    rich: 0.24,
-  };
-
-const BRIGHT_POP_CATEGORY_ORDER: readonly Category[] = [
-  "Layers & Outerwear",
-  "Base Tops",
-  "Dresses & One-Pieces",
-  "Shoes",
-  "Accessories",
-];
 
 function normalizeHex(hex: string): string {
   return hex.trim().toUpperCase();
@@ -2224,13 +2102,13 @@ export interface PlanCoachNeedColorAssignment {
 
 function isSneakerFinishEligible(
   colorName: string,
-  finishOrder: readonly MaterialFinish[],
+  eligibleFinishes: ReadonlySet<MaterialFinish>,
 ): boolean {
   if (!isFootwearLeadAllowed(colorName, "sneakers")) {
     return false;
   }
   return getSwatchFinishAffinities(colorName).some((finish) =>
-    finishOrder.includes(finish),
+    eligibleFinishes.has(finish),
   );
 }
 
@@ -2337,23 +2215,23 @@ export function planCoachNeedColors(
       }
     }
 
-    const sneakerFinishOrder =
+    const sneakerEligibleFinishes =
       garmentType === "sneakers"
-        ? FINISH_ORDER_BY_GARMENT_TYPE.sneakers
+        ? ELIGIBLE_FINISHES_BY_GARMENT_TYPE.sneakers
         : undefined;
     const guardReplaced = new Set<string>();
 
     for (const item of group) {
       let chosenSwatch: ColorSwatch | undefined;
 
-      if (garmentType === "sneakers" && sneakerFinishOrder !== undefined) {
+      if (garmentType === "sneakers" && sneakerEligibleFinishes !== undefined) {
         // 1. Unclaimed, unused, finish-eligible in rotation (skipping claims & guardReplaced)
         chosenSwatch = rotation.find(
           (swatch) =>
             !coreBottomClaims.has(swatch.name) &&
             !guardReplaced.has(swatch.name) &&
             (typeColorCounts.get(swatch.name) ?? 0) === 0 &&
-            isSneakerFinishEligible(swatch.name, sneakerFinishOrder) &&
+            isSneakerFinishEligible(swatch.name, sneakerEligibleFinishes) &&
             isSwatchStatementSelectable(
               swatch,
               garmentType,

@@ -100,6 +100,31 @@ export const SOCIAL_TIER_WEIGHT: Readonly<Record<DressTier, number>> = {
   formal: 0.45,
 };
 
+/** Outward focal-piece accent multiplier curve per `(GarmentType, ordinal)` slot. */
+export const FOCAL_MULTIPLIER_BY_GARMENT_TYPE: Readonly<
+  Partial<Record<GarmentType, readonly number[]>>
+> = {
+  sweater: [1.15, 0.88],
+  "knit-top": [1.0, 0.88],
+  flannel: [1.02, 0.9],
+  "short-sleeve-shirt": [0.8, 1.05],
+  "day-dress": [0.95, 1.0],
+  blouse: [0.88, 0.98],
+  cardigan: [0.86, 0.78],
+  henley: [0.92],
+  scarf: [0.95],
+  polo: [0.5, 0.9],
+  "quarter-zip": [0.6, 0.78],
+  turtleneck: [0.45, 0.8],
+  "crewneck-tee": [0, 0, 0.55, 0.74, 0.55],
+  "long-sleeve-tee": [0, 0.65],
+  "tank-top": [0, 0.6],
+  ocbd: [0, 0, 0.48],
+  "button-down": [0, 0, 0.48],
+  hoodie: [0, 0.42],
+  "work-dress": [0, 0.65],
+};
+
 /**
  * Focal garment types whose same-type seeded colors must stay perceptually
  * distinct (mirrors the sweep scope in tests/invariants.test.ts): focal

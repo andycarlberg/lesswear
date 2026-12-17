@@ -7,6 +7,7 @@ import {
 } from "@/data/scheduleSizingTables";
 import {
   CO_WEARABLE_ZONE_PAIRS,
+  FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
   GARMENT_ZONE_BY_TYPE,
 } from "@/data/silhouetteCoachingTables";
 import type {
@@ -57,47 +58,12 @@ export function areZonesCoWearable(
 
 /** Returns the outward focal-piece accent multiplier for a `(GarmentType, ordinal)` slot. */
 export function getFocalMultiplier(type: GarmentType, ordinal: number): number {
-  switch (type) {
-    case "sweater":
-      return ordinal <= 0 ? 1.15 : 0.88;
-    case "knit-top":
-      return ordinal <= 0 ? 1.0 : 0.88;
-    case "flannel":
-      return ordinal <= 0 ? 1.02 : 0.9;
-    case "short-sleeve-shirt":
-      return ordinal <= 0 ? 0.8 : 1.05;
-    case "day-dress":
-      return ordinal <= 0 ? 0.95 : 1.0;
-    case "blouse":
-      return ordinal <= 0 ? 0.88 : 0.98;
-    case "cardigan":
-      return ordinal <= 0 ? 0.86 : 0.78;
-    case "henley":
-      return 0.92;
-    case "scarf":
-      return 0.95;
-    case "polo":
-      return ordinal <= 0 ? 0.5 : 0.9;
-    case "quarter-zip":
-      return ordinal <= 0 ? 0.6 : 0.78;
-    case "turtleneck":
-      return ordinal <= 0 ? 0.45 : 0.8;
-    case "crewneck-tee":
-      return ordinal >= 2 ? (ordinal === 3 ? 0.74 : 0.55) : 0;
-    case "long-sleeve-tee":
-      return ordinal >= 1 ? 0.65 : 0;
-    case "tank-top":
-      return ordinal >= 1 ? 0.6 : 0;
-    case "ocbd":
-    case "button-down":
-      return ordinal >= 2 ? 0.48 : 0;
-    case "hoodie":
-      return ordinal >= 1 ? 0.42 : 0;
-    case "work-dress":
-      return ordinal >= 1 ? 0.65 : 0;
-    default:
-      return 0;
+  const multipliers = FOCAL_MULTIPLIER_BY_GARMENT_TYPE[type];
+  if (multipliers === undefined || multipliers.length === 0) {
+    return 0;
   }
+  const clampedIndex = Math.max(0, Math.min(ordinal, multipliers.length - 1));
+  return multipliers[clampedIndex] ?? 0;
 }
 
 /**

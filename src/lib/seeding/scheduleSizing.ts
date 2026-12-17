@@ -5,8 +5,13 @@ import {
   type FunctionalScheduleDemand,
   GARMENT_POOLS_BY_TRACK,
   type GarmentPool,
+  MAX_LOUNGE_BOTTOM_POOL,
+  MAX_LOUNGE_SHORTS,
+  MAX_MENSWEAR_JOGGERS,
   POOL_CATEGORY_BY_ID,
   ROTATION_SHARES,
+  SNEAKER_ROTATION_THRESHOLD_DAYS,
+  TIE_DAYS_PER_ROTATION,
   WEARS_PER_WASH,
 } from "@/data/scheduleSizingTables";
 import {
@@ -29,12 +34,6 @@ export function getGarmentPools(
 ): readonly GarmentPool[] {
   return GARMENT_POOLS_BY_TRACK[track];
 }
-
-const MAX_MENSWEAR_JOGGERS = 6;
-const MAX_LOUNGE_SHORTS = 7;
-const MAX_LOUNGE_BOTTOM_POOL = 8;
-const TIE_DAYS_PER_ROTATION = 3;
-const SNEAKER_ROTATION_THRESHOLD_DAYS = 5;
 
 function isActive(coverage: TierCoverage): boolean {
   return coverage !== "never";

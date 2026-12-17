@@ -24,6 +24,7 @@ import {
   ACCENT_HUE_FAMILY_BY_NAME,
   ACCENT_HUE_FIT_TIER_BY_TYPE,
   type AccentHueFamily,
+  BRIGHT_POP_CATEGORY_ORDER,
   CASUAL_EARTH_SUEDE_NAMES,
   CASUAL_EARTH_NAMES as COACH_CASUAL_EARTH_NAMES,
   PASTEL_SWATCH_NAMES as COACH_PASTEL_SWATCH_NAMES,
@@ -38,6 +39,17 @@ import {
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
+  NAVY_TRIAD_TYPES,
+  OXBLOOD_SECONDARY_ALLOWED_TYPES,
+  PASS_1_ORDERED_TYPES,
+  PASS_1_PRIMARY_BOTTOM_TYPES,
+  PASS_2_ORDERED_TYPES,
+  PASS_3_ORDERED_TYPES,
+  PASS_4B_EXEMPT_UTILITY_TOP_TYPES,
+  PASS_4B_ORDERED_TYPES,
+  PASS_5_ACCENT_ELIGIBLE_TYPES,
+  PASS_5_ALWAYS_ACCENT_TYPES,
+  PASS_5_ORDERED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
   SHIRTING_BLUE_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
@@ -47,8 +59,8 @@ import {
 } from "../src/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
+  ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
-  FINISH_ORDER_BY_GARMENT_TYPE,
   FOOTWEAR_FIRST_FORBIDDEN_NAMES as MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES,
   LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES,
   type MaterialFinish,
@@ -60,6 +72,7 @@ import {
   DEFAULT_PALETTE_ID,
   PALETTE_DEFINITIONS,
   PALETTE_DEFINITIONS_BY_ID,
+  TARGET_ACCENT_RATIO_BY_APPETITE,
 } from "../src/data/palettes";
 import {
   CLIMATE_OPTION_BY_VALUE,
@@ -70,10 +83,16 @@ import {
 } from "../src/data/routineOptions";
 import {
   GARMENT_POOLS_BY_TRACK,
+  MAX_LOUNGE_BOTTOM_POOL,
+  MAX_LOUNGE_SHORTS,
+  MAX_MENSWEAR_JOGGERS,
   POOL_CATEGORY_BY_ID,
+  SNEAKER_ROTATION_THRESHOLD_DAYS,
+  TIE_DAYS_PER_ROTATION,
 } from "../src/data/scheduleSizingTables";
 import {
   CO_WEARABLE_ZONE_PAIRS,
+  FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
   GARMENT_ZONE_BY_TYPE,
   type OutfitZone,
   SIBLING_DISTINCTNESS_EXEMPT_TYPES,
@@ -141,6 +160,7 @@ import {
   getAccentHueFitTier,
   getActiveCoachPools,
   getEligibleSwatchesForGarment,
+  getFocalMultiplier,
   getGarmentColorRotation,
   getGarmentPoolId,
   getGarmentPools,
@@ -816,39 +836,36 @@ describe("domain invariants", () => {
     expect(CORE_BOTTOM_GARMENT_TYPES).toEqual(new Set(CORE_BOTTOM_TYPES));
 
     // garmentMaterials finish tables & shoppability lookup alignment
-    const finishOrderKeys = Object.keys(FINISH_ORDER_BY_GARMENT_TYPE).sort();
+    const eligibleFinishKeys = Object.keys(
+      ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
+    ).sort();
     const expectedFootwearKeys = [...FOOTWEAR_TYPES].sort();
     if (
-      finishOrderKeys.length !== expectedFootwearKeys.length ||
-      finishOrderKeys.some((key, idx) => key !== expectedFootwearKeys[idx])
+      eligibleFinishKeys.length !== expectedFootwearKeys.length ||
+      eligibleFinishKeys.some((key, idx) => key !== expectedFootwearKeys[idx])
     ) {
       violations.push(
-        `FINISH_ORDER_BY_GARMENT_TYPE: key set [${finishOrderKeys.join(", ")}] does not match FOOTWEAR_TYPES [${expectedFootwearKeys.join(", ")}]`,
+        `ELIGIBLE_FINISHES_BY_GARMENT_TYPE: key set [${eligibleFinishKeys.join(", ")}] does not match FOOTWEAR_TYPES [${expectedFootwearKeys.join(", ")}]`,
       );
     }
-    for (const [garmentType, finishOrder] of Object.entries(
-      FINISH_ORDER_BY_GARMENT_TYPE,
+    for (const [garmentType, eligibleFinishes] of Object.entries(
+      ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
     )) {
       if (!validGarmentTypes.has(garmentType)) {
         violations.push(
-          `FINISH_ORDER_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
+          `ELIGIBLE_FINISHES_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
         );
       }
-      if (!finishOrder || finishOrder.length === 0) {
+      if (!eligibleFinishes || eligibleFinishes.size === 0) {
         violations.push(
-          `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
+          `ELIGIBLE_FINISHES_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
         );
         continue;
       }
-      if (new Set(finishOrder).size !== finishOrder.length) {
-        violations.push(
-          `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: contains duplicate finishes`,
-        );
-      }
-      for (const finish of finishOrder) {
+      for (const finish of eligibleFinishes) {
         if (!validMaterialFinishes.has(finish)) {
           violations.push(
-            `FINISH_ORDER_BY_GARMENT_TYPE[${garmentType}]: invalid finish ${finish}`,
+            `ELIGIBLE_FINISHES_BY_GARMENT_TYPE[${garmentType}]: invalid finish ${finish}`,
           );
         }
       }
@@ -967,7 +984,7 @@ describe("domain invariants", () => {
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
-  it("validates Stage 4 purified data tables (palettes, starterCapsule) against PALETTE_IDS, SWATCH_CATALOG, WARDROBE_TRACKS, GARMENT_TRACKS_BY_TYPE, and FINISH_ORDER_BY_GARMENT_TYPE (#78)", () => {
+  it("validates Stage 4 purified data tables (palettes, starterCapsule) against PALETTE_IDS, SWATCH_CATALOG, WARDROBE_TRACKS, GARMENT_TRACKS_BY_TYPE, and ELIGIBLE_FINISHES_BY_GARMENT_TYPE (#78)", () => {
     const violations: string[] = [];
 
     expect(PALETTE_DEFINITIONS.length).toBe(8);
@@ -1123,10 +1140,11 @@ describe("domain invariants", () => {
         seenGarmentTypes.add(template.garmentType);
 
         if (template.notesByFinish) {
-          const validFinishes: readonly string[] =
-            FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType] ?? [];
+          const validFinishes: ReadonlySet<string> =
+            ELIGIBLE_FINISHES_BY_GARMENT_TYPE[template.garmentType] ??
+            new Set();
           for (const finish of Object.keys(template.notesByFinish)) {
-            if (!validFinishes.includes(finish)) {
+            if (!validFinishes.has(finish)) {
               violations.push(
                 `STARTER_TEMPLATES_BY_TRACK[${track}][${template.slotKey}].notesByFinish: invalid finish "${finish}" for garmentType "${template.garmentType}"`,
               );
@@ -1143,6 +1161,319 @@ describe("domain invariants", () => {
           violations.push(
             `STARTER_TEMPLATES_BY_TRACK[${track}]: missing template for track-eligible garmentType "${garmentType}"`,
           );
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("validates Issue #84 extracted policy tables, pass partitioning, finish-note completeness, and focal-multiplier clamping (#84 reflect)", () => {
+    const violations: string[] = [];
+    const validGarmentTypes = new Set<string>(GARMENT_TYPES);
+    const validCategories = new Set<string>(GARMENT_CATEGORIES);
+
+    // 1. scheduleSizingTables scalar caps & thresholds: positive integers, consistent pool bounds, zero dead exports.
+    const sizingScalars = {
+      MAX_MENSWEAR_JOGGERS,
+      MAX_LOUNGE_SHORTS,
+      MAX_LOUNGE_BOTTOM_POOL,
+      TIE_DAYS_PER_ROTATION,
+      SNEAKER_ROTATION_THRESHOLD_DAYS,
+    } as const;
+    for (const [name, value] of Object.entries(sizingScalars)) {
+      if (!Number.isInteger(value) || value <= 0) {
+        violations.push(
+          `scheduleSizingTables.${name}: must be a positive integer, got ${value}`,
+        );
+      }
+    }
+    if (MAX_LOUNGE_BOTTOM_POOL < MAX_LOUNGE_SHORTS) {
+      violations.push(
+        `scheduleSizingTables: MAX_LOUNGE_BOTTOM_POOL (${MAX_LOUNGE_BOTTOM_POOL}) < MAX_LOUNGE_SHORTS (${MAX_LOUNGE_SHORTS})`,
+      );
+    }
+    const sizingTablesSource = readFileSync(
+      join(SRC_DIR, "data", "scheduleSizingTables.ts"),
+      "utf8",
+    );
+    const sizingLogicSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "scheduleSizing.ts"),
+      "utf8",
+    )
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "");
+    for (const match of sizingTablesSource.matchAll(
+      /^export const ([A-Z0-9_]+)\s*=\s*\d+;/gm,
+    )) {
+      const exportName = match[1];
+      if (
+        exportName &&
+        !new RegExp(`\\b${exportName}\\b`).test(sizingLogicSource)
+      ) {
+        violations.push(
+          `scheduleSizingTables.${exportName}: exported scalar constant is unused in scheduleSizing.ts`,
+        );
+      }
+    }
+
+    // 2. FOCAL_MULTIPLIER_BY_GARMENT_TYPE & getFocalMultiplier clamping contract.
+    for (const [garmentType, multipliers] of Object.entries(
+      FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
+    )) {
+      if (!validGarmentTypes.has(garmentType)) {
+        violations.push(
+          `FOCAL_MULTIPLIER_BY_GARMENT_TYPE: unknown garment type "${garmentType}"`,
+        );
+        continue;
+      }
+      if (!multipliers || multipliers.length === 0) {
+        violations.push(
+          `FOCAL_MULTIPLIER_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
+        );
+        continue;
+      }
+      let hasPositive = false;
+      for (const multiplier of multipliers) {
+        if (!Number.isFinite(multiplier) || multiplier < 0) {
+          violations.push(
+            `FOCAL_MULTIPLIER_BY_GARMENT_TYPE[${garmentType}]: multiplier must be finite >= 0, got ${multiplier}`,
+          );
+        }
+        if (multiplier > 0) {
+          hasPositive = true;
+        }
+      }
+      if (!hasPositive) {
+        violations.push(
+          `FOCAL_MULTIPLIER_BY_GARMENT_TYPE[${garmentType}]: dead all-zero entry`,
+        );
+      }
+    }
+    for (const garmentType of GARMENT_TYPES) {
+      const multipliers = FOCAL_MULTIPLIER_BY_GARMENT_TYPE[garmentType];
+      if (multipliers === undefined) {
+        if (
+          getFocalMultiplier(garmentType, 0) !== 0 ||
+          getFocalMultiplier(garmentType, 2) !== 0
+        ) {
+          violations.push(
+            `getFocalMultiplier(${garmentType}): unmapped type must return 0`,
+          );
+        }
+        continue;
+      }
+      if (getFocalMultiplier(garmentType, -1) !== multipliers[0]) {
+        violations.push(
+          `getFocalMultiplier(${garmentType}, -1): failed to clamp negative ordinal to index 0`,
+        );
+      }
+      for (let i = 0; i < multipliers.length; i += 1) {
+        if (getFocalMultiplier(garmentType, i) !== multipliers[i]) {
+          violations.push(
+            `getFocalMultiplier(${garmentType}, ${i}): mismatch against FOCAL_MULTIPLIER_BY_GARMENT_TYPE`,
+          );
+        }
+      }
+      const tail = multipliers[multipliers.length - 1];
+      if (getFocalMultiplier(garmentType, multipliers.length + 5) !== tail) {
+        violations.push(
+          `getFocalMultiplier(${garmentType}, ${multipliers.length + 5}): failed to clamp high ordinal to tail`,
+        );
+      }
+    }
+
+    // 3. TARGET_ACCENT_RATIO_BY_APPETITE coverage, bounds, and monotonicity.
+    expect(Object.keys(TARGET_ACCENT_RATIO_BY_APPETITE).sort()).toEqual(
+      [...COLOR_APPETITES].sort(),
+    );
+    for (const appetite of COLOR_APPETITES) {
+      const ratio = TARGET_ACCENT_RATIO_BY_APPETITE[appetite];
+      if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) {
+        violations.push(
+          `TARGET_ACCENT_RATIO_BY_APPETITE[${appetite}]: must be strictly inside (0, 1), got ${ratio}`,
+        );
+      }
+    }
+    if (
+      !(
+        TARGET_ACCENT_RATIO_BY_APPETITE.minimal <
+          TARGET_ACCENT_RATIO_BY_APPETITE.balanced &&
+        TARGET_ACCENT_RATIO_BY_APPETITE.balanced <
+          TARGET_ACCENT_RATIO_BY_APPETITE.rich
+      )
+    ) {
+      violations.push(
+        "TARGET_ACCENT_RATIO_BY_APPETITE: must increase strictly minimal < balanced < rich",
+      );
+    }
+
+    // 4. garmentCoaching 5-pass partition completeness & sub-table consistency.
+    const orderedPassLists: readonly (readonly [
+      string,
+      readonly GarmentType[],
+    ])[] = [
+      ["PASS_1_PRIMARY_BOTTOM_TYPES", PASS_1_PRIMARY_BOTTOM_TYPES],
+      ["PASS_1_ORDERED_TYPES", PASS_1_ORDERED_TYPES],
+      ["PASS_2_ORDERED_TYPES", PASS_2_ORDERED_TYPES],
+      ["PASS_3_ORDERED_TYPES", PASS_3_ORDERED_TYPES],
+      ["PASS_4B_ORDERED_TYPES", PASS_4B_ORDERED_TYPES],
+      ["PASS_5_ORDERED_TYPES", PASS_5_ORDERED_TYPES],
+    ];
+    for (const [listName, list] of orderedPassLists) {
+      if (list.length === 0) {
+        violations.push(`${listName}: must not be empty`);
+      }
+      if (new Set(list).size !== list.length) {
+        violations.push(`${listName}: contains duplicate garment types`);
+      }
+      for (const garmentType of list) {
+        if (!validGarmentTypes.has(garmentType)) {
+          violations.push(`${listName}: unknown garment type "${garmentType}"`);
+        }
+      }
+    }
+
+    const pass1Set = new Set<GarmentType>(PASS_1_ORDERED_TYPES);
+    const pass2Set = new Set<GarmentType>(PASS_2_ORDERED_TYPES);
+    const pass3Set = new Set<GarmentType>(PASS_3_ORDERED_TYPES);
+    const pass4BSet = new Set<GarmentType>(PASS_4B_ORDERED_TYPES);
+    const pass3And4BSet = new Set<GarmentType>([
+      ...PASS_3_ORDERED_TYPES,
+      ...PASS_4B_ORDERED_TYPES,
+    ]);
+    const pass5Set = new Set<GarmentType>(PASS_5_ORDERED_TYPES);
+
+    const stageGroups: readonly (readonly [
+      string,
+      ReadonlySet<GarmentType>,
+    ])[] = [
+      ["PASS_1", pass1Set],
+      ["PASS_2", pass2Set],
+      ["PASS_3_OR_4B", pass3And4BSet],
+      ["PASS_5", pass5Set],
+    ];
+    const coveredPassTypes = new Set<GarmentType>();
+    for (const [groupName, groupSet] of stageGroups) {
+      for (const garmentType of groupSet) {
+        if (coveredPassTypes.has(garmentType)) {
+          violations.push(
+            `styleCoach pass partition: "${garmentType}" appears in ${groupName} and an earlier disjoint pass`,
+          );
+        }
+        coveredPassTypes.add(garmentType);
+      }
+    }
+    for (const garmentType of GARMENT_TYPES) {
+      if (!coveredPassTypes.has(garmentType)) {
+        violations.push(
+          `styleCoach pass partition: "${garmentType}" omitted from PASS_1..5_ORDERED_TYPES`,
+        );
+      }
+    }
+
+    for (const garmentType of PASS_1_PRIMARY_BOTTOM_TYPES) {
+      if (!pass1Set.has(garmentType)) {
+        violations.push(
+          `PASS_1_PRIMARY_BOTTOM_TYPES: "${garmentType}" missing from PASS_1_ORDERED_TYPES`,
+        );
+      }
+    }
+    if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.size === 0) {
+      violations.push("PASS_4B_EXEMPT_UTILITY_TOP_TYPES: must not be empty");
+    }
+    for (const garmentType of PASS_4B_EXEMPT_UTILITY_TOP_TYPES) {
+      if (!pass3Set.has(garmentType) || !pass4BSet.has(garmentType)) {
+        violations.push(
+          `PASS_4B_EXEMPT_UTILITY_TOP_TYPES: "${garmentType}" must be in both PASS_3_ORDERED_TYPES and PASS_4B_ORDERED_TYPES`,
+        );
+      }
+    }
+    if (PASS_5_ACCENT_ELIGIBLE_TYPES.size === 0) {
+      violations.push("PASS_5_ACCENT_ELIGIBLE_TYPES: must not be empty");
+    }
+    for (const garmentType of PASS_5_ACCENT_ELIGIBLE_TYPES) {
+      if (!pass5Set.has(garmentType)) {
+        violations.push(
+          `PASS_5_ACCENT_ELIGIBLE_TYPES: "${garmentType}" missing from PASS_5_ORDERED_TYPES`,
+        );
+      }
+    }
+    if (PASS_5_ALWAYS_ACCENT_TYPES.size === 0) {
+      violations.push("PASS_5_ALWAYS_ACCENT_TYPES: must not be empty");
+    }
+    for (const garmentType of PASS_5_ALWAYS_ACCENT_TYPES) {
+      if (!PASS_5_ACCENT_ELIGIBLE_TYPES.has(garmentType)) {
+        violations.push(
+          `PASS_5_ALWAYS_ACCENT_TYPES: "${garmentType}" is dead unless also in PASS_5_ACCENT_ELIGIBLE_TYPES`,
+        );
+      }
+    }
+    for (const [setName, set] of [
+      ["OXBLOOD_SECONDARY_ALLOWED_TYPES", OXBLOOD_SECONDARY_ALLOWED_TYPES],
+      ["NAVY_TRIAD_TYPES", NAVY_TRIAD_TYPES],
+    ] as const) {
+      if (set.size === 0) {
+        violations.push(`${setName}: must not be empty`);
+      }
+      for (const garmentType of set) {
+        if (!validGarmentTypes.has(garmentType)) {
+          violations.push(`${setName}: unknown garment type "${garmentType}"`);
+        }
+      }
+    }
+
+    if (
+      new Set(BRIGHT_POP_CATEGORY_ORDER).size !==
+      BRIGHT_POP_CATEGORY_ORDER.length
+    ) {
+      violations.push(
+        "BRIGHT_POP_CATEGORY_ORDER: contains duplicate categories",
+      );
+    }
+    for (const category of BRIGHT_POP_CATEGORY_ORDER) {
+      if (!validCategories.has(category)) {
+        violations.push(
+          `BRIGHT_POP_CATEGORY_ORDER: unknown category "${category}"`,
+        );
+      }
+      if (category === "Bottoms") {
+        violations.push(
+          'BRIGHT_POP_CATEGORY_ORDER: must exclude "Bottoms" (#99 rule)',
+        );
+      }
+    }
+    const expectedBrightPopCategories = GARMENT_CATEGORIES.filter(
+      (category) => category !== "Bottoms",
+    );
+    if (
+      [...BRIGHT_POP_CATEGORY_ORDER].sort().join("|") !==
+      [...expectedBrightPopCategories].sort().join("|")
+    ) {
+      violations.push(
+        "BRIGHT_POP_CATEGORY_ORDER: must cover every non-Bottoms category",
+      );
+    }
+
+    // 5. Bidirectional ELIGIBLE_FINISHES_BY_GARMENT_TYPE -> notesByFinish check:
+    // every non-smooth-leather eligible finish has non-empty template copy.
+    for (const track of WARDROBE_TRACKS) {
+      for (const template of STARTER_TEMPLATES_BY_TRACK[track]) {
+        const eligibleFinishes =
+          ELIGIBLE_FINISHES_BY_GARMENT_TYPE[template.garmentType];
+        if (!eligibleFinishes) {
+          continue;
+        }
+        for (const finish of eligibleFinishes) {
+          if (finish === "smooth-leather") {
+            continue;
+          }
+          const finishCopy = template.notesByFinish?.[finish];
+          if (!finishCopy || finishCopy.trim().length === 0) {
+            violations.push(
+              `STARTER_TEMPLATES_BY_TRACK[${track}][${template.slotKey}].notesByFinish: missing copy for eligible non-leather finish "${finish}"`,
+            );
+          }
         }
       }
     }
@@ -13413,7 +13744,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
           'import { getSwatchFinishAffinities } from "./shoppability";',
           'import { allocateWardrobeColors } from "./styleCoach";',
-          'import { FINISH_ORDER_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
+          'import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
           'import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";',
           'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
           'import { STARTER_TEMPLATES_BY_TRACK } from "@/data/starterCapsule";',
