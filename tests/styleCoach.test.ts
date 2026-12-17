@@ -503,6 +503,9 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(areZonesCoWearable("trousers", "jacket")).toBe(true);
       expect(areZonesCoWearable("quarter-zip", "coat")).toBe(true);
       expect(areZonesCoWearable("jeans", "sweater")).toBe(true);
+      expect(areZonesCoWearable("sweater", "flannel")).toBe(true);
+      expect(areZonesCoWearable("turtleneck", "day-dress")).toBe(true);
+      expect(areZonesCoWearable("day-dress", "overshirt")).toBe(true);
     });
   });
 
@@ -1147,17 +1150,17 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Black",
           "crewneck-tee(Y):Navy",
           "long-sleeve-tee(C):Light Blue",
-          "henley(C):Light Gray",
+          "henley(C):Pewter",
           "ocbd(Y):Light Blue",
           "ocbd(Y):Crisp White",
-          "ocbd(Y):Pewter",
           "ocbd(Y):Light Gray",
+          "ocbd(Y):Pewter",
           "flannel(C):Burgundy",
-          "flannel(C):Emerald",
+          "flannel(C):Royal Blue",
           "short-sleeve-shirt(W):Emerald",
           "short-sleeve-shirt(W):Royal Blue",
           "polo(W):Charcoal",
-          "polo(W):Royal Blue",
+          "polo(W):Emerald",
           "polo(W):Burgundy",
         ],
         Bottoms: [
@@ -1175,7 +1178,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Pewter",
+          "hoodie(C):Light Gray",
           "sweater(C):Emerald",
           "quarter-zip(C):Royal Blue",
           "overshirt(C):Slate Blue",
@@ -1230,7 +1233,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Pewter",
+          "hoodie(C):Charcoal",
           "sweater(C):Electric Blue",
           "quarter-zip(C):Crimson",
           "overshirt(C):Stone",
