@@ -3620,6 +3620,11 @@ const FOCAL_SIBLING_TYPES: ReadonlySet<GarmentType> = new Set([
   "quarter-zip",
   "cardigan",
   "polo",
+  "day-dress",
+  "work-dress",
+  "knit-top",
+  "blouse",
+  "overshirt",
 ]);
 
 /**
