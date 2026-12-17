@@ -23,8 +23,8 @@ import {
   WHITE_SWATCH_NAMES,
 } from "@/data/garmentCoaching";
 import {
+  ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
-  FINISH_ORDER_BY_GARMENT_TYPE,
   FOOTWEAR_FIRST_FORBIDDEN_NAMES,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
@@ -59,7 +59,7 @@ export function isFootwearLeadAllowed(
   }
   return (
     colorName === "Light Gray" &&
-    (FINISH_ORDER_BY_GARMENT_TYPE[garmentType]?.includes("textile") ?? false)
+    (ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType]?.has("textile") ?? false)
   );
 }
 

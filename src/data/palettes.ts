@@ -329,3 +329,11 @@ export const ACCENT_COUNT_BY_APPETITE: Readonly<Record<ColorAppetite, number>> =
     balanced: 2,
     rich: 3,
   };
+
+export const TARGET_ACCENT_RATIO_BY_APPETITE: Readonly<
+  Record<ColorAppetite, number>
+> = {
+  minimal: 0.08,
+  balanced: 0.16,
+  rich: 0.24,
+};

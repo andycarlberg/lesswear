@@ -1,4 +1,4 @@
-import type { GarmentType } from "../types/wardrobe";
+import type { Category, GarmentType } from "../types/wardrobe";
 import { LEATHER_TONE_NAMES } from "./garmentMaterials";
 
 /** Maximum number of vivid statement pieces recommended across a starter capsule. */
@@ -272,3 +272,131 @@ export const SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE = 0.08;
 
 /** Scored penalty per near-duplicate same-type focal sibling pair. */
 export const SIBLING_NEAR_DUPLICATE_PENALTY = 1.5;
+
+export const OXBLOOD_SECONDARY_ALLOWED_TYPES: ReadonlySet<GarmentType> =
+  new Set([
+    "oxfords",
+    "dress-shoes",
+    "boots",
+    "loafers",
+    "flats",
+    "watch",
+    "belt",
+  ]);
+
+export const NAVY_TRIAD_TYPES: ReadonlySet<GarmentType> = new Set([
+  "jeans",
+  "blazer",
+  "coat",
+]);
+
+export const PASS_1_PRIMARY_BOTTOM_TYPES: readonly GarmentType[] = [
+  "jeans",
+  "chinos",
+  "trousers",
+  "midi-skirt",
+  "work-dress",
+  "shorts",
+];
+
+export const PASS_1_ORDERED_TYPES: readonly GarmentType[] = [
+  "jeans",
+  "chinos",
+  "trousers",
+  "midi-skirt",
+  "work-dress",
+  "shorts",
+  "leggings",
+  "joggers",
+  "lounge-shorts",
+  "oxfords",
+  "dress-shoes",
+  "boots",
+  "heels",
+  "belt",
+  "watch",
+  "sneakers",
+  "loafers",
+  "flats",
+  "sandals",
+];
+
+export const PASS_2_ORDERED_TYPES: readonly GarmentType[] = [
+  "suit",
+  "coat",
+  "trench-coat",
+  "blazer",
+  "jacket",
+];
+
+export const PASS_3_ORDERED_TYPES: readonly GarmentType[] = [
+  "dress-shirt",
+  "ocbd",
+  "button-down",
+  "crewneck-tee",
+  "long-sleeve-tee",
+  "tank-top",
+  "blouse",
+  "polo",
+  "short-sleeve-shirt",
+];
+
+export const PASS_4B_EXEMPT_UTILITY_TOP_TYPES: ReadonlySet<GarmentType> =
+  new Set(["crewneck-tee", "long-sleeve-tee", "tank-top"]);
+
+export const PASS_4B_ORDERED_TYPES: readonly GarmentType[] = [
+  "overshirt",
+  "sweater",
+  "cardigan",
+  "quarter-zip",
+  "flannel",
+  "hoodie",
+  "turtleneck",
+  "knit-top",
+  "blouse",
+  "henley",
+  "short-sleeve-shirt",
+  "polo",
+  "ocbd",
+  "button-down",
+  "day-dress",
+  "long-sleeve-tee",
+  "tank-top",
+  "crewneck-tee",
+];
+
+export const PASS_5_ORDERED_TYPES: readonly GarmentType[] = [
+  "formal-dress",
+  "tie",
+  "pocket-square",
+  "scarf",
+  "clutch",
+  "crossbody",
+  "tote",
+  "sling",
+  "bag",
+  "sunglasses",
+];
+
+export const PASS_5_ACCENT_ELIGIBLE_TYPES: ReadonlySet<GarmentType> = new Set([
+  "tie",
+  "pocket-square",
+  "scarf",
+  "clutch",
+  "crossbody",
+  "formal-dress",
+]);
+
+export const PASS_5_ALWAYS_ACCENT_TYPES: ReadonlySet<GarmentType> = new Set([
+  "tie",
+  "formal-dress",
+  "clutch",
+]);
+
+export const BRIGHT_POP_CATEGORY_ORDER: readonly Category[] = [
+  "Layers & Outerwear",
+  "Base Tops",
+  "Dresses & One-Pieces",
+  "Shoes",
+  "Accessories",
+];

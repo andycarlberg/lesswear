@@ -59,25 +59,26 @@ export const FINISH_AFFINITY_BY_SWATCH_NAME: Readonly<
 };
 
 /**
- * Footwear-only finish preference per garment type; the first entry leads
- * #1 resolution (suede-first steering) and every entry defines finish
- * compatibility for the collision guard. Types without an entry (belts,
- * watches, sunglasses, and all non-footwear templates) keep today's
- * resolution byte-for-byte. There is deliberately NO formality ordering
- * here: smooth-leather shoes legitimately share the palette's primary
- * leather lead (issue #66 pillar 3).
+ * Defines finish eligibility per footwear type (used for `notesByFinish`
+ * resolution, sneaker finish-eligibility checks, and Light Gray
+ * textile-footwear gating), while #1 retail/suede-first scoring lives in
+ * `evaluateFootwearShoppability` (`src/lib/seeding/shoppability.ts`). Types
+ * without an entry (belts, watches, sunglasses, and all non-footwear
+ * templates) keep today's resolution byte-for-byte. There is deliberately NO
+ * formality ordering here: smooth-leather shoes legitimately share the
+ * palette's primary leather lead (issue #66 pillar 3).
  */
-export const FINISH_ORDER_BY_GARMENT_TYPE: Readonly<
-  Partial<Record<GarmentType, readonly MaterialFinish[]>>
+export const ELIGIBLE_FINISHES_BY_GARMENT_TYPE: Readonly<
+  Partial<Record<GarmentType, ReadonlySet<MaterialFinish>>>
 > = {
-  sneakers: ["textile", "suede", "smooth-leather"],
-  loafers: ["suede", "smooth-leather"],
-  flats: ["suede", "smooth-leather"],
-  sandals: ["suede", "smooth-leather"],
-  boots: ["smooth-leather"],
-  "dress-shoes": ["smooth-leather"],
-  oxfords: ["smooth-leather"],
-  heels: ["smooth-leather"],
+  sneakers: new Set<MaterialFinish>(["textile", "suede", "smooth-leather"]),
+  loafers: new Set<MaterialFinish>(["suede", "smooth-leather"]),
+  flats: new Set<MaterialFinish>(["suede", "smooth-leather"]),
+  sandals: new Set<MaterialFinish>(["suede", "smooth-leather"]),
+  boots: new Set<MaterialFinish>(["smooth-leather"]),
+  "dress-shoes": new Set<MaterialFinish>(["smooth-leather"]),
+  oxfords: new Set<MaterialFinish>(["smooth-leather"]),
+  heels: new Set<MaterialFinish>(["smooth-leather"]),
 };
 
 /**

@@ -1,4 +1,4 @@
-import { FINISH_ORDER_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
+import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
@@ -118,7 +118,7 @@ function allocateUniqueId(
 /**
  * Issue #66: resolve the seeded note from the (garmentType, material/finish)
  * pair. The chosen color's affinity list is iterated dominant-finish-first
- * and the FIRST entry that also appears in the garment type's finish order
+ * and the FIRST entry that also appears in the garment type's eligible finishes
  * wins (load-bearing direction: Soft White Sneakers keep the white
  * court-leather copy while Light Gray Sneakers resolve suede); the template
  * note stays the fallback for smooth-leather ordinals and non-footwear.
@@ -127,12 +127,13 @@ function resolveTemplateNotes(
   template: StarterTemplate,
   colorName: string,
 ): string {
-  const finishOrder = FINISH_ORDER_BY_GARMENT_TYPE[template.garmentType];
-  if (template.notesByFinish === undefined || finishOrder === undefined) {
+  const eligibleFinishes =
+    ELIGIBLE_FINISHES_BY_GARMENT_TYPE[template.garmentType];
+  if (template.notesByFinish === undefined || eligibleFinishes === undefined) {
     return template.notes;
   }
   const dominantFinish = getSwatchFinishAffinities(colorName).find((finish) =>
-    finishOrder.includes(finish),
+    eligibleFinishes.has(finish),
   );
   if (dominantFinish === undefined) {
     return template.notes;
