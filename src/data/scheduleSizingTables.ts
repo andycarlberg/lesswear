@@ -9,7 +9,8 @@ import type {
 export type FunctionalPoolId =
   | "knitwear"
   | "cold-casual-tops"
-  | "lounge-bottoms";
+  | "lounge-bottoms"
+  | "casual-fleece";
 
 /** Functional schedule output separating fixed silhouette counts from interchangeable pool totals. */
 export interface FunctionalScheduleDemand {
@@ -37,6 +38,7 @@ export const POOL_CATEGORY_BY_ID = {
   knitwear: "Layers & Outerwear",
   "cold-casual-tops": "Base Tops",
   "lounge-bottoms": "Bottoms",
+  "casual-fleece": "Layers & Outerwear",
 } as const satisfies Readonly<Record<FunctionalPoolId, Category>>;
 
 /** Interchangeable garment pools ordered from highest to lowest starter priority per wardrobe track. */
@@ -44,14 +46,17 @@ export const GARMENT_POOLS_BY_TRACK = {
   menswear: [
     { id: "knitwear", types: ["sweater", "quarter-zip", "cardigan"] },
     { id: "cold-casual-tops", types: ["long-sleeve-tee", "henley"] },
+    { id: "casual-fleece", types: ["hoodie", "sweatshirt"] },
   ],
   womenswear: [
     { id: "knitwear", types: ["sweater", "cardigan"] },
     { id: "lounge-bottoms", types: ["leggings", "joggers"] },
+    { id: "casual-fleece", types: ["hoodie", "sweatshirt"] },
   ],
   "gender-neutral": [
     { id: "knitwear", types: ["sweater", "cardigan"] },
     { id: "lounge-bottoms", types: ["joggers", "leggings"] },
+    { id: "casual-fleece", types: ["hoodie", "sweatshirt"] },
   ],
 } as const satisfies Readonly<Record<WardrobeTrack, readonly GarmentPool[]>>;
 

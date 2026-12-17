@@ -157,9 +157,12 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(menswearDemand.fixedCounts.cardigan).toBe(0);
       expect(menswearDemand.fixedCounts.henley).toBe(0);
       expect(menswearDemand.fixedCounts["long-sleeve-tee"]).toBe(0);
+      expect(menswearDemand.fixedCounts.hoodie).toBe(0);
+      expect(menswearDemand.fixedCounts.sweatshirt).toBe(0);
       expect(menswearDemand.poolTotals.knitwear).toBeGreaterThan(0);
       expect(menswearDemand.poolTotals["cold-casual-tops"]).toBeGreaterThan(0);
       expect(menswearDemand.poolTotals["lounge-bottoms"]).toBe(0);
+      expect(menswearDemand.poolTotals["casual-fleece"]).toBeGreaterThan(0);
 
       const womenswearDemand = computeScheduleDemand(
         DEFAULT_STARTER_ROUTINE,
@@ -169,9 +172,12 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(womenswearDemand.fixedCounts.cardigan).toBe(0);
       expect(womenswearDemand.fixedCounts.leggings).toBe(0);
       expect(womenswearDemand.fixedCounts.joggers).toBe(0);
+      expect(womenswearDemand.fixedCounts.hoodie).toBe(0);
+      expect(womenswearDemand.fixedCounts.sweatshirt).toBe(0);
       expect(womenswearDemand.poolTotals.knitwear).toBeGreaterThan(0);
       expect(womenswearDemand.poolTotals["lounge-bottoms"]).toBeGreaterThan(0);
       expect(womenswearDemand.poolTotals["cold-casual-tops"]).toBe(0);
+      expect(womenswearDemand.poolTotals["casual-fleece"]).toBeGreaterThan(0);
 
       const neutralDemand = computeScheduleDemand(
         DEFAULT_STARTER_ROUTINE,
@@ -181,9 +187,12 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(neutralDemand.fixedCounts.cardigan).toBe(0);
       expect(neutralDemand.fixedCounts.joggers).toBe(0);
       expect(neutralDemand.fixedCounts.leggings).toBe(0);
+      expect(neutralDemand.fixedCounts.hoodie).toBe(0);
+      expect(neutralDemand.fixedCounts.sweatshirt).toBe(0);
       expect(neutralDemand.poolTotals.knitwear).toBeGreaterThan(0);
       expect(neutralDemand.poolTotals["lounge-bottoms"]).toBeGreaterThan(0);
       expect(neutralDemand.poolTotals["cold-casual-tops"]).toBe(0);
+      expect(neutralDemand.poolTotals["casual-fleece"]).toBeGreaterThan(0);
     });
 
     it("resolves menswear knitwear = 2 to sweater + quarter-zip when business-casual is active vs sweater + cardigan when business-casual is never", () => {
@@ -193,6 +202,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
           knitwear: 2,
           "cold-casual-tops": 0,
           "lounge-bottoms": 0,
+          "casual-fleece": 0,
         },
       };
 
@@ -247,6 +257,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
           knitwear: 0,
           "cold-casual-tops": 1,
           "lounge-bottoms": 0,
+          "casual-fleece": 0,
         },
       };
 
@@ -292,6 +303,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
           knitwear: 2,
           "cold-casual-tops": 0,
           "lounge-bottoms": 0,
+          "casual-fleece": 0,
         },
       };
 
@@ -381,6 +393,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
           knitwear: 0,
           "cold-casual-tops": 1,
           "lounge-bottoms": 0,
+          "casual-fleece": 0,
         },
       };
       const outwardRoutine: StarterRoutine = {
@@ -431,6 +444,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(warmPools).toEqual([
         { id: "knitwear", types: ["cardigan"] },
         { id: "lounge-bottoms", types: ["leggings"] },
+        { id: "casual-fleece", types: ["hoodie", "sweatshirt"] },
       ]);
 
       for (const climate of ["four-season", "mostly-cold"] as const) {
@@ -500,6 +514,10 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(areZonesCoWearable("coat", "jacket")).toBe(false);
       expect(areZonesCoWearable("hoodie", "suit")).toBe(false);
       expect(areZonesCoWearable("hoodie", "blazer")).toBe(false);
+      expect(areZonesCoWearable("sweatshirt", "suit")).toBe(false);
+      expect(areZonesCoWearable("sweatshirt", "blazer")).toBe(false);
+      expect(areZonesCoWearable("sweatshirt", "coat")).toBe(true);
+      expect(areZonesCoWearable("sweatshirt", "overshirt")).toBe(true);
       expect(areZonesCoWearable("trousers", "jacket")).toBe(true);
       expect(areZonesCoWearable("quarter-zip", "coat")).toBe(true);
       expect(areZonesCoWearable("jeans", "sweater")).toBe(true);
@@ -572,6 +590,34 @@ describe("styleCoach Tier 1 isolated rules", () => {
         0,
       );
       expect(lightGrayHoodie.score).toBeGreaterThan(softWhiteHoodie.score);
+
+      const lightGraySweatshirt = evaluateShoppability(
+        "sweatshirt",
+        getSwatch("light-cool", "Light Gray"),
+        0,
+      );
+      const dustyBlueSweatshirt = evaluateShoppability(
+        "sweatshirt",
+        getSwatch("light-cool", "Dusty Blue"),
+        0,
+      );
+      const darkBrownSweatshirt = evaluateShoppability(
+        "sweatshirt",
+        getSwatch("light-cool", "Dark Brown"),
+        0,
+      );
+      const softWhiteSweatshirt = evaluateShoppability(
+        "sweatshirt",
+        getSwatch("light-cool", "Soft White"),
+        0,
+      );
+      expect(lightGraySweatshirt.tier).toBe("canonical");
+      expect(dustyBlueSweatshirt.tier).toBe("common");
+      expect(darkBrownSweatshirt.tier).toBe("niche");
+      expect(softWhiteSweatshirt.tier).toBe("niche");
+      expect(lightGraySweatshirt.score).toBeGreaterThan(
+        softWhiteSweatshirt.score,
+      );
     });
 
     it("leads loafers/flats/sandals #1 with smooth calfskin leather over eligible suede (#86)", () => {

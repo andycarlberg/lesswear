@@ -84,6 +84,7 @@ function createZeroCounts(): Record<GarmentType, number> {
     "dress-shirt": 0,
     turtleneck: 0,
     hoodie: 0,
+    sweatshirt: 0,
     sweater: 0,
     "quarter-zip": 0,
     cardigan: 0,
@@ -112,7 +113,7 @@ export function hasActiveRoutineTier(routine: StarterRoutine): boolean {
   return DRESS_TIERS.some((tier) => isActive(routine.coverage[tier]));
 }
 
-function computeHoodieCount(
+function computeCasualFleeceCount(
   lounge: TierCoverage,
   everyday: TierCoverage,
   l: number,
@@ -396,7 +397,6 @@ function computeMenswearDemand(
         : 0,
 
       // Layers & Outerwear
-      hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
       overshirt:
         cold && (isActive(everyday) || isRegular(smart)) ? (e >= 9 ? 2 : 1) : 0,
       blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
@@ -433,6 +433,7 @@ function computeMenswearDemand(
       knitwear: knitTotal,
       "cold-casual-tops": coldCasualTopTotal,
       "lounge-bottoms": 0,
+      "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
   };
 }
@@ -676,7 +677,6 @@ function computeWomenswearDemand(
           : 0,
 
       // Layers & Outerwear
-      hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
       blazer: isRegular(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
       suit: f >= 5 ? (f >= 9 ? 2 : 1) : 0,
       jacket: l >= 5 || e >= 5 ? 1 : 0,
@@ -710,6 +710,7 @@ function computeWomenswearDemand(
       knitwear: knitTotal,
       "cold-casual-tops": 0,
       "lounge-bottoms": loungeBottomTotal,
+      "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
   };
 }
@@ -914,7 +915,6 @@ function computeGenderNeutralDemand(
           : 0,
 
       // Layers & Outerwear
-      hoodie: computeHoodieCount(lounge, everyday, l, e, cold),
       blazer: isActive(smart) || isActive(biz) ? (b >= 5 ? 2 : 1) : 0,
       suit: isActive(formal) ? (f >= 9 ? 3 : f >= 5 ? 2 : 1) : 0,
       jacket: l >= 5 || e >= 5 ? 1 : 0,
@@ -944,6 +944,7 @@ function computeGenderNeutralDemand(
       knitwear: knitTotal,
       "cold-casual-tops": 0,
       "lounge-bottoms": loungeBottomTotal,
+      "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
   };
 }
@@ -963,6 +964,7 @@ export function computeScheduleDemand(
         knitwear: 0,
         "cold-casual-tops": 0,
         "lounge-bottoms": 0,
+        "casual-fleece": 0,
       },
     };
   }

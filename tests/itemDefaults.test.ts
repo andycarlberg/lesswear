@@ -66,6 +66,7 @@ describe("getDefaultSeasonForGarment", () => {
       expect(getDefaultSeasonForGarment("lounge-shorts", track)).toBe("Warm");
       expect(getDefaultSeasonForGarment("joggers", track)).toBe("Cold");
       expect(getDefaultSeasonForGarment("hoodie", track)).toBe("Cold");
+      expect(getDefaultSeasonForGarment("sweatshirt", track)).toBe("Cold");
       expect(getDefaultSeasonForGarment("jeans", track)).toBe("Year-Round");
     }
 

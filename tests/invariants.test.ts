@@ -281,9 +281,9 @@ function collectSourceFiles(
 }
 
 describe("domain invariants", () => {
-  it("defines 53 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
-    expect(GARMENT_TYPES).toHaveLength(53);
-    expect(new Set(GARMENT_TYPES).size).toBe(53);
+  it("defines 54 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
+    expect(GARMENT_TYPES).toHaveLength(54);
+    expect(new Set(GARMENT_TYPES).size).toBe(54);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     const validTracks = new Set<string>(WARDROBE_TRACKS);
@@ -379,6 +379,7 @@ describe("domain invariants", () => {
       knitwear: "Layers & Outerwear",
       "cold-casual-tops": "Base Tops",
       "lounge-bottoms": "Bottoms",
+      "casual-fleece": "Layers & Outerwear",
     };
     expect(POOL_CATEGORY_BY_ID).toEqual(EXPECTED_POOL_CATEGORY);
 
@@ -476,6 +477,11 @@ describe("domain invariants", () => {
                   `${track}: pool ${poolId} type ${type} category mismatch`,
                 );
               }
+              if (demand.fixedCounts[type] !== 0) {
+                violations.push(
+                  `${track}/${climate}: pooled type ${type} must have fixedCounts=0, got ${demand.fixedCounts[type]}`,
+                );
+              }
               allocatedDelta += counts[type] - demand.fixedCounts[type];
             }
             if (allocatedDelta !== poolTotal) {
@@ -531,6 +537,11 @@ describe("domain invariants", () => {
         ReadonlySet<GarmentType>
       >(trackPools.map((pool) => [pool.id, new Set<GarmentType>(pool.types)]));
 
+      const trackPoolOrderById = new Map<
+        FunctionalPoolId,
+        readonly GarmentType[]
+      >(trackPools.map((pool) => [pool.id, pool.types]));
+
       for (const garmentType of GARMENT_TYPES) {
         const expectedPoolId =
           trackPools.find((pool) =>
@@ -566,6 +577,16 @@ describe("domain invariants", () => {
               );
               continue;
             }
+            const canonicalOrder = trackPoolOrderById.get(activePool.id);
+            if (
+              activePool.id === "casual-fleece" &&
+              canonicalOrder &&
+              activePool.types.join("|") !== canonicalOrder.join("|")
+            ) {
+              violations.push(
+                `${track}/${climate}/${label}: active pool casual-fleece reordered/filtered to [${activePool.types.join(", ")}] vs canonical [${canonicalOrder.join(", ")}]`,
+              );
+            }
             if (activePool.types.length === 0) {
               violations.push(
                 `${track}/${climate}/${label}: active pool ${activePool.id} has empty types`,
@@ -590,6 +611,104 @@ describe("domain invariants", () => {
             violations.push(
               `${track}/${climate}/${label}: getActiveCoachPools returned ${seenPoolIds.size} pools vs GARMENT_POOLS_BY_TRACK[${track}] ${trackPools.length}`,
             );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("distributes casual-fleece 1 -> [1, 0], 2 -> [1, 1], 3 -> [2, 1] and honors locked hoodie/sweatshirt items across all tracks, climates, and utility-floor routines", () => {
+    const zeroFixedCounts = Object.fromEntries(
+      GARMENT_TYPES.map((type) => [type, 0]),
+    ) as Record<GarmentType, number>;
+    const heavyUtilityCoverage: StarterRoutine["coverage"] = {
+      lounge: "1-2-days",
+      everyday: "7-10-days",
+      "smart-casual": "3-5-days",
+      "business-casual": "never",
+      formal: "never",
+    };
+    const violations: string[] = [];
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const climate of CLIMATES) {
+        for (const [routineLabel, coverage] of [
+          ["default", DEFAULT_STARTER_ROUTINE.coverage],
+          ["heavy-utility", heavyUtilityCoverage],
+        ] as const) {
+          const routine: StarterRoutine = { coverage, climate };
+          for (const [poolTotal, expected] of [
+            [1, [1, 0]],
+            [2, [1, 1]],
+            [3, [2, 1]],
+          ] as const) {
+            const counts = selectCoachSilhouettes(
+              {
+                fixedCounts: zeroFixedCounts,
+                poolTotals: {
+                  knitwear: 0,
+                  "cold-casual-tops": 0,
+                  "lounge-bottoms": 0,
+                  "casual-fleece": poolTotal,
+                },
+              },
+              routine,
+              track,
+            );
+            const actual = [counts.hoodie, counts.sweatshirt] as const;
+            if (actual[0] !== expected[0] || actual[1] !== expected[1]) {
+              violations.push(
+                `${track}/${climate}/${routineLabel} casual-fleece=${poolTotal}: expected [${expected.join(", ")}], got [${actual.join(", ")}]`,
+              );
+            }
+          }
+
+          const lockedScenarios = [
+            {
+              label: "locked-hoodie@1",
+              poolTotal: 1,
+              lockedItems: [{ garmentType: "hoodie" as const }],
+              expected: [1, 0] as const,
+            },
+            {
+              label: "locked-sweatshirt@1",
+              poolTotal: 1,
+              lockedItems: [{ garmentType: "sweatshirt" as const }],
+              expected: [0, 1] as const,
+            },
+            {
+              label: "locked-sweatshirt@2",
+              poolTotal: 2,
+              lockedItems: [{ garmentType: "sweatshirt" as const }],
+              expected: [1, 1] as const,
+            },
+          ] as const;
+          for (const scenario of lockedScenarios) {
+            const counts = selectCoachSilhouettes(
+              {
+                fixedCounts: zeroFixedCounts,
+                poolTotals: {
+                  knitwear: 0,
+                  "cold-casual-tops": 0,
+                  "lounge-bottoms": 0,
+                  "casual-fleece": scenario.poolTotal,
+                },
+              },
+              routine,
+              track,
+              scenario.lockedItems,
+            );
+            const actual = [counts.hoodie, counts.sweatshirt] as const;
+            if (
+              actual[0] !== scenario.expected[0] ||
+              actual[1] !== scenario.expected[1]
+            ) {
+              violations.push(
+                `${track}/${climate}/${routineLabel} ${scenario.label}: expected [${scenario.expected.join(", ")}], got [${actual.join(", ")}]`,
+              );
+            }
           }
         }
       }
@@ -625,6 +744,12 @@ describe("domain invariants", () => {
       }
     }
     expect(zoneViolations, zoneViolations.join("\n")).toEqual([]);
+
+    const expectedColdMidLayerTypes = GARMENT_TYPES.filter((garmentType) => {
+      const zone = GARMENT_ZONE_BY_TYPE[garmentType];
+      return zone === "knit-mid" || zone === "shirt-jacket";
+    }).sort();
+    expect([...COLD_MID_LAYER_TYPES].sort()).toEqual(expectedColdMidLayerTypes);
 
     expect(CO_WEARABLE_ZONE_PAIRS.size).toBeGreaterThan(0);
     const pairViolations: string[] = [];
@@ -1687,7 +1812,7 @@ describe("domain invariants", () => {
     }
   });
 
-  it("builds valid hex-free https search URLs across all 53 garments, tracks, and search engines", () => {
+  it("builds valid hex-free https search URLs across all 54 garments, tracks, and search engines", () => {
     for (const garmentType of GARMENT_TYPES) {
       const label = GARMENT_LABEL_BY_TYPE[garmentType];
       for (const track of WARDROBE_TRACKS) {
@@ -2515,7 +2640,7 @@ describe("public positioning and deployment invariants", () => {
   });
 });
 
-describe("garment 53 SVG contract", () => {
+describe("garment 54 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -3668,6 +3793,7 @@ const COLD_MID_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "quarter-zip",
   "cardigan",
   "hoodie",
+  "sweatshirt",
   "flannel",
   "overshirt",
 ]);
@@ -10917,7 +11043,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     }
   });
 
-  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 53 garments, and 3 tracks", () => {
+  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 54 garments, and 3 tracks", () => {
     const archetypeMatrix: readonly GarmentType[] = [
       "jeans",
       "chinos",
@@ -12097,7 +12223,7 @@ describe("hard reset and async-race boundaries (#48)", () => {
 
 describe("garment dress-tier purpose invariants (#55)", () => {
   it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
-    expect(GARMENT_TYPES).toHaveLength(53);
+    expect(GARMENT_TYPES).toHaveLength(54);
     expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
 
     const tierIndexByValue = new Map(
@@ -13789,33 +13915,108 @@ describe("seed drift disclosure boundaries (#63)", () => {
     }
     expect(deadShareKeys, "dead ROTATION_SHARES keys").toEqual([]);
 
-    const fnNames = [
-      "computeHoodieCount",
+    for (const fnName of [
       "computeMenswearDemand",
       "computeWomenswearDemand",
       "computeGenderNeutralDemand",
-    ] as const;
-    const inlineDivisors: string[] = [];
-    for (const fnName of fnNames) {
-      const start = logicSource.indexOf(`function ${fnName}(`);
-      expect(start, `missing ${fnName}`).toBeGreaterThan(-1);
-      const nextFn = logicSource.indexOf("\nfunction ", start + 1);
-      const nextExport = logicSource.indexOf("\nexport ", start + 1);
-      const endCandidates = [nextFn, nextExport].filter((idx) => idx > -1);
-      const end =
-        endCandidates.length > 0
-          ? Math.min(...endCandidates)
-          : logicSource.length;
-      const fnCode = stripComments(logicSource.slice(start, end));
-      for (const match of fnCode.matchAll(
-        /\/\s*(?:\(\s*)*(\d+(?:\.\d+)?)\b/g,
-      )) {
-        inlineDivisors.push(`${fnName}: / ${match[1]}`);
-      }
+      "computeScheduleDemand",
+    ] as const) {
+      expect(
+        logicSource.includes(`function ${fnName}(`),
+        `missing ${fnName}`,
+      ).toBe(true);
     }
+
+    const collectInlineNumericDivisors = (
+      filename: string,
+      rawSource: string,
+    ): string[] => {
+      const { program, errors } = parseSync(filename, rawSource);
+      if (errors.length > 0) {
+        throw new Error(
+          `Failed to parse ${filename} for inline-divisor check: ${errors[0]?.message ?? "unknown parse error"}`,
+        );
+      }
+      const unwrapNumericLiteral = (node: unknown): string | null => {
+        if (node === null || typeof node !== "object") {
+          return null;
+        }
+        const rec = node as Record<string, unknown>;
+        if (rec.type === "ParenthesizedExpression") {
+          return unwrapNumericLiteral(rec.expression);
+        }
+        if (
+          rec.type === "UnaryExpression" &&
+          (rec.operator === "-" || rec.operator === "+")
+        ) {
+          const inner = unwrapNumericLiteral(rec.argument);
+          return inner === null ? null : `${String(rec.operator)}${inner}`;
+        }
+        if (rec.type === "Literal" && typeof rec.value === "number") {
+          return typeof rec.raw === "string" ? rec.raw : String(rec.value);
+        }
+        return null;
+      };
+
+      const found: string[] = [];
+      const visit = (node: unknown, currentFn: string): void => {
+        if (node === null || typeof node !== "object") {
+          return;
+        }
+        if (Array.isArray(node)) {
+          for (const entry of node) {
+            visit(entry, currentFn);
+          }
+          return;
+        }
+        const rec = node as Record<string, unknown>;
+        let nextFn = currentFn;
+        if (rec.type === "FunctionDeclaration") {
+          const id = rec.id as Record<string, unknown> | undefined;
+          if (typeof id?.name === "string") {
+            nextFn = id.name;
+          }
+        }
+        if (
+          (rec.type === "BinaryExpression" && rec.operator === "/") ||
+          (rec.type === "AssignmentExpression" && rec.operator === "/=")
+        ) {
+          const literal = unwrapNumericLiteral(rec.right);
+          if (literal !== null) {
+            found.push(`${nextFn}: ${String(rec.operator)} ${literal}`);
+          }
+        }
+        for (const [key, value] of Object.entries(rec)) {
+          if (key === "type" || key === "start" || key === "end") {
+            continue;
+          }
+          if (value !== null && typeof value === "object") {
+            visit(value, nextFn);
+          }
+        }
+      };
+
+      visit(program, "<top-level>");
+      return found;
+    };
+
+    expect(
+      collectInlineNumericDivisors(
+        "probe-inline-divisor.ts",
+        [
+          "function ok(x: number) { return x / WEARS_PER_WASH.hoodie; }",
+          "function bad(x: number) { let y = x / 2; y /= (1.5); return y + x / -3; }",
+        ].join("\n"),
+      ),
+    ).toEqual(["bad: / 2", "bad: /= 1.5", "bad: / -3"]);
+
+    const inlineDivisors = collectInlineNumericDivisors(
+      "scheduleSizing.ts",
+      logicSource,
+    );
     expect(
       inlineDivisors,
-      "inline numeric divisors inside demand functions",
+      "inline numeric divisors inside scheduleSizing.ts",
     ).toEqual([]);
   });
 

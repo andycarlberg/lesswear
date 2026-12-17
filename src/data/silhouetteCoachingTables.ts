@@ -48,6 +48,7 @@ export const GARMENT_ZONE_BY_TYPE: Readonly<Record<GarmentType, OutfitZone>> = {
   flannel: "shirt-jacket",
   overshirt: "shirt-jacket",
   hoodie: "knit-mid",
+  sweatshirt: "knit-mid",
   sweater: "knit-mid",
   "quarter-zip": "knit-mid",
   cardigan: "knit-mid",
@@ -125,6 +126,7 @@ export const FOCAL_MULTIPLIER_BY_GARMENT_TYPE: Readonly<
   ocbd: [0, 0, 0.48],
   "button-down": [0, 0, 0.48],
   hoodie: [0, 0.42],
+  sweatshirt: [0, 0.42],
   "work-dress": [0, 0.65],
 };
 

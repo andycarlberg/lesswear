@@ -32,7 +32,8 @@ export const DRESS_TIER_LABEL_BY_TIER = {
 
 export const DRESS_TIER_HINTS_BY_TRACK = {
   menswear: {
-    lounge: "WFH & relaxing — lounge shorts, joggers, tees, hoodies",
+    lounge:
+      "WFH & relaxing — lounge shorts, joggers, tees, hoodies, sweatshirts",
     everyday: "Errands & casual outings — jeans, chinos, fitted tees, sneakers",
     "smart-casual":
       "Date nights & dinners — button-downs, knitwear, blazer; jeans OK",
@@ -41,7 +42,8 @@ export const DRESS_TIER_HINTS_BY_TRACK = {
     formal: "Weddings, interviews & events — suit, dress shirt, oxfords, tie",
   },
   womenswear: {
-    lounge: "WFH & relaxing — leggings, joggers, lounge shorts, tees, hoodies",
+    lounge:
+      "WFH & relaxing — leggings, joggers, lounge shorts, tees, hoodies, sweatshirts",
     everyday:
       "Errands & casual outings — jeans, tees, knit tops, day dresses, sneakers",
     "smart-casual":
@@ -52,7 +54,8 @@ export const DRESS_TIER_HINTS_BY_TRACK = {
       "Weddings, galas & events — formal dresses, heels, clutch; suit for 5d+",
   },
   "gender-neutral": {
-    lounge: "WFH & relaxing — joggers, leggings, lounge shorts, tees, hoodies",
+    lounge:
+      "WFH & relaxing — joggers, leggings, lounge shorts, tees, hoodies, sweatshirts",
     everyday:
       "Errands & casual outings — jeans, tees, tank tops, knit tops, sneakers",
     "smart-casual":

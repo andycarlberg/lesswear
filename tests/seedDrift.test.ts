@@ -41,7 +41,7 @@ const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-short-sleeve-shirt": "Dusty Blue",
   "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
   "starter-light-cool-base-tops-polo": "Plum",
-  "starter-light-cool-layers-hoodie-2": "Dusty Teal",
+  "starter-light-cool-layers-sweatshirt": "Dusty Teal",
   "starter-light-cool-layers-sweater": "Plum",
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
@@ -134,7 +134,7 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
     "Soft White",
   ],
   ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
-  ["starter-light-cool-layers-hoodie-2", "Dusty Teal", "Sage"],
+  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
 ];
