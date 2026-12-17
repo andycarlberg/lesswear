@@ -807,6 +807,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Dusty Teal",
           "short-sleeve-shirt(W):Light Gray",
           "short-sleeve-shirt(W):Dusty Teal",
+          // #92: shortSleeveShirt wears 1.5 -> 1.0 raises warm collared
+          // demand to the count cap of 3.
+          "short-sleeve-shirt(W):Sage",
           "polo(W):Dusty Blue",
           "polo(W):Dusty Teal",
           "dress-shirt(Y):Soft White",
@@ -918,8 +921,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Olive",
-          "crewneck-tee(Y):Taupe",
           "crewneck-tee(Y):Chocolate Brown",
+          // #92: the third short-sleeve shirt claims Taupe, so the 4th tee
+          // rotates to Dark Indigo.
+          "crewneck-tee(Y):Dark Indigo",
           "long-sleeve-tee(C):Forest Green",
           "henley(C):Deep Teal",
           "ocbd(Y):Chambray Blue",
@@ -929,6 +934,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "flannel(C):Deep Teal",
           "short-sleeve-shirt(W):Chambray Blue",
           "short-sleeve-shirt(W):Rust",
+          "short-sleeve-shirt(W):Taupe",
           "polo(W):Khaki",
           "polo(W):Rust",
           "dress-shirt(Y):Cream",
@@ -1045,8 +1051,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "ocbd(Y):Sky Blue",
           "ocbd(Y):Off-White",
           "ocbd(Y):Burgundy",
-          "short-sleeve-shirt(W):Teal",
+          // #92: the third shirt re-runs the warm collared rotation.
+          "short-sleeve-shirt(W):Sage",
           "short-sleeve-shirt(W):Terracotta",
+          "short-sleeve-shirt(W):Teal",
           "polo(W):Oatmeal",
           "polo(W):Terracotta",
         ],
@@ -1157,10 +1165,13 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "ocbd(Y):Crisp White",
           "ocbd(Y):Light Gray",
           "ocbd(Y):Pewter",
-          "flannel(C):Burgundy",
+          // #92: the third shirt claims Burgundy, so Emerald backfills
+          // flannel #2 and the shirts re-run their rotation.
           "flannel(C):Royal Blue",
-          "short-sleeve-shirt(W):Emerald",
+          "flannel(C):Emerald",
+          "short-sleeve-shirt(W):Crisp White",
           "short-sleeve-shirt(W):Royal Blue",
+          "short-sleeve-shirt(W):Burgundy",
           "polo(W):Charcoal",
           "polo(W):Emerald",
           "polo(W):Burgundy",

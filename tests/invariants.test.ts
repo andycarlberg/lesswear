@@ -89,6 +89,7 @@ import {
   POOL_CATEGORY_BY_ID,
   SNEAKER_ROTATION_THRESHOLD_DAYS,
   TIE_DAYS_PER_ROTATION,
+  WEARS_PER_WASH,
 } from "../src/data/scheduleSizingTables";
 import {
   CO_WEARABLE_ZONE_PAIRS,
@@ -1194,6 +1195,13 @@ describe("domain invariants", () => {
     if (MAX_LOUNGE_BOTTOM_POOL < MAX_LOUNGE_SHORTS) {
       violations.push(
         `scheduleSizingTables: MAX_LOUNGE_BOTTOM_POOL (${MAX_LOUNGE_BOTTOM_POOL}) < MAX_LOUNGE_SHORTS (${MAX_LOUNGE_SHORTS})`,
+      );
+    }
+    // #92: a linen-cotton short-sleeve shirt worn solo never out-wears a
+    // collared shirt (polo parity).
+    if (WEARS_PER_WASH.shortSleeveShirt > WEARS_PER_WASH.ocbd) {
+      violations.push(
+        `scheduleSizingTables.WEARS_PER_WASH.shortSleeveShirt (${WEARS_PER_WASH.shortSleeveShirt}) must not exceed ocbd (${WEARS_PER_WASH.ocbd})`,
       );
     }
     const sizingTablesSource = readFileSync(
