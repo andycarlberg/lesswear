@@ -1022,6 +1022,32 @@ describe("domain invariants", () => {
       }
       seenCatalogHexes.add(normalizedHex);
     }
+    // #93: near-neutral whites carry no hue, so channel ordering is the only
+    // temperature signal — cool-tagged whites must have blue > red and
+    // warm-tagged whites red > blue.
+    const whiteFamily = new Set([
+      "Crisp White",
+      "Soft White",
+      "White",
+      "Off-White",
+      "Cream",
+      "Ivory",
+    ]);
+    for (const [swatchId, swatch] of Object.entries(SWATCH_CATALOG)) {
+      if (!whiteFamily.has(swatch.name)) continue;
+      const r = Number.parseInt(swatch.hex.slice(1, 3), 16);
+      const b = Number.parseInt(swatch.hex.slice(5, 7), 16);
+      if (swatch.temperature === "cool" && b <= r) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: cool white has blue ${b} <= red ${r}`,
+        );
+      }
+      if (swatch.temperature === "warm" && r <= b) {
+        violations.push(
+          `SWATCH_CATALOG[${swatchId}]: warm white has red ${r} <= blue ${b}`,
+        );
+      }
+    }
     expect(PALETTES.map((entry) => entry.id)).toEqual([...PALETTE_IDS]);
     for (const paletteId of PALETTE_IDS) {
       expect(getPalette(paletteId)).toBe(PALETTES_BY_ID[paletteId]);

@@ -850,7 +850,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "tie(Y):Slate Blue",
           "pocket-square(Y):Soft White",
         ],
@@ -907,7 +907,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
         ],
       },
     },
@@ -973,7 +973,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Chocolate Brown",
           "watch(Y):Chocolate Brown",
-          "sunglasses(W):Chocolate Brown",
+          "sunglasses(Y):Chocolate Brown",
           "tie(Y):Forest Green",
           "pocket-square(Y):Cream",
         ],
@@ -1031,7 +1031,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crossbody(Y):Slate Blue",
           "belt(Y):Dark Brown",
           "scarf(C):Burgundy",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "watch(Y):Dark Brown",
         ],
       },
@@ -1085,7 +1085,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Tan",
           "watch(Y):Chocolate Brown",
-          "sunglasses(W):Chocolate Brown",
+          "sunglasses(Y):Chocolate Brown",
         ],
       },
     },
@@ -1141,7 +1141,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
           "sling(Y):Navy",
           "scarf(Y):Burgundy",
         ],
@@ -1161,8 +1161,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Navy",
           "long-sleeve-tee(C):Light Blue",
           "henley(C):Pewter",
-          "ocbd(Y):Light Blue",
+          // #93: the cooler Crisp White hex nudges OKLab allocation scores
+          // and swaps the first two ocbd slots.
           "ocbd(Y):Crisp White",
+          "ocbd(Y):Light Blue",
           "ocbd(Y):Light Gray",
           "ocbd(Y):Pewter",
           // #92: the third shirt claims Burgundy, so Emerald backfills
@@ -1208,7 +1210,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "dress-shoes(Y):Black",
           "dress-shoes(Y):Burgundy",
         ],
-        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(W):Black"],
+        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(Y):Black"],
       },
     },
     {
@@ -1264,7 +1266,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         Accessories: [
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
-          "sunglasses(W):Charcoal",
+          "sunglasses(Y):Charcoal",
         ],
       },
     },

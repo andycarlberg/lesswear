@@ -131,7 +131,7 @@ export const SWATCH_CATALOG = {
   },
   "crisp-white": {
     name: "Crisp White",
-    hex: "#F4F4F0",
+    hex: "#F6F8FA",
     temperature: "cool",
     value: "light",
     chroma: "clear",
