@@ -154,7 +154,8 @@ export interface ShoppabilityEvaluation {
 /** Retail hue families for accent-role swatches, grouped by how stores stock them. */
 export type AccentHueFamily =
   | "wine"
-  | "purple-rose"
+  | "pink-rose"
+  | "purple"
   | "teal-green"
   | "blue"
   | "earth"
@@ -170,11 +171,11 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
 > = {
   Burgundy: "wine",
   Crimson: "wine",
-  Plum: "purple-rose",
-  Violet: "purple-rose",
-  "Soft Lavender": "purple-rose",
-  "Powder Pink": "purple-rose",
-  "Hyper Magenta": "purple-rose",
+  Plum: "purple",
+  Violet: "purple",
+  "Soft Lavender": "purple",
+  "Powder Pink": "pink-rose",
+  "Hyper Magenta": "pink-rose",
   "Dusty Teal": "teal-green",
   "Deep Teal": "teal-green",
   Teal: "teal-green",
@@ -200,7 +201,7 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
   Amber: "earth",
   Ochre: "earth",
   Camel: "earth",
-  Coral: "earth",
+  Coral: "pink-rose",
   "Acid Lime": "citrus",
   "Bright Tangerine": "citrus",
   "Sun Yellow": "citrus",
@@ -212,9 +213,12 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
  * Accent hue-family retail fit tiers per garment type. Flannels are almost
  * always plaids stocked in wine/red, green/teal, and blue families — a solid
  * plum flannel is a rare retail find. Linen camp / short-sleeve shirts skew
- * blue, teal, sage, and earth. Plum (and purple generally) stays canonical
- * retail stock on knitwear, tees, and dresses, which is exactly why those
- * types sit outside this table.
+ * blue, teal, sage, and earth. Pink pastels and corals are standard
+ * warm-weather retail on camp/linen shirts and polos but rare as pink/coral
+ * henleys and solid pink/coral flannels, which is why `pink-rose` splits from
+ * purple. Plum (and purple generally) stays canonical retail stock on
+ * knitwear, tees, and dresses, which is exactly why those types sit outside
+ * this table.
  */
 export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
   Partial<
@@ -223,19 +227,21 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
 > = {
   flannel: {
     wine: "canonical",
+    "pink-rose": "niche",
+    purple: "niche",
     "teal-green": "common",
     blue: "common",
     earth: "common",
-    "purple-rose": "niche",
     citrus: "niche",
   },
   "short-sleeve-shirt": {
     blue: "canonical",
     "teal-green": "canonical",
     wine: "common",
+    "pink-rose": "common",
+    purple: "niche",
     earth: "common",
     citrus: "common",
-    "purple-rose": "niche",
   },
   polo: {
     "teal-green": "canonical",
@@ -243,7 +249,8 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
     earth: "common",
     citrus: "common",
     wine: "common",
-    "purple-rose": "common",
+    "pink-rose": "common",
+    purple: "common",
   },
   henley: {
     "teal-green": "canonical",
@@ -251,7 +258,8 @@ export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
     earth: "common",
     citrus: "common",
     wine: "common",
-    "purple-rose": "common",
+    "pink-rose": "niche",
+    purple: "common",
   },
 };
 

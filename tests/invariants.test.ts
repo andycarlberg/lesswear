@@ -712,7 +712,8 @@ describe("domain invariants", () => {
     ]);
     const expectedAccentFamilies: readonly AccentHueFamily[] = [
       "wine",
-      "purple-rose",
+      "pink-rose",
+      "purple",
       "teal-green",
       "blue",
       "earth",

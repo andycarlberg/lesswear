@@ -1304,6 +1304,16 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
     role: "accent",
     isStatement: true,
   };
+  const powderPinkAccent: ColorSwatch = {
+    name: "Powder Pink",
+    hex: "#E4C3CE",
+    role: "accent",
+  };
+  const coralAccent: ColorSwatch = {
+    name: "Coral",
+    hex: "#D45D48",
+    role: "accent",
+  };
 
   const RETAIL_RARE_SHIRT_TYPES: readonly GarmentType[] = [
     "flannel",
@@ -1340,7 +1350,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
   }
 
   describe("accent hue-family retail fit", () => {
-    it("demotes retail-rare purple-rose accents on flannel and short-sleeve shirts to niche", () => {
+    it("demotes retail-rare purple accents on flannel and short-sleeve shirts to niche", () => {
       expect(evaluateShoppability("flannel", plumAccent, 0).tier).toBe("niche");
       expect(
         evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
@@ -1352,6 +1362,30 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
         "canonical",
       );
       expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).not.toBe(
+        "niche",
+      );
+    });
+
+    it("keeps pink pastels shoppable on short-sleeve shirts and polos but niche on henleys (#89)", () => {
+      expect(
+        evaluateShoppability("short-sleeve-shirt", powderPinkAccent, 0).tier,
+      ).not.toBe("niche");
+      expect(evaluateShoppability("polo", powderPinkAccent, 0).tier).not.toBe(
+        "niche",
+      );
+      expect(evaluateShoppability("henley", powderPinkAccent, 0).tier).toBe(
+        "niche",
+      );
+    });
+
+    it("keeps coral in the pink-rose family, niche on flannel secondary slots (#89)", () => {
+      // Ordinal 0 stays forbidden via the frozen CASUAL_EARTH substrate rule
+      // (forbidden always wins over the family-tier demotion); the new
+      // pink-rose niche tier is what demotes the secondary coral flannel slot.
+      expect(evaluateShoppability("flannel", coralAccent, 0).tier).toBe(
+        "forbidden",
+      );
+      expect(evaluateShoppability("flannel", coralAccent, 1).tier).toBe(
         "niche",
       );
     });
