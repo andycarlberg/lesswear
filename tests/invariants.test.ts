@@ -1284,9 +1284,16 @@ describe("domain invariants", () => {
     }
 
     // 3. TARGET_ACCENT_RATIO_BY_APPETITE coverage, bounds, and monotonicity.
-    expect(Object.keys(TARGET_ACCENT_RATIO_BY_APPETITE).sort()).toEqual(
-      [...COLOR_APPETITES].sort(),
-    );
+    const ratioKeys = Object.keys(TARGET_ACCENT_RATIO_BY_APPETITE).sort();
+    const expectedAppetiteKeys = [...COLOR_APPETITES].sort();
+    if (
+      ratioKeys.length !== expectedAppetiteKeys.length ||
+      ratioKeys.some((key, idx) => key !== expectedAppetiteKeys[idx])
+    ) {
+      violations.push(
+        `TARGET_ACCENT_RATIO_BY_APPETITE: key set [${ratioKeys.join(", ")}] does not match COLOR_APPETITES [${expectedAppetiteKeys.join(", ")}]`,
+      );
+    }
     for (const appetite of COLOR_APPETITES) {
       const ratio = TARGET_ACCENT_RATIO_BY_APPETITE[appetite];
       if (!Number.isFinite(ratio) || ratio <= 0 || ratio >= 1) {
