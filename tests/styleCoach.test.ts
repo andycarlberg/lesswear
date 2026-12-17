@@ -1523,6 +1523,36 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
     });
   });
 
+  it("keeps day-dress siblings perceptually distinct in OKLab (#88)", () => {
+    // deep-cool's standard accents are all deep (Burgundy/Plum/Deep Teal), so
+    // Pass 4A must place deep accents on the two Warm day-dress focal slots —
+    // pre-#88 day-dress was outside SIBLING_DISTINCTNESS_FOCAL_TYPES, letting
+    // the second dress land on Burgundy at Oklab 0.063 from the first Plum.
+    const colors = allocateWardrobeColors({
+      palette: resolvePalette("deep-cool", "balanced"),
+      routine: FOUR_SEASON_OFFICE_FORMAL_ROUTINE,
+      colorAppetite: "balanced",
+      track: "womenswear",
+      slotsToFill: [
+        { garmentType: "day-dress", season: "Warm", ordinal: 0, poolId: null },
+        { garmentType: "day-dress", season: "Warm", ordinal: 1, poolId: null },
+      ],
+    });
+
+    const first = colors[0];
+    const second = colors[1];
+    expect(first?.name).not.toBe(second?.name);
+    const firstLab = hexToOklab(first?.hex ?? "");
+    const secondLab = hexToOklab(second?.hex ?? "");
+    expect(firstLab).not.toBeNull();
+    expect(secondLab).not.toBeNull();
+    if (firstLab !== null && secondLab !== null) {
+      expect(oklabDistance(firstLab, secondLab)).toBeGreaterThanOrEqual(
+        SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+      );
+    }
+  });
+
   it("documents the sibling-distinctness exemption scope when exported", async () => {
     const coachingModule = (await import(
       "../src/data/silhouetteCoachingTables"

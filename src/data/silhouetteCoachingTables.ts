@@ -131,9 +131,10 @@ export const FOCAL_MULTIPLIER_BY_GARMENT_TYPE: Readonly<
 /**
  * Focal garment types whose same-type seeded colors must stay perceptually
  * distinct (mirrors the sweep scope in tests/invariants.test.ts): focal
- * plaids, camp shirts, and knits. Near-duplicate focal garments read as an
- * accidental repeat; base tees, lounge bottoms, jeans, and footwear are
- * deliberately outside — tonal sets there are a casual-capsule feature.
+ * plaids, camp shirts, knits, dresses, blouses, knit-tops, and overshirts.
+ * Near-duplicate focal garments read as an accidental repeat; base tees,
+ * lounge bottoms, jeans, and footwear are deliberately outside — tonal sets
+ * there are a casual-capsule feature.
  */
 export const SIBLING_DISTINCTNESS_FOCAL_TYPES: ReadonlySet<GarmentType> =
   new Set([
@@ -143,6 +144,11 @@ export const SIBLING_DISTINCTNESS_FOCAL_TYPES: ReadonlySet<GarmentType> =
     "quarter-zip",
     "cardigan",
     "polo",
+    "day-dress",
+    "work-dress",
+    "knit-top",
+    "blouse",
+    "overshirt",
   ]);
 
 /**
