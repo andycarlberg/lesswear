@@ -7037,6 +7037,11 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     }) as HTMLButtonElement;
     expect(disclosureToggle.getAttribute("aria-expanded")).toBe("false");
     expect(disclosureToggle.textContent ?? "").toContain("Review");
+    // Structural collapsed check: the controlled panel is unrendered entirely,
+    // so the leakage probe does not depend on text-absence alone.
+    const collapsedPanelId = disclosureToggle.getAttribute("aria-controls");
+    expect(collapsedPanelId).toBeTruthy();
+    expect(document.getElementById(collapsedPanelId ?? "")).toBeNull();
     expect(screen.queryByText(addedLabel)).toBeNull();
     expect(container.textContent ?? "").not.toContain(addedLabel);
 
