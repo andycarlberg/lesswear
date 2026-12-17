@@ -573,6 +573,41 @@ describe("styleCoach Tier 1 isolated rules", () => {
   });
 
   describe("controlled mini-rack allocateWardrobeColors", () => {
+    it("routes secondary work-dress accents through the Pass 4A budget instead of Pass 1B pre-claiming (#85)", () => {
+      const palette = resolvePalette("light-cool", "minimal");
+      const routine: StarterRoutine = {
+        coverage: {
+          lounge: "1-2-days",
+          everyday: "1-2-days",
+          "smart-casual": "3-5-days",
+          "business-casual": "rarely",
+          formal: "never",
+        },
+        climate: "four-season",
+      };
+      const slotsToFill: CoachSlotRequest[] = [
+        { garmentType: "work-dress", season: "Year-Round", ordinal: 0 },
+        { garmentType: "work-dress", season: "Year-Round", ordinal: 1 },
+        { garmentType: "sweater", season: "Cold", ordinal: 0 },
+      ];
+
+      const picks = allocateWardrobeColors({
+        palette,
+        routine,
+        colorAppetite: "minimal",
+        track: "womenswear",
+        slotsToFill,
+      });
+
+      const [workDress1Pick, workDress2Pick, sweaterPick] = picks;
+      expect(workDress1Pick?.role).not.toBe("accent");
+      expect(sweaterPick?.name).toBe("Burgundy");
+      // Pre-#85, Pass 1B allocated this slot with Pass-1 tiers (yielding a
+      // Charcoal repeat) instead of waiting for Pass 4B neutral routing.
+      expect(workDress2Pick?.name).toBe("Taupe");
+      expect(workDress2Pick?.role).not.toBe("accent");
+    });
+
     it("spreads cold mid-layers across contrasting neutrals instead of repeating Charcoal in a cold sandwich", () => {
       const palette = resolvePalette("light-cool", "minimal");
       const lockedItems: WardrobeItem[] = [
