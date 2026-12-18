@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 7,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v7-sock-belt",
+      "title": "Chocolate Brown Belt",
+      "category": "Accessories",
+      "garmentType": "belt",
+      "colorName": "Chocolate Brown",
+      "colorHex": "#483226",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": ""
+    },
+    {
+      "id": "v7-sock-tee",
+      "title": "Soft White Crewneck Tee",
+      "category": "Base Tops",
+      "garmentType": "crewneck-tee",
+      "colorName": "Soft White",
+      "colorHex": "#F4F3EE",
+      "season": "Warm",
+      "status": "Need",
+      "notes": "Boxy heavyweight cotton"
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "sizingNotes": "",
+    "sockRules": "Charcoal/navy merino crew; no-show for sneakers",
+    "customRules": ""
+  }
+}

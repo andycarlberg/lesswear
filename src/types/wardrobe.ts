@@ -100,6 +100,10 @@ export const GARMENT_TYPES = [
   "scarf",
   "tie",
   "pocket-square",
+  "dress-socks",
+  "crew-socks",
+  "no-show-socks",
+  "boot-socks",
 ] as const;
 
 export type GarmentType = (typeof GARMENT_TYPES)[number];
@@ -159,6 +163,10 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   scarf: "Accessories",
   tie: "Accessories",
   "pocket-square": "Accessories",
+  "dress-socks": "Accessories",
+  "crew-socks": "Accessories",
+  "no-show-socks": "Accessories",
+  "boot-socks": "Accessories",
 };
 
 export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
@@ -216,6 +224,10 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   scarf: "Scarf",
   tie: "Tie",
   "pocket-square": "Pocket Square",
+  "dress-socks": "Dress Socks",
+  "crew-socks": "Crew Socks",
+  "no-show-socks": "No-Show Socks",
+  "boot-socks": "Boot Socks",
 };
 
 const ALL_WARDROBE_TRACKS: readonly WardrobeTrack[] = [
@@ -292,7 +304,20 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   heels: WOMENSWEAR_ONLY_TRACKS,
   crossbody: WOMENSWEAR_ONLY_TRACKS,
   clutch: WOMENSWEAR_ONLY_TRACKS,
+  "dress-socks": ALL_WARDROBE_TRACKS,
+  "crew-socks": ALL_WARDROBE_TRACKS,
+  "no-show-socks": ALL_WARDROBE_TRACKS,
+  "boot-socks": ALL_WARDROBE_TRACKS,
 };
+
+export const SOCK_GARMENT_TYPES = [
+  "dress-socks",
+  "crew-socks",
+  "no-show-socks",
+  "boot-socks",
+] as const;
+
+export type SockGarmentType = (typeof SOCK_GARMENT_TYPES)[number];
 
 export interface WardrobeItem {
   id: string;
@@ -305,6 +330,16 @@ export interface WardrobeItem {
   status: ItemStatus;
   notes: string;
   colorEdited?: boolean | undefined;
+  /**
+   * Sock quantity contract (issue #109): only sock garment types carry
+   * quantities — one item represents a homogeneous group of pairs, with
+   * status deriving Need/Owned from the counts (never "Upgrade") and
+   * targetEdited marking a user-customized target that routine sync must
+   * never retarget. Non-sock items must leave all three fields undefined.
+   */
+  ownedCount?: number | undefined;
+  targetCount?: number | undefined;
+  targetEdited?: boolean | undefined;
 }
 
 export type SwatchRole = "anchor" | "top" | "accent";
@@ -478,12 +513,22 @@ export interface ReferenceProfile {
   paletteGuideAnswers?: RecommenderAnswers | undefined;
   categorySizes?: CategorySizes | undefined;
   sizingNotes: string;
-  sockRules: string;
+  /**
+   * v7 free-text sock notes carried forward by migration; no UI surface,
+   * but preserved in state and JSON export.
+   */
+  legacySockNotes?: string | undefined;
+  /**
+   * v7 leftover tolerated only on legacy/hand-built states (issue #109):
+   * never written by v8 code, dropped by validation, and deleted by the
+   * v7→v8 migration (see ADR 0003).
+   */
+  sockRules?: string | undefined;
   customRules: string;
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 7 as const;
+export const SCHEMA_VERSION = 8 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

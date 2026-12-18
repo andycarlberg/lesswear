@@ -224,6 +224,36 @@ export function migrateV6ToV7(
   return { ok: true, state: { ...state, schemaVersion: 7 } };
 }
 
+export function migrateV7ToV8(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (isRecord(state.profile) && Object.hasOwn(state.profile, "sockRules")) {
+    const profile = state.profile;
+    // Carry v7 free-text sock notes forward as legacySockNotes unless notes
+    // were already captured. sockRules itself never survives v8 — the key is
+    // deleted even when the text is empty, so no dead field lingers in the
+    // migrated payload.
+    const nextProfile: Record<string, unknown> = { ...profile };
+    const hasLegacyNotes =
+      typeof profile.legacySockNotes === "string" &&
+      profile.legacySockNotes.length > 0;
+    if (
+      !hasLegacyNotes &&
+      typeof profile.sockRules === "string" &&
+      profile.sockRules.length > 0
+    ) {
+      nextProfile.legacySockNotes = profile.sockRules;
+    }
+    delete nextProfile.sockRules;
+    return {
+      ok: true,
+      state: { ...state, profile: nextProfile, schemaVersion: 8 },
+    };
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 8 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -231,6 +261,7 @@ export const MIGRATIONS: MigrationRegistry = {
   4: migrateV4ToV5,
   5: migrateV5ToV6,
   6: migrateV6ToV7,
+  7: migrateV7ToV8,
 };
 
 export function runMigrationPipeline(
