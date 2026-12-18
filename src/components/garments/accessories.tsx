@@ -110,6 +110,12 @@ const TIE_SILHOUETTE_PATH =
 const POCKET_SQUARE_SILHOUETTE_PATH =
   "M 26 92 L 26 58 L 42.5 27.5 L 58 45.5 L 74.5 31 L 94 58 L 94 92 Q 94 94 92 94 L 28 94 Q 26 94 26 92 Z";
 
+/**
+ * Socks render entirely in the user's assigned color — no hardware metal,
+ * unlike the watch case/crown and belt buckle. The four sock silhouettes
+ * live in their own self-contained module (`./socks`), mirroring the
+ * per-category file convention.
+ */
 type AccessoryType =
   | "belt"
   | "watch"

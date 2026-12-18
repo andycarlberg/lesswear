@@ -74,6 +74,7 @@ import {
   type ReferenceProfile,
   SIZABLE_CATEGORIES,
   type SizableCategory,
+  SOCK_GARMENT_TYPES,
   type StarterRoutine,
   type SwatchRole,
   type WardrobeItem,
@@ -103,7 +104,7 @@ interface FeedbackMessage {
   text: string;
 }
 
-type RuleField = "sockRules" | "customRules";
+type RuleField = "customRules";
 
 interface RuleSectionConfig {
   field: RuleField;
@@ -121,9 +122,6 @@ const SIZING_NOTES_PLACEHOLDERS_BY_TRACK: Record<WardrobeTrack, string> = {
     'e.g., Relaxed boxy tops, mid-rise straight trousers, 29" inseam; size up for layering...',
 };
 
-const SOCKS_HOSIERY_PLACEHOLDER =
-  "e.g., Charcoal/navy merino crew; sheer black tights; no-show for sneakers/flats...";
-
 const OFF_PALETTE_STATUS_ORDER: readonly ItemStatus[] = [
   "Owned",
   "Upgrade",
@@ -139,17 +137,6 @@ const SWATCH_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
 ];
 
 const RULE_SECTIONS: readonly RuleSectionConfig[] = [
-  {
-    field: "sockRules",
-    label: "Socks & Hosiery",
-    description:
-      "Note sock colors, lengths, tights, or hosiery so daily pairing stays effortless.",
-    placeholders: {
-      menswear: SOCKS_HOSIERY_PLACEHOLDER,
-      womenswear: SOCKS_HOSIERY_PLACEHOLDER,
-      "gender-neutral": SOCKS_HOSIERY_PLACEHOLDER,
-    },
-  },
   {
     field: "customRules",
     label: "Personal Style Rules",
@@ -279,6 +266,20 @@ export function ReferenceView({
   const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
   const [reseedConfirmed, setReseedConfirmed] = useState(false);
   const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
+  // Issue #109: an acknowledgment describes the blast radius the user saw.
+  // If the wardrobe changes while the dialog is open — e.g. an in-flight
+  // backup import committing — the stale acknowledgment must not stay valid
+  // for a closet it never described, and a backup downloaded before the
+  // change no longer reflects what a re-seed would destroy, so its
+  // "requested" feedback resets too.
+  const lastSeenReseedItemsRef = useRef(state.items);
+  useEffect(() => {
+    if (lastSeenReseedItemsRef.current !== state.items) {
+      lastSeenReseedItemsRef.current = state.items;
+      setReseedConfirmed(false);
+      setReseedBackupRequested(false);
+    }
+  }, [state.items]);
   const [resetDialogOpen, setResetDialogOpen] = useState(false);
   const [resetConfirmed, setResetConfirmed] = useState(false);
   const [resetBackupRequested, setResetBackupRequested] = useState(false);
@@ -313,17 +314,31 @@ export function ReferenceView({
   const upgradeItemCount = state.items.filter(
     (item) => item.status === "Upgrade",
   ).length;
-  const investedItemCount = ownedItemCount + upgradeItemCount;
+  // Issue #109: a Need sock group can hold recorded pairs (ownedCount > 0
+  // while the target is unmet), so partial ownership must also gate the
+  // destructive re-seed acknowledgment — replacing the capsule would
+  // otherwise silently discard those pairs.
+  const investedSockGroupCount = state.items.filter(
+    (item) =>
+      SOCK_GARMENT_TYPES.some((sockType) => sockType === item.garmentType) &&
+      item.status === "Need" &&
+      (item.ownedCount ?? 0) > 0,
+  ).length;
+  const investedItemCount =
+    ownedItemCount + upgradeItemCount + investedSockGroupCount;
   const requiresReseedAck = investedItemCount > 0;
   const canConfirmReseed = !requiresReseedAck || reseedConfirmed;
-  const investedBreakdown =
-    ownedItemCount > 0 && upgradeItemCount > 0
-      ? `${ownedItemCount} Owned and ${upgradeItemCount} Upgrade`
-      : ownedItemCount > 0
-        ? `${ownedItemCount} Owned`
-        : upgradeItemCount > 0
-          ? `${upgradeItemCount} Upgrade`
-          : "";
+  const investedBreakdown = [
+    ...(ownedItemCount > 0 ? [`${ownedItemCount} Owned`] : []),
+    ...(upgradeItemCount > 0 ? [`${upgradeItemCount} Upgrade`] : []),
+    ...(investedSockGroupCount > 0
+      ? [
+          `${investedSockGroupCount} sock group${
+            investedSockGroupCount === 1 ? "" : "s"
+          } with owned pairs`,
+        ]
+      : []),
+  ].join(" and ");
 
   const {
     colorAppetite: activeColorAppetite,
@@ -429,11 +444,18 @@ export function ReferenceView({
     activeTrack,
   );
   const hasSyncChanges =
-    syncPlan.toAdd.length > 0 || syncPlan.toRemoveIds.length > 0;
+    syncPlan.toAdd.length > 0 ||
+    syncPlan.toRemoveIds.length > 0 ||
+    syncPlan.sockTargetUpdates.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
   const isSyncReady = hasSyncChanges && canSyncRoutine;
+  // The disclosure renders silhouette/pool rows only — a target-only plan
+  // keeps Sync enabled but shows no empty breakdown.
   const hasSyncBreakdown =
-    canSyncRoutine && (hasSyncChanges || syncPlan.protectedSurplusCount > 0);
+    canSyncRoutine &&
+    (syncPlan.silhouetteBreakdown.length > 0 ||
+      syncPlan.poolBreakdown.length > 0 ||
+      (!hasSyncChanges && syncPlan.protectedSurplusCount > 0));
   const syncBreakdownPanelId = `${fieldIdPrefix}-sync-breakdown-panel`;
 
   const seedDriftPlan = useMemo(
@@ -540,6 +562,12 @@ export function ReferenceView({
       const noun = syncPlan.toRemoveIds.length === 1 ? "piece" : "pieces";
       parts.push(
         `Removes ${syncPlan.toRemoveIds.length} unbought Need ${noun}`,
+      );
+    }
+    if (syncPlan.sockTargetUpdates.length > 0) {
+      const noun = syncPlan.sockTargetUpdates.length === 1 ? "group" : "groups";
+      parts.push(
+        `Adjusts ${syncPlan.sockTargetUpdates.length} sock target ${noun}`,
       );
     }
     return `${parts.join(" · ")}. Owned and Upgrade items stay untouched.`;

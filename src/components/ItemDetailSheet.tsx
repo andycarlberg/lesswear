@@ -58,6 +58,7 @@ import {
   SEASONS,
   type SearchEngine,
   type Season,
+  SOCK_GARMENT_TYPES,
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
@@ -86,6 +87,14 @@ export interface ItemDetailSheetProps {
     | ((id: string, updates: WardrobeItemPatch) => void)
     | undefined;
   onSetStatus: (id: string, status: ItemStatus) => void;
+  /**
+   * Issue #109: pair-count stepper for sock items (never cycles status).
+   * Optional because only sock-bearing hosts dispatch pair changes; the
+   * sheet renders sock controls read-only-safe and the calls are guarded.
+   */
+  onAdjustSockOwned?: ((id: string, delta: number) => void) | undefined;
+  /** Issue #109: editable sock target-pairs field (1..99). */
+  onSetSockTarget?: ((id: string, targetCount: number) => void) | undefined;
   onDeleteItem: (id: string) => void;
 }
 
@@ -98,6 +107,9 @@ interface ItemDraft {
   season: Season;
   status: ItemStatus;
   notes: string;
+  /** Issue #109: pair counts, only populated while drafting a sock item. */
+  ownedCount?: number | undefined;
+  targetCount?: number | undefined;
 }
 
 interface ValidationError {
@@ -175,6 +187,16 @@ function getFirstGarmentType(
   return silhouettes[0] ?? "jeans";
 }
 
+function getSockDraftCounts(
+  garmentType: GarmentType,
+): Pick<ItemDraft, "ownedCount" | "targetCount"> {
+  // Issue #109: the validator requires counts on sock items, so manual sock
+  // adds start at 0 owned of a 1-pair target for the user to adjust.
+  return SOCK_GARMENT_TYPES.some((type) => type === garmentType)
+    ? { ownedCount: 0, targetCount: 1 }
+    : {};
+}
+
 function createDraft(
   item: WardrobeItem | null,
   activePalette: ColorPalette,
@@ -225,6 +247,7 @@ function createDraft(
     season: initialSeason,
     status: "Need",
     notes: "",
+    ...getSockDraftCounts(initialGarmentType),
   };
 }
 
@@ -245,6 +268,8 @@ export function ItemDetailSheet({
   onUpdateItem,
   onSaveAndNext,
   onSetStatus,
+  onAdjustSockOwned,
+  onSetSockTarget,
   onDeleteItem,
 }: ItemDetailSheetProps) {
   const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
@@ -266,6 +291,8 @@ export function ItemDetailSheet({
   const [showAllStyles, setShowAllStyles] = useState(false);
   const [seasonTouched, setSeasonTouched] = useState(false);
   const [colorTouched, setColorTouched] = useState(false);
+  /** Raw target-pairs input text; null shows the last valid target. */
+  const [targetInputValue, setTargetInputValue] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
   const pendingTriageFocusRef = useRef(false);
@@ -296,6 +323,7 @@ export function ItemDetailSheet({
       setShowAllStyles(false);
       setSeasonTouched(false);
       setColorTouched(false);
+      setTargetInputValue(null);
     }
   }
 
@@ -307,8 +335,11 @@ export function ItemDetailSheet({
   const colorNameId = `${fieldIdPrefix}-color-name`;
   const notesId = `${fieldIdPrefix}-notes`;
   const errorId = `${fieldIdPrefix}-error`;
+  const targetId = `${fieldIdPrefix}-target`;
 
   const isEditMode = item !== null;
+  /** Live count/store-derived status of the edited item (null in add mode). */
+  const liveItemStatus = item?.status ?? null;
   const isDraftInPalette = isItemInPalette(
     { colorHex: draft.colorHex },
     activePalette,
@@ -342,7 +373,35 @@ export function ItemDetailSheet({
     draft.garmentType,
     wardrobeTrack,
   );
-  const showItemSearch = shouldShowItemSearch(isEditMode, draft.status);
+  // Issue #109: sock items never use the status cycle — their Need/Owned
+  // status derives from the pair counts. Edit mode reads the live store item
+  // (stepper and target dispatches update it immediately); add mode drafts
+  // the counts locally.
+  const isDraftSock = SOCK_GARMENT_TYPES.some(
+    (type) => type === draft.garmentType,
+  );
+  // Live-store counts apply only while the STORED item is itself a sock; a
+  // non-sock item mid-conversion (silhouette switched to a sock, not yet
+  // saved) drafts counts locally — the store would reject quantity
+  // dispatches against the still-non-sock item, so the steppers must edit
+  // the draft until the conversion save lands.
+  const liveSockItem =
+    item !== null &&
+    SOCK_GARMENT_TYPES.some((type) => type === item.garmentType)
+      ? item
+      : null;
+  const sockOwnedCount = liveSockItem
+    ? (liveSockItem.ownedCount ?? 0)
+    : (draft.ownedCount ?? 0);
+  const sockTargetCount = liveSockItem
+    ? (liveSockItem.targetCount ?? 1)
+    : (draft.targetCount ?? 1);
+  const sockStatus: ItemStatus =
+    sockOwnedCount >= sockTargetCount ? "Owned" : "Need";
+  const effectiveStatus = isDraftSock ? sockStatus : draft.status;
+  const sockLabel =
+    draft.title.trim() || GARMENT_LABEL_BY_TYPE[draft.garmentType];
+  const showItemSearch = shouldShowItemSearch(isEditMode, effectiveStatus);
   const itemSearchUrl = showItemSearch
     ? buildItemSearchUrl(
         {
@@ -407,10 +466,21 @@ export function ItemDetailSheet({
     nextGarmentType: GarmentType,
   ): ItemDraft {
     if (isEditMode) {
+      // Issue #109: leaving a sock silhouette reseeds the draft status from
+      // the live item — stepper clicks while the sheet was open may have
+      // moved the count-derived status past the stale draft, and the status
+      // selector must show what a save will persist. Manual selections made
+      // after the switch overwrite it.
+      const leavingSock =
+        SOCK_GARMENT_TYPES.some((type) => type === prev.garmentType) &&
+        !SOCK_GARMENT_TYPES.some((type) => type === nextGarmentType);
       return {
         ...prev,
         category: nextCategory,
         garmentType: nextGarmentType,
+        ...(leavingSock && liveItemStatus !== null
+          ? { status: liveItemStatus }
+          : {}),
       };
     }
 
@@ -428,6 +498,12 @@ export function ItemDetailSheet({
           colorAppetite,
           paletteMood,
         });
+    const nextIsSock = SOCK_GARMENT_TYPES.some(
+      (type) => type === nextGarmentType,
+    );
+    const prevIsSock = SOCK_GARMENT_TYPES.some(
+      (type) => type === prev.garmentType,
+    );
 
     return {
       ...prev,
@@ -437,6 +513,15 @@ export function ItemDetailSheet({
       ...(nextSwatch !== null
         ? { colorName: nextSwatch.name, colorHex: nextSwatch.hex }
         : {}),
+      // Issue #109: sock drafts carry pair counts; non-sock drafts must not.
+      ...(nextIsSock
+        ? {
+            ownedCount: prevIsSock ? (prev.ownedCount ?? 0) : 0,
+            targetCount: prevIsSock ? (prev.targetCount ?? 1) : 1,
+          }
+        : prevIsSock
+          ? { ownedCount: undefined, targetCount: undefined }
+          : {}),
     };
   }
 
@@ -445,6 +530,53 @@ export function ItemDetailSheet({
     if (item !== null) {
       onSetStatus(item.id, nextStatus);
     }
+  }
+
+  /** Issue #109: pair stepper — dispatches to the store for a LIVE sock
+   * item, drafts locally for add mode and for a mid-conversion non-sock
+   * item (the store rejects quantity dispatches on non-sock ids). */
+  function handleAdjustSock(delta: number) {
+    if (liveSockItem !== null) {
+      onAdjustSockOwned?.(liveSockItem.id, delta);
+      return;
+    }
+    // Same ceiling as the store reducer: a lowered target keeps surplus
+    // drafted pairs, so decrements remove exactly one pair and only
+    // increments below the (raised) ceiling clamp at the target.
+    setDraft((prev) => {
+      const draftedOwned = prev.ownedCount ?? 0;
+      const ceiling = Math.max(prev.targetCount ?? 1, draftedOwned);
+      return {
+        ...prev,
+        ownedCount: Math.min(Math.max(draftedOwned + delta, 0), ceiling),
+      };
+    });
+  }
+
+  function parseTargetInput(raw: string): number | null {
+    const trimmed = raw.trim();
+    if (!/^\d+$/.test(trimmed)) {
+      return null;
+    }
+    const parsed = Number.parseInt(trimmed, 10);
+    return parsed >= 1 && parsed <= 99 ? parsed : null;
+  }
+
+  function handleTargetChange(raw: string) {
+    setTargetInputValue(raw);
+    const parsedTarget = parseTargetInput(raw);
+    if (parsedTarget === null) {
+      return;
+    }
+    if (liveSockItem !== null) {
+      onSetSockTarget?.(liveSockItem.id, parsedTarget);
+      return;
+    }
+    setDraft((prev) => ({ ...prev, targetCount: parsedTarget }));
+  }
+
+  function handleTargetBlur() {
+    setTargetInputValue(null);
   }
 
   function handleCategoryChange(nextCategory: Category) {
@@ -527,7 +659,7 @@ export function ItemDetailSheet({
       return null;
     }
 
-    return {
+    const basePayload = {
       title: trimmedTitle,
       category: draft.category,
       garmentType: draft.garmentType,
@@ -537,6 +669,38 @@ export function ItemDetailSheet({
       status: draft.status,
       notes: draft.notes,
     };
+
+    if (isDraftSock) {
+      // Issue #109: sock saves carry pair counts with the status the store
+      // derives from them (never "Upgrade").
+      return {
+        ...basePayload,
+        status: sockStatus,
+        ownedCount: sockOwnedCount,
+        targetCount: sockTargetCount,
+      };
+    }
+
+    if (
+      item !== null &&
+      (item.ownedCount !== undefined ||
+        item.targetCount !== undefined ||
+        item.targetEdited !== undefined)
+    ) {
+      // Silhouette switched from a sock group to a plain garment: clear the
+      // quantity fields so the saved item honors the non-sock contract. The
+      // draft status was reseeded from the live count-derived status at
+      // switch time (and tracks later manual selections), so basePayload's
+      // draft status is authoritative here.
+      return {
+        ...basePayload,
+        ownedCount: undefined,
+        targetCount: undefined,
+        targetEdited: undefined,
+      };
+    }
+
+    return basePayload;
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -607,40 +771,116 @@ export function ItemDetailSheet({
           className="flex min-h-0 flex-1 flex-col"
         >
           <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
-            <fieldset>
-              <legend className="sr-only">Item status</legend>
-              <div className="grid grid-cols-3 gap-1 rounded-lg border border-hairline bg-surface-muted p-1">
-                {ITEM_STATUSES.map((status) => {
-                  const isSelected = draft.status === status;
-                  return (
-                    <button
-                      key={status}
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => handleStatusSelect(status)}
-                      className={cn(
-                        "min-h-11 rounded-md px-3 text-sm font-medium transition-colors",
-                        isSelected
-                          ? "bg-ink text-surface"
-                          : "text-ink-muted hover:text-ink",
-                      )}
-                    >
-                      {status}
-                    </button>
-                  );
-                })}
-              </div>
-            </fieldset>
+            {isDraftSock ? (
+              <fieldset className="space-y-2.5">
+                <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+                  Sock pairs
+                </legend>
+                <div className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-muted p-1">
+                  <button
+                    type="button"
+                    aria-disabled={sockOwnedCount <= 0}
+                    aria-label={`Remove a pair of ${sockLabel}`}
+                    onClick={() => {
+                      // aria-disabled keeps the button focusable at the
+                      // limit, so the handler guards the bound.
+                      if (sockOwnedCount <= 0) {
+                        return;
+                      }
+                      handleAdjustSock(-1);
+                    }}
+                    className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-md text-base font-medium text-ink transition-colors enabled:hover:bg-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+                  >
+                    −
+                  </button>
+                  {/* Live region: stepper clicks change the count without
+                      moving focus, so the result announces politely. */}
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="min-w-16 text-center text-xs font-medium text-ink"
+                  >
+                    {sockOwnedCount} of {sockTargetCount} pairs
+                    <span className="sr-only">
+                      {` — ${sockLabel}: ${sockOwnedCount} of ${sockTargetCount} pairs owned`}
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    aria-disabled={sockOwnedCount >= sockTargetCount}
+                    aria-label={`Add a pair of ${sockLabel}`}
+                    onClick={() => {
+                      if (sockOwnedCount >= sockTargetCount) {
+                        return;
+                      }
+                      handleAdjustSock(1);
+                    }}
+                    className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-md text-base font-medium text-ink transition-colors enabled:hover:bg-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
+                  >
+                    +
+                  </button>
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor={targetId}
+                    className="block text-xs text-ink-muted"
+                  >
+                    Target pairs
+                  </label>
+                  <input
+                    id={targetId}
+                    type="text"
+                    inputMode="numeric"
+                    pattern="[0-9]*"
+                    min={1}
+                    max={99}
+                    value={targetInputValue ?? String(sockTargetCount)}
+                    onChange={(event) => handleTargetChange(event.target.value)}
+                    onBlur={handleTargetBlur}
+                    className="min-h-11 w-full rounded-md border border-border-control bg-canvas px-3 py-2 text-sm text-ink"
+                  />
+                </div>
+              </fieldset>
+            ) : (
+              <fieldset>
+                <legend className="sr-only">Item status</legend>
+                <div className="grid grid-cols-3 gap-1 rounded-lg border border-hairline bg-surface-muted p-1">
+                  {ITEM_STATUSES.map((status) => {
+                    const isSelected = draft.status === status;
+                    return (
+                      <button
+                        key={status}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleStatusSelect(status)}
+                        className={cn(
+                          "min-h-11 rounded-md px-3 text-sm font-medium transition-colors",
+                          isSelected
+                            ? "bg-ink text-surface"
+                            : "text-ink-muted hover:text-ink",
+                        )}
+                      >
+                        {status}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            )}
 
             <div
               className={cn(
                 "relative flex flex-col items-center rounded-xl border bg-canvas px-4 py-5",
-                draft.status === "Need"
+                effectiveStatus === "Need"
                   ? "border-dashed border-ink/25"
                   : "border-hairline",
               )}
             >
-              {draft.status === "Upgrade" ? (
+              {isDraftSock ? (
+                <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs leading-none font-medium text-ink-muted">
+                  {sockOwnedCount} / {sockTargetCount} pairs
+                </span>
+              ) : draft.status === "Upgrade" ? (
                 <span className="absolute top-2.5 right-2.5 rounded-full border border-hairline bg-surface px-2 py-0.5 text-2xs leading-none font-medium text-ink">
                   Upgrade
                 </span>

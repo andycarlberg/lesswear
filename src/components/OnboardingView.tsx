@@ -18,8 +18,10 @@ import {
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
 import {
+  buildStarterCapsule,
   hasActiveRoutineTier,
   PALETTES,
+  planSockGroups,
   resolvePalette,
   summarizeStarterCapsule,
 } from "@/lib/seeding";
@@ -281,6 +283,50 @@ export function OnboardingView({
   );
   const summary = summarizeStarterCapsule(routine, selectedTrack);
   const canLoadCapsule = hasActiveRoutineTier(routine);
+  // Issue #109: sock pair demand is shown as its own quiet line — never
+  // folded into the piece totals, since one sock "group" is many pairs. The
+  // group count mirrors the seeding plan itself: sock groups are planned per
+  // COLOR GROUP from the capsule's bottoms, so counting positive demand
+  // types would understate the seeded drawer (e.g. two dress-sock color
+  // groups count as 2, not 1). Memoized on the PRIMITIVE seeding inputs:
+  // the plan runs a full capsule build + allocation, which must not repeat
+  // per render (step-1 swatch hover re-renders constantly) — activeTuning/
+  // selectedPalette are per-render objects and would defeat the memo, so
+  // they are rebuilt inside from the keyed primitives. Only the routine
+  // step consumes it.
+  const sockPlannedGroups = useMemo(
+    () =>
+      step !== "routine" || !hasActiveRoutineTier(routine)
+        ? []
+        : planSockGroups({
+            routine,
+            items: buildStarterCapsule(
+              selectedPaletteId,
+              routine,
+              selectedColorAppetite,
+              { vibrancy: selectedVibrancy, harmony: selectedHarmony },
+              selectedTrack,
+            ),
+            palette: resolvePalette(selectedPaletteId, selectedColorAppetite, {
+              vibrancy: selectedVibrancy,
+              harmony: selectedHarmony,
+            }),
+          }),
+    [
+      step,
+      routine,
+      selectedPaletteId,
+      selectedColorAppetite,
+      selectedVibrancy,
+      selectedHarmony,
+      selectedTrack,
+    ],
+  );
+  const sockTargetPairs = sockPlannedGroups.reduce(
+    (total, group) => total + group.targetCount,
+    0,
+  );
+  const sockGroupCount = sockPlannedGroups.length;
   const completeGuideAnswers = toCompleteAnswers(recommenderDraft);
 
   function handleStepChange(nextStep: OnboardingStep) {
@@ -402,6 +448,12 @@ export function OnboardingView({
                         </span>
                       ))}
                     </div>
+                    {sockTargetPairs > 0 ? (
+                      <p className="text-xs text-ink-muted">
+                        Socks: {sockTargetPairs} pairs across {sockGroupCount}{" "}
+                        groups
+                      </p>
+                    ) : null}
                   </div>
                 ) : (
                   <p className="text-sm text-ink-muted">

@@ -198,6 +198,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       await assertMobileTouchTargets(page, `${label}: wardrobe`);
     }
 
+    // 3a. Skip-link check runs BEFORE any sock-card interaction: clicking a
+    // stepper leaves the sequential-focus navigation starting point inside
+    // the wardrobe (blur() does not reset it), which would make the first
+    // Tab resume from the card instead of the document start.
     await page.evaluate(() => {
       if (document.activeElement instanceof HTMLElement) {
         document.activeElement.blur();
@@ -219,6 +223,52 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     if (mainFocusedId !== "main-content") {
       throw new Error(
         `[${label}] Expected Enter on skip link to focus #main-content, got "${mainFocusedId}"`,
+      );
+    }
+
+    // 3b. Issue #109: the starter capsule now seeds sock pair groups —
+    // exercise one sock card stepper before re-auditing so the conditional
+    // sock controls render in the audited state (brain.md #27).
+    const addPairButton = page.getByRole("button", {
+      name: /Add a pair of .+ Socks$/,
+    });
+    if (await addPairButton.count()) {
+      await addPairButton.first().click();
+      await page
+        .getByRole("button", { name: /Remove a pair of .+ Socks$/ })
+        .first()
+        .waitFor({ state: "visible" });
+      await assertNoAxeViolations(page, `${label}: wardrobe sock stepper`);
+      if (isMobile) {
+        await assertMobileTouchTargets(page, `${label}: wardrobe sock stepper`);
+      }
+
+      // 3c. The SOCK DETAIL sheet carries its own stepper and Target pairs
+      // input — audit them too, before the clothing edit flow reuses the
+      // sheet for a non-sock item.
+      const sockCard = page
+        .locator("article", {
+          has: page.getByRole("button", { name: /Add a pair of .+ Socks$/ }),
+        })
+        .first();
+      await sockCard.locator("button").first().click();
+      const sockTargetField = page.getByRole("textbox", {
+        name: "Target pairs",
+      });
+      await sockTargetField.waitFor({ state: "visible" });
+      await assertNoAxeViolations(page, `${label}: sock detail sheet`);
+      if (isMobile) {
+        await assertMobileTouchTargets(page, `${label}: sock detail sheet`);
+      }
+      // Close the sock sheet before the clothing edit flow.
+      await page.keyboard.press("Escape");
+      await page
+        .getByRole("button", { name: /Add a pair of .+ Socks$/ })
+        .first()
+        .waitFor({ state: "visible" });
+    } else {
+      throw new Error(
+        `[${label}] Expected the starter capsule to seed a sock card with an "Add a pair of ..." stepper`,
       );
     }
 
