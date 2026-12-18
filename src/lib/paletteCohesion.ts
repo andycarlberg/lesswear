@@ -9,6 +9,7 @@ import {
   type ColorPalette,
   type ColorSwatch,
   DEFAULT_WARDROBE_TRACK,
+  SOCK_GARMENT_TYPES,
   type WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -103,15 +104,39 @@ export function planNeedRecolor(
   palette: ColorPalette | Pick<ColorPalette, "swatches">,
   options?: NeedRecolorOptions,
 ): NeedRecolorChange[] {
+  // Issue #109: sock groups stay out of the bulk unbought recolor plan
+  // entirely. Their colors are planned from the wardrobe's bottoms (the
+  // trouser-driven group planner), not curated slots — relabeling a group to
+  // a static rotation lead would override pants matching, and a group with
+  // recorded pairs (ownedCount > 0, status still Need) would additionally
+  // credit owned pairs to a color the user never bought. Off-palette sock
+  // groups are remediated by the engine (sync re-plans groups) or by manual
+  // edits in the item sheet, never by this bulk action.
   const offPaletteNeedItems = items.filter(
-    (item) => item.status === "Need" && !isItemInPalette(item, palette),
+    (item) =>
+      item.status === "Need" &&
+      !SOCK_GARMENT_TYPES.some((sockType) => sockType === item.garmentType) &&
+      !isItemInPalette(item, palette),
   );
   if (offPaletteNeedItems.length === 0 || palette.swatches.length === 0) {
     return [];
   }
 
   if (isFullColorPalette(palette)) {
-    return planCuratedNeedColors(items, offPaletteNeedItems, palette, options);
+    // Sock groups stay out of the curated planner's LEDGER INPUT too: the
+    // coach reads usedVividColors from the surviving items, and a sock
+    // group in a statement shade would otherwise block an eligible
+    // clothing item from that shade. Socks are recolor-invisible to the
+    // clothing ledger in both directions.
+    return planCuratedNeedColors(
+      items.filter(
+        (item) =>
+          !SOCK_GARMENT_TYPES.some((sockType) => sockType === item.garmentType),
+      ),
+      offPaletteNeedItems,
+      palette,
+      options,
+    );
   }
 
   const changes: NeedRecolorChange[] = [];
@@ -124,6 +149,7 @@ export function planNeedRecolor(
   return changes;
 }
 
+/** Issue #109: a sock group holding any recorded owned pairs is invested. */
 export interface OffPaletteReplacementSuggestion {
   readonly swatch: ColorSwatch;
   readonly reason: "curated-need" | "closest-match";

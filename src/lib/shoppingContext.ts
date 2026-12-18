@@ -9,6 +9,7 @@ import { resolvePalette } from "@/lib/seeding";
 import {
   type AppState,
   SIZABLE_CATEGORIES,
+  SOCK_GARMENT_TYPES,
   type WardrobeItem,
 } from "@/types/wardrobe";
 
@@ -29,7 +30,44 @@ function formatRuleBullet(label: string, rawValue: string): string | null {
   return `- **${label}:**\n${indentedLines}`;
 }
 
+const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
+
+/**
+ * Sock items represent a homogeneous group of pairs, so the shopping list
+ * surfaces the owned-vs-target pair gap instead of the generic item line.
+ * Color and season ride along so same-title groups in different seasons or
+ * colors (user-renamed titles drop the color prefix) keep distinct bullets
+ * and never merge into one ×N line; notes stay off the shopping copy (seeded
+ * guidance is not shopping text). The storage validator guarantees integer
+ * counts on every sock item (ownedCount < targetCount for Need); a missing
+ * count means corrupt in-memory state and should fail loudly rather than
+ * render NaN.
+ */
+function formatSockPairGapLine(
+  item: WardrobeItem,
+  countSuffix: string,
+): string {
+  if (item.ownedCount === undefined || item.targetCount === undefined) {
+    throw new Error(`Sock item "${item.id}" is missing owned/target counts`);
+  }
+  const gap = item.targetCount - item.ownedCount;
+  const pairNoun = gap === 1 ? "pair" : "pairs";
+  // No-show color is flexible by design (mintSockItem populates the shade
+  // only for swatch rendering), so the placeholder shade never presents as
+  // a shopping requirement; trouser-matched socks keep theirs.
+  const colorSegment =
+    item.garmentType === "no-show-socks"
+      ? ""
+      : ` (${item.colorName} · ${item.season})`;
+  const seasonSegment =
+    item.garmentType === "no-show-socks" ? ` (${item.season})` : "";
+  return `- **${item.title}${countSuffix}**${colorSegment || seasonSegment} — buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
+}
+
 function formatShoppingItem(item: WardrobeItem, countSuffix = ""): string {
+  if (SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
+    return formatSockPairGapLine(item, countSuffix);
+  }
   const base = `- **${item.title}${countSuffix}** (${item.category}) — ${item.colorName} · ${item.season}`;
   const trimmedNotes = item.notes.trim();
   return trimmedNotes ? `${base} — ${trimmedNotes}` : base;
@@ -43,11 +81,21 @@ function formatShoppingItem(item: WardrobeItem, countSuffix = ""): string {
  * Titles whose bullets differ stay unmerged; header counts stay raw.
  */
 function formatShoppingItems(items: readonly WardrobeItem[]): string[] {
+  // Sock groups never merge and live in their own key namespace: two groups
+  // can share title, color label, season, and counts while differing in
+  // shade (hex) — an ×N collapse would fold two real purchases into one
+  // line, and hexes must stay out of the copy. Clothing keeps the existing
+  // duplicate-title deduplication; the \u0000 prefixes keep a hostile
+  // clothing title from colliding with a sock's map key.
   const groupsByTitle = new Map<string, WardrobeItem[]>();
   for (const item of items) {
-    const group = groupsByTitle.get(item.title);
+    if (SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
+      groupsByTitle.set(`sock\u0000${item.id}`, [item]);
+      continue;
+    }
+    const group = groupsByTitle.get(`clothing\u0000${item.title}`);
     if (group === undefined) {
-      groupsByTitle.set(item.title, [item]);
+      groupsByTitle.set(`clothing\u0000${item.title}`, [item]);
     } else {
       group.push(item);
     }
@@ -57,6 +105,11 @@ function formatShoppingItems(items: readonly WardrobeItem[]): string[] {
   for (const group of groupsByTitle.values()) {
     const [first, ...rest] = group;
     if (first === undefined) {
+      continue;
+    }
+    if (SOCK_GARMENT_TYPE_SET.has(first.garmentType)) {
+      // One bullet per sock group — see the namespace comment above.
+      lines.push(formatShoppingItem(first));
       continue;
     }
     const firstBullet = formatShoppingItem(first);
@@ -131,7 +184,6 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   const ruleBullets = [
     ...categorySizeBullets,
     formatRuleBullet("Sizing", state.profile.sizingNotes),
-    formatRuleBullet("Socks", state.profile.sockRules),
     formatRuleBullet("Custom Rules", state.profile.customRules),
   ].filter((line): line is string => line !== null);
 
