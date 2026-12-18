@@ -604,6 +604,61 @@ describe("ReferenceView off-palette disclosure", () => {
     assertNoHexCodesInSubtree(document.body);
   });
 
+  it("excludes every sock group from the bulk unbought recolor plan (#109)", () => {
+    // Sock colors are planned from the wardrobe's bottoms, not curated
+    // slots — a bulk relabel to a rotation lead would override pants
+    // matching. Both the partially owned 2/5 crew group (recorded pairs
+    // credited to a color never bought) and the untouched 0/4 no-show
+    // group (same type/eligibility, zero owned) stay out; a non-sock
+    // off-palette Need item remains eligible as the control.
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
+    const partialGroup = makeItem({
+      id: "sock-partial",
+      title: "Rust Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ownedCount: 2,
+      targetCount: 5,
+    });
+    const untouchedGroup = makeItem({
+      id: "sock-untouched",
+      title: "Camel No-Show Socks",
+      category: "Accessories",
+      garmentType: "no-show-socks",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      season: "Warm",
+      status: "Need",
+      notes: "",
+      ownedCount: 0,
+      targetCount: 4,
+    });
+    const offPaletteTee = makeItem({
+      id: "need-rust-tee",
+      title: "Rust Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const plan = planNeedRecolor(
+      [partialGroup, untouchedGroup, offPaletteTee],
+      classicCool,
+    );
+    expect(plan.map((change) => change.item.id)).toEqual(["need-rust-tee"]);
+  });
+
   it("shows closest-swatch suggestion for off-palette items in ItemDetailSheet edit mode", () => {
     const classicCool = resolvePalette("mid-cool", "balanced");
     const rust = SWATCH_CATALOG.rust;

@@ -11,14 +11,17 @@ import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
+  buildSeededCloset,
   buildStarterCapsule,
   computeScheduleDemand,
+  computeSockDemand,
   computeStarterCounts,
   getActiveCoachPools,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
   getGarmentPools,
   getPalette,
+  isSockGarmentType,
   PALETTES,
   PALETTES_BY_ID,
   planRoutineSync,
@@ -520,7 +523,10 @@ describe("schedule-driven starter sizing", () => {
 
       for (const track of WARDROBE_TRACKS) {
         for (const routine of TEST_ROUTINES) {
-          const items = buildStarterCapsule(
+          // The full seeded closet (issue #109) so the per-category
+          // assertions below cover the sock groups' Accessories membership
+          // too; the summary comparison slices them back out.
+          const items = buildSeededCloset(
             paletteId,
             routine,
             DEFAULT_COLOR_APPETITE,
@@ -528,7 +534,7 @@ describe("schedule-driven starter sizing", () => {
             track,
           );
           expect(items).toEqual(
-            buildStarterCapsule(
+            buildSeededCloset(
               paletteId,
               routine,
               DEFAULT_COLOR_APPETITE,
@@ -538,7 +544,17 @@ describe("schedule-driven starter sizing", () => {
           );
 
           const summary = summarizeStarterCapsule(routine, track);
-          expect(items).toHaveLength(summary.total);
+          // Issue #109: sock pair groups seed through computeSockDemand
+          // outside the schedule demand tables, so summarizeStarterCapsule
+          // totals (and byCategory counts) intentionally exclude them —
+          // pin the schedule-demand contract on the non-sock slice and the
+          // sock groups on top.
+          const sockGroups = items.filter((item) =>
+            isSockGarmentType(item.garmentType),
+          );
+          expect(
+            items.filter((item) => !isSockGarmentType(item.garmentType)),
+          ).toHaveLength(summary.total);
 
           const ids = new Set(items.map((item) => item.id));
           expect(ids.size).toBe(items.length);
@@ -547,7 +563,11 @@ describe("schedule-driven starter sizing", () => {
             const catCount = items.filter(
               (item) => item.category === category,
             ).length;
-            expect(catCount).toBe(summary.byCategory[category]);
+            const expectedCategoryCount =
+              category === "Accessories"
+                ? summary.byCategory[category] + sockGroups.length
+                : summary.byCategory[category];
+            expect(catCount).toBe(expectedCategoryCount);
           }
 
           for (const item of items) {
@@ -558,7 +578,13 @@ describe("schedule-driven starter sizing", () => {
             );
             expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
             expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
-            expect(item.title).toContain(item.colorName);
+            // No-show color is flexible, so its title stays bare (issue #109)
+            // while every other item leads its title with the color name.
+            if (item.garmentType !== "no-show-socks") {
+              expect(item.title).toContain(item.colorName);
+            } else {
+              expect(item.title).toBe("No-Show Socks");
+            }
             expect(item.notes.trim().length).toBeGreaterThan(0);
           }
         }
@@ -567,7 +593,7 @@ describe("schedule-driven starter sizing", () => {
       const reachableTypes = new Set(
         WARDROBE_TRACKS.flatMap((track) =>
           TEST_ROUTINES.flatMap((routine) =>
-            buildStarterCapsule(
+            buildSeededCloset(
               paletteId,
               routine,
               DEFAULT_COLOR_APPETITE,
@@ -1506,7 +1532,7 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...routine.coverage, lounge: "1-2-days" },
     };
 
-    const seeded = buildStarterCapsule("mid-cool", routine);
+    const seeded = buildSeededCloset("mid-cool", routine);
     const exactPlan = planRoutineSync(seeded, "mid-cool", routine);
     expect(exactPlan.toAdd).toHaveLength(0);
     expect(exactPlan.toRemoveIds).toHaveLength(0);
@@ -1516,6 +1542,11 @@ describe("schedule-driven starter sizing", () => {
     const allOwned = seeded.map((item) => ({
       ...item,
       status: "Owned" as const,
+      // Sock groups must stay validator-clean: an Owned sock group always
+      // owns its full target, unlike the status-only clothing flip.
+      ...(isSockGarmentType(item.garmentType)
+        ? { ownedCount: item.targetCount ?? 0 }
+        : {}),
     }));
     const surplusPlan = planRoutineSync(allOwned, "mid-cool", leanRoutine);
     expect(surplusPlan.toAdd).toHaveLength(0);
@@ -2863,9 +2894,12 @@ describe("schedule-driven starter sizing", () => {
         undefined,
         "womenswear",
       );
-      expect(items).toHaveLength(
-        summarizeStarterCapsule(routine, "womenswear").total,
-      );
+      // Issue #109: seeded sock pair groups ride on top of the
+      // summarizeStarterCapsule total (which intentionally excludes sock
+      // demand from the schedule tables).
+      expect(
+        items.filter((item) => !isSockGarmentType(item.garmentType)),
+      ).toHaveLength(summarizeStarterCapsule(routine, "womenswear").total);
       for (const item of items) {
         expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(
           "womenswear",
@@ -3034,7 +3068,7 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...womensBase.coverage, formal: "rarely" },
     };
 
-    const initialWomens = buildStarterCapsule(
+    const initialWomens = buildSeededCloset(
       "mid-cool",
       womensBase,
       "balanced",
@@ -3128,7 +3162,7 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...neutralWarmBase.coverage, formal: "rarely" },
     };
 
-    const initialNeutral = buildStarterCapsule(
+    const initialNeutral = buildSeededCloset(
       "mid-cool",
       neutralWarmBase,
       "balanced",
@@ -3197,7 +3231,7 @@ describe("schedule-driven starter sizing", () => {
     expect(neutralPoolNoOp.toRemoveIds).toHaveLength(0);
 
     // 3. Keeps climate-ineligible garments out of interchangeable pools when switching to mostly-warm
-    const neutralFourSeason = buildStarterCapsule(
+    const neutralFourSeason = buildSeededCloset(
       "mid-cool",
       DEFAULT_STARTER_ROUTINE,
       "balanced",
@@ -4331,7 +4365,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       ...CASUAL_ROUTINE,
       coverage: { ...CASUAL_ROUTINE.coverage, "business-casual": "3-5-days" },
     };
-    const seeded = buildStarterCapsule("mid-cool", CASUAL_ROUTINE);
+    const seeded = buildSeededCloset("mid-cool", CASUAL_ROUTINE);
     const plan = planRoutineSync(seeded, "mid-cool", officeRoutine);
 
     expect(plan.toRemoveIds).toEqual([]);
@@ -4352,7 +4386,25 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       ocbd: 2,
       polo: 1,
       blazer: 1,
+      // Issue #109: the business-casual bump also mints the dedicated
+      // dress-socks group in the sock pass (one group, not pairs). Verified
+      // against the actual planner: the bump's chinos/trousers additions
+      // are NOT in survivingItems during the sock pass (the plan adds, the
+      // bottoms read pre-add), so the dress band's qualifying colors and
+      // weights are unchanged and exactly ONE dress group mints while crew
+      // groups see no delta at all.
+      "dress-socks": 1,
     });
+    // The sock pass's only delta is that one dress addition: no crew adds
+    // ride along and no crew breakdown entry exists at all.
+    expect(
+      plan.toAdd.filter((item) => item.garmentType === "crew-socks"),
+    ).toEqual([]);
+    expect(
+      plan.silhouetteBreakdown.some(
+        (entry) => entry.garmentType === "crew-socks",
+      ),
+    ).toBe(false);
 
     // Every added silhouette carries an entry whose toAddCount matches its
     // add count, in GARMENT_TYPES declaration order, on the fixed branch.
@@ -4363,6 +4415,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "ocbd",
       "polo",
       "blazer",
+      "dress-socks",
     ]);
     for (const entry of plan.silhouetteBreakdown) {
       expect(entry.poolId).toBeNull();
@@ -4372,9 +4425,22 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       expect(entry.toAddCount).toBe(added.length);
       expect(added.length).toBeGreaterThan(0);
       // No removals or protected surplus here, so the ledger closes exactly.
-      expect(entry.existingCount + entry.toAddCount - entry.toRemoveCount).toBe(
-        entry.targetCount,
-      );
+      // Issue #109: sock pass entries count GROUPS while their targetCount
+      // is in PAIRS (from computeSockDemand), so the closing equation only
+      // applies to the fixed schedule-demand entries.
+      if (!isSockGarmentType(entry.garmentType)) {
+        expect(
+          entry.existingCount + entry.toAddCount - entry.toRemoveCount,
+        ).toBe(entry.targetCount);
+      } else {
+        // The sock row's targetCount is the group's PAIR target from
+        // computeSockDemand, not the group count it reports in toAddCount.
+        expect(entry.targetCount).toBe(
+          computeSockDemand(officeRoutine)[
+            entry.garmentType as keyof ReturnType<typeof computeSockDemand>
+          ],
+        );
+      }
     }
 
     expect(
@@ -4391,7 +4457,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "casual-fleece": 1,
     });
 
-    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
     const plan = planRoutineSync(seeded, "mid-cool", LEAN_ROUTINE);
 
     expect(plan.toAdd).toEqual([]);
@@ -4426,6 +4492,18 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       overshirt: 1,
       blazer: 1,
       belt: 1,
+      // Issue #109: the lean routine's zero clothing demand also TRIMS the
+      // seeded bottoms (jeans 2, chinos 1, trousers 1 removed as Need), so
+      // the sock pass plans from zero qualifying bottoms and falls back to
+      // statics: crew keeps only the Charcoal preference lead at its 3-pair
+      // demand (Navy and Stone trim), and dress falls back to mid-cool's
+      // Dark Brown leather tone — the seeded Charcoal dress group (the
+      // band's only group after the trousers-only narrowing) trims. Boot
+      // trims at zero demand; no-show retains its group (warm lounge days
+      // count toward its demand) and retargets instead of trimming.
+      "dress-socks": 1,
+      "crew-socks": 2,
+      "boot-socks": 1,
     });
 
     for (const [garmentType, count] of removedCounts) {
@@ -4472,16 +4550,27 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
   });
 
   it("scenario C — protected-only: surplus is reported per silhouette without status alteration", () => {
-    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
     const allOwned = seeded.map((item) => ({
       ...item,
       status: "Owned" as const,
+      // Sock groups must stay validator-clean: an Owned sock group always
+      // owns its full target, unlike the status-only clothing flip.
+      ...(isSockGarmentType(item.garmentType)
+        ? { ownedCount: item.targetCount ?? 0 }
+        : {}),
     }));
     const plan = planRoutineSync(allOwned, "mid-cool", LEAN_ROUTINE);
 
     expect(plan.toAdd).toHaveLength(0);
     expect(plan.toRemoveIds).toHaveLength(0);
-    expect(plan.protectedSurplusCount).toBe(24);
+    // Issue #109: of the six seeded sock color groups left over from the
+    // heavier routine, the dress group (trousers-only band) and boot group
+    // are protected surplus (zero lean demand) while the crew color groups
+    // match the lean lounge-only crew demand and no-show retains its group
+    // (warm lounge days count toward its demand) — 24 silhouettes + 2 sock
+    // groups = 26.
+    expect(plan.protectedSurplusCount).toBe(26);
 
     for (const entry of plan.silhouetteBreakdown) {
       expect(entry.toAddCount).toBe(0);
@@ -4679,7 +4768,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
   });
 
   it("scenario F — exact-match wardrobe yields empty breakdowns", () => {
-    const seeded = buildStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+    const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
     const plan = planRoutineSync(
       seeded,
       "mid-cool",
