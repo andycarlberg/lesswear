@@ -1,4 +1,5 @@
 export {
+  buildSeededCloset,
   buildStarterCapsule,
   type CuratedNeedColorAssignment,
   type CuratedNeedColorOptions,
@@ -54,6 +55,16 @@ export {
   getGarmentPoolId,
   selectCoachSilhouettes,
 } from "./silhouetteCoaching";
+export {
+  computeSockDemand,
+  isSockGarmentType,
+  mintSockItem,
+  type PlannedSockGroup,
+  planSockGroups,
+  resolveSockColor,
+  sockSeasonFor,
+  summarizeSockPairs,
+} from "./sockItems";
 export {
   type AllocateWardrobeColorsParams,
   allocateWardrobeColors,

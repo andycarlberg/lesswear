@@ -74,6 +74,10 @@ export const BASE_GARMENT_DRESS_TIERS: Readonly<
   scarf: ["everyday", "smart-casual", "business-casual", "formal"],
   tie: ["formal"],
   "pocket-square": ["formal"],
+  "dress-socks": ["business-casual", "formal"],
+  "crew-socks": ["lounge", "everyday", "smart-casual"],
+  "no-show-socks": ["everyday", "smart-casual"],
+  "boot-socks": ["everyday", "smart-casual", "business-casual"],
 };
 
 export const TRACK_GARMENT_DRESS_TIERS: Readonly<
