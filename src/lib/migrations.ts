@@ -287,7 +287,8 @@ export function migrateV7ToV8(
       const stray =
         Object.hasOwn(item, "ownedCount") ||
         Object.hasOwn(item, "targetCount") ||
-        Object.hasOwn(item, "targetEdited");
+        Object.hasOwn(item, "targetEdited") ||
+        Object.hasOwn(item, "notesEdited");
       if (!stray) {
         return item;
       }
@@ -296,6 +297,7 @@ export function migrateV7ToV8(
       delete stripped.ownedCount;
       delete stripped.targetCount;
       delete stripped.targetEdited;
+      delete stripped.notesEdited;
       return stripped;
     });
     if (strippedAny) {

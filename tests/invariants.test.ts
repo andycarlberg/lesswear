@@ -3151,6 +3151,123 @@ describe("sock quantity validator contract (#109)", () => {
     // every other add-mode test that saves without touching these fields.
   });
 
+  it("notes typed before a silhouette switch and conversion-carried notes keep notesEdited provenance (#109)", () => {
+    const sheetProps = {
+      onOpenChange: () => {},
+      activePalette: resolvePalette("mid-cool", "balanced"),
+      onSaveNew: vi.fn(),
+      onUpdateItem: vi.fn(),
+      onSetStatus: () => {},
+      onAdjustSockOwned: () => {},
+      onSetSockTarget: () => {},
+      onDeleteItem: () => {},
+    };
+
+    // Add mode: the sheet opens on a NON-sock silhouette (Base Tops) — the
+    // user types notes there, THEN switches to a sock. The typing is user
+    // content regardless of the silhouette at typing time.
+    const addRender = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        item: null,
+        ...sheetProps,
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Warm merino ankle socks" },
+    });
+    // Notes typed on the default (non-sock) silhouette.
+    fireEvent.change(screen.getByLabelText("Notes"), {
+      target: { value: "Typed before the switch" },
+    });
+    // NOW switch to a sock silhouette.
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Crew Socks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+    expect(sheetProps.onSaveNew).toHaveBeenCalledTimes(1);
+    const payload = sheetProps.onSaveNew.mock.calls[0]?.[0] as Record<
+      string,
+      unknown
+    >;
+    expect(payload.garmentType).toBe("crew-socks");
+    expect(payload.notesEdited).toBe(true);
+    expect(payload.notes).toBe("Typed before the switch");
+    addRender.unmount();
+
+    // Edit-mode conversion: a non-sock item that ALREADY carries notes
+    // switches its silhouette to a sock without touching the notes text —
+    // the carried notes stamp notesEdited (the reducer's change-comparison
+    // alone would miss them).
+    sheetProps.onUpdateItem.mockClear();
+    const chinosWithNotes: WardrobeItem = {
+      id: "conv-chinos-notes",
+      title: "Navy Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Navy",
+      colorHex: "#1E2A3A",
+      season: "Year-Round",
+      status: "Need",
+      notes: "Existing chinos note worth keeping",
+    };
+    const editRender = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        item: chinosWithNotes,
+        ...sheetProps,
+      }),
+    );
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Crew Socks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(sheetProps.onUpdateItem).toHaveBeenCalledTimes(1);
+    const [, conversionPayload] = sheetProps.onUpdateItem.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(conversionPayload.garmentType).toBe("crew-socks");
+    expect(conversionPayload.notes).toBe("Existing chinos note worth keeping");
+    expect(conversionPayload.notesEdited).toBe(true);
+    editRender.unmount();
+
+    // An edit-mode sock save WITHOUT any notes change or conversion carries
+    // no fresh notesEdited from the sheet (the reducer stamps on actual
+    // changes only).
+    sheetProps.onUpdateItem.mockClear();
+    const plainSock: WardrobeItem = {
+      id: "plain-sock-edit",
+      title: "Charcoal Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+      season: "Year-Round",
+      status: "Need",
+      notes: "Seeded guidance note",
+      ownedCount: 0,
+      targetCount: 5,
+    };
+    const sockEditRender = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        item: plainSock,
+        ...sheetProps,
+      }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(sheetProps.onUpdateItem).toHaveBeenCalledTimes(1);
+    const [, sockPayload] = sheetProps.onUpdateItem.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect("notesEdited" in sockPayload).toBe(false);
+    sockEditRender.unmount();
+  });
+
   it("save-and-sync keeps zero-owned draft provenance: edited target, edited color, and a drafted conversion (#109)", () => {
     // End-to-end: sheet payloads flow into the real store and survive a
     // zero-demand routine sync — the edited-target/color no-show group and
@@ -11227,7 +11344,12 @@ describe("schema migration invariants", () => {
           if (!isRecord(migratedItem)) {
             continue;
           }
-          for (const key of ["ownedCount", "targetCount", "targetEdited"]) {
+          for (const key of [
+            "ownedCount",
+            "targetCount",
+            "targetEdited",
+            "notesEdited",
+          ]) {
             if (
               Object.hasOwn(sourceItem, key) &&
               Object.hasOwn(migratedItem, key)

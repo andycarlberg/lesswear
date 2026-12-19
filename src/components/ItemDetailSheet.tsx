@@ -347,26 +347,6 @@ export function ItemDetailSheet({
   const isEditMode = item !== null;
   /** Live count/store-derived status of the edited item (null in add mode). */
   const liveItemStatus = item?.status ?? null;
-  const isDraftInPalette = isItemInPalette(
-    { colorHex: draft.colorHex },
-    activePalette,
-  );
-  const offPaletteSuggestion =
-    isEditMode && item !== null && !isDraftInPalette
-      ? suggestOffPaletteReplacement(
-          {
-            id: item.id,
-            title: draft.title,
-            garmentType: draft.garmentType,
-            colorName: draft.colorName,
-            colorHex: draft.colorHex,
-            status: draft.status,
-          },
-          activePalette,
-          existingItems,
-          { colorAppetite, tuning: paletteMood, wardrobeTrack },
-        )
-      : null;
   const { silhouettes: silhouettesInCategory, hasHiddenStyles } =
     getVisibleSilhouettes(
       draft.category,
@@ -405,9 +385,35 @@ export function ItemDetailSheet({
     : (draft.targetCount ?? 1);
   const sockStatus: ItemStatus =
     sockOwnedCount >= sockTargetCount ? "Owned" : "Need";
+  // The status every status-aware surface should see: for sock drafts it
+  // reflects the LIVE pair counts (a stepped-up group reads Owned even
+  // while draft.status still holds the sheet-open snapshot).
   const effectiveStatus = isDraftSock ? sockStatus : draft.status;
   const sockLabel =
     draft.title.trim() || GARMENT_LABEL_BY_TYPE[draft.garmentType];
+  const isDraftInPalette = isItemInPalette(
+    { colorHex: draft.colorHex },
+    activePalette,
+  );
+  const offPaletteSuggestion =
+    isEditMode && item !== null && !isDraftInPalette
+      ? suggestOffPaletteReplacement(
+          {
+            id: item.id,
+            title: draft.title,
+            garmentType: draft.garmentType,
+            colorName: draft.colorName,
+            colorHex: draft.colorHex,
+            // Count-derived for socks: an off-palette group stepped up to
+            // its target suggests the closest OKLab swatch (Owned framing),
+            // not a curated-need slot (brain.md #20 semantics).
+            status: effectiveStatus,
+          },
+          activePalette,
+          existingItems,
+          { colorAppetite, tuning: paletteMood, wardrobeTrack },
+        )
+      : null;
   const showItemSearch = shouldShowItemSearch(isEditMode, effectiveStatus);
   const itemSearchUrl = showItemSearch
     ? buildItemSearchUrl(
@@ -688,6 +694,14 @@ export function ItemDetailSheet({
       // user-owned content that routine sync never retargets or trims
       // (edit-mode saves get the same stamps from the UPDATE_ITEM reducer,
       // which compares the patch against the stored item).
+      // A non-sock→sock CONVERSION with carried notes also stamps: the
+      // stored item's notes become sock-group notes the engine never
+      // seeded, and the reducer's change-comparison alone would miss them
+      // when the user switches silhouette without editing the text.
+      const conversionCarriesNotes =
+        item !== null &&
+        !SOCK_GARMENT_TYPES.some((type) => type === item.garmentType) &&
+        draft.notes.trim() !== "";
       return {
         ...basePayload,
         status: sockStatus,
@@ -695,7 +709,9 @@ export function ItemDetailSheet({
         targetCount: sockTargetCount,
         ...(targetTouched ? { targetEdited: true } : {}),
         ...(colorTouched && !isEditMode ? { colorEdited: true } : {}),
-        ...(notesTouched ? { notesEdited: true } : {}),
+        ...(notesTouched || conversionCarriesNotes
+          ? { notesEdited: true }
+          : {}),
       };
     }
 
@@ -1285,11 +1301,14 @@ export function ItemDetailSheet({
                 value={draft.notes}
                 onChange={(event) => {
                   // Issue #109 review: user-typed notes mark the saved sock
-                  // group as user content (notesEdited). Edit-mode saves get
-                  // the same stamp from the UPDATE_ITEM reducer on any
-                  // notes change; this flag covers add mode and drafted
-                  // conversions.
-                  if (isDraftSock && !isEditMode) {
+                  // group as user content (notesEdited). In add mode ANY
+                  // typing counts — the notes may precede the silhouette
+                  // switch to a sock (typing on the default non-sock
+                  // silhouette, then converting). Edit-mode saves get the
+                  // same stamp from the UPDATE_ITEM reducer on any notes
+                  // change, plus the payload's conversion case below for
+                  // carried notes on a non-sock→sock switch.
+                  if (!isEditMode) {
                     setNotesTouched(true);
                   }
                   setDraft((prev) => ({

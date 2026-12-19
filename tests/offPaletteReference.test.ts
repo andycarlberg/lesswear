@@ -734,6 +734,81 @@ describe("ReferenceView off-palette disclosure", () => {
     );
   });
 
+  it("suggests by live pair-count status for off-palette sock groups, not the stale draft status (#109)", () => {
+    // The off-palette chip must read the count-derived status: a 4/5 Need
+    // group gets the curated-need slot suggestion, while the same group
+    // stepped up to 5/5 (Owned) gets the closest OKLab swatch — draft.status
+    // alone would keep recommending the Need path.
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const makeOffPaletteSock = (
+      ownedCount: number,
+      status: "Need" | "Owned",
+    ): WardrobeItem => ({
+      id: "off-sock-1",
+      title: "Rust Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status,
+      notes: "",
+      ownedCount,
+      targetCount: 5,
+    });
+
+    const needSock = makeOffPaletteSock(4, "Need");
+    const ownedSock = makeOffPaletteSock(5, "Owned");
+    const options = { wardrobeTrack: "menswear" } as const;
+    const needSuggestion = suggestOffPaletteReplacement(
+      needSock,
+      classicCool,
+      [needSock],
+      options,
+    );
+    const ownedSuggestion = suggestOffPaletteReplacement(
+      ownedSock,
+      classicCool,
+      [ownedSock],
+      options,
+    );
+    if (!needSuggestion || !ownedSuggestion) {
+      throw new Error("Expected suggestions for both sock statuses");
+    }
+    // The two statuses must actually resolve differently for this pin to
+    // mean anything.
+    expect(needSuggestion.swatch.name).not.toBe(ownedSuggestion.swatch.name);
+
+    for (const [sock, suggestion] of [
+      [needSock, needSuggestion],
+      [ownedSock, ownedSuggestion],
+    ] as const) {
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item: sock,
+          activePalette: classicCool,
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onAdjustSockOwned: vi.fn(),
+          onSetSockTarget: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(
+        within(dialog).getByRole("button", {
+          name: `Use ${suggestion.swatch.name}`,
+        }),
+      ).toBeTruthy();
+      assertNoHexCodesInSubtree(document.body);
+      unmount();
+    }
+  });
+
   it("suggests curated slot and updates untouched default title for Need jeans without suggesting Pine Green", () => {
     const classicCool = resolvePalette("mid-cool", "balanced");
     const forestGreen = SWATCH_CATALOG["forest-green"];

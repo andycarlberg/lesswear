@@ -12,7 +12,8 @@
       "season": "Year-Round",
       "status": "Owned",
       "notes": "",
-      "targetCount": 5
+      "targetCount": 5,
+      "notesEdited": true
     },
     {
       "id": "v7-sock-tee",
