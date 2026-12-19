@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
   type AccentHueFamily,
+  DARK_BLUE_ANCHOR_NAMES,
+  DARK_NEUTRAL_FABRIC_NAMES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
@@ -18,6 +20,7 @@ import {
   type FunctionalScheduleDemand,
   getAccentHueFitTier,
   getActiveCoachPools,
+  getCoachGarmentRotation,
   getGarmentPoolId,
   getSwatchFinishAffinities,
   PALETTES_BY_ID,
@@ -871,8 +874,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Light Gray",
           "shorts(W):Taupe",
           "shorts(W):Sage",
-          "lounge-shorts(W):Slate Blue",
-          "joggers(C):Slate Blue",
+          // #116: knit-native Light Gray leads woven-toned lounge pools.
+          "lounge-shorts(W):Light Gray",
+          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -934,8 +938,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "trousers(Y):Charcoal",
           "shorts(W):Light Gray",
           "shorts(W):Sage",
-          "lounge-shorts(W):Slate Blue",
-          "joggers(C):Slate Blue",
+          // #116: knit-native Light Gray leads woven-toned lounge pools.
+          "lounge-shorts(W):Light Gray",
+          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -1002,7 +1007,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Taupe",
           "shorts(W):Forest Green",
           "shorts(W):Khaki",
-          "lounge-shorts(W):Chocolate Brown",
+          // #116: Dark Indigo (dark-blue) leads mid-warm lounge-shorts over the
+          // Chocolate Brown dark-neutral that leads joggers.
+          "lounge-shorts(W):Dark Indigo",
           "joggers(C):Chocolate Brown",
         ],
         "Dresses & One-Pieces": [],
@@ -1057,9 +1064,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "trousers(Y):Charcoal",
           "shorts(W):Light Gray",
           "shorts(W):Sage",
-          "lounge-shorts(W):Slate Blue",
-          "joggers(C):Slate Blue",
-          "leggings(Y):Slate Blue",
+          // #116: knit-native Light Gray / dark-led Charcoal lounge leads.
+          "lounge-shorts(W):Light Gray",
+          "joggers(C):Charcoal",
+          "leggings(Y):Charcoal",
           "midi-skirt(Y):Taupe",
         ],
         "Dresses & One-Pieces": [
@@ -1122,7 +1130,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Oatmeal",
           "shorts(W):Sage",
           "shorts(W):Sand",
-          "lounge-shorts(W):Navy",
+          // #116: knit-native Oatmeal leads the light-warm lounge pool.
+          "lounge-shorts(W):Oatmeal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -1173,9 +1182,11 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "trousers(Y):Charcoal",
           "shorts(W):Stone",
           "shorts(W):Olive",
-          "lounge-shorts(W):Navy",
-          "joggers(C):Navy",
-          "leggings(Y):Navy",
+          // #116: knit-native Stone leads lounge-shorts; dark-led Charcoal
+          // leads joggers/leggings.
+          "lounge-shorts(W):Stone",
+          "joggers(C):Charcoal",
+          "leggings(Y):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -1247,7 +1258,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "shorts(W):Light Gray",
           "shorts(W):Pewter",
           "shorts(W):Slate Blue",
-          "lounge-shorts(W):Black",
+          // #116: knit-native Pewter leads crisp-cool lounge-shorts; the
+          // dark-neutral Black still leads joggers.
+          "lounge-shorts(W):Pewter",
           "joggers(C):Black",
         ],
         "Dresses & One-Pieces": [],
@@ -1304,8 +1317,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "trousers(Y):Charcoal",
           "shorts(W):Pewter",
           "shorts(W):Stone",
-          "lounge-shorts(W):Navy",
-          "joggers(C):Navy",
+          // #116: knit-native Stone leads lounge-shorts; dark-led Charcoal
+          // leads joggers.
+          "lounge-shorts(W):Stone",
+          "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
@@ -1631,9 +1646,10 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
           .map((item) => item.colorName)
           .sort();
 
-      // narrowed core-anchor baseline (user-approved Commit 2 + Commit 3 sizing):
-      expect(colorNamesFor("joggers")).toEqual(["Slate Blue"]);
-      expect(colorNamesFor("lounge-shorts")).toEqual(["Slate Blue"]);
+      // narrowed core-anchor baseline (user-approved Commit 2 + Commit 3 sizing);
+      // #116 pool re-lead: dark-led Charcoal joggers / knit Light Gray shorts:
+      expect(colorNamesFor("joggers")).toEqual(["Charcoal"]);
+      expect(colorNamesFor("lounge-shorts")).toEqual(["Light Gray"]);
       // menswear seeds no leggings
       expect(colorNamesFor("leggings")).toEqual([]);
     });
@@ -1890,7 +1906,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
   });
 
   describe("lounge-bottom narrowing & RackLedger exclusion (commit 2)", () => {
-    it("cycles lounge bottoms strictly across top 2-3 non-forbidden core anchors", () => {
+    it("cycles lounge bottoms strictly across the top 2-3 non-forbidden, non-accent pool swatches", () => {
       const wfhCasualRoutine: StarterRoutine = {
         coverage: {
           lounge: "7-10-days",
@@ -1908,11 +1924,11 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
         undefined,
         "menswear",
       );
-      const anchorNames = new Set(
-        resolvePalette("light-cool", "rich").anchors.filter(
-          (name) => name !== "Dark Brown",
-        ),
-      );
+      // #116: the anchor-role gate is intentionally gone — the observed pool
+      // is the top-3 non-accent, non-forbidden swatches ranked knit-native
+      // light neutrals first (light-cool: Charcoal, Light Gray, Slate Blue;
+      // woven Taupe demotes to common and drops out).
+      const poolNames = new Set(["Charcoal", "Light Gray", "Slate Blue"]);
       const loungeBottoms = items.filter(
         (item) =>
           item.garmentType === "joggers" ||
@@ -1921,7 +1937,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
 
       expect(loungeBottoms.length).toBeGreaterThanOrEqual(8);
       for (const item of loungeBottoms) {
-        expect(anchorNames.has(item.colorName)).toBe(true);
+        expect(poolNames.has(item.colorName)).toBe(true);
       }
       expect(
         new Set(
@@ -1975,8 +1991,14 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       expect(addedJoggers.length).toBeGreaterThan(0);
       for (const item of addedJoggers) {
         expect(item.colorName).not.toBe("Slate Blue");
-        expect(["Charcoal", "Taupe"]).toContain(item.colorName);
       }
+      // #116: the observed round-robin pool re-lead cycles the two
+      // non-locked pool swatches (knit Light Gray fills behind Charcoal;
+      // woven Taupe drops to common and out of the pool).
+      expect(addedJoggers.map((item) => item.colorName)).toEqual([
+        "Charcoal",
+        "Light Gray",
+      ]);
     });
 
     it("excludes lounge bottoms from RackLedger global saturation and accent budget", () => {
@@ -2265,5 +2287,149 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       expect(getSwatchFinishAffinities("constructor")).toEqual([]);
       expect(getSwatchFinishAffinities("toString")).toEqual([]);
     });
+  });
+});
+
+describe("cross-palette knit-native lounge pooling (#116)", () => {
+  const LOUNGE_HEAVY_ROUTINE: StarterRoutine = {
+    coverage: {
+      lounge: "7-10-days",
+      everyday: "3-5-days",
+      "smart-casual": "1-2-days",
+      "business-casual": "never",
+      formal: "never",
+    },
+    climate: "four-season",
+  };
+
+  const LAUNDRY_TYPES: readonly GarmentType[] = ["joggers", "lounge-shorts"];
+
+  const seededLoungeItems = (
+    paletteId: PaletteId,
+    colorAppetite: ColorAppetite,
+    track: WardrobeTrack,
+  ): readonly WardrobeItem[] =>
+    buildStarterCapsule(
+      paletteId,
+      LOUNGE_HEAVY_ROUTINE,
+      colorAppetite,
+      undefined,
+      track,
+    ).filter((item) => LAUNDRY_TYPES.includes(item.garmentType));
+
+  const firstOccurrenceOrder = (names: readonly string[]): string[] => [
+    ...new Set(names),
+  ];
+
+  it("ranks knit-native Light Gray into cool lounge pools and demotes woven Taupe (light-cool & deep-cool)", () => {
+    for (const paletteId of ["light-cool", "deep-cool"] as const) {
+      const items = seededLoungeItems(paletteId, "balanced", "menswear");
+      const colors = items.map((item) => item.colorName);
+      expect(colors).toContain("Light Gray");
+      expect(colors).not.toContain("Taupe");
+      for (const garmentType of LAUNDRY_TYPES) {
+        const typeColors = items
+          .filter((item) => item.garmentType === garmentType)
+          .map((item) => item.colorName);
+        expect(new Set(typeColors).size).toBeLessThanOrEqual(3);
+      }
+    }
+  });
+
+  it("seeds warm knit neutrals (Oatmeal / Warm Gray) over woven Camel/Tan (light-warm & deep-warm)", () => {
+    const lightWarm = seededLoungeItems("light-warm", "balanced", "menswear");
+    const deepWarm = seededLoungeItems("deep-warm", "balanced", "menswear");
+    const lightWarmColors = lightWarm.map((item) => item.colorName);
+    const deepWarmColors = deepWarm.map((item) => item.colorName);
+    expect(lightWarmColors).toContain("Oatmeal");
+    expect(deepWarmColors).toContain("Warm Gray");
+    for (const colors of [lightWarmColors, deepWarmColors]) {
+      expect(colors).not.toContain("Camel");
+      expect(colors).not.toContain("Tan");
+    }
+  });
+
+  it("keeps crisp-warm lounge seeds canonical without accent leakage", () => {
+    const palette = resolvePalette("crisp-warm", "balanced");
+    const items = seededLoungeItems("crisp-warm", "balanced", "menswear");
+    expect(items.length).toBeGreaterThan(0);
+    for (const item of items) {
+      const matched = palette.swatches.find(
+        (swatch) => swatch.name === item.colorName,
+      );
+      expect(matched).toBeDefined();
+      if (matched === undefined) continue;
+      // No accent leakage: seeded lounge colors are never accent-role.
+      expect(matched.role).not.toBe("accent");
+      // Every seeded lounge color is a non-forbidden candidate.
+      expect(evaluateShoppability(item.garmentType, matched, 0).tier).not.toBe(
+        "forbidden",
+      );
+    }
+  });
+
+  it("falls back to the woven common tone under vivid compression with fewer than 3 canonical candidates (crisp-warm)", () => {
+    const palette = resolvePalette("crisp-warm", "balanced", {
+      vibrancy: "vivid",
+    });
+    // compressedTops [Ivory, Khaki, Camel] carries no Olive, leaving only
+    // 2 canonical non-accents (Chocolate Brown, Navy) — Tan is forbidden.
+    expect(palette.swatches.some((swatch) => swatch.name === "Olive")).toBe(
+      false,
+    );
+    const colors = allocateWardrobeColors({
+      palette,
+      routine: LOUNGE_HEAVY_ROUTINE,
+      colorAppetite: "balanced",
+      track: "menswear",
+      slotsToFill: [
+        { garmentType: "joggers", season: "Cold", ordinal: 0, poolId: null },
+        { garmentType: "joggers", season: "Cold", ordinal: 1, poolId: null },
+        { garmentType: "joggers", season: "Cold", ordinal: 2, poolId: null },
+      ],
+    });
+    // Khaki wins the woven common fill over Camel by palette index.
+    expect(colors.map((swatch) => swatch.name)).toEqual([
+      "Chocolate Brown",
+      "Navy",
+      "Khaki",
+    ]);
+  });
+
+  it("leads womenswear leggings on a dark neutral (light-cool flips Slate Blue -> Charcoal)", () => {
+    const items = buildStarterCapsule(
+      "light-cool",
+      LOUNGE_HEAVY_ROUTINE,
+      "balanced",
+      undefined,
+      "womenswear",
+    );
+    const firstLeggings = items.find((item) => item.garmentType === "leggings");
+    expect(firstLeggings).toBeDefined();
+    const leadName = firstLeggings?.colorName ?? "";
+    expect(
+      DARK_NEUTRAL_FABRIC_NAMES.has(leadName) ||
+        DARK_BLUE_ANCHOR_NAMES.has(leadName),
+    ).toBe(true);
+    expect(leadName).toBe("Charcoal");
+  });
+
+  it("aligns getCoachGarmentRotation top-3 with the observed seeded lounge order (light-cool)", () => {
+    const items = seededLoungeItems("light-cool", "balanced", "menswear");
+    for (const garmentType of LAUNDRY_TYPES) {
+      const seededOrder = firstOccurrenceOrder(
+        items
+          .filter((item) => item.garmentType === garmentType)
+          .map((item) => item.colorName),
+      );
+      expect(seededOrder.length).toBeGreaterThan(0);
+      const rotation = getCoachGarmentRotation({
+        garmentType,
+        activePalette: resolvePalette("light-cool", "balanced"),
+      });
+      expect(rotation.slice(0, 3).map((swatch) => swatch.name)).toEqual(
+        seededOrder,
+      );
+    }
   });
 });

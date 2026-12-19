@@ -494,7 +494,10 @@ describe("ReferenceView seed-drift disclosure", () => {
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
-      ["Charcoal Lounge Shorts", "Charcoal", "Slate Blue"],
+      // #116: with the knit-native lounge pool, the Charcoal edit on
+      // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
+      // deficit — the observed suggested swatch, not Slate Blue.
+      ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
       ["Plum Polo", "Plum", "Sage"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
@@ -547,10 +550,12 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Dusty Teal Short-Sleeve Shirt",
       ],
       ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
+      // #116: observed suggested swatch for the recolored lounge shorts is
+      // the Light Gray deficit (knit-native pool), not Slate Blue.
       [
         "starter-light-cool-bottoms-lounge-shorts",
-        "Slate Blue",
-        "Slate Blue Lounge Shorts",
+        "Light Gray",
+        "Light Gray Lounge Shorts",
       ],
       ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [

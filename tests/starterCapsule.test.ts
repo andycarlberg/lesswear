@@ -1711,7 +1711,9 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "lounge-shorts",
     );
     expect(loungeShorts.length).toBeGreaterThanOrEqual(5);
-    const loungeAnchorNames = new Set(["Slate Blue", "Charcoal", "Taupe"]);
+    // #116: light-cool lounge bottoms now seed from the knit-native pool —
+    // the previously-pinned Taupe anchor is replaced by Light Gray.
+    const loungeAnchorNames = new Set(["Slate Blue", "Charcoal", "Light Gray"]);
     for (const item of loungeShorts) {
       expect(loungeAnchorNames.has(item.colorName)).toBe(true);
     }

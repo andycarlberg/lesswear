@@ -38,6 +38,7 @@ import {
   FORMAL_SAFE_ACCENT_NAMES,
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
   NAVY_TRIAD_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
@@ -55,6 +56,7 @@ import {
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   STRICT_LEATHER_NAMES,
   VIVID_ELIGIBLE_GARMENT_TYPES,
+  WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
   WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
 import {
@@ -910,6 +912,14 @@ describe("domain invariants", () => {
         "garmentCoaching.LIGHT_MID_TWILL_NEUTRAL_NAMES",
         LIGHT_MID_TWILL_NEUTRAL_NAMES,
       ],
+      [
+        "garmentCoaching.LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES",
+        LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
+      ],
+      [
+        "garmentCoaching.WARM_LOUNGE_LIGHT_NEUTRAL_NAMES",
+        WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
+      ],
       ["garmentCoaching.SUEDE_NEUTRAL_NAMES", COACH_SUEDE_NEUTRAL_NAMES],
       ["garmentCoaching.WHITE_SWATCH_NAMES", WHITE_SWATCH_NAMES],
       ["garmentCoaching.SHIRTING_BLUE_NAMES", SHIRTING_BLUE_NAMES],
@@ -925,6 +935,33 @@ describe("domain invariants", () => {
     ];
     for (const [tableName, names] of swatchNameTables) {
       checkCatalogSwatchNames(tableName, names);
+    }
+
+    // #116: the lounge knit/woven curated sets are documented subsets of the
+    // twill parent (knit staples ⊆ LIGHT_MID_TWILL_NEUTRAL_NAMES; warm
+    // lounge greige ⊆ LIGHT_MID_TWILL_NEUTRAL_NAMES), keeping the
+    // knit-before-woven consumer ordering coherent, and are DISJOINT from
+    // each other (no redundant member: Stone lives only in the warm-lounge
+    // set). A rogue or dead member would otherwise fail silently — the
+    // Issue #59 forbidden-set-miss mold.
+    for (const name of LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES) {
+      if (!LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) {
+        violations.push(
+          `garmentCoaching.LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES: "${name}" is not a light/mid twill neutral`,
+        );
+      }
+    }
+    for (const name of WARM_LOUNGE_LIGHT_NEUTRAL_NAMES) {
+      if (!LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) {
+        violations.push(
+          `garmentCoaching.WARM_LOUNGE_LIGHT_NEUTRAL_NAMES: "${name}" is not a light/mid twill neutral`,
+        );
+      }
+      if (LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name)) {
+        violations.push(
+          `garmentCoaching.WARM_LOUNGE_LIGHT_NEUTRAL_NAMES: "${name}" is redundant with LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES (sets must stay disjoint)`,
+        );
+      }
     }
 
     for (const [garmentType, leads] of Object.entries(
@@ -14097,6 +14134,37 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     }
   });
 
+  it("pins the frozen seasonal lounge-bottom recommendations that seeding waves must not re-lead (#116 repair)", () => {
+    // tests/itemDefaults.test.ts sits outside every seeding wave's owned
+    // paths, yet its frozen seasonal contracts depend on the lounge-bottom
+    // rotation bucket order maintained in src/lib/seeding/. The #116 repair
+    // surfaced this coupling: promoting Stone into the knit-first joggers
+    // buckets broke the frozen mid-cool Warm joggers recommendation (Olive)
+    // while its lounge-shorts counterpart (Stone) stayed pinned. Mirror both
+    // frozen contracts here so a future re-lead fails at this owned-file
+    // gate instead of leaking into the unowned suite. A wave that
+    // deliberately re-leads these cells must update BOTH this pin and
+    // tests/itemDefaults.test.ts, with itemDefaults ownership granted
+    // explicitly in the order.
+    const midCool = resolvePalette("mid-cool", "balanced");
+    const warmJoggers = recommendNextColorForGarment({
+      garmentType: "joggers",
+      season: "Warm",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmJoggers.name).toBe("Olive");
+    const warmShorts = recommendNextColorForGarment({
+      garmentType: "lounge-shorts",
+      season: "Warm",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmShorts.name).toBe("Stone");
+  });
+
   it("keeps off-palette replacement eligibility statement-free for garments outside VIVID_ELIGIBLE_GARMENT_TYPES (audit P1-2 / WI-2)", () => {
     // The closest-match path (suggestOffPaletteReplacement Owned/Upgrade) must
     // obey the same statement cap as seeding — bright pieces never land on
@@ -16497,6 +16565,10 @@ describe("seed drift disclosure boundaries (#63)", () => {
     "starter-light-cool-layers-sweater": "Plum",
     "starter-light-cool-layers-overshirt": "Slate Blue",
     "starter-light-cool-accessories-watch": "Light Gray",
+    // #116: lounge-shorts now seeds Light Gray under the knit-native pool,
+    // so the Charcoal edit stays a real substitution — the drift did not
+    // evaporate (an equal-to-seed recolor would be silently absorbed by the
+    // composition baseline) and the 8 Update-color pins still hold.
     "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
   };
 
