@@ -2903,6 +2903,20 @@ describe("sock quantity validator contract (#109)", () => {
           // count-less conversion defaults (0 owned / 1 target, Need).
         });
       });
+      // The conversion itself persisted: read storage BEFORE any later
+      // edit can rescue a missing save.
+      const storedAfterConversion = loadAppState();
+      expect(storedAfterConversion.storageError).toBeNull();
+      expect(
+        (storedAfterConversion.state?.items ?? []).find(
+          (item) => item.id === chinosId,
+        ),
+      ).toMatchObject({
+        garmentType: "dress-socks",
+        ownedCount: 0,
+        targetCount: 1,
+        status: "Need",
+      });
       expect(
         result.current.state.items.find((item) => item.id === chinosId),
       ).toMatchObject({
@@ -2913,11 +2927,13 @@ describe("sock quantity validator contract (#109)", () => {
       });
 
       // 3. Changing a sock into a non-sock removes every quantity key —
-      // even when the patch omits the fields entirely. The crew fixture
-      // first carries a user-edited target (targetEdited) so the strip is
-      // proven for all three keys. Assert key absence on the in-memory item
-      // (not just after serialization, which drops undefined values and can
-      // mask a shallow-merge remnant).
+      // even when the patch omits the fields entirely, AND when the patch
+      // carries explicit `undefined` values (the sheet's conversion
+      // payload shape), which leave keys present-but-undefined. The crew
+      // fixture first carries a user-edited target (targetEdited) so the
+      // strip is proven for all three keys. Assert key absence on the
+      // in-memory item (not just after serialization, which drops undefined
+      // values and can mask a shallow-merge remnant).
       act(() => {
         result.current.setSockTarget(sockId, 4);
       });
@@ -2940,6 +2956,29 @@ describe("sock quantity validator contract (#109)", () => {
       expect("targetCount" in (converted ?? {})).toBe(false);
       expect("targetEdited" in (converted ?? {})).toBe(false);
 
+      // 3b. The sheet's conversion payload shape — explicit `undefined`
+      // values — must strip the keys too: presence, not value, is what the
+      // cleanup guard checks. Convert the second sock back into clothing
+      // with explicit undefined fields.
+      act(() => {
+        result.current.updateItem(chinosId, {
+          garmentType: "chinos",
+          category: "Bottoms",
+          title: "Navy Chinos",
+          ownedCount: undefined,
+          targetCount: undefined,
+          targetEdited: undefined,
+          status: "Need",
+        });
+      });
+      const reverted = result.current.state.items.find(
+        (item) => item.id === chinosId,
+      );
+      expect(reverted).toMatchObject({ garmentType: "chinos" });
+      expect("ownedCount" in (reverted ?? {})).toBe(false);
+      expect("targetCount" in (reverted ?? {})).toBe(false);
+      expect("targetEdited" in (reverted ?? {})).toBe(false);
+
       // All mutation results persist, validate, and reload cleanly. The
       // stored value is read BEFORE the explicit save: the store itself
       // must have persisted each mutation (ADD_ITEM / UPDATE_ITEM request
@@ -2952,12 +2991,12 @@ describe("sock quantity validator contract (#109)", () => {
       expect(storedItems[0]).toMatchObject({ garmentType: "jeans" });
       expect("ownedCount" in (storedItems[0] ?? {})).toBe(false);
       expect("targetCount" in (storedItems[0] ?? {})).toBe(false);
-      expect(storedItems[2]).toMatchObject({
-        garmentType: "dress-socks",
-        ownedCount: 0,
-        targetCount: 1,
-        status: "Need",
-      });
+      // Item 2 is the twice-converted chinos: back to clothing with every
+      // quantity key absent (the explicit-undefined strip persisted too).
+      expect(storedItems[2]).toMatchObject({ garmentType: "chinos" });
+      expect("ownedCount" in (storedItems[2] ?? {})).toBe(false);
+      expect("targetCount" in (storedItems[2] ?? {})).toBe(false);
+      expect("targetEdited" in (storedItems[2] ?? {})).toBe(false);
 
       const saveResult = saveAppState(result.current.state);
       expect(saveResult.ok).toBe(true);
@@ -2968,12 +3007,10 @@ describe("sock quantity validator contract (#109)", () => {
       expect(reloadedItems[0]).toMatchObject({ garmentType: "jeans" });
       expect("ownedCount" in (reloadedItems[0] ?? {})).toBe(false);
       expect("targetCount" in (reloadedItems[0] ?? {})).toBe(false);
-      expect(reloadedItems[2]).toMatchObject({
-        garmentType: "dress-socks",
-        ownedCount: 0,
-        targetCount: 1,
-        status: "Need",
-      });
+      expect(reloadedItems[2]).toMatchObject({ garmentType: "chinos" });
+      expect("ownedCount" in (reloadedItems[2] ?? {})).toBe(false);
+      expect("targetCount" in (reloadedItems[2] ?? {})).toBe(false);
+      expect("targetEdited" in (reloadedItems[2] ?? {})).toBe(false);
     } finally {
       unmount();
       window.localStorage.clear();
@@ -8729,7 +8766,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     );
 
     expect(
-      screen.getByText(/Owned and Upgrade items stay untouched\./),
+      screen.getByText(/Owned, Upgrade, and edited pieces stay untouched\./),
     ).toBeTruthy();
     const pendingSyncButton = screen.getByRole("button", {
       name: "Sync roadmap to routine",
@@ -8842,7 +8879,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       screen.queryByText("Your wardrobe already matches this routine."),
     ).toBeNull();
     expect(
-      screen.getByText(/Nothing to change—\d+ extra Owned or Upgrade/),
+      screen.getByText(/Nothing to change—\d+ extra protected/),
     ).toBeTruthy();
     const syncButton = screen.getByRole("button", {
       name: "Sync roadmap to routine",
@@ -8918,7 +8955,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
       name: "Sync roadmap to routine",
     }) as HTMLButtonElement;
     expect(syncButton.disabled).toBe(false);
-    expect(screen.getByText(/Adjusts 1 sock target group/)).toBeTruthy();
+    expect(screen.getByText(/Adjusts 1 sock group/)).toBeTruthy();
     fireEvent.click(syncButton);
     expect(onSyncRoutine).toHaveBeenCalledTimes(1);
   });
@@ -9217,7 +9254,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     expect(
-      screen.getByText(/Nothing to change—\d+ extra Owned or Upgrade/),
+      screen.getByText(/Nothing to change—\d+ extra protected/),
     ).toBeTruthy();
     const syncButton = screen.getByRole("button", {
       name: "Sync roadmap to routine",
@@ -9344,7 +9381,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     );
 
     const statusRowCopy = screen.getByText(
-      /Owned and Upgrade items stay untouched\./,
+      /Owned, Upgrade, and edited pieces stay untouched\./,
     );
     const disclosureToggle = screen.getByRole("button", {
       name: /See the exact pieces/i,
@@ -9370,7 +9407,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
 
     // The pre-existing pending-sync assertions of the first test still hold.
     expect(
-      screen.getByText(/Owned and Upgrade items stay untouched\./),
+      screen.getByText(/Owned, Upgrade, and edited pieces stay untouched\./),
     ).toBeTruthy();
     expect(
       screen.queryByText("Your wardrobe already matches this routine."),
@@ -10810,9 +10847,29 @@ describe("schema migration invariants", () => {
           );
         }
       }
-      // Archived notes that already existed must survive migration
-      // byte-for-byte — the carry-over only fills an EMPTY archive.
-      if (
+      // Archived notes that already existed must survive migration — with
+      // the one legitimate change: when a distinct v7 sockRules note also
+      // exists, both texts are retained (existing first, v7 appended on a
+      // new line). Identical texts must not duplicate.
+      const incomingNotes =
+        typeof sourceProfile.sockRules === "string" &&
+        sourceProfile.sockRules.length > 0
+          ? sourceProfile.sockRules
+          : null;
+      if (hadLegacyNotes && incomingNotes !== null) {
+        const existingNotes = sourceProfile.legacySockNotes;
+        if (typeof existingNotes === "string") {
+          const expectedCombined =
+            existingNotes === incomingNotes
+              ? existingNotes
+              : `${existingNotes}\n${incomingNotes}`;
+          if (profile.legacySockNotes !== expectedCombined) {
+            violations.push(
+              `${file}: existing legacySockNotes and v7 sockRules not retained together`,
+            );
+          }
+        }
+      } else if (
         hadLegacyNotes &&
         profile.legacySockNotes !== sourceProfile.legacySockNotes
       ) {
@@ -10830,8 +10887,90 @@ describe("schema migration invariants", () => {
           `${file}: empty or non-string sockRules promoted a legacySockNotes key`,
         );
       }
+      // Stray quantity fields on legacy non-sock items are stripped by the
+      // tolerant v7→v8 step (a hand-edited v7 belt carrying targetCount must
+      // still pass the strict v8 non-sock contract). Current-version
+      // fixtures take no steps, so only check archives that actually
+      // migrated.
+      const sourceItems = isRecord(parsed) ? parsed.items : undefined;
+      if (migrated.migrated && Array.isArray(sourceItems)) {
+        for (const [index, sourceItem] of sourceItems.entries()) {
+          if (!isRecord(sourceItem)) {
+            continue;
+          }
+          const migratedItem = (
+            migrated.data.items as readonly Record<string, unknown>[]
+          )[index];
+          if (!isRecord(migratedItem)) {
+            continue;
+          }
+          for (const key of ["ownedCount", "targetCount", "targetEdited"]) {
+            if (
+              Object.hasOwn(sourceItem, key) &&
+              Object.hasOwn(migratedItem, key)
+            ) {
+              violations.push(
+                `${file}: stray ${key} on a legacy item survived migration`,
+              );
+            }
+          }
+        }
+      }
     }
     expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("retains BOTH distinct sock notes across the v7 migration and strips junk legacy values (#109)", () => {
+    // A v7 backup can carry an existing archive note AND a v7 sockRules
+    // note: distinct texts join (existing first), identical texts do not
+    // duplicate. A junk (non-string) legacy value with no valid text to
+    // carry is removed so the strict v8 validator accepts the archive.
+    const makeV7State = (
+      legacySockNotes: unknown,
+      sockRules: string,
+    ): Record<string, unknown> => ({
+      schemaVersion: 7,
+      seeded: true,
+      items: [],
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "",
+        customRules: "",
+        ...(legacySockNotes === undefined ? {} : { legacySockNotes }),
+        sockRules,
+      },
+    });
+
+    const distinct = migrateAppState(
+      makeV7State("Archived merino preference", "Wool only in winter"),
+    );
+    expect(distinct.ok).toBe(true);
+    if (distinct.ok) {
+      const profile = distinct.data.profile as Record<string, unknown>;
+      expect(profile.legacySockNotes).toBe(
+        "Archived merino preference\nWool only in winter",
+      );
+      expect(Object.hasOwn(profile, "sockRules")).toBe(false);
+    }
+
+    const identical = migrateAppState(
+      makeV7State("Wool only in winter", "Wool only in winter"),
+    );
+    expect(identical.ok).toBe(true);
+    if (identical.ok) {
+      const profile = identical.data.profile as Record<string, unknown>;
+      expect(profile.legacySockNotes).toBe("Wool only in winter");
+    }
+
+    const junkLegacy = migrateAppState(makeV7State(42, ""));
+    expect(junkLegacy.ok).toBe(true);
+    if (junkLegacy.ok) {
+      const profile = junkLegacy.data.profile as Record<string, unknown>;
+      expect(Object.hasOwn(profile, "legacySockNotes")).toBe(false);
+      expect(Object.hasOwn(profile, "sockRules")).toBe(false);
+      // The tolerated archive passes the strict v8 validator.
+      expect(validateAppState(junkLegacy.data).ok).toBe(true);
+    }
   });
 
   it("loads and migrates v1 fixtures from LEGACY_STORAGE_KEY read-only and clears both keys", () => {

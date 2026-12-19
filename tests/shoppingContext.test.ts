@@ -698,6 +698,52 @@ describe("buildShoppingContextMarkdown", () => {
     expect(md).not.toContain("**Work Socks ×2**");
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
+
+  it("keeps two identical-looking sock bullets as separate lines without exposing hexes (#109)", () => {
+    // Two groups can share title, color label, season, and counts while
+    // differing only in shade hex and id (same-name swatches across
+    // palette switches): the bullets render IDENTICALLY — the reader buys
+    // the shade twice, which is honest — but they must appear as two
+    // separate lines, never a ×2 collapse, and neither hex may leak.
+    const bullet =
+      "- **Work Socks** (Charcoal · Year-Round) — buy 2 more pairs (1 owned / 3 target)";
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sock-work-charcoal-a",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+          makeItem({
+            id: "sock-work-charcoal-b",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#41474D",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+        ],
+      }),
+    );
+    const occurrences = md.split(bullet).length - 1;
+    expect(occurrences).toBe(2);
+    expect(md).not.toContain("**Work Socks ×2**");
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
 });
 
 describe("categorySizing", () => {

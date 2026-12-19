@@ -115,9 +115,19 @@ export function WardrobeView({
     setPendingFocus(null);
   }, [pendingFocus]);
 
-  const ownedCount = items.filter((item) => item.status === "Owned").length;
-  const upgradeCount = items.filter((item) => item.status === "Upgrade").length;
-  const totalCount = items.length;
+  // Issue #109: the headline piece counters exclude sock groups — one
+  // group is many pairs, so consumable pair counts never skew the wardrobe
+  // total; sock pair progress lives in the Basics section header.
+  const headlineItems = items.filter(
+    (item) => !SOCK_GARMENT_TYPES.some((type) => type === item.garmentType),
+  );
+  const ownedCount = headlineItems.filter(
+    (item) => item.status === "Owned",
+  ).length;
+  const upgradeCount = headlineItems.filter(
+    (item) => item.status === "Upgrade",
+  ).length;
+  const totalCount = headlineItems.length;
   const progressPercent =
     totalCount === 0 ? 0 : Math.round((ownedCount / totalCount) * 100);
 

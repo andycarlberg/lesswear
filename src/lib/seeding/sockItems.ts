@@ -47,9 +47,15 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * Issue #109: computes seeded pair targets per sock group from the routine
- * alone. Accepts ONLY a StarterRoutine — no footwear or item inputs exist at
- * this layer, so no-show counts can never be reduced for sandals/sockless
- * shoes (the structural sandal rule).
+ * (and, for boot socks, the wardrobe's actual boots). No footwear-driven
+ * subtraction exists at this layer, so no-show counts can never be reduced
+ * for sandals/sockless shoes (the structural sandal rule).
+ *
+ * `items` makes the boot-sock gate source-driven: wool boot socks belong
+ * with boots the wardrobe actually HAS — a cold routine whose wardrobe
+ * keeps no boots seeds none, and a mostly-warm wardrobe that kept its
+ * boots still gets its wool stack. Without `items` (preview/test callers),
+ * the historical tier gate applies as an approximation.
  *
  * One pair = one wear between washes: targets scale from each tier's
  * COVERAGE_DAYS_BY_TIER days plus a one-pair buffer, and are starting points
@@ -57,12 +63,13 @@ function clamp(value: number, min: number, max: number): number {
  */
 export function computeSockDemand(
   routine: StarterRoutine,
+  items?: readonly WardrobeItem[],
 ): Record<SockGarmentType, number> {
   const { coverage, climate } = routine;
   const days = (tier: DressTier) => COVERAGE_DAYS_BY_TIER[coverage[tier]];
   const isActive = (tier: DressTier) => coverage[tier] !== "never";
   const warm = climate !== "mostly-cold";
-  const cold = climate !== "mostly-warm";
+  const cold = routine.climate !== "mostly-warm";
 
   const loungeDays = days("lounge");
   const everydayDays = days("everyday");
@@ -104,12 +111,31 @@ export function computeSockDemand(
           )
         : 0,
     "boot-socks":
-      cold &&
-      (isActive("everyday") ||
-        isActive("smart-casual") ||
-        isActive("business-casual"))
-        ? BOOT_CREW_TARGET_BY_CLIMATE[climate]
-        : 0,
+      // Boots-presence gate (with items): the wool stack belongs with boots
+      // the wardrobe actually has — post-sync items include boots the same
+      // sync adds, so one sync reconciles the sock drawer with the
+      // resulting wardrobe. Mostly-warm wardrobes keep no wool stack (the
+      // climate table has no warm-season boot cadence). Without items the
+      // tier gate approximates it (the seeding rule that mints boots in
+      // the first place).
+      items !== undefined
+        ? (() => {
+            if (climate === "four-season" || climate === "mostly-cold") {
+              const bootTarget: number = BOOT_CREW_TARGET_BY_CLIMATE[climate];
+              return items.some((item) => item.garmentType === "boots")
+                ? bootTarget
+                : 0;
+            }
+            return 0;
+          })()
+        : cold &&
+            (isActive("everyday") ||
+              isActive("smart-casual") ||
+              isActive("business-casual"))
+          ? BOOT_CREW_TARGET_BY_CLIMATE[
+              climate === "four-season" ? "four-season" : "mostly-cold"
+            ]
+          : 0,
   };
 }
 
@@ -435,7 +461,7 @@ export function planSockGroups(params: {
   palette: ColorPalette;
 }): readonly PlannedSockGroup[] {
   const { routine, items, palette } = params;
-  const demand = computeSockDemand(routine);
+  const demand = computeSockDemand(routine, params.items);
   const groups: PlannedSockGroup[] = [];
 
   for (const sockType of SOCK_GARMENT_TYPES) {

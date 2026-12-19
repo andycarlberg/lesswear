@@ -54,14 +54,14 @@ function formatSockPairGapLine(
   const pairNoun = gap === 1 ? "pair" : "pairs";
   // No-show color is flexible by design (mintSockItem populates the shade
   // only for swatch rendering), so the placeholder shade never presents as
-  // a shopping requirement; trouser-matched socks keep theirs.
-  const colorSegment =
-    item.garmentType === "no-show-socks"
-      ? ""
-      : ` (${item.colorName} · ${item.season})`;
-  const seasonSegment =
-    item.garmentType === "no-show-socks" ? ` (${item.season})` : "";
-  return `- **${item.title}${countSuffix}**${colorSegment || seasonSegment} — buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
+  // a shopping requirement — UNLESS the user explicitly picked the color
+  // (colorEdited), in which case their chosen shade is a real requirement.
+  const userPickedColor =
+    item.garmentType !== "no-show-socks" || item.colorEdited === true;
+  const colorSegment = userPickedColor
+    ? ` (${item.colorName} · ${item.season})`
+    : ` (${item.season})`;
+  return `- **${item.title}${countSuffix}**${colorSegment} — buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
 }
 
 function formatShoppingItem(item: WardrobeItem, countSuffix = ""): string {

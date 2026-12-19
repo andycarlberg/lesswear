@@ -197,6 +197,33 @@ describe("computeSockDemand", () => {
       "mostly-warm",
     );
     expect(computeSockDemand(routine)["no-show-socks"]).toBe(7);
+
+    // Structural rule exercised at the planner boundary: the same warm
+    // routine plans IDENTICAL no-show groups with and without sandals in
+    // the wardrobe — footwear never enters the sock plan.
+    const planPalette = resolvePalette("mid-cool");
+    const noShowGroups = (items: readonly WardrobeItem[]) =>
+      planSockGroups({ routine, items, palette: planPalette }).filter(
+        (group) => group.garmentType === "no-show-socks",
+      );
+    const bottom: WardrobeItem = bottomItem("chinos", "Charcoal");
+    const sandal: WardrobeItem = {
+      id: "test-sandals",
+      title: "Sandals",
+      category: "Shoes",
+      garmentType: "sandals",
+      colorName: "Tan",
+      colorHex: "#A98467",
+      season: "Warm",
+      status: "Need",
+      notes: "",
+    };
+    const withoutSandals = noShowGroups([bottom]);
+    const withSandals = noShowGroups([bottom, sandal]);
+    expect(withSandals).toEqual(withoutSandals);
+    for (const group of withSandals) {
+      expect(group.targetCount).toBe(7);
+    }
   });
 
   it("never decreases tier-driven targets as coverage steps up", () => {
@@ -594,6 +621,8 @@ describe("planSockGroups", () => {
     const routine = routineWith({ everyday: "3-5-days" }, "mostly-cold");
     const groups = planSockGroups({
       routine,
+      // The boots-presence gate reads the wardrobe: without a boots item
+      // the wool stack stays at zero even on a cold, tier-active routine.
       items: [bottomItem("jeans", "Indigo")],
       palette,
     });
@@ -601,21 +630,43 @@ describe("planSockGroups", () => {
       groups.filter((group) => group.garmentType === "no-show-socks"),
     ).toEqual([]);
     expect(
+      groups.filter((group) => group.garmentType === "boot-socks"),
+    ).toEqual([]);
+    expect(
       groups
-        .filter(
-          (group) =>
-            group.garmentType === "boot-socks" ||
-            group.garmentType === "crew-socks",
-        )
+        .filter((group) => group.garmentType === "crew-socks")
         .map((group) => [
           group.garmentType,
           group.colorName,
           group.targetCount,
         ]),
-    ).toEqual([
-      ["crew-socks", "Navy", 5],
-      ["boot-socks", "Charcoal", 4],
-    ]);
+    ).toEqual([["crew-socks", "Navy", 5]]);
+
+    // With boots in the wardrobe, the single wool group mints at the
+    // mostly-cold cadence — the gate fires on presence, not tiers.
+    const withBoots = planSockGroups({
+      routine,
+      items: [
+        bottomItem("jeans", "Indigo"),
+        {
+          id: "test-boots",
+          title: "Boots",
+          category: "Shoes",
+          garmentType: "boots",
+          colorName: "Espresso",
+          colorHex: "#2B2118",
+          season: "Cold",
+          status: "Need",
+          notes: "",
+        },
+      ],
+      palette,
+    });
+    expect(
+      withBoots
+        .filter((group) => group.garmentType === "boot-socks")
+        .map((group) => [group.colorName, group.targetCount]),
+    ).toEqual([["Charcoal", 4]]);
   });
 
   it("never mints a group for a non-neutral bottom color name", () => {

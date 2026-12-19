@@ -11,7 +11,8 @@
       "colorHex": "#483226",
       "season": "Year-Round",
       "status": "Owned",
-      "notes": ""
+      "notes": "",
+      "targetCount": 5
     },
     {
       "id": "v7-sock-tee",

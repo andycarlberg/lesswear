@@ -134,7 +134,12 @@ export const SOCK_MAX_GROUPS_BY_TYPE = {
   "boot-socks": 1,
 } as const satisfies Readonly<Record<SockGarmentType, number>>;
 
-/** A group holding a single pair is not worth a separate drawer slot. */
+/**
+ * The 2-pair floor applies only when the total demand can give EVERY
+ * selected group at least two pairs (total >= floor × group count); under
+ * thin demand the split stays even and one-pair groups are intended
+ * (e.g. two trouser colors at a 2-pair demand split 1/1).
+ */
 export const SOCK_MIN_PAIRS_PER_GROUP = 2;
 
 /**

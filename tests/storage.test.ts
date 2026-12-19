@@ -2572,9 +2572,31 @@ describe("storage fixtures", () => {
         expect(validated.state.profile.legacySockNotes).toBe(
           "Charcoal/navy merino crew; no-show for sneakers",
         );
+        // The belt fixture carries a stray targetCount: 5 (the hand-edited
+        // legacy quirk the tolerant step strips), so items compare equal
+        // to the source EXCEPT for that key — validated items are clean.
         expect(validated.state.items).toEqual(
-          isRecord(parsed) && Array.isArray(parsed.items) ? parsed.items : [],
+          (isRecord(parsed) && Array.isArray(parsed.items)
+            ? parsed.items.map((item) =>
+                isRecord(item)
+                  ? Object.fromEntries(
+                      Object.entries(item).filter(
+                        ([key]) =>
+                          !(
+                            key === "targetCount" && item.garmentType === "belt"
+                          ),
+                      ),
+                    )
+                  : item,
+              )
+            : []) as typeof validated.state.items,
         );
+        // And the stray key is gone on the validated belt.
+        expect(
+          "targetCount" in
+            (validated.state.items.find((item) => item.id === "v7-sock-belt") ??
+              {}),
+        ).toBe(false);
         expect(validated.state.items.map((item) => item.id)).toEqual([
           "v7-sock-belt",
           "v7-sock-tee",

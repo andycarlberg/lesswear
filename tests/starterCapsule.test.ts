@@ -2894,12 +2894,18 @@ describe("schedule-driven starter sizing", () => {
         undefined,
         "womenswear",
       );
-      // Issue #109: seeded sock pair groups ride on top of the
-      // summarizeStarterCapsule total (which intentionally excludes sock
-      // demand from the schedule tables).
+      // Issue #109: the clothing-only builder must NEVER emit sock groups
+      // (they belong to buildSeededCloset's planner) — the FULL length
+      // equals the clothing summary, so a sock-emitting regression cannot
+      // hide behind a filtered comparison. buildSeededCloset's own
+      // closure (summary + sock groups) is pinned in the seeding
+      // invariants sweep.
+      expect(items).toHaveLength(
+        summarizeStarterCapsule(routine, "womenswear").total,
+      );
       expect(
-        items.filter((item) => !isSockGarmentType(item.garmentType)),
-      ).toHaveLength(summarizeStarterCapsule(routine, "womenswear").total);
+        items.filter((item) => isSockGarmentType(item.garmentType)),
+      ).toEqual([]);
       for (const item of items) {
         expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(
           "womenswear",
@@ -4387,12 +4393,13 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       polo: 1,
       blazer: 1,
       // Issue #109: the business-casual bump also mints the dedicated
-      // dress-socks group in the sock pass (one group, not pairs). Verified
-      // against the actual planner: the bump's chinos/trousers additions
-      // are NOT in survivingItems during the sock pass (the plan adds, the
-      // bottoms read pre-add), so the dress band's qualifying colors and
-      // weights are unchanged and exactly ONE dress group mints while crew
-      // groups see no delta at all.
+      // dress-socks group in the sock pass (one group, not pairs). The
+      // planner receives the SURVIVING items plus this sync's additions
+      // (post-sync wardrobe), so the new chinos/trousers participate in
+      // band planning — but the dress band is trousers-only, and the
+      // surviving trousers' qualifying shades already determine the
+      // group count: exactly one dress group mints while crew groups see
+      // no delta at all (pinned as observed).
       "dress-socks": 1,
     });
     // The sock pass's only delta is that one dress addition: no crew adds
@@ -4492,15 +4499,20 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       overshirt: 1,
       blazer: 1,
       belt: 1,
-      // Issue #109: the lean routine's zero clothing demand also TRIMS the
-      // seeded bottoms (jeans 2, chinos 1, trousers 1 removed as Need), so
-      // the sock pass plans from zero qualifying bottoms and falls back to
-      // statics: crew keeps only the Charcoal preference lead at its 3-pair
-      // demand (Navy and Stone trim), and dress falls back to mid-cool's
-      // Dark Brown leather tone — the seeded Charcoal dress group (the
-      // band's only group after the trousers-only narrowing) trims. Boot
-      // trims at zero demand; no-show retains its group (warm lounge days
-      // count toward its demand) and retargets instead of trimming.
+      // Issue #109: LEAN_ROUTINE has no business-casual or formal coverage,
+      // so dress-sock DEMAND is zero and planSockGroups skips the type
+      // entirely (the leatherTone/static fallback never runs — color
+      // selection happens only for demanded types). The seeded Charcoal
+      // dress group (the band's only group after the trousers-only
+      // narrowing) is unmatched and trims. Crew: the lean routine also
+      // trims the seeded bottoms (jeans 2, chinos 1, trousers 1 removed as
+      // Need), so the casual band plans from zero qualifying bottoms via
+      // the static preference lead — crew keeps only Charcoal (Navy and
+      // Stone trim). Boot: the lean wardrobe keeps no boots (the seeded
+      // Need boots trim with the clothing), so the boots-presence gate
+      // yields zero demand and the boot group trims. No-show retains its
+      // group (warm lounge days count toward its demand) and retargets
+      // instead of trimming.
       "dress-socks": 1,
       "crew-socks": 2,
       "boot-socks": 1,
@@ -4565,12 +4577,14 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     expect(plan.toAdd).toHaveLength(0);
     expect(plan.toRemoveIds).toHaveLength(0);
     // Issue #109: of the six seeded sock color groups left over from the
-    // heavier routine, the dress group (trousers-only band) and boot group
-    // are protected surplus (zero lean demand) while the crew color groups
-    // match the lean lounge-only crew demand and no-show retains its group
-    // (warm lounge days count toward its demand) — 24 silhouettes + 2 sock
-    // groups = 26.
-    expect(plan.protectedSurplusCount).toBe(26);
+    // heavier routine, the dress group is protected surplus (zero lean
+    // dress demand). The crew color groups match the lean lounge-only crew
+    // demand; no-show retains its group (warm lounge days count toward its
+    // demand); and the boot group now MATCHES too — the boots-presence
+    // gate reads the post-sync wardrobe, whose Owned boots survive, so
+    // the wool group re-attaches instead of stranding as surplus —
+    // 24 silhouettes + 1 sock group = 25.
+    expect(plan.protectedSurplusCount).toBe(25);
 
     for (const entry of plan.silhouetteBreakdown) {
       expect(entry.toAddCount).toBe(0);

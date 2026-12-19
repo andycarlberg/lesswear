@@ -204,10 +204,14 @@ function isSockGarment(garmentType: WardrobeItem["garmentType"]): boolean {
  */
 function normalizeSockContract(item: WardrobeItem): WardrobeItem {
   if (!isSockGarment(item.garmentType)) {
+    // Key PRESENCE, not value: a conversion payload can carry explicit
+    // `undefined` values (the sheet's sock→non-sock save), which leave the
+    // keys present-but-undefined — the early-out must not mistake that for
+    // an already-clean item.
     if (
-      item.ownedCount === undefined &&
-      item.targetCount === undefined &&
-      item.targetEdited === undefined
+      !Object.hasOwn(item, "ownedCount") &&
+      !Object.hasOwn(item, "targetCount") &&
+      !Object.hasOwn(item, "targetEdited")
     ) {
       return item;
     }

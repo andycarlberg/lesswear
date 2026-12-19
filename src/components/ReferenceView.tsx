@@ -204,8 +204,11 @@ function formatSyncDeltaParts(
   if (protectedSurplusCount > 0) {
     const noun = protectedSurplusCount === 1 ? "piece" : "pieces";
     const verb = protectedSurplusCount === 1 ? "stays" : "stay";
+    // "protected", not "Owned or Upgrade": a protected group can be an
+    // unmatched Need sock group holding owned pairs or user-edited
+    // targets/colors — no Owned status and no owned pairs at all.
     parts.push(
-      `${protectedSurplusCount} extra Owned or Upgrade ${noun} ${verb}${surplusSuffix}`,
+      `${protectedSurplusCount} extra protected ${noun} ${verb}${surplusSuffix}`,
     );
   }
   return parts;
@@ -565,12 +568,13 @@ export function ReferenceView({
       );
     }
     if (syncPlan.sockTargetUpdates.length > 0) {
+      // "groups", not "target groups": a correction may be season-only
+      // (climate change re-weights crew seasons without moving the pair
+      // target), so the wording covers both.
       const noun = syncPlan.sockTargetUpdates.length === 1 ? "group" : "groups";
-      parts.push(
-        `Adjusts ${syncPlan.sockTargetUpdates.length} sock target ${noun}`,
-      );
+      parts.push(`Adjusts ${syncPlan.sockTargetUpdates.length} sock ${noun}`);
     }
-    return `${parts.join(" · ")}. Owned and Upgrade items stay untouched.`;
+    return `${parts.join(" · ")}. Owned, Upgrade, and edited pieces stay untouched.`;
   }
 
   function formatSyncStatus(): string {
@@ -583,7 +587,7 @@ export function ReferenceView({
     if (syncPlan.protectedSurplusCount > 0) {
       const noun = syncPlan.protectedSurplusCount === 1 ? "piece" : "pieces";
       const verb = syncPlan.protectedSurplusCount === 1 ? "stays" : "stay";
-      return `Nothing to change—${syncPlan.protectedSurplusCount} extra Owned or Upgrade ${noun} above this routine ${verb} untouched.`;
+      return `Nothing to change—${syncPlan.protectedSurplusCount} extra protected ${noun} above this routine ${verb} untouched.`;
     }
     return "Your wardrobe already matches this routine.";
   }
