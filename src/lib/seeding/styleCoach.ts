@@ -6,6 +6,7 @@ import {
   FORMAL_SAFE_ACCENT_NAMES,
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
   NAVY_TRIAD_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
@@ -20,9 +21,11 @@ import {
   PASS_5_ORDERED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
   SHIRTING_BLUE_NAMES,
+  type ShoppabilityTier,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
   VIVID_ELIGIBLE_GARMENT_TYPES,
+  WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
   WHITE_SWATCH_NAMES,
@@ -1326,34 +1329,56 @@ function pickFallbackSwatch(
   return first;
 }
 
-function getLoungeAnchorPool(
+/**
+ * #116: lounge bottoms rank knit-native light neutrals ahead of woven twill
+ * tones. Candidates are every non-accent, non-statement, non-forbidden
+ * palette swatch; the pure sort implements "prefer canonical, fall back to
+ * common only when fewer than 3 canonical, degrade to niche gracefully" with
+ * no special cases, subsuming both old anchor-role fallback branches.
+ */
+function getLoungeSwatchPool(
   palette: ColorPalette,
   garmentType: GarmentType,
 ): readonly ColorSwatch[] {
-  const anchorPool = palette.swatches
-    .filter(
-      (swatch) =>
-        swatch.role === "anchor" &&
-        evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden",
-    )
-    .slice(0, 3);
-  if (anchorPool.length > 0) {
-    return anchorPool;
-  }
+  const tierRank: Record<ShoppabilityTier, number> = {
+    canonical: 0,
+    common: 1,
+    niche: 2,
+    forbidden: 3,
+  };
   return palette.swatches
+    .map((swatch, index) => {
+      const evaluation = evaluateShoppability(garmentType, swatch, 0);
+      return {
+        swatch,
+        index,
+        tierRank: tierRank[evaluation.tier],
+        score: evaluation.score,
+      };
+    })
     .filter(
-      (swatch) =>
-        swatch.role !== "accent" &&
-        evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden",
+      (candidate) =>
+        candidate.swatch.role !== "accent" &&
+        candidate.swatch.isStatement !== true &&
+        candidate.tierRank < 3,
     )
-    .slice(0, 3);
+    .sort(
+      (a, b) =>
+        a.tierRank - b.tierRank ||
+        b.score - a.score ||
+        getSecondaryTierBucket(garmentType, a.swatch, palette) -
+          getSecondaryTierBucket(garmentType, b.swatch, palette) ||
+        a.index - b.index,
+    )
+    .slice(0, 3)
+    .map((candidate) => candidate.swatch);
 }
 
 function pickLoungeAnchorSwatch(
   ledger: RackLedger,
   slot: CoachSlotRequest,
 ): ColorSwatch | null {
-  const pool = getLoungeAnchorPool(ledger.palette, slot.garmentType);
+  const pool = getLoungeSwatchPool(ledger.palette, slot.garmentType);
   if (pool.length === 0) {
     return null;
   }
@@ -1747,12 +1772,38 @@ function getSecondaryTierBucket(
       if (WHITE_SWATCH_NAMES.has(name)) return 4;
       return 5;
     case "lounge-shorts":
-      if (isLightMidNeutral(name)) return 0;
+      // #116: bucket order is intentionally monotonic with shoppability tier
+      // (canonical families 0-3, common woven 4, niche/default 5) so
+      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned.
+      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only and
+      // joins the knit staples at bucket 0.
+      if (
+        LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name) ||
+        WARM_LOUNGE_LIGHT_NEUTRAL_NAMES.has(name)
+      ) {
+        return 0;
+      }
       if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
       if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
       if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      return 4;
+      if (isLightMidNeutral(name)) return 4;
+      return 5;
     case "joggers":
+      // #116: bucket order is intentionally monotonic with shoppability tier
+      // (canonical families 0-3, common woven 4, niche/default 5) so
+      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned. Knit
+      // must outrank dark-blue AND earth-green: on light-cool four canonical
+      // candidates compete for three pool slots, so knit sits at bucket 1.
+      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only, so
+      // joggers defer it to the woven bucket 4 (`isLightMidNeutral`), keeping
+      // the frozen mid-cool Warm joggers recommendation (Olive, per
+      // tests/itemDefaults.test.ts) ahead of it.
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
+      if (LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (isLightMidNeutral(name)) return 4;
+      return 5;
     case "leggings":
       if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
       if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;

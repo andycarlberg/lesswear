@@ -45,13 +45,22 @@ const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-layers-sweater": "Plum",
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
+  // #116: the knit-native lounge pool reseeded lounge-shorts as Light Gray
+  // and lounge-shorts-2 as Slate Blue. The old 'Slate Blue' entry for -2
+  // became seed-equal (its drift evaporated), so both entries are pinned to
+  // still-off-seed swatches: shorts edits Charcoal over its Light Gray seed
+  // and -2 edits Light Gray over its Slate Blue seed. Each produces one
+  // observed suggestion pair, pinned in CANONICAL_EXPECTED below.
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Light Gray",
 };
 
+// #116: a genuine pure rotation — shorts and -2 exchange their seeded
+// colors (Light Gray <-> Slate Blue), so the per-type color multiset still
+// matches the regenerated target exactly and the plan stays silent.
 const ROTATION_ONLY_RECOLORS_BY_ID: Record<string, string> = {
-  "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Light Gray",
 };
 
 function buildTarget(): SeedDriftItem[] {
@@ -125,6 +134,11 @@ function suggestionTuples(plan: {
 const CANONICAL_EXPECTED: [string, string, string][] = [
   ["starter-light-cool-base-tops-crewneck-tee-3", "Dusty Teal", "Plum"],
   ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
+  // #116: with the knit-native pool reseeding these slots, both lounge
+  // recolors are real substitutions — the Light Gray edit on -2 leaves
+  // Slate Blue as the type's deficit, absorbed by the Charcoal edit on
+  // shorts.
+  ["starter-light-cool-bottoms-lounge-shorts", "Charcoal", "Slate Blue"],
   // #101: teal flannels demote to niche; the regenerated target seeds the
   // flannel #2 slot with Light Gray instead of Dusty Teal.
   ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Light Gray"],
@@ -140,7 +154,7 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
 ];
 
 describe("planSeedDrift", () => {
-  it("surfaces the canonical pre/post-audit drift as exactly 8 actionable suggestions", () => {
+  it("surfaces the canonical pre/post-audit drift as exactly 9 actionable suggestions", () => {
     const wardrobe = buildCanonicalWardrobe();
     const plan = planSeedDrift({
       items: wardrobe,
@@ -151,7 +165,7 @@ describe("planSeedDrift", () => {
     });
 
     expect(suggestionTuples(plan)).toEqual(CANONICAL_EXPECTED);
-    expect(plan.suggestions).toHaveLength(8);
+    expect(plan.suggestions).toHaveLength(9);
     expect(plan.suggestions.every((row) => row.informational === false)).toBe(
       true,
     );
@@ -165,13 +179,11 @@ describe("planSeedDrift", () => {
     }
     expect(plan.suggestions[0]?.nextTitle).toBe("Plum Crewneck Tee");
 
-    // Pure rotations are silent: no lounge-shorts ids.
-    const rotatedPrefixes = ["starter-light-cool-bottoms-lounge-shorts"];
-    for (const row of plan.suggestions) {
-      for (const prefix of rotatedPrefixes) {
-        expect(row.item.id.startsWith(prefix)).toBe(false);
-      }
-    }
+    // #116: the lounge recolors are no longer a silent rotation — the
+    // knit-native pool reseeded these slots, so the canonical plan carries
+    // exactly the one pinned lounge row above. Pure-rotation silence is
+    // asserted by the "produces zero output for pure rotations" test below,
+    // whose fixture now swaps the seeded colors across the two slots.
 
     // Coverage gaps: the regenerated target seeds Burgundy on flannel #1
     // (which the canonical recolors leave intact), so every resolved swatch
@@ -216,11 +228,18 @@ describe("planSeedDrift", () => {
       track: TRACK,
     });
 
+    // #116: the canonical plan now carries one pinned lounge row (the
+    // shorts substitution); the Owned lounge-shorts-5 override must not add
+    // any further lounge suggestions on top of it.
     expect(
-      plan.suggestions.filter((row) =>
-        row.item.id.startsWith("starter-light-cool-bottoms-lounge-shorts"),
-      ),
-    ).toEqual([]);
+      suggestionTuples({
+        suggestions: plan.suggestions.filter((row) =>
+          row.item.id.startsWith("starter-light-cool-bottoms-lounge-shorts"),
+        ),
+      }),
+    ).toEqual([
+      ["starter-light-cool-bottoms-lounge-shorts", "Charcoal", "Slate Blue"],
+    ]);
     expect(suggestionTuples(plan)).toEqual(CANONICAL_EXPECTED);
   });
 
@@ -236,7 +255,7 @@ describe("planSeedDrift", () => {
       track: TRACK,
     });
 
-    expect(plan.suggestions).toHaveLength(8);
+    expect(plan.suggestions).toHaveLength(9);
     const sweaterRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "sweater",
     );
@@ -249,7 +268,7 @@ describe("planSeedDrift", () => {
     const [nonInformationalCount] = [
       plan.suggestions.filter((row) => row.informational === false).length,
     ];
-    expect(nonInformationalCount).toBe(7);
+    expect(nonInformationalCount).toBe(8);
   });
 
   it("never suggests or shows colorEdited Need surplus holders", () => {
@@ -267,7 +286,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
     // The regenerated target also seeds Burgundy on flannel #1 (untouched
     // by the canonical recolors), so the deficit stays represented and never
     // surfaces as a coverage gap here — gap-surfacing for a globally absent
@@ -330,7 +349,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
     // The kept color still contributes to composition; the regenerated
     // target also seeds Burgundy on flannel #1, so the deficit stays covered
     // by the wardrobe and never surfaces as a coverage gap here.
@@ -360,7 +379,7 @@ describe("planSeedDrift", () => {
     expect(
       plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
     ).toEqual([]);
-    expect(plan.suggestions).toHaveLength(7);
+    expect(plan.suggestions).toHaveLength(8);
   });
 
   it("excludes trailing surplus Need items from the baseline", () => {
@@ -423,7 +442,7 @@ describe("planSeedDrift", () => {
         extraFlannels.some((extra) => extra.id === row.item.id),
       ),
     ).toBe(false);
-    expect(plan.suggestions).toHaveLength(9);
+    expect(plan.suggestions).toHaveLength(10);
   });
 
   it("returns empty coverageGaps when the wardrobe represents every resolved swatch", () => {
@@ -446,7 +465,7 @@ describe("planSeedDrift", () => {
 
     expect(plan.coverageGaps).toEqual([]);
     // The off-routine manual piece satisfies coverage without creating rows.
-    expect(plan.suggestions).toHaveLength(8);
+    expect(plan.suggestions).toHaveLength(9);
   });
 
   it("returns an empty plan with full coverage gaps for an empty wardrobe", () => {

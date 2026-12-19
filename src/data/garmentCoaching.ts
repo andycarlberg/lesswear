@@ -84,6 +84,38 @@ export const LIGHT_MID_TWILL_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
   "Pewter",
 ]);
 
+/**
+ * Year-round heathered French-terry / fleece knit staples that read as
+ * lounge-bottom fabric on BOTH `joggers` and `lounge-shorts`. Deliberately a
+ * subset of `LIGHT_MID_TWILL_NEUTRAL_NAMES`, so every consumer must check
+ * this knit set BEFORE the woven twill set; woven chino tones (Taupe, Khaki,
+ * Sand, Tan, Camel) stay twill-only. Curated-set triage in the Issue #59
+ * mold: which names read as knit vs woven is human judgment.
+ */
+export const LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+  "Light Gray",
+  "Warm Gray",
+  "Pewter",
+  "Oatmeal",
+]);
+
+/**
+ * Warm-weather lounge-shorts-only light neutral (#116): `Stone` is a flat
+ * light greige that reads as heathered French terry on short summer shorts
+ * (preserving the frozen mid-cool Warm lounge-shorts contract in
+ * tests/itemDefaults.test.ts, which pins that lead on Stone) while
+ * full-length cold-weather `joggers` defer it to the woven `common` tier
+ * behind the dark-blue and earth-green canon (preserving the frozen mid-cool
+ * Warm joggers contract on Olive). Disjoint from
+ * `LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES`; both are subsets of
+ * `LIGHT_MID_TWILL_NEUTRAL_NAMES`. Per-type curated triage in the Issue #59 /
+ * Issue #66 asymmetry mold: the two lounge silhouettes deliberately disagree
+ * on one swatch name.
+ */
+export const WARM_LOUNGE_LIGHT_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+  "Stone",
+]);
+
 export const SUEDE_NEUTRAL_NAMES: ReadonlySet<string> =
   LIGHT_MID_TWILL_NEUTRAL_NAMES;
 

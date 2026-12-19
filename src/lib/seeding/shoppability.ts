@@ -9,6 +9,7 @@ import {
   EARTH_GREEN_TWILL_NAMES,
   FORMAL_SAFE_ACCENT_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   NICHE_ACCENT_FIT_SCORE,
   PASTEL_SWATCH_NAMES,
   PURE_LEATHER_BROWN_NAMES,
@@ -19,6 +20,7 @@ import {
   SUEDE_NEUTRAL_NAMES,
   SUNGLASSES_FRAME_NAMES,
   VIVID_ELIGIBLE_GARMENT_TYPES,
+  WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
   WATCH_CASE_ALLOWED_NAMES,
   WHITE_SWATCH_NAMES,
 } from "@/data/garmentCoaching";
@@ -422,13 +424,26 @@ function evaluateBottomShoppability(
         }
         return shoppability("niche", -0.5);
       }
+      // Joggers & lounge-shorts (#116): knit-native light neutrals are the
+      // canonical French-terry/fleece buys and must be checked BEFORE the
+      // woven twill set; remaining woven twill tones are the graceful
+      // common fallback, never outranking the knit staples. The year-round
+      // heathered staples (`LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES`) are canonical
+      // on both silhouettes; `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is
+      // additive lounge-shorts-only, so joggers defer it to the woven common
+      // tier behind the dark-blue and earth-green canon.
       if (
-        LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name) ||
-        DARK_BLUE_ANCHOR_NAMES.has(name) ||
+        LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name) ||
+        (type === "lounge-shorts" &&
+          WARM_LOUNGE_LIGHT_NEUTRAL_NAMES.has(name)) ||
         DARK_NEUTRAL_FABRIC_NAMES.has(name) ||
+        DARK_BLUE_ANCHOR_NAMES.has(name) ||
         EARTH_GREEN_TWILL_NAMES.has(name)
       ) {
         return shoppability("canonical", 2.2);
+      }
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) {
+        return shoppability("common", 1.3);
       }
       return shoppability("niche", -0.5);
   }
