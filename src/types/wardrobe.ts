@@ -335,11 +335,14 @@ export interface WardrobeItem {
    * quantities — one item represents a homogeneous group of pairs, with
    * status deriving Need/Owned from the counts (never "Upgrade") and
    * targetEdited marking a user-customized target that routine sync must
-   * never retarget. Non-sock items must leave all three fields undefined.
+   * never retarget. notesEdited marks user-authored notes the same way
+   * (a notes-edited zero-owned group is user content, never trimmed).
+   * Non-sock items must leave all four fields undefined.
    */
   ownedCount?: number | undefined;
   targetCount?: number | undefined;
   targetEdited?: boolean | undefined;
+  notesEdited?: boolean | undefined;
 }
 
 export type SwatchRole = "anchor" | "top" | "accent";

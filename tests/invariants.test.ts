@@ -3017,6 +3017,140 @@ describe("sock quantity validator contract (#109)", () => {
     }
   });
 
+  it("stamps notes-edit provenance and honors it in sync trims (#109)", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+        );
+      });
+      act(() => {
+        result.current.addItem({
+          title: "Charcoal Dress Socks",
+          category: "Accessories",
+          garmentType: "dress-socks",
+          colorName: "Charcoal",
+          colorHex: "#363B40",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+          ownedCount: 0,
+          targetCount: 5,
+        });
+      });
+      const sockId = result.current.state.items[0]?.id ?? "";
+
+      // A notes-only UPDATE_ITEM stamps notesEdited: true (mirroring the
+      // colorEdited stamping), leaving counts and derived status intact.
+      act(() => {
+        result.current.updateItem(sockId, {
+          notes: "Merino only, size L",
+        });
+      });
+      const stamped = result.current.state.items.find(
+        (item) => item.id === sockId,
+      );
+      expect(stamped).toMatchObject({
+        notes: "Merino only, size L",
+        notesEdited: true,
+        ownedCount: 0,
+        targetCount: 5,
+        status: "Need",
+      });
+      expect(validateAppState(result.current.state).ok).toBe(true);
+
+      // The stamped group survives a sync whose demand drops to zero —
+      // user notes are user content, never trimmed.
+      const neverRoutine: StarterRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "four-season",
+      };
+      act(() => {
+        result.current.syncRoutine(neverRoutine);
+      });
+      const afterSync = result.current.state.items.find(
+        (item) => item.id === sockId,
+      );
+      expect(afterSync?.notes).toBe("Merino only, size L");
+      expect(afterSync?.ownedCount).toBe(0);
+
+      // An identical notes value does not restamp (full-sheet saves of
+      // unchanged notes stay provenance-free), and non-sock items never
+      // carry the flag.
+      act(() => {
+        result.current.updateItem(sockId, { notes: "Merino only, size L" });
+      });
+      // Unchanged notes: no new stamp needed — the existing one persists
+      // (flags are write-once), so re-assert rather than expect absence.
+      expect(
+        result.current.state.items.find((item) => item.id === sockId)
+          ?.notesEdited,
+      ).toBe(true);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
+  it("carries draft target/color/notes provenance in add-mode sock saves (#109)", () => {
+    // The sheet's add-mode (and drafted-conversion) sock payload must mark
+    // user-touched fields: a custom no-show target of 9 survives a
+    // mostly-cold sync (zero no-show demand) instead of being retargeted
+    // or trimmed as an untouched seed.
+    const onSaveNew = vi.fn();
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        onSaveNew,
+        onUpdateItem: vi.fn(),
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    // Select a sock silhouette in Create mode.
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "No-Show Socks" }));
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "No-Show Socks" },
+    });
+    // User-touched target (draft path) and user-typed notes.
+    fireEvent.change(screen.getByRole("textbox", { name: "Target pairs" }), {
+      target: { value: "9" },
+    });
+    fireEvent.change(screen.getByLabelText("Notes"), {
+      target: { value: "Silicone grip liners only" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+
+    expect(onSaveNew).toHaveBeenCalledTimes(1);
+    const payload = onSaveNew.mock.calls[0]?.[0] as Record<string, unknown>;
+    expect(payload.targetCount).toBe(9);
+    expect(payload.targetEdited).toBe(true);
+    expect(payload.notesEdited).toBe(true);
+    // Untouched color stays provenance-free.
+    expect("colorEdited" in payload).toBe(false);
+    // Untouched defaults (no target/notes edits) stay unmarked — covered by
+    // every other add-mode test that saves without touching these fields.
+  });
+
   it("decrements surplus owned pairs one at a time after a lowered target (#109)", () => {
     window.localStorage.clear();
     const { result, unmount } = renderHook(() => useWardrobeStore());

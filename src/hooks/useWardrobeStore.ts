@@ -211,7 +211,8 @@ function normalizeSockContract(item: WardrobeItem): WardrobeItem {
     if (
       !Object.hasOwn(item, "ownedCount") &&
       !Object.hasOwn(item, "targetCount") &&
-      !Object.hasOwn(item, "targetEdited")
+      !Object.hasOwn(item, "targetEdited") &&
+      !Object.hasOwn(item, "notesEdited")
     ) {
       return item;
     }
@@ -219,6 +220,7 @@ function normalizeSockContract(item: WardrobeItem): WardrobeItem {
     delete stripped.ownedCount;
     delete stripped.targetCount;
     delete stripped.targetEdited;
+    delete stripped.notesEdited;
     return stripped;
   }
   const rawTarget = item.targetCount;
@@ -375,7 +377,21 @@ function storeReducer(
       // colorEdited: false in a patch is ignored — absence stays absent so
       // generator-fresh items remain eligible for suggestion. Unchanged
       // color fields in a full-sheet save do not count as a color edit.
+      // Notes provenance (issue #109 review): a notes change or an explicit
+      // notesEdited: true stamps notesEdited — a notes-edited zero-owned
+      // sock group is user content that routine sync must never trim.
       const { colorEdited, ...restUpdates } = action.updates;
+      const targetItem = current.state.items.find(
+        (candidate) => candidate.id === action.id,
+      );
+      const shouldStampNotesEdited =
+        restUpdates.notesEdited === true ||
+        (restUpdates.notes !== undefined &&
+          targetItem !== undefined &&
+          restUpdates.notes !== targetItem.notes);
+      if (shouldStampNotesEdited && restUpdates.notesEdited === undefined) {
+        restUpdates.notesEdited = true;
+      }
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) => {

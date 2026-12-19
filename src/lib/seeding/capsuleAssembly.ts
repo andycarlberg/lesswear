@@ -402,7 +402,11 @@ function isUntouchedSockGroup(item: WardrobeItem): boolean {
     item.status === "Need" &&
     (item.ownedCount ?? 0) === 0 &&
     !item.targetEdited &&
-    !item.colorEdited
+    !item.colorEdited &&
+    // Notes-edit provenance (issue #109 review): user-authored notes are
+    // user content — a notes-edited zero-owned group never trims, exactly
+    // like a target- or color-edited one.
+    !item.notesEdited
   );
 }
 

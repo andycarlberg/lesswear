@@ -194,6 +194,7 @@ function validateItem(
   let sockOwnedCount: number | undefined;
   let sockTargetCount: number | undefined;
   let sockTargetEdited: boolean | undefined;
+  let sockNotesEdited: boolean | undefined;
 
   if (isSock) {
     if (
@@ -247,10 +248,22 @@ function validateItem(
         error: `items[${index}].targetEdited must be a boolean`,
       };
     }
+    if (
+      input.notesEdited !== undefined &&
+      typeof input.notesEdited !== "boolean"
+    ) {
+      return {
+        ok: false,
+        error: `items[${index}].notesEdited must be a boolean`,
+      };
+    }
     sockOwnedCount = input.ownedCount;
     sockTargetCount = input.targetCount;
     if (input.targetEdited !== undefined) {
       sockTargetEdited = input.targetEdited;
+    }
+    if (input.notesEdited !== undefined) {
+      sockNotesEdited = input.notesEdited;
     }
   } else {
     if (input.ownedCount !== undefined) {
@@ -269,6 +282,12 @@ function validateItem(
       return {
         ok: false,
         error: `items[${index}].targetEdited is only valid for sock items`,
+      };
+    }
+    if (input.notesEdited !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].notesEdited is only valid for sock items`,
       };
     }
   }
@@ -292,6 +311,9 @@ function validateItem(
     item.targetCount = sockTargetCount;
     if (sockTargetEdited !== undefined) {
       item.targetEdited = sockTargetEdited;
+    }
+    if (sockNotesEdited !== undefined) {
+      item.notesEdited = sockNotesEdited;
     }
   }
 

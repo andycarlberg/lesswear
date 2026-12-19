@@ -291,6 +291,11 @@ export function ItemDetailSheet({
   const [showAllStyles, setShowAllStyles] = useState(false);
   const [seasonTouched, setSeasonTouched] = useState(false);
   const [colorTouched, setColorTouched] = useState(false);
+  /** Issue #109 review: draft provenance — user-touched target/notes mark
+   * the saved sock group as user-owned content that sync never retargets
+   * or trims (mirrors SET_SOCK_TARGET's stamping on the live path). */
+  const [targetTouched, setTargetTouched] = useState(false);
+  const [notesTouched, setNotesTouched] = useState(false);
   /** Raw target-pairs input text; null shows the last valid target. */
   const [targetInputValue, setTargetInputValue] = useState<string | null>(null);
   const titleInputRef = useRef<HTMLInputElement>(null);
@@ -323,6 +328,8 @@ export function ItemDetailSheet({
       setShowAllStyles(false);
       setSeasonTouched(false);
       setColorTouched(false);
+      setTargetTouched(false);
+      setNotesTouched(false);
       setTargetInputValue(null);
     }
   }
@@ -572,6 +579,10 @@ export function ItemDetailSheet({
       onSetSockTarget?.(liveSockItem.id, parsedTarget);
       return;
     }
+    // Draft path (add mode / mid-conversion): mark the target as
+    // user-touched so the saved group carries targetEdited and routine
+    // sync treats the number as user-owned.
+    setTargetTouched(true);
     setDraft((prev) => ({ ...prev, targetCount: parsedTarget }));
   }
 
@@ -672,12 +683,19 @@ export function ItemDetailSheet({
 
     if (isDraftSock) {
       // Issue #109: sock saves carry pair counts with the status the store
-      // derives from them (never "Upgrade").
+      // derives from them (never "Upgrade"). Draft provenance rides along:
+      // a user-touched target/color/notes marks the saved group as
+      // user-owned content that routine sync never retargets or trims
+      // (edit-mode saves get the same stamps from the UPDATE_ITEM reducer,
+      // which compares the patch against the stored item).
       return {
         ...basePayload,
         status: sockStatus,
         ownedCount: sockOwnedCount,
         targetCount: sockTargetCount,
+        ...(targetTouched ? { targetEdited: true } : {}),
+        ...(colorTouched && !isEditMode ? { colorEdited: true } : {}),
+        ...(notesTouched ? { notesEdited: true } : {}),
       };
     }
 
@@ -1265,9 +1283,20 @@ export function ItemDetailSheet({
                 id={notesId}
                 rows={3}
                 value={draft.notes}
-                onChange={(event) =>
-                  setDraft((prev) => ({ ...prev, notes: event.target.value }))
-                }
+                onChange={(event) => {
+                  // Issue #109 review: user-typed notes mark the saved sock
+                  // group as user content (notesEdited). Edit-mode saves get
+                  // the same stamp from the UPDATE_ITEM reducer on any
+                  // notes change; this flag covers add mode and drafted
+                  // conversions.
+                  if (isDraftSock && !isEditMode) {
+                    setNotesTouched(true);
+                  }
+                  setDraft((prev) => ({
+                    ...prev,
+                    notes: event.target.value,
+                  }));
+                }}
                 placeholder="Fit, fabric, brand, or replacement notes…"
                 className="w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
               />

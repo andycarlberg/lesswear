@@ -1209,23 +1209,42 @@ describe("planRoutineSync sock rules", () => {
         ?.targetCount,
     ).toBe(7);
 
-    // Notes-only edits do NOT protect an untouched zero-owned group from
-    // trimming — the same contract as clothing, where only Owned/Upgrade
-    // status and the color/target provenance flags protect from sync. A
-    // notes-edited 0/5 group whose demand disappears is trimmed (its seeded
-    // notes are regenerated on the next seed), pinned so the semantic is
-    // explicit rather than accidental.
-    const notesEdited: WardrobeItem = {
+    // Notes-only edits DO protect a zero-owned group from trimming
+    // (issue #109 review ruling): user-authored notes are user content,
+    // exactly like target/color provenance — the reducer stamps
+    // notesEdited on any notes change, and the trim guard honors it. A
+    // genuinely untouched zero-owned group stays the removal control.
+    const notesEditedItem: WardrobeItem = {
       ...dressItem,
       ownedCount: 0,
       targetCount: 5,
       notes: "My custom brand preference",
+      notesEdited: true,
     };
     const notesItems = seeded.map((item) =>
-      item.id === dressItem?.id ? notesEdited : item,
+      item.id === dressItem?.id ? notesEditedItem : item,
     );
     const notesPlan = planRoutineSync(notesItems, "mid-cool", neverRoutine);
-    expect(notesPlan.toRemoveIds).toContain(notesEdited.id);
+    expect(notesPlan.toRemoveIds).not.toContain(notesEditedItem.id);
+    expect(
+      notesPlan.nextItems.find((item) => item.id === notesEditedItem.id)?.notes,
+    ).toBe("My custom brand preference");
+
+    // The untouched control still trims when its demand disappears.
+    const untouched: WardrobeItem = {
+      ...dressItem,
+      ownedCount: 0,
+      targetCount: 5,
+    };
+    const untouchedItems = seeded.map((item) =>
+      item.id === dressItem?.id ? untouched : item,
+    );
+    const untouchedPlan = planRoutineSync(
+      untouchedItems,
+      "mid-cool",
+      neverRoutine,
+    );
+    expect(untouchedPlan.toRemoveIds).toContain(untouched.id);
     expect(sockItemByType(planFormal.toAdd, "dress-socks")).toBeUndefined();
   });
 
