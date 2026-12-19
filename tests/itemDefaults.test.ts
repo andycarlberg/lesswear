@@ -80,6 +80,22 @@ describe("getDefaultSeasonForGarment", () => {
     expect(getDefaultSeasonForGarment("turtleneck", "menswear")).toBe("Cold");
   });
 
+  it("pins Year-Round as the smart default season for the four sock groups on every track (#109)", () => {
+    // Sock groups are deliberately template-free: their default season is
+    // Year-Round regardless of track (boot/no-show seasonality is decided
+    // by the seeding routines, not the item-defaults fallback).
+    for (const sockType of [
+      "dress-socks",
+      "crew-socks",
+      "no-show-socks",
+      "boot-socks",
+    ] as const) {
+      for (const track of WARDROBE_TRACKS) {
+        expect(getDefaultSeasonForGarment(sockType, track)).toBe("Year-Round");
+      }
+    }
+  });
+
   it("returns a valid Season for every GarmentType in GARMENT_TYPES", () => {
     for (const garmentType of GARMENT_TYPES) {
       const defaultSeason = getDefaultSeasonForGarment(garmentType);
@@ -503,6 +519,8 @@ describe("ItemDetailSheet smart defaults and controls", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
         ...overrides,
       }),
@@ -811,6 +829,8 @@ describe("ItemDetailSheet smart defaults and controls", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
@@ -844,10 +864,56 @@ describe("ItemDetailSheet smart defaults and controls", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
 
     expect(colorLabelInput.value).toBe("Navy");
+  });
+
+  it("keeps surplus drafted pairs when the target drops, so each decrement removes exactly one pair (#109)", () => {
+    const onSaveNew = vi.fn();
+    renderSheet({ onSaveNew });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Crew Socks" }));
+
+    const targetField = screen.getByRole("textbox", {
+      name: "Target pairs",
+    }) as HTMLInputElement;
+    fireEvent.change(targetField, { target: { value: "5" } });
+
+    const addButton = screen.getByRole("button", {
+      name: "Add a pair of Crew Socks",
+    });
+    for (let pair = 0; pair < 5; pair += 1) {
+      fireEvent.click(addButton);
+    }
+    expect(screen.getByText("5 of 5 pairs")).toBeTruthy();
+
+    // Lower the target below the drafted owned count; the surplus stays.
+    fireEvent.change(targetField, { target: { value: "2" } });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove a pair of Crew Socks" }),
+    );
+    expect(screen.getByText("4 of 2 pairs")).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Charcoal Crew Socks" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+
+    expect(onSaveNew).toHaveBeenCalledTimes(1);
+    const payload = onSaveNew.mock.calls[0]?.[0] as WardrobeItem | undefined;
+    expect(payload).toMatchObject({
+      garmentType: "crew-socks",
+      ownedCount: 4,
+      targetCount: 2,
+      status: "Owned",
+    });
   });
 });

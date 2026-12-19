@@ -68,6 +68,11 @@ export const GARMENT_ZONE_BY_TYPE: Readonly<Record<GarmentType, OutfitZone>> = {
   scarf: "accessory",
   tie: "accessory",
   "pocket-square": "accessory",
+  "dress-socks": "accessory",
+  "crew-socks": "accessory",
+  "no-show-socks": "accessory",
+  "boot-socks": "accessory",
+  "lounge-socks": "accessory",
 };
 
 /** Alphabetically sorted unordered zone pairs that can be worn together. */

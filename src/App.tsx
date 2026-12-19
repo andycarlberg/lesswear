@@ -116,6 +116,8 @@ function WardrobeApp() {
     recolorItems,
     deleteItem,
     setItemStatus,
+    adjustSockOwned,
+    setSockTarget,
     updateProfile,
     importJson,
     exportJson,
@@ -389,6 +391,7 @@ function WardrobeApp() {
             onSelectItem={handleSelectItem}
             onAddItem={handleAddItem}
             onSetStatus={setItemStatus}
+            onAdjustSockOwned={adjustSockOwned}
           />
         ) : (
           <div className="mx-auto max-w-4xl px-4 py-6 sm:px-6 sm:py-8">
@@ -430,6 +433,8 @@ function WardrobeApp() {
         onUpdateItem={updateItem}
         onSaveAndNext={triagePosition?.hasNext ? handleSaveAndNext : undefined}
         onSetStatus={setItemStatus}
+        onAdjustSockOwned={adjustSockOwned}
+        onSetSockTarget={setSockTarget}
         onDeleteItem={deleteItem}
       />
     </div>

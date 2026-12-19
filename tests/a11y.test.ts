@@ -16,7 +16,11 @@ import { ReferenceView } from "../src/components/ReferenceView";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
-import { buildStarterCapsule, resolvePalette } from "../src/lib/seeding";
+import {
+  buildSeededCloset,
+  isSockGarmentType,
+  resolvePalette,
+} from "../src/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -55,13 +59,24 @@ async function expectNoA11yViolations(root: Element): Promise<void> {
 }
 
 function seedWardrobeItems(): WardrobeItem[] {
-  const items = buildStarterCapsule("mid-cool");
+  const items = buildSeededCloset("mid-cool");
   return items.map((item, index) => {
     if (index === 0) {
       return { ...item, status: "Owned" };
     }
     if (index === 1) {
       return { ...item, status: "Upgrade" };
+    }
+    // Issue #109: the first sock group carries recorded pairs (2/5 Need) so
+    // the Profile audit renders the sock-aware Re-seed acknowledgment
+    // ("N sock groups with owned pairs") before axe-core runs.
+    if (isSockGarmentType(item.garmentType)) {
+      return {
+        ...item,
+        ownedCount: 2,
+        targetCount: Math.max(item.targetCount ?? 5, 5),
+        status: "Need",
+      };
     }
     return item;
   });
@@ -335,6 +350,8 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
@@ -373,6 +390,29 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     fireEvent.click(showAllButton);
     expect(showAllButton.getAttribute("aria-pressed")).toBe("true");
     await expectNoA11yViolations(document.body);
+
+    // Issue #109: selecting a sock silhouette in Create mode reveals the
+    // pair stepper and the Target pairs field — audit them here too (the
+    // edit-mode audit covers an existing sock group; a missing accessible
+    // name on the create-mode target field would otherwise never reach
+    // axe). Switch the category to Accessories first so Crew Socks renders.
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Crew Socks" }));
+    const createTargetField = screen.getByRole("textbox", {
+      name: "Target pairs",
+    });
+    expect(createTargetField.classList.contains("min-h-11")).toBe(true);
+    const createAddButton = screen.getByRole("button", {
+      name: /Add a pair of/,
+    });
+    expect(createAddButton.classList.contains("min-h-11")).toBe(true);
+    const createRemoveButton = screen.getByRole("button", {
+      name: /Remove a pair of/,
+    });
+    expect(createRemoveButton.classList.contains("min-h-11")).toBe(true);
+    await expectNoA11yViolations(document.body);
   });
 
   it("passes axe-core in ItemDetailSheet Edit mode with color picker and Delete AlertDialog", async () => {
@@ -399,6 +439,8 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
@@ -439,6 +481,8 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
       }),
     );
@@ -449,6 +493,73 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(searchLink.classList.contains("min-h-11")).toBe(true);
     expect(searchLink.getAttribute("target")).toBe("_blank");
     expect(searchLink.getAttribute("rel")).toBe("noopener noreferrer");
+
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core in ItemDetailSheet Edit mode with a sock item, auditing the pair stepper and labeled target field", async () => {
+    // brain.md #27: conditional UI must render in the audited state — set up
+    // a sock item (issue #109) before the axe pass so the pair stepper
+    // buttons and the Target pairs text field are audited.
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const sockItem = seedWardrobeItems().find((item) =>
+      item.garmentType.endsWith("socks"),
+    );
+    if (!sockItem) {
+      throw new Error("Expected a seeded sock group item");
+    }
+    const seededSock = {
+      ...sockItem,
+      status: "Need" as const,
+      ownedCount: 2,
+      targetCount: 5,
+    };
+    const onAdjustSockOwned = vi.fn();
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: seededSock,
+        activePalette,
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onAdjustSockOwned,
+        onSetSockTarget: vi.fn(),
+        onDeleteItem: vi.fn(),
+      }),
+    );
+
+    // The sock stepper replaces the ENTIRE status cycle: no Upgrade, Need,
+    // or Owned status buttons exist beside the pair controls — axe can pass
+    // with them present, so their absence is asserted explicitly.
+    expect(screen.queryByRole("button", { name: "Upgrade" })).toBeNull();
+    expect(
+      screen.queryByRole("radio", { name: /Need|Owned|Upgrade/ }),
+    ).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Need$/i })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Owned$/i })).toBeNull();
+
+    const addButton = screen.getByRole("button", {
+      name: `Add a pair of ${seededSock.title}`,
+    });
+    const removeButton = screen.getByRole("button", {
+      name: `Remove a pair of ${seededSock.title}`,
+    });
+    expect(addButton.classList.contains("min-h-11")).toBe(true);
+    expect(removeButton.classList.contains("min-h-11")).toBe(true);
+    expect((addButton as HTMLButtonElement).disabled).toBe(false);
+    expect((removeButton as HTMLButtonElement).disabled).toBe(false);
+
+    fireEvent.click(addButton);
+    expect(onAdjustSockOwned).toHaveBeenCalledWith(seededSock.id, 1);
+
+    const targetField = screen.getByRole("textbox", {
+      name: "Target pairs",
+    }) as HTMLInputElement;
+    expect(targetField.classList.contains("min-h-11")).toBe(true);
+    expect(targetField.value).toBe("5");
 
     await expectNoA11yViolations(document.body);
   });
@@ -533,11 +644,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       expect(input.value).toBe(categorySizes[category]);
     }
 
-    for (const label of [
-      "Sizing Notes",
-      "Socks & Hosiery",
-      "Personal Style Rules",
-    ]) {
+    for (const label of ["Sizing Notes", "Personal Style Rules"]) {
       const textarea = screen.getByRole("textbox", { name: label });
       const describedBy = textarea.getAttribute("aria-describedby");
       expect(describedBy).toBeTruthy();
@@ -545,6 +652,14 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         describedBy ? document.getElementById(describedBy) : null,
       ).toBeTruthy();
     }
+
+    // Issue #109 shipped socks as quantity-bearing Accessories groups, not a
+    // "Socks & Hosiery" sizing textarea (spec-as-hypothesis; pinned to
+    // observed output per brain.md #85). Sock quantities live on the
+    // WardrobeView sock cards' pair steppers, audited in the App shell test.
+    expect(
+      screen.queryByRole("textbox", { name: "Socks & Hosiery" }),
+    ).toBeNull();
 
     const searchRegion = screen.getByRole("region", { name: "Item Search" });
     const searchButtons = within(searchRegion).getAllByRole("button");
@@ -567,6 +682,13 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     fireEvent.click(
       screen.getByRole("button", { name: /Re-seed starter capsule/i }),
     );
+    // Issue #109: the seeded sock groups carry owned pairs, so the
+    // acknowledgment names them — assert the checkbox renders (the
+    // protected/conditional control) before the axe run.
+    const reseedAck = screen.getByRole("checkbox", {
+      name: /sock group/i,
+    }) as HTMLInputElement;
+    expect(reseedAck.checked).toBe(false);
     await expectNoA11yViolations(document.body);
   });
 
@@ -702,7 +824,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const state: AppState = {
       ...defaultState,
       seeded: true,
-      items: buildStarterCapsule("mid-warm", initialRoutine),
+      items: buildSeededCloset("mid-warm", initialRoutine),
       profile: {
         ...defaultState.profile,
         starterRoutine: pendingRoutine,
@@ -769,7 +891,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const state: AppState = {
       ...defaultState,
       seeded: true,
-      items: buildStarterCapsule(
+      items: buildSeededCloset(
         "light-cool",
         DEFAULT_STARTER_ROUTINE,
         "rich",

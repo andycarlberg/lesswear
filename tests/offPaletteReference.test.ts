@@ -604,6 +604,61 @@ describe("ReferenceView off-palette disclosure", () => {
     assertNoHexCodesInSubtree(document.body);
   });
 
+  it("excludes every sock group from the bulk unbought recolor plan (#109)", () => {
+    // Sock colors are planned from the wardrobe's bottoms, not curated
+    // slots — a bulk relabel to a rotation lead would override pants
+    // matching. Both the partially owned 2/5 crew group (recorded pairs
+    // credited to a color never bought) and the untouched 0/4 no-show
+    // group (same type/eligibility, zero owned) stay out; a non-sock
+    // off-palette Need item remains eligible as the control.
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
+    const partialGroup = makeItem({
+      id: "sock-partial",
+      title: "Rust Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ownedCount: 2,
+      targetCount: 5,
+    });
+    const untouchedGroup = makeItem({
+      id: "sock-untouched",
+      title: "Camel No-Show Socks",
+      category: "Accessories",
+      garmentType: "no-show-socks",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      season: "Warm",
+      status: "Need",
+      notes: "",
+      ownedCount: 0,
+      targetCount: 4,
+    });
+    const offPaletteTee = makeItem({
+      id: "need-rust-tee",
+      title: "Rust Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const plan = planNeedRecolor(
+      [partialGroup, untouchedGroup, offPaletteTee],
+      classicCool,
+    );
+    expect(plan.map((change) => change.item.id)).toEqual(["need-rust-tee"]);
+  });
+
   it("shows closest-swatch suggestion for off-palette items in ItemDetailSheet edit mode", () => {
     const classicCool = resolvePalette("mid-cool", "balanced");
     const rust = SWATCH_CATALOG.rust;
@@ -677,6 +732,81 @@ describe("ReferenceView off-palette disclosure", () => {
         colorHex: expectedClosest.hex.toUpperCase(),
       }),
     );
+  });
+
+  it("suggests by live pair-count status for off-palette sock groups, not the stale draft status (#109)", () => {
+    // The off-palette chip must read the count-derived status: a 4/5 Need
+    // group gets the curated-need slot suggestion, while the same group
+    // stepped up to 5/5 (Owned) gets the closest OKLab swatch — draft.status
+    // alone would keep recommending the Need path.
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const makeOffPaletteSock = (
+      ownedCount: number,
+      status: "Need" | "Owned",
+    ): WardrobeItem => ({
+      id: "off-sock-1",
+      title: "Rust Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      season: "Year-Round",
+      status,
+      notes: "",
+      ownedCount,
+      targetCount: 5,
+    });
+
+    const needSock = makeOffPaletteSock(4, "Need");
+    const ownedSock = makeOffPaletteSock(5, "Owned");
+    const options = { wardrobeTrack: "menswear" } as const;
+    const needSuggestion = suggestOffPaletteReplacement(
+      needSock,
+      classicCool,
+      [needSock],
+      options,
+    );
+    const ownedSuggestion = suggestOffPaletteReplacement(
+      ownedSock,
+      classicCool,
+      [ownedSock],
+      options,
+    );
+    if (!needSuggestion || !ownedSuggestion) {
+      throw new Error("Expected suggestions for both sock statuses");
+    }
+    // The two statuses must actually resolve differently for this pin to
+    // mean anything.
+    expect(needSuggestion.swatch.name).not.toBe(ownedSuggestion.swatch.name);
+
+    for (const [sock, suggestion] of [
+      [needSock, needSuggestion],
+      [ownedSock, ownedSuggestion],
+    ] as const) {
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item: sock,
+          activePalette: classicCool,
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onAdjustSockOwned: vi.fn(),
+          onSetSockTarget: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      );
+      const dialog = screen.getByRole("dialog");
+      expect(
+        within(dialog).getByRole("button", {
+          name: `Use ${suggestion.swatch.name}`,
+        }),
+      ).toBeTruthy();
+      assertNoHexCodesInSubtree(document.body);
+      unmount();
+    }
   });
 
   it("suggests curated slot and updates untouched default title for Need jeans without suggesting Pine Green", () => {

@@ -66,8 +66,8 @@ function assertPrecedes(earlier: Node, later: Node): void {
 }
 
 describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
-  it("covers all 54 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
-    expect(GARMENT_TYPES).toHaveLength(54);
+  it("covers all 59 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
+    expect(GARMENT_TYPES).toHaveLength(59);
 
     const tierIndexByValue = new Map<DressTier, number>(
       DRESS_TIERS.map((tier, index) => [tier, index]),
@@ -219,6 +219,30 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
       ]);
     }
   });
+
+  it("pins the issue #109 sock groups' dress tiers across every track", () => {
+    for (const track of WARDROBE_TRACKS) {
+      expect(getGarmentDressTiers("dress-socks", track)).toEqual([
+        "business-casual",
+        "formal",
+      ]);
+      expect(getGarmentDressTiers("crew-socks", track)).toEqual([
+        "lounge",
+        "everyday",
+        "smart-casual",
+      ]);
+      expect(getGarmentDressTiers("no-show-socks", track)).toEqual([
+        "everyday",
+        "smart-casual",
+      ]);
+      expect(getGarmentDressTiers("boot-socks", track)).toEqual([
+        "everyday",
+        "smart-casual",
+        "business-casual",
+      ]);
+      expect(getGarmentDressTiers("lounge-socks", track)).toEqual(["lounge"]);
+    }
+  });
 });
 
 describe("ItemDetailSheet wear purpose display", () => {
@@ -238,6 +262,8 @@ describe("ItemDetailSheet wear purpose display", () => {
         onSaveNew: vi.fn(),
         onUpdateItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
         onDeleteItem: vi.fn(),
         ...overrides,
       }),
@@ -393,6 +419,7 @@ describe("WardrobeView restraint", () => {
         onSelectItem: vi.fn(),
         onAddItem: vi.fn(),
         onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
       }),
     );
 

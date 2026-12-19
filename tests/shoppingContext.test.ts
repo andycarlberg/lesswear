@@ -30,7 +30,6 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
     profile: {
       activePaletteId: "mid-cool",
       sizingNotes: "Tops: M, Pants: 32x30",
-      sockRules: "Charcoal or navy crew socks",
       customRules: "Natural fibers only",
     },
     ...overrides,
@@ -40,6 +39,11 @@ function makeState(overrides: Partial<AppState> = {}): AppState {
 describe("buildShoppingContextMarkdown", () => {
   it("includes active palette guidance, sizing/rules, and Need/Upgrade items while excluding Owned", () => {
     const state = makeState({
+      profile: {
+        ...makeState().profile,
+        // Migrated v7 sock notes must stay out of the shopping copy too.
+        legacySockNotes: "Archived charcoal wool crew preference",
+      },
       items: [
         makeItem({
           id: "need-1",
@@ -87,7 +91,8 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("## Sizing & Rules");
     expect(md).toContain("Tops: M, Pants: 32x30");
-    expect(md).toContain("Charcoal or navy crew socks");
+    expect(md).not.toContain("**Socks:**");
+    expect(md).not.toContain("Archived charcoal wool crew preference");
     expect(md).toContain("Natural fibers only");
 
     expect(md).toContain("### Need (1)");
@@ -114,7 +119,6 @@ describe("buildShoppingContextMarkdown", () => {
         profile: {
           activePaletteId: "mid-warm",
           sizingNotes: "  Shoes: 10.5 D  ",
-          sockRules: "   ",
           customRules: "",
         },
       }),
@@ -131,7 +135,6 @@ describe("buildShoppingContextMarkdown", () => {
         profile: {
           activePaletteId: "deep-cool",
           sizingNotes: "",
-          sockRules: " \n ",
           customRules: "",
         },
       }),
@@ -183,7 +186,6 @@ describe("buildShoppingContextMarkdown", () => {
           activePaletteId: "deep-warm",
           colorAppetite: "minimal",
           sizingNotes: "",
-          sockRules: "",
           customRules: "",
         },
         items: [
@@ -214,7 +216,6 @@ describe("buildShoppingContextMarkdown", () => {
           activePaletteId: "deep-warm",
           colorAppetite: "rich",
           sizingNotes: "",
-          sockRules: "",
           customRules: "",
         },
       }),
@@ -236,8 +237,9 @@ describe("buildShoppingContextMarkdown", () => {
             "Base Tops": 'L · 22.5" pit-to-pit',
           },
           sizingNotes: "Athletic thighs, mid-rise",
-          sockRules: "Charcoal merino crew",
           customRules: "Natural fibers only",
+          // Migrated v7 sock notes must stay out of the shopping copy too.
+          legacySockNotes: "Archived sheer hosiery rotation",
         },
         items: [
           makeItem({
@@ -256,7 +258,8 @@ describe("buildShoppingContextMarkdown", () => {
     expect(md).not.toContain("**Layers & Outerwear Size:**");
     expect(md).toContain("- **Shoes Size:** 10.5D · EU 43.5");
     expect(md).toContain("- **Sizing:** Athletic thighs, mid-rise");
-    expect(md).toContain("- **Socks:** Charcoal merino crew");
+    expect(md).not.toContain("**Socks:**");
+    expect(md).not.toContain("Archived sheer hosiery rotation");
     expect(md).toContain("- **Custom Rules:** Natural fibers only");
 
     const baseTopsIdx = md.indexOf("- **Base Tops Size:**");
@@ -277,7 +280,6 @@ describe("buildShoppingContextMarkdown", () => {
             Shoes: "10.5D",
           },
           sizingNotes: "Standard fit",
-          sockRules: "Crew",
           customRules: "No logos",
         },
       }),
@@ -304,7 +306,6 @@ describe("buildShoppingContextMarkdown", () => {
             Bottoms: "   ",
           },
           sizingNotes: "  ",
-          sockRules: "",
           customRules: "\n",
         },
       }),
@@ -328,7 +329,6 @@ describe("buildShoppingContextMarkdown", () => {
             Shoes: " \n ",
           },
           sizingNotes: "",
-          sockRules: "   ",
           customRules: "",
         },
       }),
@@ -346,7 +346,6 @@ describe("buildShoppingContextMarkdown", () => {
           paletteVibrancy: "muted",
           paletteHarmony: "balanced",
           sizingNotes: "",
-          sockRules: "",
           customRules: "",
         },
       }),
@@ -364,7 +363,6 @@ describe("buildShoppingContextMarkdown", () => {
           paletteVibrancy: "vivid",
           paletteHarmony: "contrast",
           sizingNotes: "",
-          sockRules: "",
           customRules: "",
         },
       }),
@@ -386,7 +384,6 @@ describe("buildShoppingContextMarkdown", () => {
           paletteVibrancy: "muted",
           paletteHarmony: "tonal",
           sizingNotes: "",
-          sockRules: "",
           customRules: "",
         },
       }),
@@ -518,7 +515,6 @@ describe("buildShoppingContextMarkdown", () => {
             climate: "four-season",
           },
           sizingNotes: "40R suit, 15.5/34 dress shirt",
-          sockRules: "Over-the-calf charcoal merino",
           customRules: "Natural fibers only",
         },
         items: [
@@ -603,6 +599,149 @@ describe("buildShoppingContextMarkdown", () => {
       "- **Burgundy Tie** (Accessories) — Burgundy · Year-Round — 3-inch silk grenadine",
     );
 
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("renders Need sock items as owned-vs-target pair-gap lines without notes or hex codes", () => {
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sock-crew",
+            title: "Charcoal Crew Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Year-Round",
+            status: "Need",
+            notes: "Seeded sock guidance",
+            ownedCount: 2,
+            targetCount: 5,
+          }),
+          makeItem({
+            id: "sock-no-show",
+            title: "Black No-Show Socks",
+            category: "Accessories",
+            garmentType: "no-show-socks",
+            colorName: "Black",
+            colorHex: "#1C2026",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 3,
+            targetCount: 4,
+          }),
+        ],
+      }),
+    );
+
+    // Multi-pair gap: plural "pairs" with the owned/target breakdown; the
+    // color and season segments keep same-title groups distinct so they
+    // never merge into one ×N line.
+    expect(md).toContain(
+      "- **Charcoal Crew Socks** (Charcoal · Year-Round) — buy 3 more pairs (2 owned / 5 target)",
+    );
+    // Seeded guidance lives in the full item sheet, never in the shopping copy.
+    expect(md).not.toContain("Seeded sock guidance");
+    // Gap-1 sock: singular "pair"; the no-show placeholder shade is not a
+    // shopping requirement, so its bullet carries the season only.
+    expect(md).toContain(
+      "- **Black No-Show Socks** (Year-Round) — buy 1 more pair (3 owned / 4 target)",
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("keeps same-title sock groups with different colors as distinct bullets (#109)", () => {
+    // A user-renamed title drops the color prefix, so color and season must
+    // ride in the bullet itself — otherwise two colorways of the same group
+    // collapse into one ×2 line and the shopping list loses a real purchase.
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sock-work-navy",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Navy",
+            colorHex: "#1E2A3A",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+          makeItem({
+            id: "sock-work-charcoal",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+        ],
+      }),
+    );
+
+    expect(md).toContain(
+      "- **Work Socks** (Navy · Year-Round) — buy 2 more pairs (1 owned / 3 target)",
+    );
+    expect(md).toContain(
+      "- **Work Socks** (Charcoal · Year-Round) — buy 2 more pairs (1 owned / 3 target)",
+    );
+    expect(md).not.toContain("**Work Socks ×2**");
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("keeps two identical-looking sock bullets as separate lines without exposing hexes (#109)", () => {
+    // Two groups can share title, color label, season, and counts while
+    // differing only in shade hex and id (same-name swatches across
+    // palette switches): the bullets render IDENTICALLY — the reader buys
+    // the shade twice, which is honest — but they must appear as two
+    // separate lines, never a ×2 collapse, and neither hex may leak.
+    const bullet =
+      "- **Work Socks** (Charcoal · Year-Round) — buy 2 more pairs (1 owned / 3 target)";
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sock-work-charcoal-a",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+          makeItem({
+            id: "sock-work-charcoal-b",
+            title: "Work Socks",
+            category: "Accessories",
+            garmentType: "crew-socks",
+            colorName: "Charcoal",
+            colorHex: "#41474D",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+            ownedCount: 1,
+            targetCount: 3,
+          }),
+        ],
+      }),
+    );
+    const occurrences = md.split(bullet).length - 1;
+    expect(occurrences).toBe(2);
+    expect(md).not.toContain("**Work Socks ×2**");
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 });

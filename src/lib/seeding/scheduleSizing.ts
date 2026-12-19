@@ -105,6 +105,15 @@ function createZeroCounts(): Record<GarmentType, number> {
     scarf: 0,
     tie: 0,
     "pocket-square": 0,
+    // Sock demand lives in computeSockDemand (src/lib/seeding/sockItems.ts),
+    // not the schedule demand tables; zero counts keep summarizeStarterCapsule
+    // totals and byCategory unaffected so consumable pair counts never skew
+    // headline piece counts.
+    "dress-socks": 0,
+    "crew-socks": 0,
+    "no-show-socks": 0,
+    "boot-socks": 0,
+    "lounge-socks": 0,
   };
 }
 

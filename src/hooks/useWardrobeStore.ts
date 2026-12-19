@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useReducer } from "react";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
-  buildStarterCapsule,
+  buildSeededCloset,
   planRoutineSync,
   resolveGeneratedNotes,
 } from "@/lib/seeding";
@@ -29,6 +29,7 @@ import {
   type PaletteVibrancy,
   type RecommenderAnswers,
   type ReferenceProfile,
+  SOCK_GARMENT_TYPES,
   type StarterRoutine,
   type WardrobeItem,
   type WardrobeTrack,
@@ -135,6 +136,8 @@ type StoreAction =
   | { type: "RECOLOR_ITEMS"; updates: readonly ItemColorUpdate[] }
   | { type: "DELETE_ITEM"; id: string }
   | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
+  | { type: "ADJUST_SOCK_OWNED"; id: string; delta: number }
+  | { type: "SET_SOCK_TARGET"; id: string; targetCount: number }
   | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
   | { type: "IMPORT_STATE"; state: AppState; generation: string | null }
   | { type: "CLEAR_STORAGE_ERROR" }
@@ -186,6 +189,68 @@ function applyMutation(
   };
 }
 
+function isSockGarment(garmentType: WardrobeItem["garmentType"]): boolean {
+  return SOCK_GARMENT_TYPES.some((sockType) => sockType === garmentType);
+}
+
+/**
+ * Issue #109: the store owns the sock quantity contract at the mutation
+ * boundary. Sock items always carry bounded integer pair counts with the
+ * status derived from them (never "Upgrade"), so an ADD_ITEM or UPDATE_ITEM
+ * caller that omits the fields still persists a validator-clean item.
+ * Non-sock items never carry quantity keys at all — converting a silhouette
+ * strips them (key absent, not merely undefined) so persisted state and the
+ * shopping export honor the non-sock contract.
+ */
+function normalizeSockContract(item: WardrobeItem): WardrobeItem {
+  if (!isSockGarment(item.garmentType)) {
+    // Key PRESENCE, not value: a conversion payload can carry explicit
+    // `undefined` values (the sheet's sock→non-sock save), which leave the
+    // keys present-but-undefined — the early-out must not mistake that for
+    // an already-clean item.
+    if (
+      !Object.hasOwn(item, "ownedCount") &&
+      !Object.hasOwn(item, "targetCount") &&
+      !Object.hasOwn(item, "targetEdited") &&
+      !Object.hasOwn(item, "notesEdited")
+    ) {
+      return item;
+    }
+    const stripped: WardrobeItem = { ...item };
+    delete stripped.ownedCount;
+    delete stripped.targetCount;
+    delete stripped.targetEdited;
+    delete stripped.notesEdited;
+    return stripped;
+  }
+  const rawTarget = item.targetCount;
+  const rawOwned = item.ownedCount;
+  const targetCount = Math.min(
+    Math.max(
+      Math.trunc(
+        typeof rawTarget === "number" && Number.isFinite(rawTarget)
+          ? rawTarget
+          : 1,
+      ),
+      1,
+    ),
+    99,
+  );
+  const ownedCount = Math.min(
+    Math.max(
+      Math.trunc(
+        typeof rawOwned === "number" && Number.isFinite(rawOwned)
+          ? rawOwned
+          : 0,
+      ),
+      0,
+    ),
+    99,
+  );
+  const status: ItemStatus = ownedCount >= targetCount ? "Owned" : "Need";
+  return { ...item, ownedCount, targetCount, status };
+}
+
 function storeReducer(
   current: StoreInternalState,
   action: StoreAction,
@@ -231,7 +296,7 @@ function storeReducer(
       return applyMutation(current, {
         ...current.state,
         seeded: true,
-        items: buildStarterCapsule(
+        items: buildSeededCloset(
           targetPaletteId,
           targetRoutine,
           targetColorAppetite,
@@ -302,7 +367,7 @@ function storeReducer(
       return applyMutation(current, {
         ...current.state,
         seeded: true,
-        items: [...current.state.items, action.item],
+        items: [...current.state.items, normalizeSockContract(action.item)],
       });
 
     case "UPDATE_ITEM": {
@@ -312,7 +377,21 @@ function storeReducer(
       // colorEdited: false in a patch is ignored — absence stays absent so
       // generator-fresh items remain eligible for suggestion. Unchanged
       // color fields in a full-sheet save do not count as a color edit.
+      // Notes provenance (issue #109 review): a notes change or an explicit
+      // notesEdited: true stamps notesEdited — a notes-edited zero-owned
+      // sock group is user content that routine sync must never trim.
       const { colorEdited, ...restUpdates } = action.updates;
+      const targetItem = current.state.items.find(
+        (candidate) => candidate.id === action.id,
+      );
+      const shouldStampNotesEdited =
+        restUpdates.notesEdited === true ||
+        (restUpdates.notes !== undefined &&
+          targetItem !== undefined &&
+          restUpdates.notes !== targetItem.notes);
+      if (shouldStampNotesEdited && restUpdates.notesEdited === undefined) {
+        restUpdates.notesEdited = true;
+      }
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) => {
@@ -330,9 +409,10 @@ function storeReducer(
                 item.colorHex.trim().toUpperCase()) ||
             (restUpdates.colorName !== undefined &&
               restUpdates.colorName !== item.colorName);
+          const normalized = normalizeSockContract(updated);
           return shouldStampColorEdited
-            ? { ...updated, colorEdited: true }
-            : updated;
+            ? { ...normalized, colorEdited: true }
+            : normalized;
         }),
       });
     }
@@ -399,12 +479,97 @@ function storeReducer(
       });
 
     case "SET_ITEM_STATUS":
+      // Issue #109: route through the sock normalizer so a status dispatch on
+      // a sock group can never persist "Upgrade" or desync status from its
+      // pair counts — sock status is count-derived, whatever the caller asks
+      // for. Non-sock items pass through unchanged.
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) =>
-          item.id === action.id ? { ...item, status: action.status } : item,
+          item.id === action.id
+            ? normalizeSockContract({ ...item, status: action.status })
+            : item,
         ),
       });
+
+    case "ADJUST_SOCK_OWNED": {
+      // Issue #109: sock items carry an owned/target pair count pair; status
+      // re-derives from the counts (never "Upgrade"). No-op for unknown or
+      // non-sock ids — quantities must stay undefined on non-sock items.
+      const sockItem = current.state.items.find(
+        (item) => item.id === action.id,
+      );
+      if (
+        sockItem === undefined ||
+        !SOCK_GARMENT_TYPES.some((type) => type === sockItem.garmentType)
+      ) {
+        return current;
+      }
+      // The adjustment ceiling is the target only while the group is below
+      // it; surplus pairs kept by a lowered target must decrement one at a
+      // time, so the ceiling is never below the current owned count.
+      // Quantities are integers: reject non-finite deltas and truncate the
+      // DELTA itself before it applies — truncating the sum would let a
+      // fractional delta (-0.5) remove an extra pair.
+      if (!Number.isFinite(action.delta)) {
+        return current;
+      }
+      const currentOwned = sockItem.ownedCount ?? 0;
+      const adjustmentCeiling = Math.max(
+        sockItem.targetCount ?? 0,
+        currentOwned,
+      );
+      const nextOwned = Math.min(
+        Math.max(currentOwned + Math.trunc(action.delta), 0),
+        adjustmentCeiling,
+      );
+      const nextStatus: ItemStatus =
+        nextOwned >= (sockItem.targetCount ?? 0) ? "Owned" : "Need";
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id
+            ? { ...item, ownedCount: nextOwned, status: nextStatus }
+            : item,
+        ),
+      });
+    }
+
+    case "SET_SOCK_TARGET": {
+      const sockItem = current.state.items.find(
+        (item) => item.id === action.id,
+      );
+      if (
+        sockItem === undefined ||
+        !SOCK_GARMENT_TYPES.some((type) => type === sockItem.garmentType)
+      ) {
+        return current;
+      }
+      // Targets are integers 1..99: reject non-finite values and truncate
+      // fractional ones before the bounds apply.
+      if (!Number.isFinite(action.targetCount)) {
+        return current;
+      }
+      const nextTarget = Math.min(
+        Math.max(Math.trunc(action.targetCount), 1),
+        99,
+      );
+      const nextStatus: ItemStatus =
+        (sockItem.ownedCount ?? 0) >= nextTarget ? "Owned" : "Need";
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id
+            ? {
+                ...item,
+                targetCount: nextTarget,
+                targetEdited: true,
+                status: nextStatus,
+              }
+            : item,
+        ),
+      });
+    }
 
     case "UPDATE_PROFILE":
       return applyMutation(current, {
@@ -635,6 +800,14 @@ export function useWardrobeStore() {
     dispatch({ type: "SET_ITEM_STATUS", id, status });
   }, []);
 
+  const adjustSockOwned = useCallback((id: string, delta: number): void => {
+    dispatch({ type: "ADJUST_SOCK_OWNED", id, delta });
+  }, []);
+
+  const setSockTarget = useCallback((id: string, targetCount: number): void => {
+    dispatch({ type: "SET_SOCK_TARGET", id, targetCount });
+  }, []);
+
   const updateProfile = useCallback(
     (updates: Partial<ReferenceProfile>): void => {
       dispatch({ type: "UPDATE_PROFILE", updates });
@@ -715,6 +888,8 @@ export function useWardrobeStore() {
     markColorEdited,
     deleteItem,
     setItemStatus,
+    adjustSockOwned,
+    setSockTarget,
     updateProfile,
     importJson,
     exportJson,

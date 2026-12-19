@@ -224,6 +224,96 @@ export function migrateV6ToV7(
   return { ok: true, state: { ...state, schemaVersion: 7 } };
 }
 
+export function migrateV7ToV8(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  // Tolerant migration (brain.md #101 posture): normalize junk legacy values
+  // and strip stray quantity keys from legacy items BEFORE stamping v8, so
+  // any pre-v8 archive that the v7 validator would have accepted loads
+  // cleanly. Declared-v8 backups stay under the strict v8 validator.
+  let mutated = false;
+  let next: Record<string, unknown> = state;
+
+  if (isRecord(state.profile) && Object.hasOwn(state.profile, "sockRules")) {
+    const profile = state.profile;
+    // Carry v7 free-text sock notes forward as legacySockNotes, PRESERVING
+    // notes already captured: distinct texts join (existing first, v7 note
+    // appended), identical texts do not duplicate. sockRules itself never
+    // survives v8 — the key is deleted even when the text is empty, so no
+    // dead field lingers in the migrated payload.
+    const nextProfile: Record<string, unknown> = { ...profile };
+    const existing =
+      typeof profile.legacySockNotes === "string" &&
+      profile.legacySockNotes.length > 0
+        ? profile.legacySockNotes
+        : null;
+    const incoming =
+      typeof profile.sockRules === "string" && profile.sockRules.length > 0
+        ? profile.sockRules
+        : null;
+    if (incoming !== null) {
+      nextProfile.legacySockNotes =
+        existing !== null && existing !== incoming
+          ? `${existing}\n${incoming}`
+          : (existing ?? incoming);
+    }
+    delete nextProfile.sockRules;
+    next = { ...state, profile: nextProfile };
+    mutated = true;
+  }
+
+  // A v7 profile can carry a junk (non-string / null) legacySockNotes from a
+  // hand-edited backup: without valid text to keep, remove it so the v8
+  // validator accepts the archive.
+  if (isRecord(next.profile)) {
+    const legacy = next.profile.legacySockNotes;
+    if (legacy !== undefined && typeof legacy !== "string") {
+      const nextProfile = { ...next.profile };
+      delete nextProfile.legacySockNotes;
+      next = { ...next, profile: nextProfile };
+      mutated = true;
+    }
+  }
+
+  // Stray quantity fields on legacy (necessarily non-sock) items would fail
+  // the v8 validator's non-sock contract; strip them. Runs whether or not
+  // the profile had sockRules.
+  if (Array.isArray(state.items)) {
+    let strippedAny = false;
+    const items = state.items.map((item) => {
+      if (!isRecord(item) || !Object.hasOwn(item, "garmentType")) {
+        return item;
+      }
+      const stray =
+        Object.hasOwn(item, "ownedCount") ||
+        Object.hasOwn(item, "targetCount") ||
+        Object.hasOwn(item, "targetEdited") ||
+        Object.hasOwn(item, "notesEdited");
+      if (!stray) {
+        return item;
+      }
+      strippedAny = true;
+      const stripped = { ...item };
+      delete stripped.ownedCount;
+      delete stripped.targetCount;
+      delete stripped.targetEdited;
+      delete stripped.notesEdited;
+      return stripped;
+    });
+    if (strippedAny) {
+      next = { ...next, items };
+      mutated = true;
+    }
+  }
+
+  return {
+    ok: true,
+    state: mutated
+      ? { ...next, schemaVersion: 8 }
+      : { ...state, schemaVersion: 8 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -231,6 +321,7 @@ export const MIGRATIONS: MigrationRegistry = {
   4: migrateV4ToV5,
   5: migrateV5ToV6,
   6: migrateV6ToV7,
+  7: migrateV7ToV8,
 };
 
 export function runMigrationPipeline(

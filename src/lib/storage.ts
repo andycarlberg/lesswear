@@ -44,6 +44,7 @@ import {
   SIZABLE_CATEGORIES,
   SKIN_DEPTHS,
   type SkinDepth,
+  SOCK_GARMENT_TYPES,
   type StarterRoutine,
   TIER_COVERAGES,
   type TierCoverage,
@@ -78,6 +79,7 @@ const VALID_CLIMATES = new Set<string>(CLIMATES);
 const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
 const VALID_WARDROBE_TRACKS = new Set<string>(WARDROBE_TRACKS);
 const VALID_SEARCH_ENGINES = new Set<string>(SEARCH_ENGINES);
+const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
 export type ValidationResult =
   | { ok: true; state: AppState }
@@ -184,6 +186,112 @@ function validateItem(
     };
   }
 
+  // Sock quantity contract (issue #109): a sock item represents a homogeneous
+  // group of pairs with required owned/target counts; status derives
+  // Need/Owned from those counts and is never "Upgrade". Non-sock items must
+  // not carry any quantity fields.
+  const isSock = SOCK_GARMENT_TYPE_SET.has(garmentType.value);
+  let sockOwnedCount: number | undefined;
+  let sockTargetCount: number | undefined;
+  let sockTargetEdited: boolean | undefined;
+  let sockNotesEdited: boolean | undefined;
+
+  if (isSock) {
+    if (
+      typeof input.ownedCount !== "number" ||
+      !Number.isInteger(input.ownedCount) ||
+      input.ownedCount < 0 ||
+      input.ownedCount > 99
+    ) {
+      return {
+        ok: false,
+        error: `items[${index}].ownedCount must be an integer between 0 and 99`,
+      };
+    }
+    if (
+      typeof input.targetCount !== "number" ||
+      !Number.isInteger(input.targetCount) ||
+      input.targetCount < 1 ||
+      input.targetCount > 99
+    ) {
+      // targetCount 0 is invalid: deleting the item is how a user expresses
+      // "none wanted".
+      return {
+        ok: false,
+        error: `items[${index}].targetCount must be an integer between 1 and 99`,
+      };
+    }
+    if (status.value === "Upgrade") {
+      return {
+        ok: false,
+        error: `items[${index}].status must be "Need" or "Owned" for sock items`,
+      };
+    }
+    if (status.value === "Owned" && input.ownedCount < input.targetCount) {
+      return {
+        ok: false,
+        error: `items[${index}].status must be "Need" when ownedCount < targetCount`,
+      };
+    }
+    if (status.value === "Need" && input.ownedCount >= input.targetCount) {
+      return {
+        ok: false,
+        error: `items[${index}].status must be "Owned" when ownedCount >= targetCount`,
+      };
+    }
+    if (
+      input.targetEdited !== undefined &&
+      typeof input.targetEdited !== "boolean"
+    ) {
+      return {
+        ok: false,
+        error: `items[${index}].targetEdited must be a boolean`,
+      };
+    }
+    if (
+      input.notesEdited !== undefined &&
+      typeof input.notesEdited !== "boolean"
+    ) {
+      return {
+        ok: false,
+        error: `items[${index}].notesEdited must be a boolean`,
+      };
+    }
+    sockOwnedCount = input.ownedCount;
+    sockTargetCount = input.targetCount;
+    if (input.targetEdited !== undefined) {
+      sockTargetEdited = input.targetEdited;
+    }
+    if (input.notesEdited !== undefined) {
+      sockNotesEdited = input.notesEdited;
+    }
+  } else {
+    if (input.ownedCount !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].ownedCount is only valid for sock items`,
+      };
+    }
+    if (input.targetCount !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].targetCount is only valid for sock items`,
+      };
+    }
+    if (input.targetEdited !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].targetEdited is only valid for sock items`,
+      };
+    }
+    if (input.notesEdited !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].notesEdited is only valid for sock items`,
+      };
+    }
+  }
+
   const item: WardrobeItem = {
     id: input.id,
     title: input.title,
@@ -197,6 +305,16 @@ function validateItem(
   };
   if (input.colorEdited !== undefined) {
     item.colorEdited = input.colorEdited;
+  }
+  if (sockOwnedCount !== undefined && sockTargetCount !== undefined) {
+    item.ownedCount = sockOwnedCount;
+    item.targetCount = sockTargetCount;
+    if (sockTargetEdited !== undefined) {
+      item.targetEdited = sockTargetEdited;
+    }
+    if (sockNotesEdited !== undefined) {
+      item.notesEdited = sockNotesEdited;
+    }
   }
 
   return { ok: true, item };
@@ -360,8 +478,11 @@ function validateProfile(
   if (typeof input.sizingNotes !== "string") {
     return { ok: false, error: "profile.sizingNotes must be a string" };
   }
-  if (typeof input.sockRules !== "string") {
-    return { ok: false, error: "profile.sockRules must be a string" };
+  if (
+    input.legacySockNotes !== undefined &&
+    typeof input.legacySockNotes !== "string"
+  ) {
+    return { ok: false, error: "profile.legacySockNotes must be a string" };
   }
   if (typeof input.customRules !== "string") {
     return { ok: false, error: "profile.customRules must be a string" };
@@ -370,9 +491,12 @@ function validateProfile(
   const profile: ReferenceProfile = {
     activePaletteId: activePaletteId.value,
     sizingNotes: input.sizingNotes,
-    sockRules: input.sockRules,
     customRules: input.customRules,
   };
+
+  if (input.legacySockNotes !== undefined) {
+    profile.legacySockNotes = input.legacySockNotes;
+  }
 
   if (input.wardrobeTrack !== undefined) {
     const trackResult = validateEnum<WardrobeTrack>(
@@ -485,7 +609,6 @@ export function createDefaultState(
     profile: {
       activePaletteId: paletteId,
       sizingNotes: "",
-      sockRules: "",
       customRules: "",
     },
   };
