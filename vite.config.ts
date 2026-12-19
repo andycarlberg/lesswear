@@ -4,7 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import type { Plugin, ViteDevServer } from "vite";
 import { VitePWA } from "vite-plugin-pwa";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 const DEV_STATIC_PAGE_REWRITES: Record<string, string> = {
   "/about": resolve("public/about.html"),
@@ -99,5 +99,10 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
+    // Merge with defaults — `exclude` replaces Vitest's built-in list. The
+    // .workflow exclusion keeps leaked orchestrator worktrees from re-running
+    // their stale test copies (with a dual module graph that breaks provider
+    // spies) against the root gate (.workflow/brain.md Gate Diagnostics).
+    exclude: [...configDefaults.exclude, ".workflow/**"],
   },
 });

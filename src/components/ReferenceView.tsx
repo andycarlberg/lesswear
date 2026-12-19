@@ -257,7 +257,12 @@ export function ReferenceView({
   const offPaletteToggleRef = useRef<HTMLButtonElement>(null);
   const seedDriftToggleRef = useRef<HTMLButtonElement>(null);
   const recolorConfirmedRef = useRef(false);
-  const seedDriftResolvedRef = useRef(false);
+  // Seed-drift focus restoration: the per-row handlers and the bulk-confirm
+  // dialog each carry their own signal ref, and each is consumed only by its
+  // own mechanism (the row-signature effect vs. the dialog's
+  // onCloseAutoFocus) — they must never consume each other's signal (#114).
+  const seedDriftRowResolvedRef = useRef(false);
+  const seedDriftBulkConfirmedRef = useRef(false);
   const isMountedRef = useRef(true);
   const importEpochRef = useRef(0);
   const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
@@ -539,20 +544,23 @@ export function ReferenceView({
   // Key focus restoration on the full row signature, not the row count: a
   // resolution can replace the representative piece without changing how many
   // rows render (Keep dismisses the first informational row and another
-  // protected piece takes over). An empty signature means the plan emptied.
+  // protected piece takes over). An empty signature means the plan emptied,
+  // which also means the disclosure unmounted and its toggle ref is null, so
+  // a single toggle-??-heading expression covers both branches. Per-row only:
+  // bulk-confirm restores are handled by the dialog's own onCloseAutoFocus
+  // with its dedicated ref, so this effect never fires while the dialog
+  // remains open (#114).
   const seedDriftRowSignature = seedDriftSuggestions
     .map((row) => `${row.item.id}:${row.toSwatch.hex}`)
     .join("|");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: seedDriftRowSignature keys the effect to re-run on row changes; it is intentionally a signal, not a value read in the body (#114)
   useEffect(() => {
-    if (!seedDriftResolvedRef.current) {
+    if (!seedDriftRowResolvedRef.current) {
       return;
     }
-    seedDriftResolvedRef.current = false;
-    if (seedDriftRowSignature === "") {
-      paletteHeadingRef.current?.focus();
-      return;
-    }
-    seedDriftToggleRef.current?.focus();
+    seedDriftRowResolvedRef.current = false;
+    const target = seedDriftToggleRef.current ?? paletteHeadingRef.current;
+    target?.focus();
   }, [seedDriftRowSignature]);
 
   function formatSyncSummary(): string {
@@ -1330,7 +1338,7 @@ export function ReferenceView({
                             <button
                               type="button"
                               onClick={() => {
-                                seedDriftResolvedRef.current = true;
+                                seedDriftRowResolvedRef.current = true;
                                 onMarkColorEdited?.(row.item.id);
                               }}
                               className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
@@ -1343,7 +1351,7 @@ export function ReferenceView({
                             <button
                               type="button"
                               onClick={() => {
-                                seedDriftResolvedRef.current = true;
+                                seedDriftRowResolvedRef.current = true;
                                 onRecolorItems?.([colorUpdate]);
                               }}
                               className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
@@ -1353,7 +1361,7 @@ export function ReferenceView({
                             <button
                               type="button"
                               onClick={() => {
-                                seedDriftResolvedRef.current = true;
+                                seedDriftRowResolvedRef.current = true;
                                 onMarkColorEdited?.(row.item.id);
                               }}
                               className="inline-flex min-h-11 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
@@ -1385,12 +1393,18 @@ export function ReferenceView({
                       <AlertDialogContent
                         className="sm:max-w-lg"
                         onCloseAutoFocus={(event) => {
-                          if (!seedDriftResolvedRef.current) {
+                          if (!seedDriftBulkConfirmedRef.current) {
                             return;
                           }
-                          seedDriftResolvedRef.current = false;
+                          seedDriftBulkConfirmedRef.current = false;
                           event.preventDefault();
-                          paletteHeadingRef.current?.focus();
+                          // Issue #114 — same contract as the off-palette
+                          // dialog; heading only when the disclosure
+                          // unmounted with the plan.
+                          const target =
+                            seedDriftToggleRef.current ??
+                            paletteHeadingRef.current;
+                          target?.focus();
                         }}
                       >
                         <AlertDialogHeader>
@@ -1454,7 +1468,7 @@ export function ReferenceView({
                           <AlertDialogCancel>Cancel</AlertDialogCancel>
                           <AlertDialogAction
                             onClick={() => {
-                              seedDriftResolvedRef.current = true;
+                              seedDriftBulkConfirmedRef.current = true;
                               onRecolorItems?.(
                                 seedDriftActionableRows.map(
                                   ({ item, toSwatch, nextTitle }) => ({

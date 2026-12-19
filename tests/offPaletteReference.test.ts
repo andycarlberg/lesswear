@@ -602,6 +602,12 @@ describe("ReferenceView off-palette disclosure", () => {
     expect(screen.getByText("Rust Overshirt")).toBeTruthy();
     expect(screen.getByText("Camel Coat")).toBeTruthy();
     assertNoHexCodesInSubtree(document.body);
+    // The two Owned/Upgrade off-palette items keep the disclosure mounted,
+    // so the toggle is the correct contract target for focus restoration
+    // (#114).
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /2 items outside Classic Cool/i }),
+    );
   });
 
   it("excludes every sock group from the bulk unbought recolor plan (#109)", () => {

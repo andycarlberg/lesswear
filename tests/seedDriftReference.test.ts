@@ -5,7 +5,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { createElement, useState } from "react";
+import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
@@ -120,32 +120,48 @@ function SeedDriftHarness({
   initialState,
   onRecolorItemsSpy,
   onMarkColorEditedSpy,
+  deferRecolorApplication,
 }: {
   initialState: AppState;
   onRecolorItemsSpy?:
     | ((updates: readonly ItemColorUpdate[]) => void)
     | undefined;
   onMarkColorEditedSpy?: ((id: string) => void) | undefined;
+  deferRecolorApplication?: boolean | undefined;
 }) {
   const [state, setState] = useState<AppState>(initialState);
   const handleRecolorItems = (updates: readonly ItemColorUpdate[]) => {
     onRecolorItemsSpy?.(updates);
-    const byId = new Map(updates.map((update) => [update.id, update]));
-    setState((prev) => ({
-      ...prev,
-      items: prev.items.map((item) => {
-        const match = byId.get(item.id);
-        if (!match) {
-          return item;
-        }
-        return {
-          ...item,
-          colorName: match.colorName,
-          colorHex: match.colorHex,
-          ...(match.title !== undefined ? { title: match.title } : {}),
-        };
-      }),
-    }));
+    const applyRecolor = () => {
+      const byId = new Map(updates.map((update) => [update.id, update]));
+      setState((prev) => ({
+        ...prev,
+        items: prev.items.map((item) => {
+          const match = byId.get(item.id);
+          if (!match) {
+            return item;
+          }
+          return {
+            ...item,
+            colorName: match.colorName,
+            colorHex: match.colorHex,
+            ...(match.title !== undefined ? { title: match.title } : {}),
+          };
+        }),
+      }));
+    };
+    if (deferRecolorApplication) {
+      // Radix restores dialog-close focus from a deferred macrotask, so a
+      // single-hop timer would be scheduled before (and fire before) the
+      // dialog's own close restore. Two macrotasks guarantee the recolor
+      // commit lands AFTER that restore, exercising the ordering where the
+      // dialog's close handler must be the mechanism restoring focus.
+      setTimeout(() => {
+        setTimeout(applyRecolor, 0);
+      }, 0);
+      return;
+    }
+    applyRecolor();
   };
   const handleMarkColorEdited = (id: string) => {
     onMarkColorEditedSpy?.(id);
@@ -462,7 +478,68 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
-  it("previews all mappings and applies one bulk recolorItems call on confirm", () => {
+  it("restores focus to the seed-drift toggle after a bulk confirm that leaves informational rows (#114)", async () => {
+    // The Owned watch holds surplus but is protected, so exactly one deficit
+    // becomes informational while the remaining drifted pieces stay
+    // actionable. Confirming the bulk dialog resolves the actionable rows,
+    // the disclosure stays open for the informational row, and focus must
+    // return to the owning disclosure's toggle — not the section heading.
+    //
+    // Radix restores dialog-close focus from a deferred macrotask
+    // (FocusScope's setTimeout(0)), so the outcome depends on whether the
+    // recolor commit lands before or after that restore. The contract must
+    // hold in BOTH orderings; this harness defers applying the bulk recolor
+    // past the dialog's own deferred close restore to pin the ordering where
+    // the dialog's close handler is the mechanism that must restore focus.
+    const items = recolorStarter({
+      "starter-light-cool-accessories-watch": "Owned",
+    });
+    render(
+      createElement(SeedDriftHarness, {
+        initialState: buildState(items),
+        deferRecolorApplication: true,
+      }),
+    );
+
+    const { panel } = expandSeedDriftDisclosure();
+    expect(
+      screen.getByRole("button", {
+        name: /7 pieces match an earlier capsule version/i,
+      }),
+    ).toBeTruthy();
+    expect(within(panel).getAllByText(/kept as-is/i).length).toBeGreaterThan(0);
+
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: "Update 6 suggested colors",
+      }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Update suggested colors",
+      }),
+    );
+
+    // Let the dialog's deferred close restore and the deferred recolor
+    // commit both land before asserting.
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    // The informational row persists, so the disclosure stays open.
+    expect(screen.queryByText(/earlier capsule/i)).not.toBeNull();
+    // The toggle's label may have changed count, so re-query it by role/name.
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", {
+        name: /pieces? match(?:es)? an earlier capsule version/i,
+      }),
+    );
+  });
+
+  it("previews all mappings and applies one bulk recolorItems call on confirm", async () => {
     const items = recolorStarter();
     const recolorSpy = vi.fn();
     render(
@@ -576,6 +653,18 @@ describe("ReferenceView seed-drift disclosure", () => {
     // The whole plan is resolved: the disclosure disappears entirely.
     expect(screen.queryByText(/earlier capsule/i)).toBeNull();
     expect(screen.queryByText(/not your wardrobe/i)).toBeNull();
+    // Radix restores dialog-close focus from a deferred macrotask, so let it
+    // land before asserting. All-actionable plan resolves entirely: the
+    // disclosure unmounts, so the section heading is the contract target for
+    // focus restoration (#114).
+    await act(async () => {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 0);
+      });
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Active Color Palette" }),
+    );
   });
 
   it("cancelling the bulk dialog leaves the plan untouched", () => {
