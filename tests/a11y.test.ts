@@ -791,6 +791,25 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(disclosureToggle.getAttribute("aria-expanded")).toBe("true");
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
+    // axe-core's scrollable-region-focusable rule needs layout (scrollHeight >
+    // clientHeight), which jsdom lacks, so the contract is pinned structurally
+    // (#113): every scroll region in the expanded disclosure must be
+    // keyboard-focusable.
+    const panelId = disclosureToggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    expect(panel).not.toBeNull();
+    if (!panel) {
+      throw new Error("Expected off-palette panel in DOM");
+    }
+    const scrollRegions = panel.querySelectorAll('[class*="overflow-y-auto"]');
+    expect(scrollRegions.length).toBeGreaterThan(0);
+    for (const region of scrollRegions) {
+      expect(region.getAttribute("tabindex")).toBe("0");
+    }
+    const itemList = within(panel).getByRole("list");
+    expect(itemList.getAttribute("aria-label")).toMatch(/outside Warm Earth/i);
+    expect(itemList.className).toContain("focus-visible:ring-ink");
+
     await expectNoA11yViolations(container);
 
     const recolorTrigger = screen.getByRole("button", {

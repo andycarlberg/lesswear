@@ -1114,95 +1114,98 @@ export function ReferenceView({
                   </div>
                 ) : null}
 
-                <div className="mt-3 max-h-96 overflow-y-auto pr-0.5">
-                  <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {filteredOffPaletteItems.map((item) => {
-                      const statusBadge =
-                        item.status === "Owned" ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-muted px-2 py-0.5 text-2xs font-medium text-ink">
-                            <Check
-                              className="h-3 w-3 shrink-0"
+                <ul
+                  // biome-ignore lint/a11y/noNoninteractiveTabindex: Scrollable region needs keyboard access per axe-core scrollable-region-focusable
+                  tabIndex={0}
+                  aria-label={`Items outside ${activePalette.name}`}
+                  className="mt-3 grid max-h-96 grid-cols-1 gap-2 overflow-y-auto pr-0.5 rounded-lg focus:outline-none focus-visible:ring-1 focus-visible:ring-ink sm:grid-cols-2"
+                >
+                  {filteredOffPaletteItems.map((item) => {
+                    const statusBadge =
+                      item.status === "Owned" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-hairline bg-surface-muted px-2 py-0.5 text-2xs font-medium text-ink">
+                          <Check
+                            className="h-3 w-3 shrink-0"
+                            aria-hidden="true"
+                          />
+                          <span>Owned</span>
+                        </span>
+                      ) : item.status === "Upgrade" ? (
+                        <span className="rounded-full border border-ink/25 bg-surface px-2 py-0.5 text-2xs font-medium text-ink">
+                          Upgrade
+                        </span>
+                      ) : (
+                        <span className="rounded-full border border-dashed border-hairline bg-canvas px-2 py-0.5 text-2xs font-medium text-ink-muted">
+                          Need
+                        </span>
+                      );
+
+                    const rowContent = (
+                      <>
+                        <span className="flex min-w-0 items-center gap-2.5">
+                          <span
+                            aria-hidden="true"
+                            className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas p-1"
+                          >
+                            <GarmentIllustration
+                              garmentType={item.garmentType}
+                              fillHex={item.colorHex}
+                            />
+                          </span>
+                          <span className="min-w-0">
+                            <span className="block truncate text-sm font-medium text-ink">
+                              {item.title}
+                            </span>
+                            <span className="mt-0.5 flex items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="h-3 w-3 shrink-0 rounded-full border border-ink/15"
+                                style={{ backgroundColor: item.colorHex }}
+                              />
+                              <span className="truncate text-xs text-ink-muted">
+                                {item.colorName}
+                              </span>
+                            </span>
+                          </span>
+                        </span>
+                        <span className="flex shrink-0 items-center gap-1.5">
+                          {statusBadge}
+                          {onSelectItem ? (
+                            <ChevronRight
+                              className="h-4 w-4 shrink-0 text-ink-muted"
                               aria-hidden="true"
                             />
-                            <span>Owned</span>
-                          </span>
-                        ) : item.status === "Upgrade" ? (
-                          <span className="rounded-full border border-ink/25 bg-surface px-2 py-0.5 text-2xs font-medium text-ink">
-                            Upgrade
-                          </span>
+                          ) : null}
+                        </span>
+                      </>
+                    );
+
+                    return (
+                      <li key={item.id}>
+                        {onSelectItem ? (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              onSelectItem(
+                                item,
+                                filteredOffPaletteItems.map(
+                                  (entry) => entry.id,
+                                ),
+                              )
+                            }
+                            className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+                          >
+                            {rowContent}
+                          </button>
                         ) : (
-                          <span className="rounded-full border border-dashed border-hairline bg-canvas px-2 py-0.5 text-2xs font-medium text-ink-muted">
-                            Need
-                          </span>
-                        );
-
-                      const rowContent = (
-                        <>
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <span
-                              aria-hidden="true"
-                              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas p-1"
-                            >
-                              <GarmentIllustration
-                                garmentType={item.garmentType}
-                                fillHex={item.colorHex}
-                              />
-                            </span>
-                            <span className="min-w-0">
-                              <span className="block truncate text-sm font-medium text-ink">
-                                {item.title}
-                              </span>
-                              <span className="mt-0.5 flex items-center gap-1.5">
-                                <span
-                                  aria-hidden="true"
-                                  className="h-3 w-3 shrink-0 rounded-full border border-ink/15"
-                                  style={{ backgroundColor: item.colorHex }}
-                                />
-                                <span className="truncate text-xs text-ink-muted">
-                                  {item.colorName}
-                                </span>
-                              </span>
-                            </span>
-                          </span>
-                          <span className="flex shrink-0 items-center gap-1.5">
-                            {statusBadge}
-                            {onSelectItem ? (
-                              <ChevronRight
-                                className="h-4 w-4 shrink-0 text-ink-muted"
-                                aria-hidden="true"
-                              />
-                            ) : null}
-                          </span>
-                        </>
-                      );
-
-                      return (
-                        <li key={item.id}>
-                          {onSelectItem ? (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onSelectItem(
-                                  item,
-                                  filteredOffPaletteItems.map(
-                                    (entry) => entry.id,
-                                  ),
-                                )
-                              }
-                              className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
-                            >
-                              {rowContent}
-                            </button>
-                          ) : (
-                            <div className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2">
-                              {rowContent}
-                            </div>
-                          )}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
+                          <div className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2">
+                            {rowContent}
+                          </div>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
               </div>
             ) : null}
           </div>
