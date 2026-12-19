@@ -109,9 +109,11 @@ export const SOCK_NEUTRAL_FAMILY_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Every jeans bottom maps to Navy regardless of wash: dark/indigo denim
- * canonically pairs with navy socks, and wash variation does not change the
- * pairing. Applied before the neutral-name check on the casual band.
+ * Non-family jeans washes (Slate Blue, Indigo) map to Navy: dark/indigo
+ * denim canonically pairs with navy socks, and wash variation does not
+ * change the pairing. Neutral-family washes (Charcoal, Black, etc.) are
+ * NAME-FIRST — they qualify by their own color before this mapping ever
+ * applies, so a Charcoal wash of jeans stays a Charcoal sock.
  */
 export const SOCK_DENIM_SOCK_COLOR = "Navy" as const;
 

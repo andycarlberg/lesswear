@@ -539,7 +539,8 @@ export function WardrobeView({
                     pairs, so the headline wardrobe total stays untouched. */}
                 <span className="text-xs text-ink-muted">
                   {basicsSummary.ownedPairs} / {basicsSummary.targetPairs} pairs
-                  · {basicsSummary.groupCount} groups
+                  · {basicsSummary.groupCount}{" "}
+                  {basicsSummary.groupCount === 1 ? "group" : "groups"}
                 </span>
               </div>
 

@@ -464,10 +464,10 @@ function normalizeSwatchHex(hex: string): string {
  * Per sock type with demand > 0:
  * - no-show-socks and boot-socks keep their single-group static behavior
  *   (lightest neutral / Charcoal-first via resolveSockColor).
- * - dress-socks mirror the dress band's trousers+chinos: qualifying neutral
- *   colors earn groups weighted by bottom counts (non-neutral bottoms are
- *   absorbed into the qualifying weights; the leatherTone fallback fires
- *   only at zero qualifying colors).
+ * - dress-socks mirror the dress band's trousers only (chinos are
+ *   casual-band): qualifying neutral colors earn groups weighted by bottom
+ *   counts (non-neutral bottoms are absorbed into the qualifying weights;
+ *   the leatherTone fallback fires only at zero qualifying colors).
  * - crew-socks mirror the casual band's jeans+chinos+trousers (denim maps to
  *   Navy), falling back to the static preference list at zero qualifying
  *   colors, doubling only at >= SOCK_SECOND_STATIC_GROUP_MIN_TOTAL pairs.
