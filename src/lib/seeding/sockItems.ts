@@ -1,6 +1,7 @@
 import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";
 import {
   BOOT_CREW_TARGET_BY_CLIMATE,
+  LOUNGE_SOCK_DAYS_SHARE,
   MAX_NO_SHOW_TARGET,
   MAX_SOCK_GROUP_TARGET,
   NO_SHOW_DAYS_SHARE,
@@ -88,12 +89,24 @@ export function computeSockDemand(
           )
         : 0,
     "crew-socks":
-      isActive("lounge") || isActive("everyday") || isActive("smart-casual")
+      // Issue #109 follow-up: lounge days NO LONGER inflate the trouser-
+      // matched crew stack — cold-weather lounge wear gets its own soft,
+      // color-flexible lounge-socks group below, so crew sizes strictly
+      // from the tiers it actually serves (everyday + smart-casual).
+      isActive("everyday") || isActive("smart-casual")
         ? clamp(
-            Math.ceil(
-              (everydayDays + smartDays + (cold ? loungeDays : 0)) *
-                SOCK_CREW_DAYS_SHARE,
-            ) + SOCK_TARGET_BUFFER,
+            Math.ceil((everydayDays + smartDays) * SOCK_CREW_DAYS_SHARE) +
+              SOCK_TARGET_BUFFER,
+            2,
+            MAX_SOCK_GROUP_TARGET,
+          )
+        : 0,
+    "lounge-socks":
+      // Cold-weather lounge days only (warm-weather lounge stays with
+      // no-show liners or barefoot): one pair per wear between washes.
+      cold && isActive("lounge")
+        ? clamp(
+            Math.ceil(loungeDays * LOUNGE_SOCK_DAYS_SHARE) + SOCK_TARGET_BUFFER,
             2,
             MAX_SOCK_GROUP_TARGET,
           )
@@ -196,6 +209,9 @@ export function sockSeasonFor(
   if (garmentType === "no-show-socks") {
     return "Warm";
   }
+  if (garmentType === "lounge-socks") {
+    return "Cold";
+  }
   if (garmentType === "crew-socks") {
     return routine.climate === "mostly-warm" ? "Warm" : "Year-Round";
   }
@@ -231,11 +247,12 @@ export function mintSockItem(params: {
 
   return {
     id: allocateUniqueId(paletteId, `accessories-${garmentType}`, usedIds),
-    // No-show color is flexible (the populated colorName/colorHex exist only
-    // because WardrobeItem requires them for swatch rendering), so the title
-    // stays bare instead of leading with an arbitrary liner color.
+    // No-show and lounge colors are flexible (the populated
+    // colorName/colorHex exist only because WardrobeItem requires them for
+    // swatch rendering), so those titles stay bare instead of leading with
+    // an arbitrary placeholder color.
     title:
-      garmentType === "no-show-socks"
+      garmentType === "no-show-socks" || garmentType === "lounge-socks"
         ? GARMENT_LABEL_BY_TYPE[garmentType]
         : `${colorName} ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
     category: GARMENT_CATEGORY_BY_TYPE[garmentType],
@@ -470,8 +487,14 @@ export function planSockGroups(params: {
       continue;
     }
 
-    // no-show/boot keep their existing single-group static colors.
-    if (sockType === "no-show-socks" || sockType === "boot-socks") {
+    // no-show/boot/lounge keep their existing single-group static colors:
+    // lounge-socks are color-flexible housewear, never bottom-color-matched
+    // (joggers and lounge-shorts stay out of all bottom bands).
+    if (
+      sockType === "no-show-socks" ||
+      sockType === "boot-socks" ||
+      sockType === "lounge-socks"
+    ) {
       const swatch = resolveSockColor(sockType, palette);
       groups.push({
         garmentType: sockType,

@@ -100,6 +100,7 @@ describe("computeSockDemand", () => {
       "crew-socks": 0,
       "no-show-socks": 0,
       "boot-socks": 0,
+      "lounge-socks": 0,
     });
   });
 
@@ -121,11 +122,13 @@ describe("computeSockDemand", () => {
       // Warm lounge joins the no-show days: (9 + 2 + 1) * 0.5 = 6 -> +1 = 7.
       "no-show-socks": 7,
       "boot-socks": 0,
+      // Warm climates seed no lounge stack (warm lounge = no-show/barefoot).
+      "lounge-socks": 0,
     });
     expect(COVERAGE_DAYS_BY_TIER["7-10-days"]).toBe(9);
   });
 
-  it("pins the casual-heavy mostly-cold persona (lounge joins the crew formula)", () => {
+  it("pins the casual-heavy mostly-cold persona (lounge seeds its own stack, not crew)", () => {
     const routine = routineWith(
       {
         lounge: "rarely",
@@ -139,6 +142,9 @@ describe("computeSockDemand", () => {
       "crew-socks": 10,
       "no-show-socks": 0,
       "boot-socks": 4,
+      // Lounge days no longer inflate crew: the soft stack seeds 1:1 with
+      // lounge days (rarely = 1 day) plus the one-pair buffer.
+      "lounge-socks": 2,
     });
   });
 
@@ -149,6 +155,7 @@ describe("computeSockDemand", () => {
       "crew-socks": 5,
       "no-show-socks": 4,
       "boot-socks": 3,
+      "lounge-socks": 0,
     });
   });
 
@@ -165,6 +172,7 @@ describe("computeSockDemand", () => {
       "crew-socks": 0,
       "no-show-socks": 0,
       "boot-socks": 3,
+      "lounge-socks": 0,
     });
   });
 
@@ -922,9 +930,10 @@ describe("buildSeededCloset sock groups", () => {
       expect(item.id.startsWith("starter-mid-cool-accessories-")).toBe(true);
     }
     // Default mid-cool plans one dress group (Charcoal, trousers-only band
-    // at the 2-pair demand), three crew color groups (Charcoal 4 from
-    // trousers + Charcoal jeans, Navy 2 from Navy jeans, Stone 2 from Stone
-    // chinos), one no-show, one boot — minted in plan order so primaries
+    // at the 2-pair demand), three crew color groups (Charcoal 3, Navy 2,
+    // Stone 2 — crew sizes strictly from everyday + smart now that lounge
+    // days seed their own stack), one no-show, one boot, and one lounge
+    // group (2 lounge days -> 3 pairs) — minted in plan order so primaries
     // keep bare slot ids and later groups take -2/-3 suffixes.
     const dress = sockItemByType(capsule, "dress-socks");
     expect(dress?.id).toBe("starter-mid-cool-accessories-dress-socks");
@@ -939,15 +948,21 @@ describe("buildSeededCloset sock groups", () => {
       "Navy",
       "Stone",
     ]);
-    expect(crewGroups.map((item) => item.targetCount)).toEqual([4, 2, 2]);
+    expect(crewGroups.map((item) => item.targetCount)).toEqual([3, 2, 2]);
+    const loungeGroup = sockItemByType(capsule, "lounge-socks");
+    expect(loungeGroup?.id).toBe("starter-mid-cool-accessories-lounge-socks");
+    expect(loungeGroup?.title).toBe("Lounge Socks");
+    expect(loungeGroup?.targetCount).toBe(3);
   });
 
   it("seeds titles and notes from the resolved swatch name (never a hex)", () => {
     for (const item of sockItems) {
-      // No-show color is flexible, so its title stays bare while the color
-      // fields stay populated for swatch rendering (issue #109).
+      // No-show and lounge colors are flexible, so their titles stay bare
+      // while the color fields stay populated for swatch rendering
+      // (issue #109).
       const expectedTitle =
-        item.garmentType === "no-show-socks"
+        item.garmentType === "no-show-socks" ||
+        item.garmentType === "lounge-socks"
           ? GARMENT_LABEL_BY_TYPE[item.garmentType]
           : `${item.colorName} ${GARMENT_LABEL_BY_TYPE[item.garmentType]}`;
       expect(item.title).toBe(expectedTitle);
@@ -988,14 +1003,16 @@ describe("buildSeededCloset sock groups", () => {
     expect(sockItemByType(capsule, "no-show-socks")?.season).toBe("Warm");
   });
 
-  it("seeds the light-cool heuristic capsule with a Basics drawer of 6 groups and a chinos-free dress band", () => {
+  it("seeds the light-cool heuristic capsule with a Basics drawer of 7 groups and a chinos-free dress band", () => {
     // The first heuristic export (light-cool, lounge 7-10 / everyday 3-5 /
     // smart 1-2 / business-casual rarely / formal rarely, four-season): the
     // narrowed trousers-only dress band keeps Taupe chinos out of the dress
     // stack — Taupe chinos mint Taupe CREW socks — and the charcoal jeans
-    // wash keeps Charcoal under the name-first denim rule. Accessories
-    // holds 5 single-unit garments; the seeded Basics drawer is exactly
-    // these 6 groups.
+    // wash keeps Charcoal under the name-first denim rule. Crew sizes
+    // strictly from everyday + smart (7 pairs), while the 9 cold lounge
+    // days seed their own color-flexible Lounge Socks stack (10 pairs).
+    // Accessories holds 5 single-unit garments; the seeded Basics drawer
+    // is exactly these 7 groups.
     const heuristicRoutine = routineWith(
       {
         lounge: "7-10-days",
@@ -1025,19 +1042,20 @@ describe("buildSeededCloset sock groups", () => {
       );
     expect(sockGroups).toEqual([
       "dress-socks:Charcoal:3",
-      "crew-socks:Charcoal:5",
-      "crew-socks:Slate Blue:3",
+      "crew-socks:Charcoal:3",
+      "crew-socks:Slate Blue:2",
       "crew-socks:Taupe:2",
       "no-show-socks:Soft White:9",
       "boot-socks:Charcoal:3",
+      "lounge-socks:Light Gray:10",
     ]);
     const summary = summarizeSockPairs(
       capsule.filter((item) => isSockGarmentType(item.garmentType)),
     );
     expect(summary).toEqual({
-      groupCount: 6,
+      groupCount: 7,
       ownedPairs: 0,
-      targetPairs: 25,
+      targetPairs: 32,
     });
   });
 
@@ -1407,12 +1425,16 @@ describe("planRoutineSync sock rules", () => {
     // A protected (owned) vivid sock group rides outside the allocation
     // ledger: the clothing plan synced with the group present must equal
     // the plan synced without it — its color must not consume the ledger's
-    // vivid capacity, co-wear tiers, or per-type color counts. Pinned on the
-    // deep-cool lounge/biz routine where a Plum crew group verifiably
-    // shifted clothing picks while it was still ledger-visible.
+    // vivid capacity, co-wear tiers, or per-type color counts. Pinned on
+    // the deep-cool lounge/everyday/biz routine where a Plum crew group
+    // verifiably shifted clothing picks while it was still ledger-visible.
     const from = buildSeededCloset("deep-cool", DEFAULT_STARTER_ROUTINE);
     const to = routineWith(
-      { lounge: "3-5-days", "business-casual": "3-5-days" },
+      {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "business-casual": "3-5-days",
+      },
       "four-season",
     );
     const crewSeed = sockItemByType(
@@ -1457,7 +1479,8 @@ describe("summarizeSockPairs", () => {
         sockItemsByType(capsule, "dress-socks").length +
         sockItemsByType(capsule, "crew-socks").length +
         sockItemsByType(capsule, "no-show-socks").length +
-        sockItemsByType(capsule, "boot-socks").length,
+        sockItemsByType(capsule, "boot-socks").length +
+        sockItemsByType(capsule, "lounge-socks").length,
       ownedPairs: 0,
       targetPairs,
     });

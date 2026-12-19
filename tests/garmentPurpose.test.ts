@@ -66,8 +66,8 @@ function assertPrecedes(earlier: Node, later: Node): void {
 }
 
 describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
-  it("covers all 58 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
-    expect(GARMENT_TYPES).toHaveLength(58);
+  it("covers all 59 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
+    expect(GARMENT_TYPES).toHaveLength(59);
 
     const tierIndexByValue = new Map<DressTier, number>(
       DRESS_TIERS.map((tier, index) => [tier, index]),
@@ -240,6 +240,7 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
         "smart-casual",
         "business-casual",
       ]);
+      expect(getGarmentDressTiers("lounge-socks", track)).toEqual(["lounge"]);
     }
   });
 });

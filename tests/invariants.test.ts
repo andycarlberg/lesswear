@@ -294,9 +294,9 @@ function collectSourceFiles(
 }
 
 describe("domain invariants", () => {
-  it("defines 58 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
-    expect(GARMENT_TYPES).toHaveLength(58);
-    expect(new Set(GARMENT_TYPES).size).toBe(58);
+  it("defines 59 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
+    expect(GARMENT_TYPES).toHaveLength(59);
+    expect(new Set(GARMENT_TYPES).size).toBe(59);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     const validTracks = new Set<string>(WARDROBE_TRACKS);
@@ -1837,7 +1837,7 @@ describe("domain invariants", () => {
     }
   });
 
-  it("builds valid hex-free https search URLs across all 58 garments, tracks, and search engines", () => {
+  it("builds valid hex-free https search URLs across all 59 garments, tracks, and search engines", () => {
     for (const garmentType of GARMENT_TYPES) {
       const label = GARMENT_LABEL_BY_TYPE[garmentType];
       for (const track of WARDROBE_TRACKS) {
@@ -3546,12 +3546,14 @@ describe("sock quantity validator contract (#109)", () => {
         );
       });
       // Issue #109 follow-up: crew-socks now seeds per COLOR GROUP from the
-      // wardrobe's bottoms — the default mid-cool closet plans Charcoal(4) +
+      // wardrobe's bottoms — the default mid-cool closet plans Charcoal(3) +
       // Navy(2) + Stone(2), a largest-remainder split of computeSockDemand's
-      // 8-pair total by bottom weights (earth neutrals qualified the Stone
-      // chinos; the Charcoal jeans keeps Charcoal under the name-first denim
-      // rule). The group pair total still closes to the demand total; the
-      // correction seam below pins the observed Charcoal primary group.
+      // 7-pair total (crew sizes strictly from everyday + smart now that
+      // lounge days seed their own stack) by bottom weights (earth neutrals
+      // qualified the Stone chinos; the Charcoal jeans keeps Charcoal under
+      // the name-first denim rule). The group pair total still closes to the
+      // demand total; the correction seam below pins the observed Charcoal
+      // primary group.
       const crewDemandTarget = computeSockDemand(DEFAULT_STARTER_ROUTINE)[
         "crew-socks"
       ];
@@ -3565,7 +3567,7 @@ describe("sock quantity validator contract (#109)", () => {
       if (!crewItem) {
         throw new Error("missing seeded Charcoal crew-socks group");
       }
-      const crewPrimaryTarget = 4;
+      const crewPrimaryTarget = 3;
       expect(crewItem.targetCount).toBe(crewPrimaryTarget);
 
       // Simulate drifted targets (e.g. restored from an older backup): a
@@ -4015,21 +4017,23 @@ describe("sock seeding data invariants (#109)", () => {
     // wardrobe's actual bottoms (planSockGroups), so the seeded count is
     // bottom-color-dependent — dress-socks seeds up to 2 trouser-derived
     // groups (the narrowed trousers-only band), crew-socks up to 3, while
-    // no-show/boot stay singletons. The default mid-cool closet observes 6
-    // groups (the Stone chinos belong to the casual band only; the Charcoal
-    // jeans keeps Charcoal after the name-first denim rule); pinned as
-    // observed.
+    // no-show/boot/lounge stay singletons. The default mid-cool closet
+    // observes 7 groups: crew sizes strictly from everyday + smart (7 pairs,
+    // split Charcoal 3 / Navy 2 / Stone 2) since lounge days seed their own
+    // stack, and the 2 cold lounge days mint a color-flexible Lounge Socks
+    // group (3 pairs). Pinned as observed.
     expect(
       socks.map(
         (item) => `${item.garmentType}:${item.colorName}:${item.targetCount}`,
       ),
     ).toEqual([
       "dress-socks:Charcoal:2",
-      "crew-socks:Charcoal:4",
+      "crew-socks:Charcoal:3",
       "crew-socks:Navy:2",
       "crew-socks:Stone:2",
       "no-show-socks:Soft White:6",
       "boot-socks:Charcoal:3",
+      "lounge-socks:Charcoal:3",
     ]);
 
     // Per-type contiguity in SOCK_GARMENT_TYPES order.
@@ -4159,6 +4163,7 @@ describe("sock seeding data invariants (#109)", () => {
       "crew-socks": 3,
       "no-show-socks": 1,
       "boot-socks": 1,
+      "lounge-socks": 1,
     };
     for (const sockType of SOCK_GARMENT_TYPES) {
       if (
@@ -4233,7 +4238,9 @@ describe("sock seeding data invariants (#109)", () => {
             continue;
           }
           const expectedGroupCount =
-            sockType === "no-show-socks" || sockType === "boot-socks"
+            sockType === "no-show-socks" ||
+            sockType === "boot-socks" ||
+            sockType === "lounge-socks"
               ? 1
               : undefined;
           if (
@@ -4637,7 +4644,7 @@ describe("sock seeding data invariants (#109)", () => {
   });
 });
 
-describe("garment 58 SVG contract", () => {
+describe("garment 59 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {
@@ -13904,7 +13911,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 58 garments, and 3 tracks", () => {
+  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 59 garments, and 3 tracks", () => {
     const archetypeMatrix: readonly GarmentType[] = [
       "jeans",
       "chinos",
@@ -15087,7 +15094,7 @@ describe("hard reset and async-race boundaries (#48)", () => {
 
 describe("garment dress-tier purpose invariants (#55)", () => {
   it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
-    expect(GARMENT_TYPES).toHaveLength(58);
+    expect(GARMENT_TYPES).toHaveLength(59);
     expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
 
     const tierIndexByValue = new Map(

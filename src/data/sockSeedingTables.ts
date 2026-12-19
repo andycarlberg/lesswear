@@ -41,6 +41,9 @@ export const SOCK_COLOR_PREFERENCE_BY_TYPE = {
   "crew-socks": ["Charcoal", "Navy", "Light Gray"],
   "no-show-socks": ["Soft White", "Light Gray", "Off-White", "Crisp White"],
   "boot-socks": ["Charcoal", "Pewter", "Navy"],
+  // Lounge color is flexible in reality (cozy heather grays lead); the
+  // swatch exists for rendering, matching the no-show approach.
+  "lounge-socks": ["Light Gray", "Pewter", "Charcoal"],
 } as const satisfies Readonly<Record<SockGarmentType, readonly string[]>>;
 
 /**
@@ -55,6 +58,8 @@ export const SOCK_NOTE_BY_TYPE = {
   "no-show-socks":
     "Color is flexible (neutral black, white, gray, or skin-tone). Use ultra-low liners with silicone grips for loafers/flats, or low-cut/tab-back no-show for sneakers.",
   "boot-socks": "Mid- or heavy-weight wool; ensure height clears boot collar.",
+  "lounge-socks":
+    "Soft, cushioned, or mid-weight wool/terry socks for indoor wear with joggers or slippers; color is flexible.",
 } as const satisfies Readonly<Record<SockGarmentType, string>>;
 
 /**
@@ -125,14 +130,22 @@ export const SOCK_FALLBACK_COLOR_BY_LEATHER_TONE = {
 /**
  * Per-type color-group caps: crew drawers legitimately hold three neutral
  * stacks (e.g. Charcoal, Slate Blue, Taupe), while dress drawers stay at two
- * and no-show/boot remain single stacks.
+ * and no-show/boot/lounge remain single stacks.
  */
 export const SOCK_MAX_GROUPS_BY_TYPE = {
   "dress-socks": 2,
   "crew-socks": 3,
   "no-show-socks": 1,
   "boot-socks": 1,
+  "lounge-socks": 1,
 } as const satisfies Readonly<Record<SockGarmentType, number>>;
+
+/**
+ * Lounge-sock demand share: one pair per wear between washes (lounge socks
+ * are worn once around the house before laundering), so lounge days map
+ * 1:1 to pairs — same one-per-wear philosophy as the other sock formulas.
+ */
+export const LOUNGE_SOCK_DAYS_SHARE = 1;
 
 /**
  * The 2-pair floor applies only when the total demand can give EVERY

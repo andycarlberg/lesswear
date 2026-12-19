@@ -112,6 +112,7 @@ function createZeroCounts(): Record<GarmentType, number> {
     "crew-socks": 0,
     "no-show-socks": 0,
     "boot-socks": 0,
+    "lounge-socks": 0,
   };
 }
 

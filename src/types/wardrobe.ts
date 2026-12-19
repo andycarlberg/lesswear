@@ -104,6 +104,7 @@ export const GARMENT_TYPES = [
   "crew-socks",
   "no-show-socks",
   "boot-socks",
+  "lounge-socks",
 ] as const;
 
 export type GarmentType = (typeof GARMENT_TYPES)[number];
@@ -167,6 +168,7 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   "crew-socks": "Accessories",
   "no-show-socks": "Accessories",
   "boot-socks": "Accessories",
+  "lounge-socks": "Accessories",
 };
 
 export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
@@ -228,6 +230,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   "crew-socks": "Crew Socks",
   "no-show-socks": "No-Show Socks",
   "boot-socks": "Boot Socks",
+  "lounge-socks": "Lounge Socks",
 };
 
 const ALL_WARDROBE_TRACKS: readonly WardrobeTrack[] = [
@@ -308,6 +311,7 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   "crew-socks": ALL_WARDROBE_TRACKS,
   "no-show-socks": ALL_WARDROBE_TRACKS,
   "boot-socks": ALL_WARDROBE_TRACKS,
+  "lounge-socks": ALL_WARDROBE_TRACKS,
 };
 
 export const SOCK_GARMENT_TYPES = [
@@ -315,6 +319,7 @@ export const SOCK_GARMENT_TYPES = [
   "crew-socks",
   "no-show-socks",
   "boot-socks",
+  "lounge-socks",
 ] as const;
 
 export type SockGarmentType = (typeof SOCK_GARMENT_TYPES)[number];

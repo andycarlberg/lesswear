@@ -670,7 +670,8 @@ export function planRoutineSync(
     }
     if (
       item.garmentType === "no-show-socks" ||
-      item.garmentType === "boot-socks"
+      item.garmentType === "boot-socks" ||
+      item.garmentType === "lounge-socks"
     ) {
       return !matchedSockIds.has(item.id);
     }
