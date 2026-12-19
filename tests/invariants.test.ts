@@ -3151,6 +3151,195 @@ describe("sock quantity validator contract (#109)", () => {
     // every other add-mode test that saves without touching these fields.
   });
 
+  it("save-and-sync keeps zero-owned draft provenance: edited target, edited color, and a drafted conversion (#109)", () => {
+    // End-to-end: sheet payloads flow into the real store and survive a
+    // zero-demand routine sync — the edited-target/color no-show group and
+    // the drafted non-sock→sock conversion both stay, while an untouched
+    // zero-owned control trims.
+    const neverCold: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "never",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    const sheetBase = {
+      onOpenChange: () => {},
+      activePalette: resolvePalette("mid-cool", "balanced"),
+      onSaveNew: vi.fn(),
+      onUpdateItem: vi.fn(),
+      onSetStatus: () => {},
+      onAdjustSockOwned: () => {},
+      onSetSockTarget: () => {},
+      onDeleteItem: () => {},
+    };
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+        );
+      });
+
+      // --- Add mode: edited target + picked swatch color + typed notes ---
+      const addRender = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          item: null,
+          ...sheetBase,
+        }),
+      );
+      fireEvent.change(screen.getByLabelText("Category"), {
+        target: { value: "Accessories" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "No-Show Socks" }));
+      fireEvent.change(screen.getByLabelText("Title"), {
+        target: { value: "No-Show Socks" },
+      });
+      // Picking a swatch marks colorEdited (add-mode draft path). The
+      // accessible name concatenates without a space ("NavySuggested" on
+      // the lead swatch), so match by prefix.
+      fireEvent.click(screen.getByRole("button", { name: /^Navy/ }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Target pairs" }), {
+        target: { value: "9" },
+      });
+      fireEvent.change(screen.getByLabelText("Notes"), {
+        target: { value: "Silicone grip liners only" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+      expect(sheetBase.onSaveNew).toHaveBeenCalledTimes(1);
+      const addPayload = sheetBase.onSaveNew.mock.calls[0]?.[0] as Record<
+        string,
+        unknown
+      >;
+      expect(addPayload.targetEdited).toBe(true);
+      expect(addPayload.colorEdited).toBe(true);
+      expect(addPayload.notesEdited).toBe(true);
+      addRender.unmount();
+
+      // --- Untouched control: plain zero-owned no-show, no flags ---
+      act(() => {
+        result.current.addItem({
+          title: "Plain No-Show Socks",
+          category: "Accessories",
+          garmentType: "no-show-socks",
+          colorName: "Soft White",
+          colorHex: "#F4F3EE",
+          season: "Warm",
+          status: "Need",
+          notes: "",
+          ownedCount: 0,
+          targetCount: 4,
+        });
+      });
+      const controlBefore = result.current.state.items.find(
+        (item) => item.title === "Plain No-Show Socks",
+      );
+      expect(controlBefore).toBeDefined();
+
+      // Apply the drafted save through the real store.
+      act(() => {
+        result.current.addItem(
+          addPayload as Parameters<typeof result.current.addItem>[0],
+        );
+      });
+
+      // --- Edit mode: drafted non-sock -> sock conversion with target 6 ---
+      // addItem assigns the store's own id, so the sheet must edit the
+      // STORE's item object, not a parallel fixture.
+      const chinosInput: Omit<WardrobeItem, "id"> = {
+        title: "Navy Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      };
+      let chinosInStore: WardrobeItem | undefined;
+      act(() => {
+        chinosInStore = result.current.addItem(chinosInput);
+      });
+      if (chinosInStore === undefined) {
+        throw new Error("missing chinos after add");
+      }
+      const editRender = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          item: chinosInStore,
+          ...sheetBase,
+        }),
+      );
+      fireEvent.change(screen.getByLabelText("Category"), {
+        target: { value: "Accessories" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Crew Socks" }));
+      fireEvent.change(screen.getByRole("textbox", { name: "Target pairs" }), {
+        target: { value: "6" },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+      expect(sheetBase.onUpdateItem).toHaveBeenCalledTimes(1);
+      const [updateId, updatePayload] = sheetBase.onUpdateItem.mock
+        .calls[0] as [string, Record<string, unknown>];
+      expect(updateId).toBe(chinosInStore.id);
+      expect(updatePayload.garmentType).toBe("crew-socks");
+      expect(updatePayload.targetCount).toBe(6);
+      expect(updatePayload.targetEdited).toBe(true);
+      editRender.unmount();
+
+      act(() => {
+        result.current.updateItem(
+          updateId,
+          updatePayload as Parameters<typeof result.current.updateItem>[1],
+        );
+      });
+
+      // --- Sync: zero sock demand everywhere ---
+      act(() => {
+        result.current.syncRoutine(neverCold);
+      });
+
+      // The drafted no-show group survives with its user-owned numbers.
+      const savedNoShow = result.current.state.items.find(
+        (item) => item.title === "No-Show Socks",
+      );
+      expect(savedNoShow).toMatchObject({
+        garmentType: "no-show-socks",
+        colorName: "Navy",
+        targetCount: 9,
+        ownedCount: 0,
+        notes: "Silicone grip liners only",
+      });
+      // The drafted conversion survives as a sock group with target 6.
+      const converted = result.current.state.items.find(
+        (item) => item.id === chinosInStore?.id,
+      );
+      expect(converted).toMatchObject({
+        garmentType: "crew-socks",
+        targetCount: 6,
+        ownedCount: 0,
+        targetEdited: true,
+      });
+      // The untouched control trims — provenance is what protects, not
+      // zero-ownership itself.
+      expect(
+        result.current.state.items.find(
+          (item) => item.title === "Plain No-Show Socks",
+        ),
+      ).toBeUndefined();
+      expect(validateAppState(result.current.state).ok).toBe(true);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
   it("decrements surplus owned pairs one at a time after a lowered target (#109)", () => {
     window.localStorage.clear();
     const { result, unmount } = renderHook(() => useWardrobeStore());
