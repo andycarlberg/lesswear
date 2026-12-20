@@ -797,7 +797,14 @@ export function OnboardingView({
               </div>
 
               <div className="mt-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-col gap-1 text-xs xs:flex-row xs:items-center xs:justify-between xs:gap-2">
+                  {/* Issue #123 follow-up: at narrow viewports the live-region
+                    status ("Hover or tap any swatch to inspect" vs. the short
+                    inspected name) flips this row's flex-wrap decision, and
+                    the 24px height change shuttles the hovered swatch chip in
+                    and out from under the pointer — a hover/layout feedback
+                    loop. Stacking below xs makes the wrap decision
+                    state-independent, so the row height never changes. */}
                   <span className="font-medium text-ink-muted">
                     Palette colors
                   </span>
