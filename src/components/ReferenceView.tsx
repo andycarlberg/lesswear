@@ -255,6 +255,9 @@ export function ReferenceView({
   const fileInputRef = useRef<HTMLInputElement>(null);
   const paletteHeadingRef = useRef<HTMLHeadingElement>(null);
   const offPaletteToggleRef = useRef<HTMLButtonElement>(null);
+  // Off-palette focus restoration: per-row Keep handlers set this signal, and
+  // only the row-signature effect below consumes it (#112, mirroring #114).
+  const offPaletteRowResolvedRef = useRef(false);
   const seedDriftToggleRef = useRef<HTMLButtonElement>(null);
   const recolorConfirmedRef = useRef(false);
   // Seed-drift focus restoration: the per-row handlers and the bulk-confirm
@@ -428,6 +431,13 @@ export function ReferenceView({
     0,
     offPaletteSwatches.length - MAX_OFF_PALETTE_SWATCH_DOTS,
   );
+  // Three-variant intro copy (#112): the Keep sentence only appears when the
+  // Keep affordance actually renders.
+  const offPaletteIntroCopy = onSelectItem
+    ? onMarkColorEdited
+      ? "Items stay untouched when you switch palettes. Select any piece to re-color it, or Keep a piece to leave its color as-is. Kept pieces leave this list."
+      : "Items stay untouched when you switch palettes. Select any piece to re-color it."
+    : "Items stay untouched when you switch palettes.";
   const savedGuideAnswers = state.profile.paletteGuideAnswers;
   const savedRecommendation = savedGuideAnswers
     ? recommendPalette(
@@ -562,6 +572,24 @@ export function ReferenceView({
     const target = seedDriftToggleRef.current ?? paletteHeadingRef.current;
     target?.focus();
   }, [seedDriftRowSignature]);
+
+  // Off-palette row focus restoration (#112), mirroring the seed-drift
+  // pattern above: keyed on the unfiltered row signature so it fires
+  // regardless of the active status pill. Covers "row dismissed, panel
+  // stays" (toggle ref) and "last piece kept, disclosure unmounts" (toggle
+  // ref is null -> heading).
+  const offPaletteRowSignature = offPaletteItems
+    .map((item) => item.id)
+    .join("|");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: offPaletteRowSignature keys the effect to re-run on row changes; it is intentionally a signal, not a value read in the body (#112)
+  useEffect(() => {
+    if (!offPaletteRowResolvedRef.current) {
+      return;
+    }
+    offPaletteRowResolvedRef.current = false;
+    const target = offPaletteToggleRef.current ?? paletteHeadingRef.current;
+    target?.focus();
+  }, [offPaletteRowSignature]);
 
   function formatSyncSummary(): string {
     const parts: string[] = [];
@@ -958,9 +986,7 @@ export function ReferenceView({
                 className="border-t border-hairline px-3.5 py-3 sm:px-4"
               >
                 <p className="text-xs leading-relaxed text-ink-muted">
-                  {onSelectItem
-                    ? "Items stay untouched when you switch palettes. Select any piece to re-color it or mark it Upgrade."
-                    : "Items stay untouched when you switch palettes."}
+                  {offPaletteIntroCopy}
                 </p>
 
                 {presentOffPaletteStatuses.length > 1 ? (
@@ -1189,7 +1215,10 @@ export function ReferenceView({
                     );
 
                     return (
-                      <li key={item.id}>
+                      <li
+                        key={item.id}
+                        className="flex items-stretch justify-between gap-1.5 rounded-lg border border-hairline bg-surface pr-1.5"
+                      >
                         {onSelectItem ? (
                           <button
                             type="button"
@@ -1201,15 +1230,28 @@ export function ReferenceView({
                                 ),
                               )
                             }
-                            className="flex min-h-11 w-full items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2 text-left transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
+                            className="flex min-h-11 flex-1 items-center justify-between gap-2.5 px-2.5 py-2 text-left transition-colors hover:border-ink/35 hover:bg-surface-muted/60"
                           >
                             {rowContent}
                           </button>
                         ) : (
-                          <div className="flex min-h-11 items-center justify-between gap-2.5 rounded-lg border border-hairline bg-surface px-2.5 py-2">
+                          <div className="flex min-h-11 flex-1 items-center justify-between gap-2.5 px-2.5 py-2">
                             {rowContent}
                           </div>
                         )}
+                        {onMarkColorEdited ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              offPaletteRowResolvedRef.current = true;
+                              onMarkColorEdited(item.id);
+                            }}
+                            aria-label={`Keep ${item.title} as-is`}
+                            className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                          >
+                            Keep
+                          </button>
+                        ) : null}
                       </li>
                     );
                   })}

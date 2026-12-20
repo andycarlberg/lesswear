@@ -779,6 +779,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
           onImportJson: () => ({ ok: true as const, state }),
           onSelectItem: vi.fn(),
           onRecolorItems: vi.fn(),
+          onMarkColorEdited: vi.fn(),
         }),
       ),
     );
@@ -809,6 +810,16 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const itemList = within(panel).getByRole("list");
     expect(itemList.getAttribute("aria-label")).toMatch(/outside Warm Earth/i);
     expect(itemList.className).toContain("focus-visible:ring-ink");
+
+    // Keep affordances render alongside the main row buttons (#112): they
+    // must be reachable by accessible name and keep the 44px touch target.
+    const keepButtons = within(panel).getAllByRole("button", {
+      name: /Keep .* as-is/,
+    });
+    expect(keepButtons.length).toBeGreaterThan(0);
+    for (const keepButton of keepButtons) {
+      expect(keepButton.className).toContain("min-h-11");
+    }
 
     await expectNoA11yViolations(container);
 

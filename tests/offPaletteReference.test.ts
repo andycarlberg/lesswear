@@ -17,7 +17,11 @@ import {
   planNeedRecolor,
   suggestOffPaletteReplacement,
 } from "../src/lib/paletteCohesion";
-import { buildStarterCapsule, resolvePalette } from "../src/lib/seeding";
+import {
+  buildStarterCapsule,
+  isSockGarmentType,
+  resolvePalette,
+} from "../src/lib/seeding";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -67,10 +71,24 @@ function assertNoHexCodesInSubtree(root: Element): void {
   }
 }
 
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Off-palette row selector anchored at the start of the title (#112): once
+ * per-row Keep buttons exist, `Keep ${title} as-is` shares words with the
+ * title, so unanchored title regexes match two buttons.
+ */
+function rowTitlePattern(title: string): RegExp {
+  return new RegExp(`^${escapeRegExp(title)}`, "i");
+}
+
 function StatefulReferenceHarness({
   initialState,
   onSelectItem,
   onRecolorItemsSpy,
+  onMarkColorEditedSpy,
 }: {
   initialState: AppState;
   onSelectItem?:
@@ -79,6 +97,7 @@ function StatefulReferenceHarness({
   onRecolorItemsSpy?:
     | ((updates: readonly ItemColorUpdate[]) => void)
     | undefined;
+  onMarkColorEditedSpy?: ((id: string) => void) | undefined;
 }) {
   const [state, setState] = useState<AppState>(initialState);
   const handleUpdateProfile = (updates: Partial<ReferenceProfile>) => {
@@ -103,6 +122,15 @@ function StatefulReferenceHarness({
       }),
     }));
   };
+  const handleMarkColorEdited = (id: string) => {
+    onMarkColorEditedSpy?.(id);
+    setState((prev) => ({
+      ...prev,
+      items: prev.items.map((item) =>
+        item.id === id ? { ...item, colorEdited: true } : item,
+      ),
+    }));
+  };
 
   return createElement(ReferenceView, {
     state,
@@ -113,6 +141,7 @@ function StatefulReferenceHarness({
     onImportJson: () => ({ ok: true as const, state }),
     onSelectItem,
     onRecolorItems: onRecolorItemsSpy ? handleRecolorItems : undefined,
+    onMarkColorEdited: onMarkColorEditedSpy ? handleMarkColorEdited : undefined,
   });
 }
 
@@ -267,7 +296,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
     expect(
       within(updatedPanel).getByText(
-        "Items stay untouched when you switch palettes. Select any piece to re-color it or mark it Upgrade.",
+        "Items stay untouched when you switch palettes. Select any piece to re-color it.",
       ),
     ).toBeTruthy();
 
@@ -311,7 +340,9 @@ describe("ReferenceView off-palette disclosure", () => {
     expect(within(itemList).getAllByRole("button")).toHaveLength(3);
 
     fireEvent.click(
-      within(itemList).getByRole("button", { name: /Camel Coat/i }),
+      within(itemList).getByRole("button", {
+        name: rowTitlePattern("Camel Coat"),
+      }),
     );
     expect(onSelectItem).toHaveBeenCalledTimes(1);
     expect(onSelectItem).toHaveBeenCalledWith(secondOffItem, [
@@ -415,7 +446,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
       fireEvent.click(
         within(panel).getByRole("button", {
-          name: new RegExp(targetItem.title, "i"),
+          name: rowTitlePattern(targetItem.title),
         }),
       );
 
@@ -447,7 +478,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
       fireEvent.click(
         within(panel).getByRole("button", {
-          name: new RegExp(secondItem.title, "i"),
+          name: rowTitlePattern(secondItem.title),
         }),
       );
       const secondDialog = screen.getByRole("dialog");
@@ -459,7 +490,7 @@ describe("ReferenceView off-palette disclosure", () => {
       );
 
       const secondRow = within(panel).getByRole("button", {
-        name: new RegExp(secondItem.title, "i"),
+        name: rowTitlePattern(secondItem.title),
       });
       expect(within(secondRow).getByText("Upgrade")).toBeTruthy();
 
@@ -926,7 +957,9 @@ describe("ReferenceView off-palette disclosure", () => {
       }
 
       fireEvent.click(
-        within(panel).getByRole("button", { name: /Navy Blazer/i }),
+        within(panel).getByRole("button", {
+          name: rowTitlePattern(firstOff.title),
+        }),
       );
 
       const closestFirst = suggestOffPaletteReplacement(
@@ -1141,5 +1174,370 @@ describe("ReferenceView off-palette disclosure", () => {
     expect(document.activeElement).toBe(
       screen.getByRole("heading", { name: "Active Color Palette" }),
     );
+  });
+
+  it("dismisses an off-palette row when its Keep control is clicked (#112)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const ownedRust = makeItem({
+      id: "off-owned-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const needRust = makeItem({
+      id: "off-need-1",
+      title: "Rust Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [ownedRust, needRust],
+    };
+    const onMarkColorEditedSpy = vi.fn();
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+        onRecolorItemsSpy: vi.fn(),
+        onMarkColorEditedSpy,
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /2 items outside Classic Cool/i,
+    });
+    fireEvent.click(toggle);
+    const panelId = toggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (!panel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Keep Rust Overshirt as-is" }),
+    );
+
+    expect(onMarkColorEditedSpy).toHaveBeenCalledTimes(1);
+    expect(onMarkColorEditedSpy).toHaveBeenCalledWith("off-owned-1");
+    expect(within(panel).queryByText("Rust Overshirt")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    ).toBeTruthy();
+    expect(within(panel).getByText("Rust Chinos")).toBeTruthy();
+  });
+
+  it("persists Keep via colorEdited and omits the kept row after reload (#112)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const baseState = createDefaultState("mid-cool");
+      const starterItems = buildStarterCapsule("mid-cool");
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: starterItems,
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+
+      render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+
+      const paletteGroup = screen.getByRole("group", {
+        name: "Color palettes",
+      });
+      fireEvent.click(
+        within(paletteGroup).getByRole("button", { name: /^Warm Earth/i }),
+      );
+
+      const warmEarthPalette = resolvePalette("mid-warm", "balanced");
+      const initialOffPalette = findOffPaletteItems(
+        starterItems,
+        warmEarthPalette,
+      );
+      expect(initialOffPalette.length).toBeGreaterThan(1);
+      // Sock groups are quantity-bearing items outside this flow's contract;
+      // Keep the target on a regular piece.
+      const targetItem = initialOffPalette.find(
+        (item) => !isSockGarmentType(item.garmentType),
+      );
+      if (!targetItem) {
+        throw new Error("Expected a non-sock off-palette item");
+      }
+
+      const toggle = screen.getByRole("button", {
+        name: new RegExp(
+          `^${initialOffPalette.length} items outside Warm Earth`,
+          "i",
+        ),
+      });
+      fireEvent.click(toggle);
+
+      const panelId = toggle.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      expect(panel).not.toBeNull();
+      if (!panel) {
+        throw new Error("Expected off-palette panel in DOM");
+      }
+
+      fireEvent.click(
+        within(panel).getByRole("button", {
+          name: `Keep ${targetItem.title} as-is`,
+        }),
+      );
+
+      const persisted = loadAppState().state.items;
+      expect(
+        persisted.find((item) => item.id === targetItem.id)?.colorEdited,
+      ).toBe(true);
+
+      cleanup();
+      render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const reloadedCount = initialOffPalette.length - 1;
+      const reloadedToggle = screen.getByRole("button", {
+        name: new RegExp(
+          `^${reloadedCount} ${reloadedCount === 1 ? "item" : "items"} outside Warm Earth`,
+          "i",
+        ),
+      });
+      fireEvent.click(reloadedToggle);
+      const reloadedPanelId = reloadedToggle.getAttribute("aria-controls");
+      const reloadedPanel = reloadedPanelId
+        ? document.getElementById(reloadedPanelId)
+        : null;
+      if (!reloadedPanel) {
+        throw new Error("Expected reloaded off-palette panel");
+      }
+      expect(within(reloadedPanel).queryByText(targetItem.title)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("excludes kept Need pieces from the bulk recolor trigger and preview (#112)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const keptNeed = makeItem({
+      id: "kept-need",
+      title: "Rust Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+      colorEdited: true,
+    });
+    const unkeptNeed = makeItem({
+      id: "unkept-need",
+      title: "Rust Crewneck Tee",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [keptNeed, unkeptNeed],
+    };
+    const onRecolorItemsSpy = vi.fn();
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onRecolorItemsSpy,
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    // The kept piece leaves the disclosure entirely, so the header reads 1.
+    fireEvent.click(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Update 1 unbought Need piece to Classic Cool",
+      }),
+    );
+
+    const dialog = screen.getByRole("alertdialog");
+    expect(
+      within(dialog).getByRole("heading", {
+        name: "Update 1 unbought Need piece to Classic Cool?",
+      }),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("Rust Crewneck Tee")).toBeTruthy();
+    expect(within(dialog).queryByText("Rust Chinos")).toBeNull();
+  });
+
+  it("keeps the off-palette intro copy honest about the Keep flow (#112)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const offItem = makeItem({
+      id: "off-intro-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [offItem],
+    };
+
+    const withKeep = render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+    const keepToggle = screen.getByRole("button", {
+      name: /1 item outside Classic Cool/i,
+    });
+    fireEvent.click(keepToggle);
+    const keepPanelId = keepToggle.getAttribute("aria-controls");
+    const keepPanel = keepPanelId ? document.getElementById(keepPanelId) : null;
+    if (!keepPanel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+    expect(
+      within(keepPanel).getByText(
+        "Items stay untouched when you switch palettes. Select any piece to re-color it, or Keep a piece to leave its color as-is. Kept pieces leave this list.",
+      ),
+    ).toBeTruthy();
+    expect(within(keepPanel).queryByText(/or mark it Upgrade/)).toBeNull();
+    withKeep.unmount();
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+      }),
+    );
+    const plainToggle = screen.getByRole("button", {
+      name: /1 item outside Classic Cool/i,
+    });
+    fireEvent.click(plainToggle);
+    const plainPanelId = plainToggle.getAttribute("aria-controls");
+    const plainPanel = plainPanelId
+      ? document.getElementById(plainPanelId)
+      : null;
+    if (!plainPanel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+    expect(
+      within(plainPanel).getByText(
+        "Items stay untouched when you switch palettes. Select any piece to re-color it.",
+      ),
+    ).toBeTruthy();
+    expect(within(plainPanel).queryByText(/or mark it Upgrade/)).toBeNull();
+  });
+
+  it("unmounts the disclosure and restores focus to the palette heading after keeping the last piece (#112)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const offItem = makeItem({
+      id: "off-last-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [offItem],
+    };
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /1 item outside Classic Cool/i,
+    });
+    fireEvent.click(toggle);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Keep Rust Overshirt as-is" }),
+    );
+
+    expect(
+      screen.queryByRole("button", { name: /outside Classic Cool/i }),
+    ).toBeNull();
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: "Active Color Palette" }),
+    );
+  });
+
+  it("keeps triage click-through working on the row's main button (#112)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const offItem = makeItem({
+      id: "off-triage-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [offItem],
+    };
+    const onSelectItem = vi.fn();
+    const onMarkColorEditedSpy = vi.fn();
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem,
+        onMarkColorEditedSpy,
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /1 item outside Classic Cool/i,
+    });
+    fireEvent.click(toggle);
+    const panelId = toggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (!panel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+    // The Keep affordance must be present so the main-button click below is
+    // a genuine disambiguation, not an accidental single-button pass.
+    expect(
+      within(panel).getByRole("button", {
+        name: `Keep ${offItem.title} as-is`,
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: rowTitlePattern(offItem.title),
+      }),
+    );
+
+    expect(onSelectItem).toHaveBeenCalledTimes(1);
+    expect(onSelectItem).toHaveBeenCalledWith(offItem, ["off-triage-1"]);
+    expect(onMarkColorEditedSpy).not.toHaveBeenCalled();
   });
 });

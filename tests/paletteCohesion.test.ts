@@ -232,6 +232,51 @@ describe("paletteCohesion", () => {
     expect(result).not.toBe(inputItems);
     expect(inputItems).toEqual(snapshot);
   });
+
+  it("excludes colorEdited: true items from the off-palette list (#112)", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const navy = SWATCH_CATALOG.navy;
+
+    const keptItem = makeItem({
+      id: "kept-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+      colorEdited: true,
+    });
+    const unkeptItem: WardrobeItem = {
+      ...keptItem,
+      id: "unkept-1",
+      colorEdited: undefined,
+    };
+    const inPaletteItem = makeItem({
+      id: "in-1",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+    const laterOffItem = makeItem({
+      id: "off-later-1",
+      title: "Hot Magenta Tee",
+      colorName: "Hot Magenta",
+      colorHex: "#FF00AA",
+      status: "Need",
+    });
+
+    expect(findOffPaletteItems([keptItem], midCoolPalette)).toEqual([]);
+    expect(findOffPaletteItems([unkeptItem], midCoolPalette)).toEqual([
+      unkeptItem,
+    ]);
+
+    // Exclusion must not disturb the relative order of the survivors.
+    const result = findOffPaletteItems(
+      [inPaletteItem, keptItem, laterOffItem, unkeptItem],
+      midCoolPalette,
+    );
+    expect(result.map((item) => item.id)).toEqual(["off-later-1", "unkept-1"]);
+  });
 });
 
 describe("findClosestPaletteSwatch", () => {
@@ -461,6 +506,56 @@ describe("planNeedRecolor", () => {
       `${plan[0]?.targetSwatch.name} Crewneck Tee`,
     );
     expect(plan[1]?.nextTitle).toBeUndefined();
+  });
+
+  it("excludes kept (colorEdited) Need pieces from the plan on curated and closest-match paths (#112)", () => {
+    const midCoolPalette = resolvePalette("mid-cool");
+    const navy = SWATCH_CATALOG.navy;
+    const rust = SWATCH_CATALOG.rust;
+
+    const inPaletteNeed = makeItem({
+      id: "in-palette-need",
+      title: "Navy Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+    const keptNeed = makeItem({
+      id: "kept-need",
+      title: "Rust Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+      colorEdited: true,
+    });
+    const unkeptNeed = makeItem({
+      id: "unkept-need",
+      title: "Mustard Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Mustard",
+      colorHex: "#C4912C",
+      status: "Need",
+    });
+
+    // Full ColorPalette input: the curated planner path.
+    const curatedPlan = planNeedRecolor(
+      [keptNeed, unkeptNeed, inPaletteNeed],
+      midCoolPalette,
+    );
+    expect(curatedPlan).toHaveLength(1);
+    expect(curatedPlan[0]?.item.id).toBe("unkept-need");
+
+    // Swatch-only input: the closest-OKLab fallback path.
+    const closestPlan = planNeedRecolor([keptNeed, unkeptNeed, inPaletteNeed], {
+      swatches: midCoolPalette.swatches,
+    });
+    expect(closestPlan).toHaveLength(1);
+    expect(closestPlan[0]?.item.id).toBe("unkept-need");
   });
 });
 
