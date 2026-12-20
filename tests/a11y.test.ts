@@ -880,7 +880,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     }
     for (const change of recolorPlan) {
       const updateButton = within(itemList).getByRole("button", {
-        name: `Update ${change.item.title} to ${change.targetSwatch.name}`,
+        name: `Update color: ${change.item.title} to ${change.targetSwatch.name}`,
       });
       expect(updateButton.className).toContain("min-h-11");
     }
@@ -1136,7 +1136,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         );
       } else {
         const updateButton = within(row).getByRole("button", {
-          name: `Update ${suggestion.item.title} to ${suggestion.toSwatch.name}`,
+          name: `Update color: ${suggestion.item.title} to ${suggestion.toSwatch.name}`,
         });
         expect(updateButton.className).toContain("min-h-11");
       }
@@ -1393,7 +1393,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         return;
       }
       const updateButton = within(row).getByRole("button", {
-        name: `Update ${title} to ${updateToName}`,
+        name: `Update color: ${title} to ${updateToName}`,
       });
       expect(updateButton.className).toContain("min-h-11");
     };

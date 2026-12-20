@@ -1456,7 +1456,7 @@ describe("domain invariants", () => {
   it("keeps singleton role-query names free of bare unanchored swatch-name regexes (#110 reflect)", () => {
     // #110's unified row anatomy puts swatch names inside accessible names:
     // every disclosure row main button carries the from→to line and every
-    // Update button is aria-labelled "Update ${title} to ${swatch}". The
+    // Update button is aria-labelled "Update color: ${title} to ${swatch}". The
     // pre-#110 coverage-gap assertion rode that injection from a vacuous
     // green to a gate-time multi-match crash — its bare unanchored
     // /Burgundy/i button-name regex was the exact ambiguity class the
@@ -17687,6 +17687,25 @@ describe("unified disclosure anatomy (#110)", () => {
             `${panelLabel}: button "${button.textContent ?? ""}" must keep min-h-11`,
           );
         }
+        // #110 repair: axe's label-content-name-mismatch (WCAG 2.5.3) — the
+        // real-browser audit enforces it but the jsdom axe sweeps do not, so
+        // pin it structurally: a button carrying an aria-label must keep its
+        // visible text as part of the accessible name ("Update color" is a
+        // prefix of "Update color: <title> to <swatch>"; "Keep" of
+        // "Keep <title> as-is").
+        const visibleLabel = (button.textContent ?? "")
+          .replace(/\s+/g, " ")
+          .trim();
+        const ariaLabelText = button.getAttribute("aria-label") ?? "";
+        if (
+          ariaLabelText !== "" &&
+          visibleLabel !== "" &&
+          !ariaLabelText.replace(/\s+/g, " ").includes(visibleLabel)
+        ) {
+          violations.push(
+            `${panelLabel}: button "${visibleLabel}" has aria-label "${ariaLabelText}" that does not contain the visible text (WCAG 2.5.3 label-in-name)`,
+          );
+        }
       }
 
       if (/#(?:[0-9A-Fa-f]{6})/.test(panel.textContent ?? "")) {
@@ -17803,11 +17822,11 @@ describe("unified disclosure anatomy (#110)", () => {
           }
         } else {
           const updateButtons = within(rowLi).queryAllByRole("button", {
-            name: `Update ${row.title} to ${row.updateTargetName}`,
+            name: `Update color: ${row.title} to ${row.updateTargetName}`,
           });
           if (updateButtons.length !== 1) {
             violations.push(
-              `${panelLabel}: actionable row "${row.title}" must have exactly one "Update ${row.title} to ${row.updateTargetName}" button, found ${updateButtons.length}`,
+              `${panelLabel}: actionable row "${row.title}" must have exactly one "Update color: ${row.title} to ${row.updateTargetName}" button, found ${updateButtons.length}`,
             );
           }
         }

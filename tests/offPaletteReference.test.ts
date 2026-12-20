@@ -825,7 +825,7 @@ describe("ReferenceView off-palette disclosure", () => {
     const teeRow = getOffPaletteRow(panel, offPaletteTee.title);
     expect(
       within(teeRow).getByRole("button", {
-        name: `Update ${offPaletteTee.title} to ${teeChange.targetSwatch.name}`,
+        name: `Update color: ${offPaletteTee.title} to ${teeChange.targetSwatch.name}`,
       }),
     ).toBeTruthy();
     expect(within(teeRow).getByText("to")).toBeTruthy();
@@ -1781,7 +1781,7 @@ describe("ReferenceView off-palette disclosure", () => {
     for (const change of expectedPlan) {
       const row = getOffPaletteRow(panel, change.item.title);
       const updateButton = within(row).getByRole("button", {
-        name: `Update ${change.item.title} to ${change.targetSwatch.name}`,
+        name: `Update color: ${change.item.title} to ${change.targetSwatch.name}`,
       });
       expect(updateButton.classList.contains("min-h-11")).toBe(true);
     }
@@ -1790,7 +1790,7 @@ describe("ReferenceView off-palette disclosure", () => {
       within(getOffPaletteRow(panel, chinosChange.item.title)).getByRole(
         "button",
         {
-          name: `Update ${chinosChange.item.title} to ${chinosChange.targetSwatch.name}`,
+          name: `Update color: ${chinosChange.item.title} to ${chinosChange.targetSwatch.name}`,
         },
       ),
     );
@@ -1831,7 +1831,7 @@ describe("ReferenceView off-palette disclosure", () => {
       within(getOffPaletteRow(panel, teeChange.item.title)).getByRole(
         "button",
         {
-          name: `Update ${teeChange.item.title} to ${replannedTee.targetSwatch.name}`,
+          name: `Update color: ${teeChange.item.title} to ${replannedTee.targetSwatch.name}`,
         },
       ),
     );
@@ -1906,7 +1906,7 @@ describe("ReferenceView off-palette disclosure", () => {
 
     const row = getOffPaletteRow(panel, singleNeed.title);
     const updateButton = within(row).getByRole("button", {
-      name: `Update ${singleNeed.title} to ${singleChange.targetSwatch.name}`,
+      name: `Update color: ${singleNeed.title} to ${singleChange.targetSwatch.name}`,
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
     fireEvent.click(updateButton);
@@ -2034,7 +2034,7 @@ describe("ReferenceView off-palette disclosure", () => {
     expect(within(planRow).getByText("to")).toBeTruthy();
     expect(
       within(planRow).getByRole("button", {
-        name: `Update ${planItem.title} to ${planChange.targetSwatch.name}`,
+        name: `Update color: ${planItem.title} to ${planChange.targetSwatch.name}`,
       }),
     ).toBeTruthy();
 

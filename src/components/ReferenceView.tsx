@@ -1295,7 +1295,7 @@ export function ReferenceView({
                         update={
                           change && onRecolorItems
                             ? {
-                                ariaLabel: `Update ${item.title} to ${change.targetSwatch.name}`,
+                                ariaLabel: `Update color: ${item.title} to ${change.targetSwatch.name}`,
                                 onTrigger: () => {
                                   offPaletteRowResolvedRef.current = true;
                                   onRecolorItems([
@@ -1605,7 +1605,7 @@ export function ReferenceView({
                           row.informational
                             ? undefined
                             : {
-                                ariaLabel: `Update ${row.item.title} to ${row.toSwatch.name}`,
+                                ariaLabel: `Update color: ${row.item.title} to ${row.toSwatch.name}`,
                                 onTrigger: () => {
                                   seedDriftRowResolvedRef.current = true;
                                   onRecolorItems?.([colorUpdate]);

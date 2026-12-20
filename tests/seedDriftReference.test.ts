@@ -451,7 +451,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       // Trailing split affordances carry exact, title-anchored names.
       const updateButton = within(rowElement).getByRole("button", {
-        name: `Update ${row.title} to ${row.to}`,
+        name: `Update color: ${row.title} to ${row.to}`,
       });
       expect(updateButton.classList.contains("min-h-11")).toBe(true);
       const keepButton = within(rowElement).getByRole("button", {
@@ -512,7 +512,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     ).toBeNull();
     expect(
       within(singlePanel).getByRole("button", {
-        name: "Update Dusty Teal Crewneck Tee to Plum",
+        name: "Update color: Dusty Teal Crewneck Tee to Plum",
       }),
     ).toBeTruthy();
     expect(within(singlePanel).queryByText(/not your wardrobe/i)).toBeNull();
@@ -531,7 +531,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
     const updateButton = within(row).getByRole("button", {
-      name: "Update Dusty Teal Crewneck Tee to Plum",
+      name: "Update color: Dusty Teal Crewneck Tee to Plum",
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
 
@@ -612,7 +612,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(ownedRowButtons).toHaveLength(1);
     expect(
       within(ownedRow).queryByRole("button", {
-        name: "Update Plum Sweater to Burgundy",
+        name: "Update color: Plum Sweater to Burgundy",
       }),
     ).toBeNull();
 
@@ -645,7 +645,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     // matches neither "Update ..." nor "Keep ... as-is".
     expect(
       within(row).getByRole("button", {
-        name: "Update Dusty Teal Crewneck Tee to Plum",
+        name: "Update color: Dusty Teal Crewneck Tee to Plum",
       }),
     ).toBeTruthy();
     expect(
