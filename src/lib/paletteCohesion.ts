@@ -28,7 +28,12 @@ export function isItemInPalette(
   );
 }
 
-/** Return items whose hex color is absent from `palette.swatches`, preserving input order. */
+/**
+ * Return items whose hex color is absent from `palette.swatches`, preserving
+ * input order. Kept pieces (explicit `colorEdited` provenance) are excluded —
+ * the user's explicit choice wins, mirroring planSeedDrift's
+ * absorber/representative exclusions in `src/lib/seedDrift.ts`.
+ */
 export function findOffPaletteItems(
   items: readonly WardrobeItem[],
   palette: Pick<ColorPalette, "swatches">,
@@ -38,7 +43,11 @@ export function findOffPaletteItems(
   const allowedHexes = new Set(
     palette.swatches.map((swatch) => normalizeHex(swatch.hex)),
   );
-  return items.filter((item) => !allowedHexes.has(normalizeHex(item.colorHex)));
+  return items.filter(
+    (item) =>
+      item.colorEdited !== true &&
+      !allowedHexes.has(normalizeHex(item.colorHex)),
+  );
 }
 
 /** Find the perceptually closest swatch in `palette` using squared OKLab distance. */
@@ -112,9 +121,18 @@ export function planNeedRecolor(
   // credit owned pairs to a color the user never bought. Off-palette sock
   // groups are remediated by the engine (sync re-plans groups) or by manual
   // edits in the item sheet, never by this bulk action.
+  // Issue #112: a kept (colorEdited) Need piece must not appear in — or be
+  // recolored by — the bulk "Update N unbought Need pieces" action; Keep must
+  // not be silently overridden. This single predicate excludes kept pieces
+  // from the bulk trigger count, the dialog preview list, and the curated
+  // planner targets (the closest-OKLab fallback path filters the same list).
+  // planCuratedNeedColors' ledger input intentionally keeps kept pieces: a
+  // kept piece's off-palette hex cannot collide with palette-swatch
+  // suggestions.
   const offPaletteNeedItems = items.filter(
     (item) =>
       item.status === "Need" &&
+      item.colorEdited !== true &&
       !SOCK_GARMENT_TYPES.some((sockType) => sockType === item.garmentType) &&
       !isItemInPalette(item, palette),
   );
