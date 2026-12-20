@@ -427,6 +427,7 @@ function WardrobeApp() {
         }}
         wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
         searchEngine={state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE}
+        starterRoutine={state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE}
         categorySizes={state.profile.categorySizes}
         triagePosition={triagePosition}
         onSaveNew={addItem}

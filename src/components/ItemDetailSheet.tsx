@@ -1,5 +1,12 @@
 import { Check, ExternalLink, Search } from "lucide-react";
-import { type FormEvent, useEffect, useId, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -18,6 +25,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import type {
   NewWardrobeItem,
   WardrobeItemPatch,
@@ -37,6 +45,8 @@ import {
   isItemInPalette,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
+import { planSeedDrift } from "@/lib/seedDrift";
+import { updateDefaultItemTitle } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
@@ -59,6 +69,7 @@ import {
   type SearchEngine,
   type Season,
   SOCK_GARMENT_TYPES,
+  type StarterRoutine,
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
@@ -74,6 +85,8 @@ export interface ItemDetailSheetProps {
   categorySizes?: CategorySizes | undefined;
   wardrobeTrack?: WardrobeTrack | undefined;
   searchEngine?: SearchEngine | undefined;
+  /** The active starter routine, enabling the #110 drift suggestion chip. */
+  starterRoutine?: StarterRoutine | undefined;
   triagePosition?:
     | {
         readonly current: number;
@@ -263,6 +276,7 @@ export function ItemDetailSheet({
   categorySizes,
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
+  starterRoutine,
   triagePosition,
   onSaveNew,
   onUpdateItem,
@@ -414,6 +428,57 @@ export function ItemDetailSheet({
           { colorAppetite, tuning: paletteMood, wardrobeTrack },
         )
       : null;
+  // Issue #110: in-palette drift suggestion. planSeedDrift regenerates the
+  // whole starter capsule, so it is memoized to stay off the keystroke path.
+  // The guard mirrors the off-palette chip's edit-mode/item gates, but keeps
+  // only in-palette drafts — the two chips are mutually exclusive.
+  const driftedItemId = item?.id;
+  const driftedItemGarmentType = item?.garmentType;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: draft.colorHex is a signal-only dependency — the plan reads the stored wardrobe, not the draft; it keys the chip to draft recolors (#110)
+  const driftSuggestion = useMemo(() => {
+    if (
+      !isEditMode ||
+      driftedItemId === undefined ||
+      // The plan's rows describe the SAVED item; a draft whose silhouette
+      // has been changed (silhouette handlers touch only the draft) must
+      // not keep advertising the saved garment's suggestion (#110 review).
+      draft.garmentType !== driftedItemGarmentType ||
+      !isDraftInPalette ||
+      starterRoutine === undefined
+    ) {
+      return null;
+    }
+    const plan = planSeedDrift({
+      items: existingItems ?? [],
+      paletteId: activePalette.id,
+      routine: starterRoutine,
+      // Mirrors the App-level drift plan's appetite resolution.
+      colorAppetite: colorAppetite ?? DEFAULT_COLOR_APPETITE,
+      tuning: paletteMood,
+      track: wardrobeTrack,
+    });
+    const row = plan.suggestions.find(
+      (candidate) =>
+        candidate.item.id === driftedItemId && !candidate.informational,
+    );
+    if (row === undefined) {
+      return null;
+    }
+    return { toSwatch: row.toSwatch };
+  }, [
+    driftedItemId,
+    driftedItemGarmentType,
+    draft.colorHex,
+    draft.garmentType,
+    isEditMode,
+    isDraftInPalette,
+    starterRoutine,
+    existingItems,
+    activePalette.id,
+    colorAppetite,
+    paletteMood,
+    wardrobeTrack,
+  ]);
   const showItemSearch = shouldShowItemSearch(isEditMode, effectiveStatus);
   const itemSearchUrl = showItemSearch
     ? buildItemSearchUrl(
@@ -786,8 +851,7 @@ export function ItemDetailSheet({
               aria-atomic="true"
               className="text-xs font-medium text-ink-muted"
             >
-              Off-palette review · {triagePosition.current} of{" "}
-              {triagePosition.total}
+              Color review · {triagePosition.current} of {triagePosition.total}
               <span className="sr-only"> — {draft.title}</span>
             </p>
           ) : null}
@@ -1178,6 +1242,56 @@ export function ItemDetailSheet({
                     className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
                   >
                     Use {offPaletteSuggestion.swatch.name}
+                  </button>
+                </div>
+              ) : null}
+
+              {driftSuggestion !== null ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 rounded-full border border-ink/15"
+                      style={{ backgroundColor: driftSuggestion.toSwatch.hex }}
+                    />
+                    <span className="truncate">
+                      Current capsule suggests:{" "}
+                      <span className="font-medium text-ink">
+                        {driftSuggestion.toSwatch.name}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDraft((prev) => {
+                        // Recompute the default-title conversion from the
+                        // CURRENT draft (the plan's nextTitle describes the
+                        // saved item): a custom title the user typed before
+                        // applying the suggestion stays untouched, while an
+                        // unchanged default title converts (#110 review).
+                        const nextTitle = updateDefaultItemTitle(
+                          prev.title,
+                          prev.colorName,
+                          driftSuggestion.toSwatch.name,
+                          prev.garmentType,
+                          wardrobeTrack,
+                        );
+                        return {
+                          ...prev,
+                          colorHex: driftSuggestion.toSwatch.hex,
+                          colorName: driftSuggestion.toSwatch.name,
+                          ...(nextTitle !== undefined
+                            ? { title: nextTitle }
+                            : {}),
+                        };
+                      });
+                      setValidationError(null);
+                      setColorPickerOpen(false);
+                    }}
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Use {driftSuggestion.toSwatch.name}
                   </button>
                 </div>
               ) : null}

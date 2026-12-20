@@ -7,15 +7,22 @@ import {
 } from "@testing-library/react";
 import { act, createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
+import { findOffPaletteItems } from "../src/lib/paletteCohesion";
 import {
   buildStarterCapsule,
   resolvePalette,
   updateDefaultItemTitle,
 } from "../src/lib/seeding";
-import { clearSavedAppState, createDefaultState } from "../src/lib/storage";
+import {
+  clearSavedAppState,
+  createDefaultState,
+  STORAGE_KEY,
+} from "../src/lib/storage";
 import type {
   AppState,
   ItemStatus,
@@ -43,6 +50,19 @@ function hexFor(colorName: string): string {
     throw new Error(`Unknown test swatch: ${colorName}`);
   }
   return swatch.hex;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * Row selector anchored at the start of the title (#110 mirrors #112): once
+ * per-row Keep buttons carry titles, `Keep ${title} as-is` shares words with
+ * the title, so unanchored title regexes match two buttons.
+ */
+function rowTitlePattern(title: string): RegExp {
+  return new RegExp(`^${escapeRegExp(title)}`, "i");
 }
 
 /**
@@ -116,13 +136,74 @@ function buildState(
   };
 }
 
+/**
+ * The full-fixture drift rows in display order (one actionable row per
+ * drifted piece; all `Need`, so the stable status sort is the plan order).
+ * Drives the triage-queue and exact-button-name expectations (#110).
+ */
+const DRIFT_ROWS: readonly {
+  id: string;
+  title: string;
+  from: string;
+  to: string;
+}[] = [
+  {
+    id: "starter-light-cool-base-tops-crewneck-tee-4",
+    title: "Dusty Teal Crewneck Tee",
+    from: "Dusty Teal",
+    to: "Plum",
+  },
+  {
+    id: "starter-light-cool-base-tops-flannel",
+    title: "Dusty Teal Flannel Shirt",
+    from: "Dusty Teal",
+    to: "Burgundy",
+  },
+  {
+    id: "starter-light-cool-base-tops-short-sleeve-shirt",
+    title: "Dusty Blue Short-Sleeve Shirt",
+    from: "Dusty Blue",
+    to: "Dusty Teal",
+  },
+  {
+    id: "starter-light-cool-layers-sweater",
+    title: "Plum Sweater",
+    from: "Plum",
+    to: "Burgundy",
+  },
+  {
+    id: "starter-light-cool-bottoms-lounge-shorts",
+    title: "Charcoal Lounge Shorts",
+    from: "Charcoal",
+    to: "Light Gray",
+  },
+  {
+    id: "starter-light-cool-base-tops-polo",
+    title: "Plum Polo",
+    from: "Plum",
+    to: "Sage",
+  },
+  {
+    id: "starter-light-cool-accessories-watch",
+    title: "Light Gray Watch",
+    from: "Light Gray",
+    to: "Dark Brown",
+  },
+];
+
+const FULL_TRIAGE_QUEUE: readonly string[] = DRIFT_ROWS.map((row) => row.id);
+
 function SeedDriftHarness({
   initialState,
+  onSelectItemSpy,
   onRecolorItemsSpy,
   onMarkColorEditedSpy,
   deferRecolorApplication,
 }: {
   initialState: AppState;
+  onSelectItemSpy?:
+    | ((item: WardrobeItem, triageQueueIds?: readonly string[]) => void)
+    | undefined;
   onRecolorItemsSpy?:
     | ((updates: readonly ItemColorUpdate[]) => void)
     | undefined;
@@ -130,6 +211,12 @@ function SeedDriftHarness({
   deferRecolorApplication?: boolean | undefined;
 }) {
   const [state, setState] = useState<AppState>(initialState);
+  const handleSelectItem = (
+    item: WardrobeItem,
+    triageQueueIds?: readonly string[],
+  ) => {
+    onSelectItemSpy?.(item, triageQueueIds);
+  };
   const handleRecolorItems = (updates: readonly ItemColorUpdate[]) => {
     onRecolorItemsSpy?.(updates);
     const applyRecolor = () => {
@@ -180,6 +267,7 @@ function SeedDriftHarness({
     onSyncRoutine: vi.fn(),
     onExportJson: () => "{}",
     onImportJson: () => ({ ok: true as const, state }),
+    onSelectItem: onSelectItemSpy ? handleSelectItem : undefined,
     onRecolorItems: handleRecolorItems,
     onMarkColorEdited: handleMarkColorEdited,
   });
@@ -291,14 +379,14 @@ describe("ReferenceView seed-drift disclosure", () => {
     const seededCopies = Array.from(panel.querySelectorAll("p")).filter(
       (node) =>
         /The current version would seed/.test(node.textContent ?? "") &&
-        node.textContent?.includes("kept as-is"),
+        node.textContent?.includes("Kept as-is"),
     );
     expect(seededCopies.length).toBeGreaterThanOrEqual(2);
 
     // Keep dismisses the representative; another Owned piece takes over and
     // the row count stays at four — focus must still return to the toggle.
     const keepButtons = within(panel).getAllByRole("button", {
-      name: "Keep",
+      name: /^Keep .+ as-is$/,
     });
     const firstKeep = keepButtons[0];
     if (!firstKeep) {
@@ -330,6 +418,47 @@ describe("ReferenceView seed-drift disclosure", () => {
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
     ).toHaveLength(6);
     unmount();
+  });
+
+  it("renders the unified split-affordance row anatomy with exact Update and Keep names (#110)", () => {
+    render(
+      createElement(SeedDriftHarness, {
+        initialState: buildState(recolorStarter()),
+      }),
+    );
+
+    const { panel } = expandSeedDriftDisclosure();
+
+    for (const row of DRIFT_ROWS) {
+      const rowElement = getSeedDriftRow(panel, row.title);
+      // Shared row shell: split affordances stretch across the row.
+      expect(rowElement.className).toContain("items-stretch");
+      expect(rowElement.className).toContain("pr-1.5");
+
+      // Main region: an accessible name anchored at the title (rowTitlePattern
+      // excludes Update/Keep, whose names start with "Update"/"Keep").
+      const mainButton = within(rowElement).getByRole("button", {
+        name: rowTitlePattern(row.title),
+      });
+      expect(mainButton.classList.contains("min-h-11")).toBe(true);
+      expect(mainButton.tagName).toBe("BUTTON");
+
+      // Main content: illustration tile, status badge, and from-to line.
+      expect(rowElement.querySelector("svg")).not.toBeNull();
+      expect(rowElement.textContent ?? "").toContain("Need");
+      expect(rowElement.textContent ?? "").toContain(row.from);
+      expect(rowElement.textContent ?? "").toContain(row.to);
+
+      // Trailing split affordances carry exact, title-anchored names.
+      const updateButton = within(rowElement).getByRole("button", {
+        name: `Update color: ${row.title} to ${row.to}`,
+      });
+      expect(updateButton.classList.contains("min-h-11")).toBe(true);
+      const keepButton = within(rowElement).getByRole("button", {
+        name: `Keep ${row.title} as-is`,
+      });
+      expect(keepButton.classList.contains("min-h-11")).toBe(true);
+    }
   });
 
   it("keeps K === 1 plans dialog-free with a single direct Update color row", () => {
@@ -374,15 +503,18 @@ describe("ReferenceView seed-drift disclosure", () => {
     if (!singlePanel) {
       throw new Error("Expected seed-drift panel");
     }
-    // K === 1: no bulk trigger, the row's own button applies directly.
+    // K === 1: no bulk trigger, the row's own Update affordance applies
+    // directly under its title-anchored accessible name (#110).
     expect(
       within(singlePanel).queryByRole("button", {
         name: /Update \d+ suggested colors/i,
       }),
     ).toBeNull();
     expect(
-      within(singlePanel).getAllByRole("button", { name: "Update color" }),
-    ).toHaveLength(1);
+      within(singlePanel).getByRole("button", {
+        name: "Update color: Dusty Teal Crewneck Tee to Plum",
+      }),
+    ).toBeTruthy();
     expect(within(singlePanel).queryByText(/not your wardrobe/i)).toBeNull();
   });
 
@@ -399,7 +531,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
     const updateButton = within(row).getByRole("button", {
-      name: "Update color",
+      name: "Update color: Dusty Teal Crewneck Tee to Plum",
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
 
@@ -415,11 +547,12 @@ describe("ReferenceView seed-drift disclosure", () => {
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
+    // The old per-row provenance prose is replaced by the panel intro (#110).
     expect(
-      within(panel).getAllByText(
+      within(panel).queryByText(
         /Capsule colors were updated after this piece was added/,
-      ).length,
-    ).toBeGreaterThan(0);
+      ),
+    ).toBeNull();
   });
 
   it("applies Keep on a Need row via markColorEdited and clears the row", () => {
@@ -436,7 +569,11 @@ describe("ReferenceView seed-drift disclosure", () => {
 
     const { panel } = expandSeedDriftDisclosure();
     const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
-    fireEvent.click(within(row).getByRole("button", { name: "Keep" }));
+    fireEvent.click(
+      within(row).getByRole("button", {
+        name: "Keep Dusty Teal Crewneck Tee as-is",
+      }),
+    );
 
     expect(markColorEditedSpy).toHaveBeenCalledTimes(1);
     expect(markColorEditedSpy).toHaveBeenCalledWith(
@@ -460,22 +597,234 @@ describe("ReferenceView seed-drift disclosure", () => {
 
     const { panel } = expandSeedDriftDisclosure();
     const ownedRow = getSeedDriftRow(panel, "Plum Sweater");
+    // Informational rows keep the from-to line and gain the muted Keep
+    // caption; the status lives in the badge, not the prose (#110).
+    expect(ownedRow.textContent ?? "").toContain("Plum");
+    expect(ownedRow.textContent ?? "").toContain("Burgundy");
     expect(
       within(ownedRow).getByText(
-        "Owned — kept as-is. The current version would seed Burgundy.",
+        "Kept as-is. The current version would seed Burgundy.",
       ),
     ).toBeTruthy();
+    expect(within(ownedRow).getByText("Owned")).toBeTruthy();
+    // The ONLY trailing affordance is Keep — no Update on informational rows.
+    const ownedRowButtons = within(ownedRow).getAllByRole("button");
+    expect(ownedRowButtons).toHaveLength(1);
     expect(
-      within(ownedRow).queryByRole("button", { name: "Update color" }),
+      within(ownedRow).queryByRole("button", {
+        name: "Update color: Plum Sweater to Burgundy",
+      }),
     ).toBeNull();
-    expect(
-      within(ownedRow).getAllByRole("button", { name: "Keep" }),
-    ).toHaveLength(1);
 
-    fireEvent.click(within(ownedRow).getByRole("button", { name: "Keep" }));
+    fireEvent.click(
+      within(ownedRow).getByRole("button", { name: "Keep Plum Sweater as-is" }),
+    );
 
     expect(recolorSpy).not.toHaveBeenCalled();
     expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("calls the triage spy from a row's main button with the deduped visible queue (#110)", () => {
+    const selectSpy =
+      vi.fn<(item: WardrobeItem, triageQueueIds?: readonly string[]) => void>();
+    const recolorSpy = vi.fn();
+    const markColorEditedSpy = vi.fn();
+    render(
+      createElement(SeedDriftHarness, {
+        initialState: buildState(recolorStarter()),
+        onSelectItemSpy: selectSpy,
+        onRecolorItemsSpy: recolorSpy,
+        onMarkColorEditedSpy: markColorEditedSpy,
+      }),
+    );
+
+    const { panel } = expandSeedDriftDisclosure();
+    const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
+    // The Update and Keep affordances exist, so the main-button query below
+    // is a genuine disambiguation: rowTitlePattern anchors at the title and
+    // matches neither "Update ..." nor "Keep ... as-is".
+    expect(
+      within(row).getByRole("button", {
+        name: "Update color: Dusty Teal Crewneck Tee to Plum",
+      }),
+    ).toBeTruthy();
+    expect(
+      within(row).getByRole("button", {
+        name: "Keep Dusty Teal Crewneck Tee as-is",
+      }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(row).getByRole("button", {
+        name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+      }),
+    );
+
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+    const firstCall = selectSpy.mock.calls[0];
+    if (!firstCall) {
+      throw new Error("Expected triage spy call");
+    }
+    const [selectedItem, queueIds] = firstCall;
+    expect(selectedItem.id).toBe("starter-light-cool-base-tops-crewneck-tee-4");
+    // The full fixture renders one row per item, so the deduped visible
+    // queue equals the row ids in display order.
+    expect(queueIds).toEqual(FULL_TRIAGE_QUEUE);
+    expect(recolorSpy).not.toHaveBeenCalled();
+    expect(markColorEditedSpy).not.toHaveBeenCalled();
+  });
+
+  it("filters drift rows by status pills and falls back to All when a filtered status empties (#110)", () => {
+    const selectSpy =
+      vi.fn<(item: WardrobeItem, triageQueueIds?: readonly string[]) => void>();
+    render(
+      createElement(SeedDriftHarness, {
+        initialState: buildState(
+          recolorStarter({ "starter-light-cool-layers-sweater": "Owned" }),
+        ),
+        onSelectItemSpy: selectSpy,
+      }),
+    );
+
+    const toggle = screen.getByRole("button", {
+      name: /7 pieces match an earlier capsule version/i,
+    });
+    const { panel } = expandSeedDriftDisclosure();
+
+    // Two statuses present: All plus one pill per present status.
+    expect(within(panel).getByRole("button", { name: "All (7)" })).toBeTruthy();
+    expect(
+      within(panel).getByRole("button", { name: "Owned (1)" }),
+    ).toBeTruthy();
+    expect(
+      within(panel).getByRole("button", { name: "Need (6)" }),
+    ).toBeTruthy();
+
+    fireEvent.click(within(panel).getByRole("button", { name: "Owned (1)" }));
+    expect(
+      within(panel)
+        .getByRole("button", { name: "Owned (1)" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    // Filtering affects rows and the triage queue — never header counts or
+    // swatch dots.
+    expect((toggle.textContent ?? "").includes("1 Owned · 6 Need")).toBe(true);
+    expect(
+      toggle.querySelectorAll('span[aria-hidden="true"] span'),
+    ).toHaveLength(6);
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+    expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
+
+    // The visible-only queue: the Owned informational row's main button.
+    fireEvent.click(
+      within(panel).getByRole("button", {
+        name: rowTitlePattern("Plum Sweater"),
+      }),
+    );
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+    const firstCall = selectSpy.mock.calls[0];
+    if (!firstCall) {
+      throw new Error("Expected triage spy call");
+    }
+    expect(firstCall[1]).toEqual(["starter-light-cool-layers-sweater"]);
+
+    // Stale-filter fallback: keeping the only Owned row empties that status,
+    // so the filter falls back to All and every remaining row renders.
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Keep Plum Sweater as-is" }),
+    );
+    expect(within(panel).getAllByRole("listitem")).toHaveLength(6);
+    expect(
+      within(panel).queryByRole("button", { name: "Owned (0)" }),
+    ).toBeNull();
+    for (const row of DRIFT_ROWS) {
+      if (row.id === "starter-light-cool-layers-sweater") {
+        continue;
+      }
+      expect(within(panel).queryByText(row.title)).not.toBeNull();
+    }
+  });
+
+  it("renders the three drift intro variants and never leaks the off-palette intro (#110)", () => {
+    const DRIFT_INTRO_BASE =
+      "The starter capsule for Light Cool was updated after some of these pieces were added.";
+    const bothHandlersIntro = `${DRIFT_INTRO_BASE} Select any piece to review it, or Update color to apply the suggestion. Keep a piece to leave it as-is. Kept pieces leave this list.`;
+    const selectOnlyIntro = `${DRIFT_INTRO_BASE} Select any piece to review it.`;
+    const neitherIntro = DRIFT_INTRO_BASE;
+    const items = recolorStarter();
+    const state = buildState(items);
+
+    // Both handlers present (harness): full guided intro.
+    const withBoth = render(
+      createElement(SeedDriftHarness, { initialState: state }),
+    );
+    const bothPanel = expandSeedDriftDisclosure().panel;
+    expect(within(bothPanel).getByText(bothHandlersIntro)).toBeTruthy();
+    expect(
+      within(bothPanel).queryByText(
+        /Items stay untouched when you switch palettes/,
+      ),
+    ).toBeNull();
+    withBoth.unmount();
+
+    // Neither handler: quiet disclosure intro.
+    const { unmount: unmountNeither } = render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+    const neitherPanel = expandSeedDriftDisclosure().panel;
+    expect(within(neitherPanel).getByText(neitherIntro)).toBeTruthy();
+    expect(
+      within(neitherPanel).queryByText(
+        /Items stay untouched when you switch palettes/,
+      ),
+    ).toBeNull();
+    unmountNeither();
+
+    // Select-only: review guidance without the recolor/Keep clauses.
+    render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile: vi.fn(),
+        onResetAndReseed: vi.fn(),
+        onSyncRoutine: vi.fn(),
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+        onSelectItem: vi.fn(),
+      }),
+    );
+    const selectOnlyPanel = expandSeedDriftDisclosure().panel;
+    expect(within(selectOnlyPanel).getByText(selectOnlyIntro)).toBeTruthy();
+    expect(
+      within(selectOnlyPanel).queryByText(
+        /Items stay untouched when you switch palettes/,
+      ),
+    ).toBeNull();
+  });
+
+  it("caps the drift row list with the shared scrollable list anatomy (#110)", () => {
+    render(
+      createElement(SeedDriftHarness, {
+        initialState: buildState(recolorStarter()),
+      }),
+    );
+
+    const { panel } = expandSeedDriftDisclosure();
+    const list = within(panel).getByRole("list", {
+      name: "Pieces matching an earlier capsule version",
+    });
+    expect(list.getAttribute("tabindex")).toBe("0");
+    expect(list.className).toContain("max-h-96");
+    expect(list.className).toContain("focus-visible:ring-ink");
+    // Single column on BOTH disclosures — no sm:grid-cols-2 split here.
+    expect(list.className).toContain("grid-cols-1");
+    expect(list.className).not.toContain("sm:grid-cols-2");
   });
 
   it("restores focus to the seed-drift toggle after a bulk confirm that leaves informational rows (#114)", async () => {
@@ -550,11 +899,19 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    fireEvent.click(
-      within(panel).getByRole("button", {
-        name: "Update 7 suggested colors",
-      }),
-    );
+    const rowList = within(panel).getByRole("list", {
+      name: "Pieces matching an earlier capsule version",
+    });
+    const bulkTrigger = within(panel).getByRole("button", {
+      name: "Update 7 suggested colors",
+    });
+    // The bulk trigger trails the row list in DOM order (#110).
+    expect(
+      rowList.compareDocumentPosition(bulkTrigger) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(bulkTrigger);
 
     const dialog = screen.getByRole("alertdialog");
     expect(
@@ -678,11 +1035,19 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    fireEvent.click(
-      within(panel).getByRole("button", {
-        name: "Update 7 suggested colors",
-      }),
-    );
+    const rowList = within(panel).getByRole("list", {
+      name: "Pieces matching an earlier capsule version",
+    });
+    const bulkTrigger = within(panel).getByRole("button", {
+      name: "Update 7 suggested colors",
+    });
+    // The bulk trigger trails the row list in DOM order (#110).
+    expect(
+      rowList.compareDocumentPosition(bulkTrigger) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    fireEvent.click(bulkTrigger);
     fireEvent.click(
       within(screen.getByRole("alertdialog")).getByRole("button", {
         name: "Cancel",
@@ -705,14 +1070,14 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    expect(
-      within(panel).getByText(
-        "Burgundy is in your palette but not your wardrobe.",
-      ),
-    ).toBeTruthy();
-    expect(
-      within(panel).queryByRole("button", { name: /Burgundy/i }),
-    ).toBeNull();
+    // The gap renders as prose, never as an interactive control. (#110's
+    // title-anchored row anatomy legitimately puts the suggested swatch name
+    // inside row main/Update button names, so a `/Burgundy/i` button-name
+    // regex can no longer stand in for this contract.)
+    const gapLine = within(panel).getByText(
+      "Burgundy is in your palette but not your wardrobe.",
+    );
+    expect(gapLine.tagName).toBe("P");
     unmount();
 
     const representedItems: WardrobeItem[] = [
@@ -751,5 +1116,213 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     expect(panel.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("offers the current-capsule drift chip on a drifted in-palette piece in ItemDetailSheet (#110)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      render(createElement(App));
+
+      // Default tab is Wardrobe; open the drifted starter card.
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      // The piece is in-palette, so the DRIFT chip (not the off-palette chip)
+      // carries the current-capsule suggestion.
+      expect(within(dialog).getByText(/Current capsule suggests/)).toBeTruthy();
+      const useButton = within(dialog).getByRole("button", {
+        name: "Use Plum",
+      });
+      expect(useButton.classList.contains("min-h-11")).toBe(true);
+
+      fireEvent.click(useButton);
+
+      // The suggestion applies to the draft: the color label reads Plum.
+      // (Save is intentionally not asserted here.)
+      expect(
+        within(dialog).getByText(
+          (_content, element) =>
+            element?.tagName === "P" && element.textContent === "Plum",
+        ),
+      ).toBeTruthy();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("offers no chip at all for an undrifted in-palette starter piece (#110)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      const undrifted = buildStarterCapsule(
+        PALETTE_ID,
+        DEFAULT_STARTER_ROUTINE,
+        APPETITE,
+        undefined,
+        TRACK,
+      ).find((item) => item.id === "starter-light-cool-base-tops-crewneck-tee");
+      if (!undrifted) {
+        throw new Error("Expected an undrifted starter tee");
+      }
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", { name: rowTitlePattern(undrifted.title) }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).queryByText(/Current capsule suggests/)).toBeNull();
+      expect(within(dialog).queryByText(/Suggested in|Closest in/)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("keeps the drift and off-palette chips mutually exclusive in ItemDetailSheet (#110)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const rust = SWATCH_CATALOG.rust;
+      const items = recolorStarter().map((item) =>
+        item.id === "starter-light-cool-base-tops-crewneck-tee"
+          ? {
+              ...item,
+              title: "Rust Crewneck Tee",
+              colorName: "Rust",
+              colorHex: rust.hex,
+            }
+          : item,
+      );
+      // The recolored tee genuinely sits outside the active palette.
+      expect(
+        findOffPaletteItems(items, palette).some(
+          (item) => item.id === "starter-light-cool-base-tops-crewneck-tee",
+        ),
+      ).toBe(true);
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(items)),
+      );
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Rust Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      // Off-palette piece: the off-palette chip renders and the drift chip
+      // never does — at most one chip can ever be visible.
+      expect(within(dialog).getByText(/Suggested in|Closest in/)).toBeTruthy();
+      expect(within(dialog).queryByText(/Current capsule suggests/)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("withdraws the drift chip when the draft silhouette changes (#110 review)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(/Current capsule suggests/)).toBeTruthy();
+
+      // The plan's rows describe the SAVED garment; changing the draft's
+      // silhouette (which touches only the draft) must invalidate the chip.
+      const silhouetteGroup = within(dialog).getByRole("group", {
+        name: "Silhouette",
+      });
+      const otherSilhouette = Array.from(
+        within(silhouetteGroup).getAllByRole("button"),
+      ).find((button) => button.getAttribute("aria-pressed") !== "true");
+      if (!otherSilhouette) {
+        throw new Error("Expected another selectable silhouette in the group");
+      }
+      fireEvent.click(otherSilhouette);
+
+      expect(within(dialog).queryByText(/Current capsule suggests/)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("keeps a title the user edited before applying the drift suggestion (#110 review)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      const titleInput = within(dialog).getByLabelText(
+        /Title/i,
+      ) as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: "Weekend tee" } });
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use Plum" }));
+
+      // Custom titles are never overwritten by the suggestion's default
+      // title conversion; the color still applies.
+      expect(titleInput.value).toBe("Weekend tee");
+      expect(
+        within(dialog).getByText(
+          (_content, element) =>
+            element?.tagName === "P" && element.textContent === "Plum",
+        ),
+      ).toBeTruthy();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
   });
 });
