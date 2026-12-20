@@ -285,7 +285,7 @@ interface DisclosureRowProps {
 }
 
 const DISCLOSURE_ROW_MAIN_CLASSES =
-  "flex min-h-11 flex-1 items-center justify-between gap-2.5 px-2.5 py-2 text-left transition-colors";
+  "flex min-h-11 min-w-0 flex-1 items-center justify-between gap-2.5 px-2.5 py-2 text-left transition-colors";
 const DISCLOSURE_ROW_TRAILING_CLASSES =
   "inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted";
 

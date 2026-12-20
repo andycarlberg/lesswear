@@ -1126,9 +1126,7 @@ describe("ReferenceView off-palette disclosure", () => {
       }
 
       const dialog1 = screen.getByRole("dialog");
-      expect(
-        within(dialog1).getByText("Off-palette review · 1 of 3"),
-      ).toBeTruthy();
+      expect(within(dialog1).getByText("Color review · 1 of 3")).toBeTruthy();
       expect(within(dialog1).getByLabelText("Title")).toHaveProperty(
         "value",
         "Navy Blazer",
@@ -1151,9 +1149,7 @@ describe("ReferenceView off-palette disclosure", () => {
       expect(document.activeElement).toBe(
         within(dialog2).getByLabelText("Title"),
       );
-      expect(
-        within(dialog2).getByText("Off-palette review · 2 of 3"),
-      ).toBeTruthy();
+      expect(within(dialog2).getByText("Color review · 2 of 3")).toBeTruthy();
       expect(within(dialog2).getByLabelText("Title")).toHaveProperty(
         "value",
         "Charcoal Trousers",
@@ -1164,9 +1160,7 @@ describe("ReferenceView off-palette disclosure", () => {
       );
 
       const dialog3 = screen.getByRole("dialog");
-      expect(
-        within(dialog3).getByText("Off-palette review · 3 of 3"),
-      ).toBeTruthy();
+      expect(within(dialog3).getByText("Color review · 3 of 3")).toBeTruthy();
       expect(within(dialog3).getByLabelText("Title")).toHaveProperty(
         "value",
         "Slate Shirt",

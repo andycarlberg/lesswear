@@ -14643,7 +14643,7 @@ describe("off-palette review boundaries (#20)", () => {
       }),
     );
     const addDialog = screen.getByRole("dialog");
-    expect(within(addDialog).queryByText(/Off-palette review/i)).toBeNull();
+    expect(within(addDialog).queryByText(/Color review/i)).toBeNull();
     expect(
       within(addDialog).queryByRole("button", { name: "Save & next" }),
     ).toBeNull();
@@ -14704,7 +14704,7 @@ describe("off-palette review boundaries (#20)", () => {
       const triageDialog = screen.getByRole("dialog");
       expect(
         within(triageDialog).getByText(
-          `Off-palette review · 1 of ${offPaletteItems.length}`,
+          `Color review · 1 of ${offPaletteItems.length}`,
         ),
       ).toBeTruthy();
       expect(
@@ -14727,7 +14727,7 @@ describe("off-palette review boundaries (#20)", () => {
 
       const wardrobeEditDialog = screen.getByRole("dialog");
       expect(
-        within(wardrobeEditDialog).queryByText(/Off-palette review/i),
+        within(wardrobeEditDialog).queryByText(/Color review/i),
       ).toBeNull();
       expect(
         within(wardrobeEditDialog).queryByRole("button", {
@@ -14756,9 +14756,7 @@ describe("off-palette review boundaries (#20)", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "Add" }));
       const wardrobeAddDialog = screen.getByRole("dialog");
-      expect(
-        within(wardrobeAddDialog).queryByText(/Off-palette review/i),
-      ).toBeNull();
+      expect(within(wardrobeAddDialog).queryByText(/Color review/i)).toBeNull();
       expect(
         within(wardrobeAddDialog).queryByRole("button", {
           name: "Save & next",

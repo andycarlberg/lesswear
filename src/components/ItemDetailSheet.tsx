@@ -46,6 +46,7 @@ import {
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
 import { planSeedDrift } from "@/lib/seedDrift";
+import { updateDefaultItemTitle } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
@@ -432,11 +433,16 @@ export function ItemDetailSheet({
   // The guard mirrors the off-palette chip's edit-mode/item gates, but keeps
   // only in-palette drafts — the two chips are mutually exclusive.
   const driftedItemId = item?.id;
+  const driftedItemGarmentType = item?.garmentType;
   // biome-ignore lint/correctness/useExhaustiveDependencies: draft.colorHex is a signal-only dependency — the plan reads the stored wardrobe, not the draft; it keys the chip to draft recolors (#110)
   const driftSuggestion = useMemo(() => {
     if (
       !isEditMode ||
       driftedItemId === undefined ||
+      // The plan's rows describe the SAVED item; a draft whose silhouette
+      // has been changed (silhouette handlers touch only the draft) must
+      // not keep advertising the saved garment's suggestion (#110 review).
+      draft.garmentType !== driftedItemGarmentType ||
       !isDraftInPalette ||
       starterRoutine === undefined
     ) {
@@ -458,10 +464,12 @@ export function ItemDetailSheet({
     if (row === undefined) {
       return null;
     }
-    return { toSwatch: row.toSwatch, nextTitle: row.nextTitle };
+    return { toSwatch: row.toSwatch };
   }, [
     driftedItemId,
+    driftedItemGarmentType,
     draft.colorHex,
+    draft.garmentType,
     isEditMode,
     isDraftInPalette,
     starterRoutine,
@@ -843,8 +851,7 @@ export function ItemDetailSheet({
               aria-atomic="true"
               className="text-xs font-medium text-ink-muted"
             >
-              Off-palette review · {triagePosition.current} of{" "}
-              {triagePosition.total}
+              Color review · {triagePosition.current} of {triagePosition.total}
               <span className="sr-only"> — {draft.title}</span>
             </p>
           ) : null}
@@ -1257,14 +1264,28 @@ export function ItemDetailSheet({
                   <button
                     type="button"
                     onClick={() => {
-                      setDraft((prev) => ({
-                        ...prev,
-                        colorHex: driftSuggestion.toSwatch.hex,
-                        colorName: driftSuggestion.toSwatch.name,
-                        ...(driftSuggestion.nextTitle !== undefined
-                          ? { title: driftSuggestion.nextTitle }
-                          : {}),
-                      }));
+                      setDraft((prev) => {
+                        // Recompute the default-title conversion from the
+                        // CURRENT draft (the plan's nextTitle describes the
+                        // saved item): a custom title the user typed before
+                        // applying the suggestion stays untouched, while an
+                        // unchanged default title converts (#110 review).
+                        const nextTitle = updateDefaultItemTitle(
+                          prev.title,
+                          prev.colorName,
+                          driftSuggestion.toSwatch.name,
+                          prev.garmentType,
+                          wardrobeTrack,
+                        );
+                        return {
+                          ...prev,
+                          colorHex: driftSuggestion.toSwatch.hex,
+                          colorName: driftSuggestion.toSwatch.name,
+                          ...(nextTitle !== undefined
+                            ? { title: nextTitle }
+                            : {}),
+                        };
+                      });
                       setValidationError(null);
                       setColorPickerOpen(false);
                     }}

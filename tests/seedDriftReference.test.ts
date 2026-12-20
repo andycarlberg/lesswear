@@ -1243,4 +1243,86 @@ describe("ReferenceView seed-drift disclosure", () => {
       scrollToSpy.mockRestore();
     }
   });
+
+  it("withdraws the drift chip when the draft silhouette changes (#110 review)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).getByText(/Current capsule suggests/)).toBeTruthy();
+
+      // The plan's rows describe the SAVED garment; changing the draft's
+      // silhouette (which touches only the draft) must invalidate the chip.
+      const silhouetteGroup = within(dialog).getByRole("group", {
+        name: "Silhouette",
+      });
+      const otherSilhouette = Array.from(
+        within(silhouetteGroup).getAllByRole("button"),
+      ).find((button) => button.getAttribute("aria-pressed") !== "true");
+      if (!otherSilhouette) {
+        throw new Error("Expected another selectable silhouette in the group");
+      }
+      fireEvent.click(otherSilhouette);
+
+      expect(within(dialog).queryByText(/Current capsule suggests/)).toBeNull();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("keeps a title the user edited before applying the drift suggestion (#110 review)", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(buildState(recolorStarter())),
+      );
+
+      render(createElement(App));
+
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      const titleInput = within(dialog).getByLabelText(
+        /Title/i,
+      ) as HTMLInputElement;
+      fireEvent.change(titleInput, { target: { value: "Weekend tee" } });
+
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use Plum" }));
+
+      // Custom titles are never overwritten by the suggestion's default
+      // title conversion; the color still applies.
+      expect(titleInput.value).toBe("Weekend tee");
+      expect(
+        within(dialog).getByText(
+          (_content, element) =>
+            element?.tagName === "P" && element.textContent === "Plum",
+        ),
+      ).toBeTruthy();
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
 });
