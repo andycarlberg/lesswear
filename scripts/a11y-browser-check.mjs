@@ -144,11 +144,8 @@ async function assertMobileTouchTargets(page, label) {
   }
 }
 
-// Issue #123: at narrow viewports the document must never scroll horizontally.
-// Offenders are measured like the issue did: any element whose rect extends
-// past the right (or left) edge by more than 0.5px, widest first, capped at 5.
-// Radix Dialog/AlertDialog scroll-locks clamp documentElement.scrollWidth, so
-// open-modal call sites are inherently inert here — no global weakening needed.
+// Issue #123: the document must never scroll horizontally at narrow viewports;
+// Radix scroll-locks make open-modal call sites inert by design, not opt-outs.
 async function assertNoHorizontalOverflow(page, label) {
   const audit = await page.evaluate(() => {
     const doc = document.documentElement;

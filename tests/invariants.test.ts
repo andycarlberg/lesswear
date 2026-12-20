@@ -2173,16 +2173,10 @@ describe("repo hygiene guards", () => {
 });
 
 describe("a11y browser gate integrity (#123)", () => {
-  // Issue #123: narrow-viewport horizontal overflow reached users because
-  // no gate measured it — axe, touch targets, and every jsdom suite are
-  // blind to layout (jsdom has no layout engine; scrollWidth/clientWidth
-  // stay 0), so the real-browser script is the only home the contract can
-  // live in. Backstop the gate's own wiring so the coverage cannot silently
-  // regress: every axe audit site must keep a paired
-  // assertNoHorizontalOverflow call in the same flow, and the 320px-wide
-  // mobile flow (the narrowest audited viewport) must survive edits.
-  // Skipped when the script is absent from the checkout, mirroring the
-  // .gitignore hygiene guard's Vercel-upload carve-out.
+  // Issue #123 backstop: jsdom is layout-blind, so scripts/a11y-browser-check.mjs
+  // is the only home of the overflow contract — pin its wiring: every axe site
+  // keeps a paired overflow check, and the 320px mobile flow survives edits.
+  // Skipped when the script is absent, mirroring the .gitignore hygiene guard.
   const A11Y_BROWSER_SCRIPT = join(
     ROOT_DIR,
     "scripts",
@@ -2219,10 +2213,7 @@ describe("a11y browser gate integrity (#123)", () => {
   it.skipIf(!existsSync(A11Y_BROWSER_SCRIPT))(
     "pairs every axe audit site with a horizontal-overflow check and keeps a 320px mobile flow",
     () => {
-      // Positive control: an overflow call landing after the NEXT axe site
-      // must leave the earlier site unpaired — this proves the scanner's
-      // window logic and keeps a restyle of the call sites from turning the
-      // sweep vacuously green (the count guard below catches that too).
+      // Positive control: proves the per-flow pairing window isn't vacuous.
       const controlSource = [
         "await assertNoAxeViolations(",
         "  await assertNoAxeViolations(",
@@ -2233,8 +2224,7 @@ describe("a11y browser gate integrity (#123)", () => {
       ]);
 
       const source = readFileSync(A11Y_BROWSER_SCRIPT, "utf8");
-      // Non-vacuity guard: a restyled or renamed call site must fail loudly
-      // here rather than silently emptying the pairing sweep.
+      // Non-vacuity: a restyled call site must fail loudly, not empty this.
       expect(
         source.match(/await assertNoAxeViolations\(/g)?.length ?? 0,
       ).toBeGreaterThan(0);
@@ -2245,8 +2235,8 @@ describe("a11y browser gate integrity (#123)", () => {
         `axe audit sites missing a paired assertNoHorizontalOverflow call (Issue #123): ${unpairedSites.join(", ")}`,
       ).toEqual([]);
 
-      // The 320px flow must stay a mobile flow (isMobile=true) so axe,
-      // overflow, AND touch targets all sweep the narrowest viewport.
+      // The 320px flow must stay mobile so axe, overflow, and touch
+      // targets all sweep the narrowest viewport.
       expect(
         source,
         "browser gate must keep a 320px-wide mobile flow (Issue #123: narrowest audited viewport)",

@@ -33,6 +33,7 @@ Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, S
 - **UI & domain:** Never expose `#RRGGBB` hex codes in user-facing UI or Markdown exports. Keep interactive touch targets `min-h-11` (`44px+`). Keep palette switches non-destructive (Option A+) and capsule sizing flexible (never anchor copy to "30 pieces").
 - **Storage & schema changes:** Keep `STORAGE_KEY = "lesswear:state"` versionless. Any `AppState` or `ReferenceProfile` schema change that affects backwards compatibility must bump `SCHEMA_VERSION`, add a pure sequential step in `src/lib/migrations.ts`, and add a frozen `v{N}-*.json` fixture under `tests/fixtures/storage/`. Keep `loadAppState()` read-only on migration and preserve `localStorage` (`persistenceBlocked`) on load/validation errors.
 - **BYO storage:** The Google Drive provider reads a per-deployment OAuth client ID from gitignored `.env.local` (`VITE_GOOGLE_DRIVE_CLIENT_ID` — never in the repo). No Terms of Service is published — privacy policy only; revisit if accounts, payments, or a sync server ever ship.
+- **Comment style:** Comments state non-obvious _why_, never narrate the diff. Anchor an unclear change to its issue with an `Issue #NNN:` prefix, but keep it to 1–3 lines — mechanism, history, and alternatives belong in `.workflow/brain.md` or the PR body, not stacked block comments. Code comments are not the reflect ledger; brain.md is.
 
 ## `.workflow/` Orchestration (Noodle-Inspired DAG)
 
