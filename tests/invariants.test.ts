@@ -118,7 +118,10 @@ import {
 } from "../src/data/starterCapsule";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
-import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
+import {
+  type ItemColorUpdate,
+  useWardrobeStore,
+} from "../src/hooks/useWardrobeStore";
 import {
   getRelativeLuminance,
   getSmokedLensHex,
@@ -1443,6 +1446,66 @@ describe("domain invariants", () => {
       if (catalogHexes.has(hex) && !registeredHexes.has(hex)) {
         violations.push(
           `tests/color.test.ts uses catalog swatch hex ${hex} without a colorTestSwatchHexFixtures registry entry`,
+        );
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps singleton role-query names free of bare unanchored swatch-name regexes (#110 reflect)", () => {
+    // #110's unified row anatomy puts swatch names inside accessible names:
+    // every disclosure row main button carries the from→to line and every
+    // Update button is aria-labelled "Update ${title} to ${swatch}". The
+    // pre-#110 coverage-gap assertion rode that injection from a vacuous
+    // green to a gate-time multi-match crash — its bare unanchored
+    // /Burgundy/i button-name regex was the exact ambiguity class the
+    // wave-1 rowTitlePattern anchoring was invented to fix. Any singleton
+    // role query whose name regex is a bare swatch name with no anchors
+    // is the same latent trap: it stays vacuously green until an anatomy
+    // change injects that name into more than one accessible name. Anchor
+    // the pattern (^/$), embed it in a longer phrase, or assert
+    // structurally instead. AllByRole variants are exempt — they tolerate
+    // multi-match by design.
+    const swatchNames = new Set(
+      SWATCH_CATALOG_LIST.map((swatch) => swatch.name),
+    );
+    const testFiles = readdirSync(join(ROOT_DIR, "tests")).filter((file) =>
+      /\.test\.tsx?$/.test(file),
+    );
+    // Non-vacuity guard: a path mistake must not silently empty the sweep.
+    expect(testFiles).toContain("seedDriftReference.test.ts");
+    expect(testFiles).toContain("invariants.test.ts");
+
+    const singletonRoleQueryNamePattern =
+      /\b(?:get|query|find)ByRole\(\s*(["'])[^"']+\1\s*,\s*\{[^{}]*?name:\s*\/([^/\n]+)\/[a-z]*/g;
+    // Positive control, split across fragments so this file's own source
+    // scan cannot match the control text: the scanner must keep catching
+    // the exact pre-#110 failure shape, so an edit that silences the
+    // scanner fails here instead of turning the sweep vacuously green.
+    const controlSource = [
+      "queryByRole",
+      '("button", { name: /Burgundy/i })',
+    ].join("");
+    const controlMatches = [
+      ...controlSource.matchAll(singletonRoleQueryNamePattern),
+    ];
+    expect(controlMatches.map((match) => match[2])).toEqual(["Burgundy"]);
+
+    const violations: string[] = [];
+    for (const file of testFiles) {
+      const content = readFileSync(join(ROOT_DIR, "tests", file), "utf8");
+      for (const match of content.matchAll(singletonRoleQueryNamePattern)) {
+        const pattern = match[2] ?? "";
+        if (pattern.startsWith("^") || pattern.endsWith("$")) {
+          continue;
+        }
+        if (!swatchNames.has(pattern)) {
+          continue;
+        }
+        const line = content.slice(0, match.index ?? 0).split("\n").length;
+        violations.push(
+          `${file}:${line}: singleton role query uses bare unanchored swatch-name regex /${pattern}/ — anchor it, embed it in a longer phrase, or assert structurally`,
         );
       }
     }
@@ -16673,7 +16736,7 @@ describe("seed drift disclosure boundaries (#63)", () => {
       screen.getAllByRole("button", { name: /Keep/i }).length,
     ).toBeGreaterThan(0);
     expect(
-      screen.getAllByRole("button", { name: /Update color/i }).length,
+      screen.getAllByRole("button", { name: /^Update .* to /i }).length,
     ).toBe(8);
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
@@ -17242,6 +17305,543 @@ describe("seed drift disclosure boundaries (#63)", () => {
     }
 
     expect(violations, "src/data/ purity invariant violations").toEqual([]);
+  });
+});
+
+// Local harness copy for the unified-disclosure sweep below: the shared
+// StatefulReferenceTrackHarness must stay untouched for the older sweeps, so
+// this one additionally wires all three unified-contract handlers (select /
+// recolor / mark-edited) with stateful recolor and Keep application mirroring
+// StatefulReferenceHarness in tests/offPaletteReference.test.ts.
+// Module-level placement keeps Biome's no-component-definition-inside-a-hook
+// rule happy; the sweep owns it exclusively.
+function UnifiedDisclosureHarness({
+  initialState,
+  onProfileUpdate,
+  onResetAndReseed,
+  onSyncRoutine,
+  onSelectItem,
+  onRecolorItems,
+  onMarkColorEdited,
+}: {
+  initialState: AppState;
+  onProfileUpdate: (updates: Partial<ReferenceProfile>) => void;
+  onResetAndReseed: (paletteId: PaletteId) => void;
+  onSyncRoutine: (routine: StarterRoutine) => void;
+  onSelectItem: (
+    item: WardrobeItem,
+    triageQueueIds?: readonly string[],
+  ) => void;
+  onRecolorItems: (updates: readonly ItemColorUpdate[]) => void;
+  onMarkColorEdited: (id: string) => void;
+}) {
+  const [state, setState] = useState<AppState>(initialState);
+  return createElement(ReferenceView, {
+    state,
+    onUpdateProfile: (updates) => {
+      onProfileUpdate(updates);
+      setState((prev) => ({
+        ...prev,
+        profile: { ...prev.profile, ...updates },
+      }));
+    },
+    onResetAndReseed,
+    onSyncRoutine,
+    onExportJson: () => "{}",
+    onImportJson: () => ({ ok: true as const, state }),
+    onSelectItem,
+    onRecolorItems: (updates) => {
+      onRecolorItems(updates);
+      const updatesById = new Map(
+        updates.map((update) => [update.id, update] as const),
+      );
+      setState((prev) => ({
+        ...prev,
+        items: prev.items.map((item) => {
+          const match = updatesById.get(item.id);
+          if (!match) {
+            return item;
+          }
+          return {
+            ...item,
+            colorName: match.colorName,
+            colorHex: match.colorHex,
+            ...(match.title !== undefined ? { title: match.title } : {}),
+          };
+        }),
+      }));
+    },
+    onMarkColorEdited: (id) => {
+      onMarkColorEdited(id);
+      setState((prev) => ({
+        ...prev,
+        items: prev.items.map((item) =>
+          item.id === id ? { ...item, colorEdited: true } : item,
+        ),
+      }));
+    },
+  });
+}
+
+describe("unified disclosure anatomy (#110)", () => {
+  const UNIFIED_PALETTE_ID = "light-cool" as const;
+  const UNIFIED_APPETITE = "rich" as const;
+  const UNIFIED_TRACK = "menswear" as const;
+
+  // Re-derived locally (byte-identical to the "seed drift disclosure
+  // boundaries (#63)" describe's DRIFT_RECOLORS_BY_ID) so the fixture carries
+  // the same 8 seed-drift edits without coupling this suite to that one's
+  // local scope.
+  const UNIFIED_DRIFT_RECOLORS_BY_ID: Record<string, string> = {
+    "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+    "starter-light-cool-base-tops-flannel": "Slate Blue",
+    "starter-light-cool-base-tops-flannel-2": "Charcoal",
+    "starter-light-cool-base-tops-polo": "Plum",
+    "starter-light-cool-layers-sweater": "Plum",
+    "starter-light-cool-layers-overshirt": "Slate Blue",
+    "starter-light-cool-accessories-watch": "Light Gray",
+    "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+  };
+
+  function unifiedHexFor(colorName: string): string {
+    const swatch = resolvePalette(
+      UNIFIED_PALETTE_ID,
+      UNIFIED_APPETITE,
+    ).swatches.find((entry) => entry.name === colorName);
+    if (!swatch) {
+      throw new Error(`Unknown test swatch: ${colorName}`);
+    }
+    return swatch.hex;
+  }
+
+  function buildUnifiedDriftItems(): WardrobeItem[] {
+    return buildStarterCapsule(
+      UNIFIED_PALETTE_ID,
+      DEFAULT_STARTER_ROUTINE,
+      UNIFIED_APPETITE,
+      undefined,
+      UNIFIED_TRACK,
+    ).map((item) => {
+      const nextColorName = UNIFIED_DRIFT_RECOLORS_BY_ID[item.id];
+      if (!nextColorName) {
+        return item;
+      }
+      const nextTitle =
+        updateDefaultItemTitle(
+          item.title,
+          item.colorName,
+          nextColorName,
+          item.garmentType,
+          UNIFIED_TRACK,
+        ) ?? item.title;
+      return {
+        ...item,
+        title: nextTitle,
+        colorName: nextColorName,
+        colorHex: unifiedHexFor(nextColorName),
+      };
+    });
+  }
+
+  function escapeUnifiedRegExp(text: string): string {
+    return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  }
+
+  interface UnifiedRowExpectation {
+    readonly title: string;
+    /** Accessible-name target of the row's per-row Update button; null = none. */
+    readonly updateTargetName: string | null;
+    /** Seed swatch name behind the informational caption; null = actionable. */
+    readonly captionSeedName: string | null;
+  }
+
+  it("pins the unified row anatomy, panel skeleton, and trailing bulk placement across both disclosures", () => {
+    const unifiedTuning: PaletteMoodTuning = {
+      vibrancy: DEFAULT_PALETTE_VIBRANCY,
+      harmony: DEFAULT_PALETTE_HARMONY,
+    };
+    const unifiedPalette = resolvePalette(
+      UNIFIED_PALETTE_ID,
+      UNIFIED_APPETITE,
+      unifiedTuning,
+    );
+    const unifiedCoolHexes = new Set(
+      unifiedPalette.swatches.map((swatch) => swatch.hex.trim().toUpperCase()),
+    );
+    const warmOffPaletteSwatches = resolvePalette(
+      "light-warm",
+      UNIFIED_APPETITE,
+      unifiedTuning,
+    ).swatches.filter(
+      (swatch) => !unifiedCoolHexes.has(swatch.hex.trim().toUpperCase()),
+    );
+    const firstWarmSwatch = warmOffPaletteSwatches[0];
+    const secondWarmSwatch = warmOffPaletteSwatches[1];
+    if (!firstWarmSwatch || !secondWarmSwatch) {
+      throw new Error(
+        "Expected two light-warm swatches absent from the Light Cool palette",
+      );
+    }
+
+    // Two untouched Need pieces must be recolored off-palette: the >=2 bulk
+    // gates pinned below (and their non-vacuity guards) cannot be exercised
+    // by a single off-palette piece.
+    const driftRecoloredIds = new Set(
+      Object.keys(UNIFIED_DRIFT_RECOLORS_BY_ID),
+    );
+    const driftItems = buildUnifiedDriftItems();
+    const untouchedNeedItems = driftItems.filter(
+      (item) =>
+        !driftRecoloredIds.has(item.id) &&
+        item.status === "Need" &&
+        !isSockGarmentType(item.garmentType),
+    );
+    const firstOffPaletteTarget = untouchedNeedItems[0];
+    const secondOffPaletteTarget = untouchedNeedItems[1];
+    if (!firstOffPaletteTarget || !secondOffPaletteTarget) {
+      throw new Error(
+        "Expected two untouched Need pieces to recolor off-palette",
+      );
+    }
+    const unifiedItems = driftItems.map((item) => {
+      if (item.id === firstOffPaletteTarget.id) {
+        return {
+          ...item,
+          colorName: firstWarmSwatch.name,
+          colorHex: firstWarmSwatch.hex,
+        };
+      }
+      if (item.id === secondOffPaletteTarget.id) {
+        return {
+          ...item,
+          colorName: secondWarmSwatch.name,
+          colorHex: secondWarmSwatch.hex,
+        };
+      }
+      return item;
+    });
+
+    // Lib-derived expectations — no hardcoded counts or swatch names (the
+    // (#20) sweep precedent).
+    const offPaletteExpected = findOffPaletteItems(
+      unifiedItems,
+      unifiedPalette,
+    );
+    expect(
+      offPaletteExpected.map((item) => item.id),
+      "exactly the recolored items may be off-palette",
+    ).toEqual([firstOffPaletteTarget.id, secondOffPaletteTarget.id]);
+    const needRecolorPlan = planNeedRecolor(unifiedItems, unifiedPalette, {
+      colorAppetite: UNIFIED_APPETITE,
+      tuning: unifiedTuning,
+      wardrobeTrack: UNIFIED_TRACK,
+    });
+    const seedDriftPlan = planSeedDrift({
+      items: unifiedItems,
+      paletteId: UNIFIED_PALETTE_ID,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: UNIFIED_APPETITE,
+      tuning: unifiedTuning,
+      track: UNIFIED_TRACK,
+    });
+    const driftActionableRows = seedDriftPlan.suggestions.filter(
+      (row) => !row.informational,
+    );
+
+    // Non-vacuity guards: the >=2 bulk-gate assertions below cannot pass
+    // vacuously.
+    expect(needRecolorPlan.length).toBeGreaterThanOrEqual(2);
+    expect(driftActionableRows.length).toBeGreaterThanOrEqual(2);
+
+    const baseState = createDefaultState(UNIFIED_PALETTE_ID);
+    const unifiedState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: unifiedItems,
+      profile: {
+        ...baseState.profile,
+        colorAppetite: UNIFIED_APPETITE,
+        wardrobeTrack: UNIFIED_TRACK,
+      },
+    };
+
+    const onProfileUpdate = vi.fn();
+    const onResetAndReseed = vi.fn();
+    const onSyncRoutine = vi.fn();
+    const onSelectItem = vi.fn();
+    const onRecolorItems = vi.fn();
+    const onMarkColorEdited = vi.fn();
+
+    render(
+      createElement(UnifiedDisclosureHarness, {
+        initialState: unifiedState,
+        onProfileUpdate,
+        onResetAndReseed,
+        onSyncRoutine,
+        onSelectItem,
+        onRecolorItems,
+        onMarkColorEdited,
+      }),
+    );
+
+    const offPaletteToggle = screen.getByRole("button", {
+      name: /items? outside Light Cool/i,
+    });
+    const driftToggle = screen.getByRole("button", {
+      name: /pieces? match(?:es)? an earlier capsule version/i,
+    });
+    fireEvent.click(offPaletteToggle);
+    fireEvent.click(driftToggle);
+
+    const expandedPanel = (
+      toggle: HTMLElement,
+      panelLabel: string,
+    ): HTMLElement => {
+      const panelId = toggle.getAttribute("aria-controls");
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (!panel) {
+        throw new Error(`Expected the expanded ${panelLabel} panel to render`);
+      }
+      return panel;
+    };
+    const offPalettePanel = expandedPanel(offPaletteToggle, "off-palette");
+    const driftPanel = expandedPanel(driftToggle, "seed-drift");
+
+    const violations: string[] = [];
+
+    // Off-palette intro is unchanged from #112; the drift intro mirrors its
+    // "Select any piece to review it, or <action>..." sentence shape (the
+    // handler-present variant — this harness wires every handler).
+    const OFF_PALETTE_INTRO =
+      "Items stay untouched when you switch palettes. Select any piece to re-color it, or Keep a piece to leave its color as-is. Kept pieces leave this list.";
+    const DRIFT_INTRO =
+      "The starter capsule for Light Cool was updated after some of these pieces were added. Select any piece to review it, or Update color to apply the suggestion. Keep a piece to leave it as-is. Kept pieces leave this list.";
+
+    const collectPanelSkeletonViolations = (
+      panelLabel: string,
+      panel: HTMLElement,
+      listAriaLabel: string,
+      bulkTriggerName: RegExp,
+      introCopy: string,
+    ): HTMLUListElement | null => {
+      const rowList = Array.from(panel.querySelectorAll("ul")).find(
+        (ul) => ul.getAttribute("aria-label") === listAriaLabel,
+      );
+      if (!rowList) {
+        violations.push(
+          `${panelLabel}: missing row <ul> with aria-label "${listAriaLabel}"`,
+        );
+      } else {
+        if (rowList.getAttribute("tabIndex") !== "0") {
+          violations.push(
+            `${panelLabel}: row list must keep tabIndex="0" (#113)`,
+          );
+        }
+        const classTokens = rowList.className.split(/\s+/);
+        for (const token of [
+          "max-h-96",
+          "focus-visible:ring-ink",
+          "grid-cols-1",
+        ] as const) {
+          if (!classTokens.includes(token)) {
+            violations.push(
+              `${panelLabel}: row list className must include ${token}`,
+            );
+          }
+        }
+        if (classTokens.includes("sm:grid-cols-2")) {
+          violations.push(
+            `${panelLabel}: row list must drop sm:grid-cols-2 (single column on both panels)`,
+          );
+        }
+      }
+
+      const bulkTrigger = within(panel).queryByRole("button", {
+        name: bulkTriggerName,
+      });
+      if (!bulkTrigger) {
+        violations.push(
+          `${panelLabel}: bulk trigger matching ${String(bulkTriggerName)} is missing`,
+        );
+      } else if (rowList) {
+        const triggerFollowsList =
+          (rowList.compareDocumentPosition(bulkTrigger) &
+            Node.DOCUMENT_POSITION_FOLLOWING) !==
+          0;
+        if (!triggerFollowsList) {
+          violations.push(
+            `${panelLabel}: bulk trigger must render AFTER the row list`,
+          );
+        }
+      }
+
+      if (within(panel).queryByText(introCopy) === null) {
+        violations.push(
+          `${panelLabel}: panel intro paragraph is missing or does not match the contract string`,
+        );
+      }
+
+      for (const button of panel.querySelectorAll("button")) {
+        if (!button.className.split(/\s+/).includes("min-h-11")) {
+          violations.push(
+            `${panelLabel}: button "${button.textContent ?? ""}" must keep min-h-11`,
+          );
+        }
+      }
+
+      if (/#(?:[0-9A-Fa-f]{6})/.test(panel.textContent ?? "")) {
+        violations.push(`${panelLabel}: panel text exposes a #RRGGBB hex code`);
+      }
+      for (const element of panel.querySelectorAll("[aria-label], [title]")) {
+        const labelText = element.getAttribute("aria-label") ?? "";
+        const titleText = element.getAttribute("title") ?? "";
+        if (
+          /#(?:[0-9A-Fa-f]{6})/.test(labelText) ||
+          /#(?:[0-9A-Fa-f]{6})/.test(titleText)
+        ) {
+          violations.push(
+            `${panelLabel}: panel attribute exposes a #RRGGBB hex code`,
+          );
+        }
+      }
+
+      return rowList ?? null;
+    };
+
+    const offPaletteRowList = collectPanelSkeletonViolations(
+      "off-palette",
+      offPalettePanel,
+      "Items outside Light Cool",
+      /Update \d+ unbought Need pieces to Light Cool/,
+      OFF_PALETTE_INTRO,
+    );
+    const driftRowList = collectPanelSkeletonViolations(
+      "seed-drift",
+      driftPanel,
+      "Pieces matching an earlier capsule version",
+      /Update \d+ suggested colors/,
+      DRIFT_INTRO,
+    );
+
+    const planItemIds = new Set(
+      needRecolorPlan.map((change) => change.item.id),
+    );
+    const offPaletteRowExpectations: UnifiedRowExpectation[] = [
+      ...needRecolorPlan.map((change) => ({
+        title: change.item.title,
+        updateTargetName: change.targetSwatch.name,
+        captionSeedName: null,
+      })),
+      ...offPaletteExpected
+        .filter((item) => !planItemIds.has(item.id))
+        .map((item) => ({
+          title: item.title,
+          updateTargetName: null,
+          captionSeedName: null,
+        })),
+    ];
+    const driftRowExpectations: UnifiedRowExpectation[] =
+      seedDriftPlan.suggestions.map((row) => ({
+        title: row.item.title,
+        updateTargetName: row.informational ? null : row.toSwatch.name,
+        captionSeedName: row.informational ? row.toSwatch.name : null,
+      }));
+
+    const collectRowViolations = (
+      panelLabel: string,
+      panel: HTMLElement,
+      rows: readonly UnifiedRowExpectation[],
+      rowList: HTMLUListElement | null,
+    ): void => {
+      if (rowList) {
+        const renderedRows = Array.from(rowList.children).filter(
+          (child) => child.tagName === "LI",
+        );
+        if (renderedRows.length !== rows.length) {
+          violations.push(
+            `${panelLabel}: expected ${rows.length} row <li> elements, found ${renderedRows.length}`,
+          );
+        }
+      }
+      for (const row of rows) {
+        const mainButtons = within(panel).queryAllByRole("button", {
+          name: new RegExp(`^${escapeUnifiedRegExp(row.title)}`),
+        });
+        if (mainButtons.length !== 1) {
+          violations.push(
+            `${panelLabel}: row "${row.title}" must have exactly one clickable main region whose accessible name starts with the title, found ${mainButtons.length}`,
+          );
+          continue;
+        }
+        const mainButton = mainButtons[0];
+        if (!mainButton) {
+          continue;
+        }
+        const rowLi = mainButton.closest("li");
+        if (!rowLi) {
+          violations.push(
+            `${panelLabel}: row "${row.title}" main region must live inside an <li>`,
+          );
+          continue;
+        }
+        const keepButtons = within(rowLi).queryAllByRole("button", {
+          name: `Keep ${row.title} as-is`,
+        });
+        if (keepButtons.length !== 1) {
+          violations.push(
+            `${panelLabel}: row "${row.title}" must have exactly one "Keep ${row.title} as-is" button, found ${keepButtons.length}`,
+          );
+        }
+        if (row.updateTargetName === null) {
+          const updateButtons = within(rowLi).queryAllByRole("button", {
+            name: /^Update .* to /,
+          });
+          if (updateButtons.length !== 0) {
+            violations.push(
+              `${panelLabel}: non-actionable row "${row.title}" must not render an Update button`,
+            );
+          }
+        } else {
+          const updateButtons = within(rowLi).queryAllByRole("button", {
+            name: `Update ${row.title} to ${row.updateTargetName}`,
+          });
+          if (updateButtons.length !== 1) {
+            violations.push(
+              `${panelLabel}: actionable row "${row.title}" must have exactly one "Update ${row.title} to ${row.updateTargetName}" button, found ${updateButtons.length}`,
+            );
+          }
+        }
+        if (row.captionSeedName !== null) {
+          if (
+            !/Kept as-is\. The current version would seed /.test(
+              rowLi.textContent ?? "",
+            )
+          ) {
+            violations.push(
+              `${panelLabel}: informational row "${row.title}" must carry the "Kept as-is. The current version would seed ..." caption`,
+            );
+          }
+        }
+      }
+    };
+
+    collectRowViolations(
+      "off-palette",
+      offPalettePanel,
+      offPaletteRowExpectations,
+      offPaletteRowList,
+    );
+    collectRowViolations(
+      "seed-drift",
+      driftPanel,
+      driftRowExpectations,
+      driftRowList,
+    );
+
+    expect(
+      violations,
+      "unified disclosure anatomy violations across both panels",
+    ).toEqual([]);
   });
 });
 

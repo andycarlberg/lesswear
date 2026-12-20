@@ -12,6 +12,7 @@ import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
+import type { NeedRecolorChange } from "../src/lib/paletteCohesion";
 import {
   findOffPaletteItems,
   planNeedRecolor,
@@ -84,6 +85,76 @@ function rowTitlePattern(title: string): RegExp {
   return new RegExp(`^${escapeRegExp(title)}`, "i");
 }
 
+/** Options ReferenceView passes to planNeedRecolor for a default mid-cool profile. */
+const DEFAULT_PLAN_OPTIONS = {
+  colorAppetite: "balanced",
+  tuning: { vibrancy: "muted", harmony: "balanced" },
+  wardrobeTrack: "menswear",
+} as const;
+
+/** Mirrors the payload the row/bulk affordances send to onRecolorItems. */
+function planEntryToUpdate(change: NeedRecolorChange): ItemColorUpdate {
+  return {
+    id: change.item.id,
+    colorName: change.targetSwatch.name,
+    colorHex: change.targetSwatch.hex,
+    ...(change.nextTitle !== undefined ? { title: change.nextTitle } : {}),
+  };
+}
+
+/**
+ * Off-palette row lookup anchored on the row title (#110): the shared-row
+ * contract gives every row a main button plus trailing Keep/Update
+ * affordances, so unanchored role queries cannot isolate a single row.
+ */
+function getOffPaletteRow(panel: HTMLElement, itemTitle: string): HTMLElement {
+  const rowTitles = Array.from(panel.querySelectorAll("ul > li span.text-sm"));
+  const row = rowTitles
+    .find((title) => title.textContent === itemTitle)
+    ?.closest("li");
+  if (!row) {
+    throw new Error(`Expected off-palette row for ${itemTitle}`);
+  }
+  return row;
+}
+
+function expandOffPaletteDisclosure(countPattern: RegExp): {
+  toggle: HTMLElement;
+  panel: HTMLElement;
+} {
+  const toggle = screen.getByRole("button", { name: countPattern });
+  fireEvent.click(toggle);
+  const panelId = toggle.getAttribute("aria-controls");
+  const panel = panelId ? document.getElementById(panelId) : null;
+  if (!panel) {
+    throw new Error("Expected off-palette panel to render");
+  }
+  return { toggle, panel };
+}
+
+/**
+ * #110: the bulk trigger sits BELOW the row list (trailing wrapper), so the
+ * list must precede the trigger's wrapper in DOM order.
+ */
+function expectRowListBeforeBulkTrigger(
+  panel: HTMLElement,
+  triggerName: string,
+): void {
+  const rowList = panel.querySelector("ul");
+  if (!rowList) {
+    throw new Error("Expected off-palette row list in panel");
+  }
+  const trigger = within(panel).getByRole("button", { name: triggerName });
+  const triggerWrapper = trigger.closest("div");
+  if (!triggerWrapper) {
+    throw new Error("Expected bulk trigger to sit inside a wrapper");
+  }
+  expect(
+    rowList.compareDocumentPosition(triggerWrapper) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+}
+
 function StatefulReferenceHarness({
   initialState,
   onSelectItem,
@@ -117,7 +188,12 @@ function StatefulReferenceHarness({
       items: prev.items.map((item) => {
         const match = byId.get(item.id);
         return match
-          ? { ...item, colorName: match.colorName, colorHex: match.colorHex }
+          ? {
+              ...item,
+              colorName: match.colorName,
+              colorHex: match.colorHex,
+              ...(match.title !== undefined ? { title: match.title } : {}),
+            }
           : item;
       }),
     }));
@@ -575,8 +651,20 @@ describe("ReferenceView off-palette disclosure", () => {
       }),
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: /4 items outside Classic Cool/i }),
+    const bulkToggle = screen.getByRole("button", {
+      name: /4 items outside Classic Cool/i,
+    });
+    fireEvent.click(bulkToggle);
+    const bulkPanelId = bulkToggle.getAttribute("aria-controls");
+    const bulkPanel = bulkPanelId ? document.getElementById(bulkPanelId) : null;
+    if (!bulkPanel) {
+      throw new Error("Expected off-palette panel to render");
+    }
+
+    // #110: the bulk trigger trails the row list in DOM order.
+    expectRowListBeforeBulkTrigger(
+      bulkPanel,
+      "Update 2 unbought Need pieces to Classic Cool",
     );
 
     const triggerButton = screen.getByRole("button", {
@@ -694,6 +782,67 @@ describe("ReferenceView off-palette disclosure", () => {
       classicCool,
     );
     expect(plan.map((change) => change.item.id)).toEqual(["need-rust-tee"]);
+
+    // #110: the same exclusion holds in the rendered disclosure. Sock rows
+    // are non-plan rows (current color only, Keep only), the tee row is a
+    // plan row (from-to + per-row Update color), and with the plan gated at
+    // >=2 entries no bulk trigger renders at all.
+    const onRecolorItemsSpy = vi.fn();
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState: {
+          ...createDefaultState("mid-cool"),
+          seeded: true,
+          items: [partialGroup, untouchedGroup, offPaletteTee],
+        },
+        onSelectItem: vi.fn(),
+        onRecolorItemsSpy,
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    const { panel } = expandOffPaletteDisclosure(
+      /3 items outside Classic Cool/i,
+    );
+
+    expect(
+      within(panel).queryByRole("button", {
+        name: /Update \d+ unbought Need pieces?/i,
+      }),
+    ).toBeNull();
+
+    const renderedPlan = planNeedRecolor(
+      [partialGroup, untouchedGroup, offPaletteTee],
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    );
+    const teeChange = renderedPlan.find(
+      (change) => change.item.id === offPaletteTee.id,
+    );
+    if (!teeChange) {
+      throw new Error("Expected a plan entry for the off-palette tee");
+    }
+    const teeRow = getOffPaletteRow(panel, offPaletteTee.title);
+    expect(
+      within(teeRow).getByRole("button", {
+        name: `Update ${offPaletteTee.title} to ${teeChange.targetSwatch.name}`,
+      }),
+    ).toBeTruthy();
+    expect(within(teeRow).getByText("to")).toBeTruthy();
+    expect(within(teeRow).getByText(teeChange.targetSwatch.name)).toBeTruthy();
+
+    for (const sock of [partialGroup, untouchedGroup]) {
+      const sockRow = getOffPaletteRow(panel, sock.title);
+      expect(
+        within(sockRow).getByRole("button", {
+          name: `Keep ${sock.title} as-is`,
+        }),
+      ).toBeTruthy();
+      expect(
+        within(sockRow).queryByRole("button", { name: /^Update / }),
+      ).toBeNull();
+      expect(within(sockRow).queryByText("to")).toBeNull();
+    }
   });
 
   it("shows closest-swatch suggestion for off-palette items in ItemDetailSheet edit mode", () => {
@@ -1071,6 +1220,7 @@ describe("ReferenceView off-palette disclosure", () => {
   it("clears stale recolorDialogOpen when plan empties and keeps focus inside Profile after last confirm", () => {
     const baseState = createDefaultState("mid-cool");
     const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
     const navy = SWATCH_CATALOG.navy;
 
     const needRust = makeItem({
@@ -1078,6 +1228,14 @@ describe("ReferenceView off-palette disclosure", () => {
       title: "Rust Chinos",
       colorName: rust.name,
       colorHex: rust.hex,
+      status: "Need",
+    });
+    const needCamel = makeItem({
+      id: "need-camel-only",
+      title: "Camel Sweater",
+      garmentType: "sweater",
+      colorName: camel.name,
+      colorHex: camel.hex,
       status: "Need",
     });
     const inPalette = makeItem({
@@ -1091,7 +1249,7 @@ describe("ReferenceView off-palette disclosure", () => {
     const initialState: AppState = {
       ...baseState,
       seeded: true,
-      items: [needRust, inPalette],
+      items: [needRust, needCamel, inPalette],
     };
 
     const { rerender } = render(
@@ -1107,11 +1265,11 @@ describe("ReferenceView off-palette disclosure", () => {
     );
 
     fireEvent.click(
-      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+      screen.getByRole("button", { name: /2 items outside Classic Cool/i }),
     );
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Update 1 unbought Need piece to Classic Cool",
+        name: "Update 2 unbought Need pieces to Classic Cool",
       }),
     );
     expect(screen.getByRole("alertdialog")).toBeTruthy();
@@ -1152,7 +1310,7 @@ describe("ReferenceView off-palette disclosure", () => {
     // Confirming the last Need recolor moves focus to Active Color Palette heading (not document.body)
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Update 1 unbought Need piece to Classic Cool",
+        name: "Update 2 unbought Need pieces to Classic Cool",
       }),
     );
     const confirmDialog = screen.getByRole("alertdialog");
@@ -1328,7 +1486,9 @@ describe("ReferenceView off-palette disclosure", () => {
 
   it("excludes kept Need pieces from the bulk recolor trigger and preview (#112)", () => {
     const baseState = createDefaultState("mid-cool");
+    const classicCool = resolvePalette("mid-cool", "balanced");
     const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
     const keptNeed = makeItem({
       id: "kept-need",
       title: "Rust Chinos",
@@ -1346,12 +1506,30 @@ describe("ReferenceView off-palette disclosure", () => {
       colorHex: rust.hex,
       status: "Need",
     });
+    const unkeptNeedTwo = makeItem({
+      id: "unkept-need-2",
+      title: "Camel Sweater",
+      garmentType: "sweater",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      status: "Need",
+    });
 
     const initialState: AppState = {
       ...baseState,
       seeded: true,
-      items: [keptNeed, unkeptNeed],
+      items: [keptNeed, unkeptNeed, unkeptNeedTwo],
     };
+    const expectedPlan = planNeedRecolor(
+      initialState.items,
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    );
+    expect(expectedPlan.map((change) => change.item.id)).toEqual([
+      "unkept-need",
+      "unkept-need-2",
+    ]);
+
     const onRecolorItemsSpy = vi.fn();
     render(
       createElement(StatefulReferenceHarness, {
@@ -1361,25 +1539,34 @@ describe("ReferenceView off-palette disclosure", () => {
       }),
     );
 
-    // The kept piece leaves the disclosure entirely, so the header reads 1.
+    // The kept piece leaves the disclosure entirely, so the header reads 2.
     fireEvent.click(
-      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+      screen.getByRole("button", { name: /2 items outside Classic Cool/i }),
     );
 
     fireEvent.click(
       screen.getByRole("button", {
-        name: "Update 1 unbought Need piece to Classic Cool",
+        name: "Update 2 unbought Need pieces to Classic Cool",
       }),
     );
 
     const dialog = screen.getByRole("alertdialog");
     expect(
       within(dialog).getByRole("heading", {
-        name: "Update 1 unbought Need piece to Classic Cool?",
+        name: "Update 2 unbought Need pieces to Classic Cool?",
       }),
     ).toBeTruthy();
     expect(within(dialog).getByText("Rust Crewneck Tee")).toBeTruthy();
+    expect(within(dialog).getByText("Camel Sweater")).toBeTruthy();
     expect(within(dialog).queryByText("Rust Chinos")).toBeNull();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Update Need items" }),
+    );
+    expect(onRecolorItemsSpy).toHaveBeenCalledTimes(1);
+    expect(onRecolorItemsSpy).toHaveBeenCalledWith(
+      expectedPlan.map(planEntryToUpdate),
+    );
   });
 
   it("keeps the off-palette intro copy honest about the Keep flow (#112)", () => {
@@ -1539,5 +1726,365 @@ describe("ReferenceView off-palette disclosure", () => {
     expect(onSelectItem).toHaveBeenCalledTimes(1);
     expect(onSelectItem).toHaveBeenCalledWith(offItem, ["off-triage-1"]);
     expect(onMarkColorEditedSpy).not.toHaveBeenCalled();
+  });
+
+  it("applies per-row Update color with the exact plan payload and clears the row (#110)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const planChinos = makeItem({
+      id: "row-plan-1",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+      notes: "Tailored fit",
+    });
+    const planTee = makeItem({
+      id: "row-plan-2",
+      title: "Rust Crewneck Tee",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [planChinos, planTee],
+    };
+    const expectedPlan = planNeedRecolor(
+      initialState.items,
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    );
+    expect(expectedPlan).toHaveLength(2);
+    const chinosChange = expectedPlan[0];
+    const teeChange = expectedPlan[1];
+    if (!chinosChange || !teeChange) {
+      throw new Error("Expected plan entries for both rows");
+    }
+
+    const onRecolorItemsSpy = vi.fn();
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+        onRecolorItemsSpy,
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    const { panel } = expandOffPaletteDisclosure(
+      /2 items outside Classic Cool/i,
+    );
+
+    for (const change of expectedPlan) {
+      const row = getOffPaletteRow(panel, change.item.title);
+      const updateButton = within(row).getByRole("button", {
+        name: `Update ${change.item.title} to ${change.targetSwatch.name}`,
+      });
+      expect(updateButton.classList.contains("min-h-11")).toBe(true);
+    }
+
+    fireEvent.click(
+      within(getOffPaletteRow(panel, chinosChange.item.title)).getByRole(
+        "button",
+        {
+          name: `Update ${chinosChange.item.title} to ${chinosChange.targetSwatch.name}`,
+        },
+      ),
+    );
+
+    expect(onRecolorItemsSpy).toHaveBeenCalledTimes(1);
+    expect(onRecolorItemsSpy).toHaveBeenCalledWith([
+      planEntryToUpdate(chinosChange),
+    ]);
+
+    // The recolored piece leaves the disclosure and the header count drops.
+    expect(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    ).toBeTruthy();
+
+    // The remaining row's target replans against the post-update wardrobe.
+    const afterFirstUpdate = initialState.items.map((item) =>
+      item.id === chinosChange.item.id
+        ? {
+            ...item,
+            colorName: chinosChange.targetSwatch.name,
+            colorHex: chinosChange.targetSwatch.hex,
+            ...(chinosChange.nextTitle !== undefined
+              ? { title: chinosChange.nextTitle }
+              : {}),
+          }
+        : item,
+    );
+    const replannedTee = planNeedRecolor(
+      afterFirstUpdate,
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    ).find((change) => change.item.id === teeChange.item.id);
+    if (!replannedTee) {
+      throw new Error("Expected a replanned entry for the tee row");
+    }
+
+    fireEvent.click(
+      within(getOffPaletteRow(panel, teeChange.item.title)).getByRole(
+        "button",
+        {
+          name: `Update ${teeChange.item.title} to ${replannedTee.targetSwatch.name}`,
+        },
+      ),
+    );
+
+    expect(onRecolorItemsSpy).toHaveBeenCalledTimes(2);
+    expect(onRecolorItemsSpy).toHaveBeenNthCalledWith(2, [
+      planEntryToUpdate(replannedTee),
+    ]);
+
+    // Both off-palette pieces are gone: the disclosure unmounts entirely.
+    expect(
+      screen.queryByRole("button", { name: /outside Classic Cool/i }),
+    ).toBeNull();
+  });
+
+  it("keeps a single off-palette Need piece dialog-free with a direct Update color row (#110)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const singleNeed = makeItem({
+      id: "single-need-1",
+      title: "Rust Crewneck Tee",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const ownedOff = makeItem({
+      id: "single-owned-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [singleNeed, ownedOff],
+    };
+    const expectedPlan = planNeedRecolor(
+      initialState.items,
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    );
+    expect(expectedPlan).toHaveLength(1);
+    const singleChange = expectedPlan[0];
+    if (!singleChange) {
+      throw new Error("Expected a plan entry for the single Need piece");
+    }
+
+    const onRecolorItemsSpy = vi.fn();
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+        onRecolorItemsSpy,
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    const { panel } = expandOffPaletteDisclosure(
+      /2 items outside Classic Cool/i,
+    );
+
+    // One plan entry is below the >=2 bulk gate: no trigger, the row's own
+    // Update color applies directly. The regex matches both the deleted
+    // singular "piece" spelling and the plural-only contract spelling.
+    expect(
+      within(panel).queryByRole("button", {
+        name: /Update \d+ unbought Need pieces?/i,
+      }),
+    ).toBeNull();
+
+    const row = getOffPaletteRow(panel, singleNeed.title);
+    const updateButton = within(row).getByRole("button", {
+      name: `Update ${singleNeed.title} to ${singleChange.targetSwatch.name}`,
+    });
+    expect(updateButton.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(updateButton);
+
+    expect(onRecolorItemsSpy).toHaveBeenCalledTimes(1);
+    expect(onRecolorItemsSpy).toHaveBeenCalledWith([
+      planEntryToUpdate(singleChange),
+    ]);
+
+    // The Owned piece keeps the disclosure mounted with the row cleared.
+    expect(
+      screen.getByRole("button", { name: /1 item outside Classic Cool/i }),
+    ).toBeTruthy();
+    expect(within(panel).queryByText(singleNeed.title)).toBeNull();
+    expect(
+      within(panel).queryByRole("button", {
+        name: /Update \d+ unbought Need pieces?/i,
+      }),
+    ).toBeNull();
+  });
+
+  it("renders the bulk trigger below the row list, gated at two or more plan entries (#110)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const camel = SWATCH_CATALOG.camel;
+    const navy = SWATCH_CATALOG.navy;
+    const needRust = makeItem({
+      id: "bulk-gate-rust",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const needCamel = makeItem({
+      id: "bulk-gate-camel",
+      title: "Camel Sweater",
+      garmentType: "sweater",
+      colorName: camel.name,
+      colorHex: camel.hex,
+      status: "Need",
+    });
+    const inPalette = makeItem({
+      id: "bulk-gate-navy",
+      title: "Navy Chinos",
+      colorName: navy.name,
+      colorHex: navy.hex,
+      status: "Need",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [needRust, needCamel, inPalette],
+    };
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onRecolorItemsSpy: vi.fn(),
+      }),
+    );
+
+    const { panel } = expandOffPaletteDisclosure(
+      /2 items outside Classic Cool/i,
+    );
+
+    expectRowListBeforeBulkTrigger(
+      panel,
+      "Update 2 unbought Need pieces to Classic Cool",
+    );
+  });
+
+  it("shows from-to color lines on plan rows and current color only on non-plan rows (#110)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const classicCool = resolvePalette("mid-cool", "balanced");
+    const rust = SWATCH_CATALOG.rust;
+    const planItem = makeItem({
+      id: "anatomy-plan-1",
+      title: "Rust Chinos",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Need",
+    });
+    const ownedItem = makeItem({
+      id: "anatomy-owned-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [planItem, ownedItem],
+    };
+    const expectedPlan = planNeedRecolor(
+      initialState.items,
+      classicCool,
+      DEFAULT_PLAN_OPTIONS,
+    );
+    const planChange = expectedPlan.find(
+      (change) => change.item.id === planItem.id,
+    );
+    if (!planChange) {
+      throw new Error("Expected a plan entry for the Need row");
+    }
+
+    render(
+      createElement(StatefulReferenceHarness, {
+        initialState,
+        onSelectItem: vi.fn(),
+        onRecolorItemsSpy: vi.fn(),
+        onMarkColorEditedSpy: vi.fn(),
+      }),
+    );
+
+    const { panel } = expandOffPaletteDisclosure(
+      /2 items outside Classic Cool/i,
+    );
+
+    const planRow = getOffPaletteRow(panel, planItem.title);
+    expect(within(planRow).getByText(planItem.colorName)).toBeTruthy();
+    expect(
+      within(planRow).getByText(planChange.targetSwatch.name),
+    ).toBeTruthy();
+    expect(within(planRow).getByText("to")).toBeTruthy();
+    expect(
+      within(planRow).getByRole("button", {
+        name: `Update ${planItem.title} to ${planChange.targetSwatch.name}`,
+      }),
+    ).toBeTruthy();
+
+    const ownedRow = getOffPaletteRow(panel, ownedItem.title);
+    expect(within(ownedRow).getByText(ownedItem.colorName)).toBeTruthy();
+    expect(within(ownedRow).queryByText("to")).toBeNull();
+    expect(
+      within(ownedRow).queryByRole("button", { name: /^Update / }),
+    ).toBeNull();
+    expect(
+      within(ownedRow).getByRole("button", {
+        name: `Keep ${ownedItem.title} as-is`,
+      }),
+    ).toBeTruthy();
+  });
+
+  it("renders the off-palette row list single-column with the carried-over scroll contract (#110)", () => {
+    const baseState = createDefaultState("mid-cool");
+    const rust = SWATCH_CATALOG.rust;
+    const offItem = makeItem({
+      id: "single-col-1",
+      title: "Rust Overshirt",
+      colorName: rust.name,
+      colorHex: rust.hex,
+      status: "Owned",
+    });
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [offItem],
+    };
+
+    render(createElement(StatefulReferenceHarness, { initialState }));
+
+    const { panel } = expandOffPaletteDisclosure(
+      /1 item outside Classic Cool/i,
+    );
+
+    const rowList = panel.querySelector("ul");
+    if (!rowList) {
+      throw new Error("Expected off-palette row list in panel");
+    }
+    const listClass = rowList.getAttribute("class") ?? "";
+    expect(listClass).toContain("grid-cols-1");
+    expect(listClass).not.toContain("sm:grid-cols-2");
+    expect(listClass).toContain("max-h-96");
+    expect(listClass).toContain("focus-visible:ring-1");
+    expect(rowList.getAttribute("tabindex")).toBe("0");
+    expect(rowList.getAttribute("aria-label")).toBe(
+      "Items outside Classic Cool",
+    );
   });
 });

@@ -17,6 +17,12 @@ import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
 import {
+  findOffPaletteItems,
+  planNeedRecolor,
+} from "../src/lib/paletteCohesion";
+import { resolvePaletteTuning } from "../src/lib/paletteTuning";
+import { planSeedDrift } from "../src/lib/seedDrift";
+import {
   buildSeededCloset,
   isSockGarmentType,
   resolvePalette,
@@ -821,6 +827,81 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       expect(keepButton.className).toContain("min-h-11");
     }
 
+    // Issue #110 unified disclosure anatomy: every row card carries a main
+    // region button plus trailing shrink-0 sibling buttons, derived from the
+    // same lib seams the component plans with.
+    const tuning = resolvePaletteTuning(state.profile);
+    const activePalette = resolvePalette(
+      state.profile.activePaletteId,
+      tuning.colorAppetite,
+      { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+    );
+    const offPaletteRows = findOffPaletteItems(state.items, activePalette);
+    const recolorPlan = planNeedRecolor(state.items, activePalette, {
+      colorAppetite: tuning.colorAppetite,
+      tuning: { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+      wardrobeTrack: state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+    });
+    const planItemIds = new Set(recolorPlan.map((change) => change.item.id));
+
+    const itemRows = within(itemList).getAllByRole("listitem");
+    expect(itemRows).toHaveLength(offPaletteRows.length);
+    for (const [index, item] of offPaletteRows.entries()) {
+      const row = itemRows[index];
+      if (!row) {
+        throw new Error(`Expected off-palette row for ${item.title}`);
+      }
+      const [mainButton] = within(row).getAllByRole("button");
+      if (!mainButton) {
+        throw new Error(`Expected a main row button for ${item.title}`);
+      }
+      // Accessible name (not textContent): the illustration tile is
+      // aria-hidden and its SVG title text must not leak into the name.
+      const mainButtonByName = within(row).getByRole("button", {
+        name: new RegExp(
+          `^${item.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        ),
+      });
+      expect(mainButtonByName).toBe(mainButton);
+      expect(mainButton.className).toContain("min-h-11");
+      const rowKeepButtons = within(row).getAllByRole("button", {
+        name: `Keep ${item.title} as-is`,
+      });
+      expect(rowKeepButtons).toHaveLength(1);
+      expect(rowKeepButtons[0]?.className).toContain("min-h-11");
+      if (!planItemIds.has(item.id)) {
+        // Non-plan rows (the fixture's Owned/Upgrade pieces and its sock
+        // groups) never render an Update affordance.
+        const updateButtons = within(row).queryAllByRole("button", {
+          name: /^Update /,
+        });
+        expect(updateButtons).toHaveLength(0);
+      }
+    }
+    for (const change of recolorPlan) {
+      const updateButton = within(itemList).getByRole("button", {
+        name: `Update ${change.item.title} to ${change.targetSwatch.name}`,
+      });
+      expect(updateButton.className).toContain("min-h-11");
+    }
+
+    // The off-palette list drops its responsive second column (#110) and
+    // stays single-column at every viewport width.
+    expect(itemList.className).toContain("grid-cols-1");
+    expect(itemList.className).not.toContain("sm:grid-cols-2");
+
+    // The bulk trigger sits below the list in DOM order (#110), gated at plan
+    // length >= 2 — this fixture plans 31 unbought Need pieces, so it
+    // survives the new gate.
+    expect(recolorPlan.length).toBeGreaterThanOrEqual(2);
+    const bulkTrigger = screen.getByRole("button", {
+      name: /Update \d+ unbought Need/i,
+    });
+    expect(
+      itemList.compareDocumentPosition(bulkTrigger) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
+
     await expectNoA11yViolations(container);
 
     const recolorTrigger = screen.getByRole("button", {
@@ -980,6 +1061,87 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       expect(button.classList.contains("min-h-11")).toBe(true);
     }
 
+    // Issue #110 unified disclosure anatomy: the drift list gains the capped,
+    // labeled, single-column scroll contract shared with the off-palette
+    // list.
+    const itemList = within(panel).getByRole("list", {
+      name: "Pieces matching an earlier capsule version",
+    });
+    expect(itemList.getAttribute("tabindex")).toBe("0");
+    expect(itemList.className).toContain("max-h-96");
+    expect(itemList.className).toContain("grid-cols-1");
+    expect(itemList.className).not.toContain("sm:grid-cols-2");
+
+    // Panel intro (#110): both Select and Keep handlers are wired, so the
+    // full three-sentence variant applies.
+    const intro = within(panel).getByText(
+      "The starter capsule for Light Cool was updated after some of these pieces were added. Select any piece to review it, or Update color to apply the suggestion. Keep a piece to leave it as-is. Kept pieces leave this list.",
+    );
+    expect(intro.tagName).toBe("P");
+
+    // Rows derive from the same lib seam the component plans with: 8
+    // actionable suggestions in this fixture, all rendered with the unified
+    // row anatomy.
+    const tuning = resolvePaletteTuning(state.profile);
+    const driftPlan = planSeedDrift({
+      items: state.items,
+      paletteId: "light-cool",
+      routine: state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE,
+      colorAppetite: tuning.colorAppetite,
+      tuning: { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+      track: state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+    });
+    const driftRows = within(itemList).getAllByRole("listitem");
+    expect(driftRows).toHaveLength(driftPlan.suggestions.length);
+    const actionableDriftRows = driftPlan.suggestions.filter(
+      (suggestion) => !suggestion.informational,
+    );
+    expect(actionableDriftRows).toHaveLength(8);
+    const driftRowFor = (title: string) => {
+      const row = driftRows.find((candidate) =>
+        (candidate.textContent ?? "").includes(title),
+      );
+      if (!row) {
+        throw new Error(`Expected drift row for ${title}`);
+      }
+      return row;
+    };
+    for (const suggestion of driftPlan.suggestions) {
+      const row = driftRowFor(suggestion.item.title);
+      const [mainButton] = within(row).getAllByRole("button");
+      if (!mainButton) {
+        throw new Error(
+          `Expected a main row button for ${suggestion.item.title}`,
+        );
+      }
+      // Accessible name (not textContent): the illustration tile is
+      // aria-hidden and its SVG title text must not leak into the name.
+      const mainButtonByName = within(row).getByRole("button", {
+        name: new RegExp(
+          `^${suggestion.item.title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`,
+        ),
+      });
+      expect(mainButtonByName).toBe(mainButton);
+      expect(mainButton.className).toContain("min-h-11");
+      const keepButton = within(row).getByRole("button", {
+        name: `Keep ${suggestion.item.title} as-is`,
+      });
+      expect(keepButton.className).toContain("min-h-11");
+      if (suggestion.informational) {
+        expect(
+          within(row).queryByRole("button", { name: /^Update / }),
+        ).toBeNull();
+        expect(row.textContent ?? "").toContain(
+          `Kept as-is. The current version would seed ${suggestion.toSwatch.name}.`,
+        );
+      } else {
+        const updateButton = within(row).getByRole("button", {
+          name: `Update ${suggestion.item.title} to ${suggestion.toSwatch.name}`,
+        });
+        expect(updateButton.className).toContain("min-h-11");
+      }
+    }
+
     await expectNoA11yViolations(container);
 
     fireEvent.click(
@@ -987,6 +1149,298 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         name: /Update \d+ suggested colors/i,
       }),
     );
+    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core with BOTH disclosures expanded simultaneously (#110)", async () => {
+    const defaultState = createDefaultState("light-cool");
+    const palette = resolvePalette("light-cool", "rich");
+    const swatchByName = new Map(
+      palette.swatches.map((swatch) => [swatch.name, swatch] as const),
+    );
+    const hexFor = (colorName: string) => {
+      const swatch = swatchByName.get(colorName);
+      if (!swatch) {
+        throw new Error(`Unknown test swatch: ${colorName}`);
+      }
+      return swatch.hex;
+    };
+    // Same drift-recolor fixture style as the sweep above: the recolors seed
+    // the drift plan (with one piece flipped to Owned so the informational
+    // caption and Keep-only row variant render too).
+    const recolorsById: Record<string, string> = {
+      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
+      "starter-light-cool-base-tops-flannel": "Dusty Teal",
+      "starter-light-cool-base-tops-polo": "Plum",
+      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-layers-overshirt": "Slate Blue",
+      "starter-light-cool-layers-overshirt-2": "Sage",
+      "starter-light-cool-layers-jacket": "Sage",
+      "starter-light-cool-accessories-watch": "Light Gray",
+      "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
+      "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
+      "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
+      "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
+    };
+    // Warm-palette swatches absent from Light Cool's swatch set. Two
+    // untouched Need pieces are recolored (not one) because the #110
+    // off-palette bulk trigger is gated at plan length >= 2 and this sweep
+    // opens that bulk AlertDialog — a single recolor would plan exactly one
+    // piece and leave the pinned trigger/dialog assertions unreachable.
+    const warmPalette = resolvePalette("light-warm", "rich");
+    const lightCoolHexes = new Set(
+      palette.swatches.map((swatch) => swatch.hex),
+    );
+    const warmSwatchOffPalette = (name: string) => {
+      const swatch = warmPalette.swatches.find(
+        (candidate) => candidate.name === name,
+      );
+      if (!swatch || lightCoolHexes.has(swatch.hex)) {
+        throw new Error(`Expected an off-palette warm swatch: ${name}`);
+      }
+      return { name: swatch.name, hex: swatch.hex };
+    };
+    const offPaletteRecolorsById: Record<
+      string,
+      { name: string; hex: string }
+    > = {
+      "starter-light-cool-bottoms-jeans": warmSwatchOffPalette("Navy"),
+      "starter-light-cool-shoes-boots": warmSwatchOffPalette("Tan"),
+    };
+
+    const items: WardrobeItem[] = buildSeededCloset(
+      "light-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "rich",
+      undefined,
+      DEFAULT_WARDROBE_TRACK,
+    )
+      .map((item): WardrobeItem => {
+        const nextColorName = recolorsById[item.id];
+        if (!nextColorName) {
+          return item;
+        }
+        return {
+          ...item,
+          colorName: nextColorName,
+          colorHex: hexFor(nextColorName),
+        };
+      })
+      .map((item): WardrobeItem => {
+        // The Owned watch stops being an eligible Need absorber, so the drift
+        // plan emits one informational row carrying the Keep-only caption.
+        if (item.id === "starter-light-cool-accessories-watch") {
+          return { ...item, status: "Owned" };
+        }
+        const offSwatch = offPaletteRecolorsById[item.id];
+        if (!offSwatch) {
+          return item;
+        }
+        return { ...item, colorName: offSwatch.name, colorHex: offSwatch.hex };
+      });
+
+    // Both disclosures must render: assert the off-palette membership through
+    // the lib seam before anything mounts.
+    const offPaletteBeforeRender = findOffPaletteItems(items, palette);
+    expect(offPaletteBeforeRender.map((item) => item.id)).toEqual([
+      "starter-light-cool-bottoms-jeans",
+      "starter-light-cool-shoes-boots",
+    ]);
+
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items,
+      profile: {
+        ...defaultState.profile,
+        colorAppetite: "rich",
+      },
+    };
+
+    const { container } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+          onSelectItem: vi.fn(),
+          onRecolorItems: vi.fn(),
+          onMarkColorEdited: vi.fn(),
+        }),
+      ),
+    );
+
+    const offPaletteToggle = screen.getByRole("button", {
+      name: /items? outside Light Cool/i,
+    });
+    const driftToggle = screen.getByRole("button", {
+      name: /pieces? match(?:es)? an earlier capsule version/i,
+    });
+    fireEvent.click(offPaletteToggle);
+    fireEvent.click(driftToggle);
+    expect(offPaletteToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(driftToggle.getAttribute("aria-expanded")).toBe("true");
+
+    const offPanelId = offPaletteToggle.getAttribute("aria-controls");
+    const offPanel = offPanelId ? document.getElementById(offPanelId) : null;
+    const driftPanelId = driftToggle.getAttribute("aria-controls");
+    const driftPanel = driftPanelId
+      ? document.getElementById(driftPanelId)
+      : null;
+    if (!offPanel || !driftPanel) {
+      throw new Error("Expected both disclosure panels in DOM");
+    }
+
+    // Panel intros (#110): both Select and Keep handlers are wired on each
+    // panel, so the full variant of each intro applies.
+    expect(
+      within(offPanel).getByText(
+        "Items stay untouched when you switch palettes. Select any piece to re-color it, or Keep a piece to leave its color as-is. Kept pieces leave this list.",
+      ).tagName,
+    ).toBe("P");
+    expect(
+      within(driftPanel).getByText(
+        "The starter capsule for Light Cool was updated after some of these pieces were added. Select any piece to review it, or Update color to apply the suggestion. Keep a piece to leave it as-is. Kept pieces leave this list.",
+      ).tagName,
+    ).toBe("P");
+
+    // Both lists share the capped, labeled, single-column scroll contract.
+    const offList = within(offPanel).getByRole("list", {
+      name: "Items outside Light Cool",
+    });
+    const driftList = within(driftPanel).getByRole("list", {
+      name: "Pieces matching an earlier capsule version",
+    });
+    for (const list of [offList, driftList]) {
+      expect(list.getAttribute("tabindex")).toBe("0");
+      expect(list.className).toContain("max-h-96");
+      expect(list.className).toContain("grid-cols-1");
+      expect(list.className).not.toContain("sm:grid-cols-2");
+    }
+
+    // Both bulk triggers sit below their lists in DOM order.
+    const tuning = resolvePaletteTuning(state.profile);
+    const activePalette = resolvePalette(
+      state.profile.activePaletteId,
+      tuning.colorAppetite,
+      { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+    );
+    const recolorPlan = planNeedRecolor(state.items, activePalette, {
+      colorAppetite: tuning.colorAppetite,
+      tuning: { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+      wardrobeTrack: state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+    });
+    expect(recolorPlan.length).toBeGreaterThanOrEqual(2);
+    const driftPlan = planSeedDrift({
+      items: state.items,
+      paletteId: activePalette.id,
+      routine: state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE,
+      colorAppetite: tuning.colorAppetite,
+      tuning: { vibrancy: tuning.vibrancy, harmony: tuning.harmony },
+      track: state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+    });
+    const offBulkTrigger = screen.getByRole("button", {
+      name: /Update \d+ unbought Need/i,
+    });
+    const driftBulkTrigger = within(driftPanel).getByRole("button", {
+      name: /Update \d+ suggested colors/i,
+    });
+    for (const [list, trigger] of [
+      [offList, offBulkTrigger],
+      [driftList, driftBulkTrigger],
+    ] as const) {
+      expect(
+        list.compareDocumentPosition(trigger) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).not.toBe(0);
+    }
+
+    // Unified row anatomy on BOTH panels: main region button + trailing
+    // Keep on every row, Update only on lib-derived actionable rows.
+    const expectUnifiedRow = (
+      row: HTMLElement,
+      title: string,
+      updateToName: string | undefined,
+    ) => {
+      const [mainButton] = within(row).getAllByRole("button");
+      if (!mainButton) {
+        throw new Error(`Expected a main row button for ${title}`);
+      }
+      // Accessible name (not textContent): the illustration tile is
+      // aria-hidden and its SVG title text must not leak into the name.
+      const mainButtonByName = within(row).getByRole("button", {
+        name: new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`),
+      });
+      expect(mainButtonByName).toBe(mainButton);
+      expect(mainButton.className).toContain("min-h-11");
+      const keepButton = within(row).getByRole("button", {
+        name: `Keep ${title} as-is`,
+      });
+      expect(keepButton.className).toContain("min-h-11");
+      if (updateToName === undefined) {
+        expect(
+          within(row).queryByRole("button", { name: /^Update / }),
+        ).toBeNull();
+        return;
+      }
+      const updateButton = within(row).getByRole("button", {
+        name: `Update ${title} to ${updateToName}`,
+      });
+      expect(updateButton.className).toContain("min-h-11");
+    };
+
+    const offItems = findOffPaletteItems(state.items, activePalette);
+    const offRows = within(offList).getAllByRole("listitem");
+    expect(offRows).toHaveLength(offItems.length);
+    for (const [index, item] of offItems.entries()) {
+      const row = offRows[index];
+      if (!row) {
+        throw new Error(`Expected off-palette row for ${item.title}`);
+      }
+      const targetName = recolorPlan.find(
+        (change) => change.item.id === item.id,
+      )?.targetSwatch.name;
+      expectUnifiedRow(row, item.title, targetName);
+    }
+
+    const driftRows = within(driftList).getAllByRole("listitem");
+    expect(driftRows).toHaveLength(driftPlan.suggestions.length);
+    const driftRowFor = (title: string) => {
+      const row = driftRows.find((candidate) =>
+        (candidate.textContent ?? "").includes(title),
+      );
+      if (!row) {
+        throw new Error(`Expected drift row for ${title}`);
+      }
+      return row;
+    };
+    for (const suggestion of driftPlan.suggestions) {
+      const row = driftRowFor(suggestion.item.title);
+      expectUnifiedRow(
+        row,
+        suggestion.item.title,
+        suggestion.informational ? undefined : suggestion.toSwatch.name,
+      );
+      if (suggestion.informational) {
+        expect(row.textContent ?? "").toContain(
+          `Kept as-is. The current version would seed ${suggestion.toSwatch.name}.`,
+        );
+      }
+    }
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
+
+    fireEvent.click(offBulkTrigger);
     expect(screen.getByRole("alertdialog")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
