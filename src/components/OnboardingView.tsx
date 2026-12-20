@@ -797,11 +797,18 @@ export function OnboardingView({
               </div>
 
               <div className="mt-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-col gap-1 text-xs xs:flex-row xs:items-center xs:justify-between xs:gap-2">
+                  {/* Issue #123: stacked below xs so the hover-driven live
+                      status can't flip this row's wrap decision (hover/layout
+                      feedback loop — see .workflow/brain.md); truncate keeps
+                      the height fixed even under outlier font metrics. */}
                   <span className="font-medium text-ink-muted">
                     Palette colors
                   </span>
-                  <span aria-live="polite" className="text-ink-muted">
+                  <span
+                    aria-live="polite"
+                    className="min-w-0 truncate text-ink-muted"
+                  >
                     {inspectedSwatch ? (
                       <>
                         <strong className="font-medium text-ink">

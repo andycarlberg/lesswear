@@ -2172,6 +2172,81 @@ describe("repo hygiene guards", () => {
   );
 });
 
+describe("a11y browser gate integrity (#123)", () => {
+  // Issue #123 backstop: jsdom is layout-blind, so scripts/a11y-browser-check.mjs
+  // is the only home of the overflow contract — pin its wiring: every axe site
+  // keeps a paired overflow check, and the 320px mobile flow survives edits.
+  // Skipped when the script is absent, mirroring the .gitignore hygiene guard.
+  const A11Y_BROWSER_SCRIPT = join(
+    ROOT_DIR,
+    "scripts",
+    "a11y-browser-check.mjs",
+  );
+
+  // The pairing window is per-flow, not whole-file: an overflow call only
+  // pairs an axe site when it lands after that site and before the next one.
+  function collectUnpairedAxeOverflowSites(source: string): string[] {
+    const axeSiteIndexes = Array.from(
+      source.matchAll(/await assertNoAxeViolations\(/g),
+      (match) => match.index ?? 0,
+    );
+    const overflowSiteIndexes = Array.from(
+      source.matchAll(/await assertNoHorizontalOverflow\(/g),
+      (match) => match.index ?? 0,
+    );
+    const unpaired: string[] = [];
+    axeSiteIndexes.forEach((axeIndex, siteNumber) => {
+      const nextAxeIndex =
+        axeSiteIndexes[siteNumber + 1] ?? Number.POSITIVE_INFINITY;
+      const paired = overflowSiteIndexes.some(
+        (overflowIndex) =>
+          overflowIndex > axeIndex && overflowIndex < nextAxeIndex,
+      );
+      if (!paired) {
+        const line = source.slice(0, axeIndex).split("\n").length;
+        unpaired.push(`axe site at line ${line}`);
+      }
+    });
+    return unpaired;
+  }
+
+  it.skipIf(!existsSync(A11Y_BROWSER_SCRIPT))(
+    "pairs every axe audit site with a horizontal-overflow check and keeps a 320px mobile flow",
+    () => {
+      // Positive control: proves the per-flow pairing window isn't vacuous.
+      const controlSource = [
+        "await assertNoAxeViolations(",
+        "  await assertNoAxeViolations(",
+        "  await assertNoHorizontalOverflow(",
+      ].join("\n");
+      expect(collectUnpairedAxeOverflowSites(controlSource)).toEqual([
+        "axe site at line 1",
+      ]);
+
+      const source = readFileSync(A11Y_BROWSER_SCRIPT, "utf8");
+      // Non-vacuity: a restyled call site must fail loudly, not empty this.
+      expect(
+        source.match(/await assertNoAxeViolations\(/g)?.length ?? 0,
+      ).toBeGreaterThan(0);
+
+      const unpairedSites = collectUnpairedAxeOverflowSites(source);
+      expect(
+        unpairedSites,
+        `axe audit sites missing a paired assertNoHorizontalOverflow call (Issue #123): ${unpairedSites.join(", ")}`,
+      ).toEqual([]);
+
+      // The 320px flow must stay mobile so axe, overflow, and touch
+      // targets all sweep the narrowest viewport.
+      expect(
+        source,
+        "browser gate must keep a 320px-wide mobile flow (Issue #123: narrowest audited viewport)",
+      ).toMatch(
+        /runFlowForViewport\(\s*browser,\s*baseUrl,\s*\{\s*width:\s*320,\s*height:\s*\d+\s*\},\s*true\s*\)/,
+      );
+    },
+  );
+});
+
 describe("static build portability", () => {
   it("uses relative paths in dist/index.html and manifest when built", () => {
     const distIndex = join(DIST_DIR, "index.html");

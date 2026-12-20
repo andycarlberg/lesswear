@@ -144,6 +144,55 @@ async function assertMobileTouchTargets(page, label) {
   }
 }
 
+// Issue #123: the document must never scroll horizontally at narrow viewports;
+// Radix scroll-locks make open-modal call sites inert by design, not opt-outs.
+async function assertNoHorizontalOverflow(page, label) {
+  const audit = await page.evaluate(() => {
+    const doc = document.documentElement;
+    if (doc.scrollWidth <= doc.clientWidth) {
+      return null;
+    }
+    const viewportWidth = doc.clientWidth;
+    const overflowing = [];
+    for (const el of document.querySelectorAll("body *")) {
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) {
+        continue;
+      }
+      const amount = Math.max(rect.right - viewportWidth, -rect.left);
+      if (amount <= 0.5) {
+        continue;
+      }
+      overflowing.push({
+        tag: el.tagName.toLowerCase(),
+        className: typeof el.className === "string" ? el.className : "",
+        width: Math.round(rect.width * 10) / 10,
+        amount: Math.round(amount * 10) / 10,
+      });
+    }
+    overflowing.sort((a, b) => b.amount - a.amount);
+    return {
+      scrollWidth: doc.scrollWidth,
+      clientWidth: doc.clientWidth,
+      offenders: overflowing.slice(0, 5),
+    };
+  });
+
+  if (audit !== null) {
+    const lines = audit.offenders
+      .map(
+        (item) =>
+          `  - <${item.tag}>${
+            item.className ? ` class="${item.className}"` : ""
+          }: ${item.width}px wide, overflows by ${item.amount}px`,
+      )
+      .join("\n");
+    throw new Error(
+      `Horizontal overflow in "${label}": document scrolls to ${audit.scrollWidth}px on a ${audit.clientWidth}px viewport. Widest offenders:\n${lines}`,
+    );
+  }
+}
+
 async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
   const label = isMobile ? "mobile" : "desktop";
   const context = await browser.newContext({ viewport });
@@ -156,6 +205,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .getByRole("heading", { name: "Build a deliberate wardrobe" })
       .waitFor();
     await assertNoAxeViolations(page, `${label}: onboarding step 1 recommend`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: onboarding step 1 recommend`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -169,6 +222,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     });
     await previewRegion.getByRole("button").first().click();
     await assertNoAxeViolations(page, `${label}: onboarding step 1 browse`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: onboarding step 1 browse`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -182,6 +239,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .getByRole("heading", { name: "Size your starting rotation" })
       .waitFor();
     await assertNoAxeViolations(page, `${label}: onboarding step 2`);
+    await assertNoHorizontalOverflow(page, `${label}: onboarding step 2`);
     if (isMobile) {
       await assertMobileTouchTargets(page, `${label}: onboarding step 2`);
     }
@@ -194,6 +252,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .getByRole("heading", { name: "Wardrobe", level: 1, exact: true })
       .waitFor();
     await assertNoAxeViolations(page, `${label}: wardrobe`);
+    await assertNoHorizontalOverflow(page, `${label}: wardrobe`);
     if (isMobile) {
       await assertMobileTouchTargets(page, `${label}: wardrobe`);
     }
@@ -239,6 +298,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
         .first()
         .waitFor({ state: "visible" });
       await assertNoAxeViolations(page, `${label}: wardrobe sock stepper`);
+      await assertNoHorizontalOverflow(page, `${label}: wardrobe sock stepper`);
       if (isMobile) {
         await assertMobileTouchTargets(page, `${label}: wardrobe sock stepper`);
       }
@@ -257,6 +317,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       });
       await sockTargetField.waitFor({ state: "visible" });
       await assertNoAxeViolations(page, `${label}: sock detail sheet`);
+      await assertNoHorizontalOverflow(page, `${label}: sock detail sheet`);
       if (isMobile) {
         await assertMobileTouchTargets(page, `${label}: sock detail sheet`);
       }
@@ -279,6 +340,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .waitFor();
     await page.getByRole("button", { name: "Change", exact: true }).click();
     await assertNoAxeViolations(page, `${label}: item detail edit`);
+    await assertNoHorizontalOverflow(page, `${label}: item detail edit`);
     if (isMobile) {
       await assertMobileTouchTargets(page, `${label}: item detail edit`);
     }
@@ -286,6 +348,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").waitFor();
     await assertNoAxeViolations(page, `${label}: delete alertdialog`);
+    await assertNoHorizontalOverflow(page, `${label}: delete alertdialog`);
 
     await page.keyboard.press("Escape");
     await page.getByRole("alertdialog").waitFor({ state: "detached" });
@@ -315,6 +378,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       );
     }
     await assertNoAxeViolations(page, `${label}: item detail create invalid`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: item detail create invalid`,
+    );
     await page.keyboard.press("Escape");
     await page
       .getByRole("heading", { name: "Add Item", exact: true })
@@ -330,6 +397,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .getByRole("heading", { name: "Profile", level: 1, exact: true })
       .waitFor();
     await assertNoAxeViolations(page, `${label}: profile`);
+    await assertNoHorizontalOverflow(page, `${label}: profile`);
     if (isMobile) {
       await assertMobileTouchTargets(page, `${label}: profile`);
     }
@@ -339,6 +407,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .click();
     await page.getByRole("heading", { name: "Palette Guide" }).waitFor();
     await assertNoAxeViolations(page, `${label}: profile palette guide`);
+    await assertNoHorizontalOverflow(page, `${label}: profile palette guide`);
 
     await page
       .getByRole("button", { name: /Re-seed starter capsule/i })
@@ -347,6 +416,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     await reseedDialog.waitFor();
     await reseedDialog.getByRole("checkbox").waitFor();
     await assertNoAxeViolations(page, `${label}: profile re-seed alertdialog`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile re-seed alertdialog`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -367,6 +440,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       page,
       `${label}: profile off-palette disclosure`,
     );
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile off-palette disclosure`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -380,6 +457,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .click();
     await page.getByRole("alertdialog").waitFor();
     await assertNoAxeViolations(
+      page,
+      `${label}: profile bulk need recolor alertdialog`,
+    );
+    await assertNoHorizontalOverflow(
       page,
       `${label}: profile bulk need recolor alertdialog`,
     );
@@ -407,6 +488,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       page,
       `${label}: profile off-palette triage sheet`,
     );
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile off-palette triage sheet`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -429,6 +514,10 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       page,
       `${label}: profile hard reset alertdialog`,
     );
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile hard reset alertdialog`,
+    );
     if (isMobile) {
       await assertMobileTouchTargets(
         page,
@@ -442,6 +531,7 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     await gotoAndInjectAxe(page, `${baseUrl}/?preview=garments`);
     await page.getByRole("heading", { level: 1 }).waitFor();
     await assertNoAxeViolations(page, `${label}: garment contact sheet`);
+    await assertNoHorizontalOverflow(page, `${label}: garment contact sheet`);
   } finally {
     await context.close();
   }
@@ -466,9 +556,10 @@ async function main() {
     await Promise.all([
       runFlowForViewport(browser, baseUrl, { width: 1280, height: 800 }, false),
       runFlowForViewport(browser, baseUrl, { width: 390, height: 844 }, true),
+      runFlowForViewport(browser, baseUrl, { width: 320, height: 700 }, true),
     ]);
     process.stdout.write(
-      "Browser accessibility audit passed (desktop 1280x800 + mobile 390x844).\n",
+      "Browser accessibility audit passed (desktop 1280x800 + mobile 390x844 + 320x700).\n",
     );
   } finally {
     if (browser) {
