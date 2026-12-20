@@ -370,7 +370,15 @@ function WardrobeApp() {
                       : "text-ink-muted hover:bg-canvas hover:text-ink",
                   )}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {/* Issue #123: the 16px decorative icons are hidden below
+                      384px so the tab labels alone carry navigation and the
+                      header row's min-content fits a 320px viewport. Icons are
+                      aria-hidden; labels stay visible and min-h-11 is
+                      untouched. */}
+                  <Icon
+                    className="hidden h-4 w-4 shrink-0 xs:inline"
+                    aria-hidden="true"
+                  />
                   <span>{tab.label}</span>
                 </button>
               );
