@@ -67,10 +67,12 @@ export interface GoogleDriveDeps {
 }
 
 type DriveFetchOutcome =
-  { ok: true; response: Response } | { ok: false; error: StorageProviderError };
+  | { ok: true; response: Response }
+  | { ok: false; error: StorageProviderError };
 
 type ParseOutcome =
-  { ok: true; value: unknown } | { ok: false; error: StorageProviderError };
+  | { ok: true; value: unknown }
+  | { ok: false; error: StorageProviderError };
 
 /** Module-scoped in-flight load so concurrent connect() callers share it. */
 let gisScriptLoad: Promise<void> | null = null;

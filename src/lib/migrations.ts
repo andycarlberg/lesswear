@@ -36,7 +36,8 @@ export function formatInvalidValue(value: unknown): string {
 }
 
 export type MigrationStepResult =
-  { ok: true; state: Record<string, unknown> } | { ok: false; error: string };
+  | { ok: true; state: Record<string, unknown> }
+  | { ok: false; error: string };
 
 export type MigrationStep = (
   state: Record<string, unknown>,

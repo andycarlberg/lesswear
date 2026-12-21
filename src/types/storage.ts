@@ -33,7 +33,8 @@ export type StorageProviderError =
  * thrown.
  */
 export type StorageResult<T> =
-  { ok: true; value: T } | { ok: false; error: StorageProviderError };
+  | { ok: true; value: T }
+  | { ok: false; error: StorageProviderError };
 
 export const SYNC_SCHEMA_VERSION = 1 as const;
 

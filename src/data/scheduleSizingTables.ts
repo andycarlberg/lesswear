@@ -7,7 +7,10 @@ import type {
 
 /** Interchangeable functional garment pools allocated by the silhouette coach. */
 export type FunctionalPoolId =
-  "knitwear" | "cold-casual-tops" | "lounge-bottoms" | "casual-fleece";
+  | "knitwear"
+  | "cold-casual-tops"
+  | "lounge-bottoms"
+  | "casual-fleece";
 
 /** Functional schedule output separating fixed silhouette counts from interchangeable pool totals. */
 export interface FunctionalScheduleDemand {

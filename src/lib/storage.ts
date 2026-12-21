@@ -82,7 +82,8 @@ const VALID_SEARCH_ENGINES = new Set<string>(SEARCH_ENGINES);
 const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
 export type ValidationResult =
-  { ok: true; state: AppState } | { ok: false; error: string };
+  | { ok: true; state: AppState }
+  | { ok: false; error: string };
 
 export type SaveResult = { ok: true } | { ok: false; error: string };
 

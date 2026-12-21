@@ -74,7 +74,8 @@ function makeFetch(responder: (url: string, init: RequestInit) => Response): {
  * no microtask flushing.
  */
 type GisBehavior =
-  { kind: "ok"; token: GoogleTokenResponse } | { kind: "error" };
+  | { kind: "ok"; token: GoogleTokenResponse }
+  | { kind: "error" };
 
 function installFakeGis(behavior: GisBehavior): {
   configs: FakeTokenClientConfig[];

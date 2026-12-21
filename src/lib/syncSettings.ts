@@ -11,7 +11,8 @@ import {
 export const SYNC_STORAGE_KEY = "lesswear:sync";
 
 export type SyncValidationResult =
-  { ok: true; metadata: SyncMetadata } | { ok: false; error: string };
+  | { ok: true; metadata: SyncMetadata }
+  | { ok: false; error: string };
 
 export type SyncSaveResult = { ok: true } | { ok: false; error: string };
 
