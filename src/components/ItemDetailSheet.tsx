@@ -37,6 +37,14 @@ import {
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
 import {
+  buildItemPayload,
+  createDraft,
+  getFirstGarmentType,
+  getVisibleSilhouettes,
+  type ItemDraft,
+  type ValidationError,
+} from "@/lib/itemPayload";
+import {
   buildItemSearchUrl,
   getSearchEngineLabel,
   shouldShowItemSearch,
@@ -64,8 +72,6 @@ import {
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
-  GARMENT_TRACKS_BY_TYPE,
-  GARMENT_TYPES,
   type GarmentType,
   ITEM_STATUSES,
   type ItemStatus,
@@ -114,159 +120,6 @@ export interface ItemDetailSheetProps {
   /** Issue #109: editable sock target-pairs field (1..99). */
   onSetSockTarget?: ((id: string, targetCount: number) => void) | undefined;
   onDeleteItem: (id: string) => void;
-}
-
-interface ItemDraft {
-  title: string;
-  category: Category;
-  garmentType: GarmentType;
-  colorName: string;
-  colorHex: string;
-  season: Season;
-  status: ItemStatus;
-  notes: string;
-  /** Issue #109: pair counts, only populated while drafting a sock item. */
-  ownedCount?: number | undefined;
-  targetCount?: number | undefined;
-}
-
-interface ValidationError {
-  field: "title" | "colorName";
-  message: string;
-}
-
-const GARMENT_TYPES_BY_CATEGORY: Record<Category, readonly GarmentType[]> = {
-  Bottoms: GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Bottoms",
-  ),
-  "Dresses & One-Pieces": GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Dresses & One-Pieces",
-  ),
-  Shoes: GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Shoes",
-  ),
-  "Base Tops": GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Base Tops",
-  ),
-  "Layers & Outerwear": GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Layers & Outerwear",
-  ),
-  Accessories: GARMENT_TYPES.filter(
-    (type) => GARMENT_CATEGORY_BY_TYPE[type] === "Accessories",
-  ),
-};
-
-function getVisibleSilhouettes(
-  category: Category,
-  wardrobeTrack: WardrobeTrack,
-  showAllStyles: boolean,
-  selectedGarmentType?: GarmentType,
-): {
-  silhouettes: readonly GarmentType[];
-  hasHiddenStyles: boolean;
-} {
-  const allInCategory = GARMENT_TYPES_BY_CATEGORY[category];
-  const baseTrackMatches = allInCategory.filter((type) =>
-    GARMENT_TRACKS_BY_TYPE[type].includes(wardrobeTrack),
-  );
-  // Fall back to all silhouettes when the track has 0 items in this category
-  // (e.g., menswear/gender-neutral in Dresses & One-Pieces).
-  if (baseTrackMatches.length === 0) {
-    return { silhouettes: allInCategory, hasHiddenStyles: false };
-  }
-  const trackInCategory =
-    selectedGarmentType !== undefined &&
-    allInCategory.includes(selectedGarmentType) &&
-    !baseTrackMatches.includes(selectedGarmentType)
-      ? allInCategory.filter(
-          (type) =>
-            GARMENT_TRACKS_BY_TYPE[type].includes(wardrobeTrack) ||
-            type === selectedGarmentType,
-        )
-      : baseTrackMatches;
-  const hasHiddenStyles =
-    trackInCategory.length > 0 && trackInCategory.length < allInCategory.length;
-  return {
-    silhouettes: showAllStyles ? allInCategory : trackInCategory,
-    hasHiddenStyles,
-  };
-}
-
-function getFirstGarmentType(
-  category: Category,
-  wardrobeTrack: WardrobeTrack,
-  showAllStyles: boolean,
-): GarmentType {
-  const { silhouettes } = getVisibleSilhouettes(
-    category,
-    wardrobeTrack,
-    showAllStyles,
-  );
-  return silhouettes[0] ?? "jeans";
-}
-
-function getSockDraftCounts(
-  garmentType: GarmentType,
-): Pick<ItemDraft, "ownedCount" | "targetCount"> {
-  // Issue #109: the validator requires counts on sock items, so manual sock
-  // adds start at 0 owned of a 1-pair target for the user to adjust.
-  return SOCK_GARMENT_TYPES.some((type) => type === garmentType)
-    ? { ownedCount: 0, targetCount: 1 }
-    : {};
-}
-
-function createDraft(
-  item: WardrobeItem | null,
-  activePalette: ColorPalette,
-  wardrobeTrack: WardrobeTrack,
-  existingItems: readonly WardrobeItem[],
-  colorAppetite: ColorAppetite | undefined,
-  paletteMood: PaletteMoodTuning | undefined,
-): ItemDraft {
-  if (item !== null) {
-    return {
-      title: item.title,
-      category: item.category,
-      garmentType: item.garmentType,
-      colorName: item.colorName,
-      colorHex: item.colorHex,
-      season: item.season,
-      status: item.status,
-      notes: item.notes,
-    };
-  }
-
-  const defaultCategory = GARMENT_CATEGORIES[0];
-  const initialGarmentType = getFirstGarmentType(
-    defaultCategory,
-    wardrobeTrack,
-    false,
-  );
-  const initialSeason = getDefaultSeasonForGarment(
-    initialGarmentType,
-    wardrobeTrack,
-  );
-  const defaultSwatch = recommendNextColorForGarment({
-    garmentType: initialGarmentType,
-    season: initialSeason,
-    activePalette,
-    existingItems,
-    wardrobeTrack,
-    colorAppetite,
-    paletteMood,
-  });
-
-  return {
-    title: "",
-    category: defaultCategory,
-    garmentType: initialGarmentType,
-    colorName: defaultSwatch.name,
-    colorHex: defaultSwatch.hex,
-    season: initialSeason,
-    status: "Need",
-    notes: "",
-    ...getSockDraftCounts(initialGarmentType),
-  };
 }
 
 /** Add/edit slide-over sheet for a single wardrobe item with status, silhouette, and swatch controls. */
@@ -694,24 +547,20 @@ export function ItemDetailSheet({
   }
 
   function validateAndBuildPayload(): NewWardrobeItem | null {
-    const trimmedTitle = draft.title.trim();
-    const trimmedColorName = draft.colorName.trim();
-
-    if (trimmedTitle.length === 0) {
-      setValidationError({
-        field: "title",
-        message: "Enter a title for this item.",
-      });
-      titleInputRef.current?.focus();
-      return null;
-    }
-
-    if (trimmedColorName.length === 0) {
-      setValidationError({
-        field: "colorName",
-        message: "Enter a color label.",
-      });
-      if (colorPickerOpen) {
+    const result = buildItemPayload({
+      draft,
+      item,
+      sockOwnedCount,
+      sockTargetCount,
+      targetTouched,
+      colorTouched,
+      notesTouched,
+    });
+    if (!result.ok) {
+      setValidationError(result.error);
+      if (result.error.field === "title") {
+        titleInputRef.current?.focus();
+      } else if (colorPickerOpen) {
         colorNameInputRef.current?.focus();
       } else {
         setColorPickerOpen(true);
@@ -721,66 +570,7 @@ export function ItemDetailSheet({
       }
       return null;
     }
-
-    const basePayload = {
-      title: trimmedTitle,
-      category: draft.category,
-      garmentType: draft.garmentType,
-      colorName: trimmedColorName,
-      colorHex: draft.colorHex.toUpperCase(),
-      season: draft.season,
-      status: draft.status,
-      notes: draft.notes,
-    };
-
-    if (isDraftSock) {
-      // Issue #109: sock saves carry pair counts with the status the store
-      // derives from them (never "Upgrade"). Draft provenance rides along:
-      // a user-touched target/color/notes marks the saved group as
-      // user-owned content that routine sync never retargets or trims
-      // (edit-mode saves get the same stamps from the UPDATE_ITEM reducer,
-      // which compares the patch against the stored item).
-      // A non-sock→sock CONVERSION with carried notes also stamps: the
-      // stored item's notes become sock-group notes the engine never
-      // seeded, and the reducer's change-comparison alone would miss them
-      // when the user switches silhouette without editing the text.
-      const conversionCarriesNotes =
-        item !== null &&
-        !SOCK_GARMENT_TYPES.some((type) => type === item.garmentType) &&
-        draft.notes.trim() !== "";
-      return {
-        ...basePayload,
-        status: sockStatus,
-        ownedCount: sockOwnedCount,
-        targetCount: sockTargetCount,
-        ...(targetTouched ? { targetEdited: true } : {}),
-        ...(colorTouched && !isEditMode ? { colorEdited: true } : {}),
-        ...(notesTouched || conversionCarriesNotes
-          ? { notesEdited: true }
-          : {}),
-      };
-    }
-
-    if (
-      item !== null &&
-      (item.ownedCount !== undefined ||
-        item.targetCount !== undefined ||
-        item.targetEdited !== undefined)
-    ) {
-      // Silhouette switched from a sock group to a plain garment: clear the
-      // quantity fields so the saved item honors the non-sock contract. The
-      // draft status was reseeded from the live count-derived status at
-      // switch time (and tracks later manual selections), so basePayload's
-      // draft status is authoritative here.
-      return {
-        ...basePayload,
-        ownedCount: undefined,
-        targetCount: undefined,
-        targetEdited: undefined,
-      };
-    }
-
-    return basePayload;
+    return result.payload;
   }
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {

@@ -1922,3 +1922,106 @@ describe("store reducer extraction boundaries (#136)", () => {
     ).not.toMatch(/\bfunction\s+storeReducer\b/);
   });
 });
+
+describe("item payload extraction boundaries (#137)", () => {
+  // Issue #137 boundary statement: payload construction and provenance
+  // stamping must stay React-free and deterministic — side effects
+  // (validation focus, picker open, microtasks) stay in the component
+  // wrapper.
+  const ITEM_PAYLOAD_PATH = join(SRC_DIR, "lib", "itemPayload.ts");
+  const ALLOWED_ITEM_PAYLOAD_IMPORTS = new Set([
+    "@/types/wardrobe",
+    "@/lib/itemDefaults",
+    "@/lib/sockContract",
+  ]);
+
+  // Leads with the existence assertion so a missing module fails as a clean
+  // missing-file assertion, never as a thrown ENOENT.
+  function readItemPayloadSource(): string {
+    expect(
+      existsSync(ITEM_PAYLOAD_PATH),
+      "src/lib/itemPayload.ts must exist (issue #137)",
+    ).toBe(true);
+    return readFileSync(ITEM_PAYLOAD_PATH, "utf8");
+  }
+
+  it("exists and stays React-free, UI-free, IO-free, and deterministic", () => {
+    const source = readItemPayloadSource();
+    expect(
+      source,
+      "itemPayload.ts must not import React (issue #137: payload construction stays React-free)",
+    ).not.toMatch(/\bfrom\s+["']react["']/);
+    expect(
+      source,
+      "itemPayload.ts must not import hooks/ or components/ (issue #137: downward-only — only @/types/wardrobe, @/lib/itemDefaults, @/lib/sockContract)",
+    ).not.toMatch(/["'](?:@\/|(?:\.\.\/)+)(?:hooks|components)\//);
+    expect(
+      source,
+      "itemPayload.ts must not touch window/document/localStorage/sessionStorage/navigator (issue #137: no browser IO in payload construction)",
+    ).not.toMatch(
+      /\b(?:window|document|localStorage|sessionStorage|navigator)\s*[.[]/,
+    );
+    expect(
+      source,
+      "itemPayload.ts must not call fetch (issue #137: no network from payload construction)",
+    ).not.toMatch(/\bfetch\s*\(/);
+    expect(
+      source,
+      "itemPayload.ts must not read import.meta.env (issue #137: no build-time env reads)",
+    ).not.toMatch(/import\.meta\.env/);
+    expect(
+      source,
+      "itemPayload.ts must stay deterministic: no Date.now/new Date/Math.random/queueMicrotask (issue #137: microtask scheduling stays in the component wrapper)",
+    ).not.toMatch(/\b(?:Date\.now|new\s+Date|Math\.random|queueMicrotask)\b/);
+  });
+
+  it("declares imports explicitly and stays within the downward-only allowlist", () => {
+    const source = readItemPayloadSource();
+    const specifiers = [...source.matchAll(/from\s+["']([^"']+)["']/g)]
+      .map((match) => match[1])
+      .filter((specifier) => specifier !== undefined);
+    expect(
+      specifiers.length,
+      "itemPayload.ts must declare its imports explicitly",
+    ).toBeGreaterThan(0);
+    const violations = specifiers.filter(
+      (specifier) => !ALLOWED_ITEM_PAYLOAD_IMPORTS.has(specifier),
+    );
+    expect(
+      violations,
+      `itemPayload.ts imports outside the allowlist (${[...ALLOWED_ITEM_PAYLOAD_IMPORTS].join(", ")}): ${violations.join(", ")}`,
+    ).toEqual([]);
+  });
+
+  it("moves the seam: ItemDetailSheet consumes itemPayload and GARMENT_TYPES_BY_CATEGORY leaves wardrobe.ts", () => {
+    const sheetSource = readFileSync(
+      join(SRC_DIR, "components", "ItemDetailSheet.tsx"),
+      "utf8",
+    );
+    expect(
+      sheetSource,
+      "ItemDetailSheet must consume the extracted itemPayload seam",
+    ).toContain('from "@/lib/itemPayload"');
+    expect(
+      sheetSource,
+      "payload construction moved to lib — no inline provenance stamping left in the component",
+    ).not.toContain("conversionCarriesNotes");
+    expect(
+      sheetSource,
+      "payload construction moved to lib — no inline basePayload build left in the component",
+    ).not.toMatch(/const basePayload/);
+    const typesSource = readFileSync(
+      join(SRC_DIR, "types", "wardrobe.ts"),
+      "utf8",
+    );
+    expect(
+      typesSource,
+      "GARMENT_TYPES_BY_CATEGORY lives in src/lib/itemPayload.ts (issue #137 locked decision)",
+    ).not.toContain("GARMENT_TYPES_BY_CATEGORY");
+    const source = readItemPayloadSource();
+    expect(
+      source,
+      "GARMENT_TYPES_BY_CATEGORY is owned by src/lib/itemPayload.ts",
+    ).toContain("GARMENT_TYPES_BY_CATEGORY");
+  });
+});

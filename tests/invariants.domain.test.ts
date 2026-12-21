@@ -89,6 +89,7 @@ import {
   WOMENSWEAR_TEMPLATES,
 } from "../src/data/starterCapsule";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
+import { GARMENT_TYPES_BY_CATEGORY } from "../src/lib/itemPayload";
 import {
   buildItemSearchUrl,
   getSearchEngineLabel,
@@ -125,6 +126,7 @@ import {
 } from "../src/lib/seeding";
 import { getStarterSlotOrdinal } from "../src/lib/wardrobeOrder";
 import {
+  type Category,
   CLIMATES,
   COLOR_APPETITES,
   DRESS_TIERS,
@@ -188,6 +190,42 @@ describe("domain invariants", () => {
       GARMENT_LABEL_BY_TYPE[type].trim(),
     );
     expect(new Set(labels).size).toBe(GARMENT_TYPES.length);
+  });
+
+  it("pins the two canonical category orders and their deliberate disagreement (#137 reflect)", () => {
+    // Issue #137: a wave-1 oracle asserted the category lists concatenated
+    // in GARMENT_CATEGORIES order equal GARMENT_TYPES — unsatisfiable,
+    // because the two enums carry deliberately different canonical orders.
+    // GARMENT_CATEGORIES is the UI/default order (WardrobeView grid
+    // sections, ItemDetailSheet category tabs, createDraft's default
+    // category); GARMENT_TYPES is the type-ordinal order (wardrobeOrder
+    // type ranks, planRoutineSync's silhouette sort). Reordering either is
+    // a conscious decision, never a harmonization drive-by.
+    expect(GARMENT_CATEGORIES[0]).toBe("Base Tops");
+
+    // First-appearance category order inside GARMENT_TYPES — what the
+    // GARMENT_TYPES_BY_CATEGORY record keys mirror (Bottoms lead, jeans at
+    // type rank 0).
+    const typeGroupOrder: Category[] = [];
+    for (const type of GARMENT_TYPES) {
+      const category = GARMENT_CATEGORY_BY_TYPE[type];
+      if (!typeGroupOrder.includes(category)) {
+        typeGroupOrder.push(category);
+      }
+    }
+    expect(typeGroupOrder).toEqual([
+      "Bottoms",
+      "Dresses & One-Pieces",
+      "Shoes",
+      "Base Tops",
+      "Layers & Outerwear",
+      "Accessories",
+    ]);
+    expect(Object.keys(GARMENT_TYPES_BY_CATEGORY)).toEqual(typeGroupOrder);
+    // The disagreement is the contract: harmonizing either enum into the
+    // other silently reshuffles grid sections, the add-item default
+    // category, sync mint order, and capsule-priority type ranks.
+    expect(typeGroupOrder).not.toEqual([...GARMENT_CATEGORIES]);
   });
 
   it("maps DRESS_TIER_LABEL_BY_TIER cleanly to DRESS_TIERS and keeps VIVID_ELIGIBLE_GARMENT_TYPES valid", () => {
