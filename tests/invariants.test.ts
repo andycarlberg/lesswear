@@ -128,6 +128,7 @@ import {
   hexToOklab,
   hexToOklch,
   isDarkHex,
+  type OklchColor,
   oklabDistance,
 } from "../src/lib/color";
 import {
@@ -171,7 +172,9 @@ import {
   computeScheduleDemand,
   computeSockDemand,
   computeStarterCounts,
+  createVividTracker,
   evaluateShoppability,
+  explainSwatchScore,
   type FunctionalPoolId,
   getAccentHueFitTier,
   getActiveCoachPools,
@@ -190,6 +193,7 @@ import {
   PALETTES_BY_ID,
   planRoutineSync,
   planSockGroups,
+  type RackLedger,
   resolvePalette,
   selectCoachSilhouettes,
   summarizeStarterCapsule,
@@ -237,6 +241,7 @@ import {
   type Climate,
   COLOR_APPETITES,
   type ColorAppetite,
+  type ColorPalette,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
@@ -14483,6 +14488,114 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
         }
       }
     }
+    expect(violations).toEqual([]);
+  });
+
+  it("pins the composer's veto precedence: statement feasibility fires before the forbidden-tier check (#118)", () => {
+    // A vivid statement swatch on a bottom trips BOTH -Infinity vetoes: no
+    // bottom is vivid-eligible (isStatementAllowed -> false) and the bottoms
+    // evaluator forbids every statement swatch outright. The composer checks
+    // feasibility first, so the explain output must name the slot-infeasible
+    // veto. Every #118 veto fixture in tests/styleCoach.test.ts trips a
+    // single veto and the fold-equality matrix compares two consumers of
+    // the same composer, so this both-tripping pair is the only pin that
+    // can catch a veto-order swap.
+    const BOTTOM_GARMENT_TYPES: readonly GarmentType[] = [
+      "jeans",
+      "chinos",
+      "shorts",
+      "trousers",
+      "midi-skirt",
+      "joggers",
+      "leggings",
+      "lounge-shorts",
+    ];
+
+    const buildLedger = (palette: ColorPalette): RackLedger => {
+      const swatchOklchByHex = new Map<string, OklchColor | null>();
+      for (const swatch of palette.swatches) {
+        swatchOklchByHex.set(
+          swatch.hex.trim().toUpperCase(),
+          hexToOklch(swatch.hex),
+        );
+      }
+      return {
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        track: "menswear",
+        totalClothingCount: 12,
+        hasOvershirtInScope: false,
+        hasNonDeepAccent: true,
+        placed: [],
+        typeColorCounts: new Map(),
+        coreBottomClaims: new Set(),
+        vividTracker: createVividTracker(palette),
+        dressTiersByType: new Map(),
+        swatchOklchByHex,
+      };
+    };
+
+    const violations: string[] = [];
+    let sweptPairs = 0;
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId, DEFAULT_COLOR_APPETITE, {
+        vibrancy: "vivid",
+        harmony: DEFAULT_PALETTE_HARMONY,
+      });
+      const ledger = buildLedger(palette);
+      const statementSwatches = palette.swatches.filter(
+        (swatch) => swatch.isStatement === true,
+      );
+      if (statementSwatches.length === 0) {
+        violations.push(
+          `${paletteId}: no statement swatches under vivid vibrancy`,
+        );
+        continue;
+      }
+      for (const swatch of statementSwatches) {
+        for (const garmentType of BOTTOM_GARMENT_TYPES) {
+          if (VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)) {
+            violations.push(
+              `${garmentType} became vivid-eligible; pick a non-eligible bottom`,
+            );
+            continue;
+          }
+          // Premise: the tier check on this pair would veto too, so the two
+          // -Infinity paths genuinely compete and precedence is observable.
+          if (
+            evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden"
+          ) {
+            violations.push(
+              `${paletteId} ${swatch.name} on ${garmentType}: bottoms no longer forbid statements, so the pair stops tripping both vetoes`,
+            );
+            continue;
+          }
+          sweptPairs += 1;
+          const contributions = explainSwatchScore(
+            ledger,
+            { garmentType, season: "Year-Round", ordinal: 0 },
+            swatch,
+            { allowAccents: true, swatchIndex: 0 },
+          );
+          const veto = contributions[0];
+          if (
+            contributions.length !== 1 ||
+            veto?.rule !== "slot-infeasible" ||
+            veto?.delta !== Number.NEGATIVE_INFINITY
+          ) {
+            violations.push(
+              `${paletteId} ${swatch.name} on ${garmentType}: expected slot-infeasible (feasibility precedes the tier-forbidden check), got [${contributions
+                .map(
+                  (contribution) =>
+                    `${contribution.rule}:${contribution.delta}`,
+                )
+                .join(", ")}]`,
+            );
+          }
+        }
+      }
+    }
+    expect(sweptPairs).toBeGreaterThan(0);
     expect(violations).toEqual([]);
   });
 
