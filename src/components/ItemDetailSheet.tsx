@@ -510,34 +510,8 @@ export function ItemDetailSheet({
       })
     : null;
 
-  if (
-    open &&
-    !isEditMode &&
-    ((!seasonTouched &&
-      suggestedSeason !== null &&
-      draft.season !== suggestedSeason) ||
-      (!colorTouched &&
-        suggestedSwatch !== null &&
-        (draft.colorName !== suggestedSwatch.name ||
-          draft.colorHex.toUpperCase() !== suggestedSwatch.hex.toUpperCase())))
-  ) {
-    setDraft((prev) => ({
-      ...prev,
-      season:
-        !seasonTouched && suggestedSeason !== null
-          ? suggestedSeason
-          : prev.season,
-      colorName:
-        !colorTouched && suggestedSwatch !== null
-          ? suggestedSwatch.name
-          : prev.colorName,
-      colorHex:
-        !colorTouched && suggestedSwatch !== null
-          ? suggestedSwatch.hex
-          : prev.colorHex,
-    }));
-  }
-
+  // Issue #133: smart defaults apply exactly once — at draft creation and in
+  // these selection handlers — never during render.
   function applyCreateGarmentDefaults(
     prev: ItemDraft,
     nextCategory: Category,
