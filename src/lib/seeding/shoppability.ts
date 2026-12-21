@@ -8,6 +8,7 @@ import {
   DARK_NEUTRAL_FABRIC_NAMES,
   EARTH_GREEN_TWILL_NAMES,
   FORMAL_SAFE_ACCENT_NAMES,
+  LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
   LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   NICHE_ACCENT_FIT_SCORE,
@@ -28,10 +29,12 @@ import {
   ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
   FOOTWEAR_FIRST_FORBIDDEN_NAMES,
+  LEATHER_TONE_NAMES,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "@/data/garmentShoppability";
 import {
+  type ColorPalette,
   type ColorSwatch,
   GARMENT_CATEGORY_BY_TYPE,
   type GarmentType,
@@ -65,7 +68,17 @@ export function isFootwearLeadAllowed(
   );
 }
 
-const FORBIDDEN_EVALUATION: ShoppabilityEvaluation = {
+/**
+ * Internal tier+score shape so the ~100 `shoppability(tier, score)` call sites
+ * stay untouched; `evaluateShoppability` attaches the unified `subTier` rank
+ * at its exits before returning the public `ShoppabilityEvaluation`.
+ */
+interface ShoppabilityEvaluationBase {
+  readonly tier: ShoppabilityTier;
+  readonly score: number;
+}
+
+const FORBIDDEN_EVALUATION: ShoppabilityEvaluationBase = {
   tier: "forbidden",
   score: Number.NEGATIVE_INFINITY,
 };
@@ -73,14 +86,14 @@ const FORBIDDEN_EVALUATION: ShoppabilityEvaluation = {
 function shoppability(
   tier: ShoppabilityTier,
   score: number,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   return { tier, score };
 }
 
 function evaluateStrictLeather(
   name: string,
   coreScore: number,
-): ShoppabilityEvaluation | null {
+): ShoppabilityEvaluationBase | null {
   if (!STRICT_LEATHER_NAMES.has(name)) {
     return null;
   }
@@ -93,7 +106,7 @@ function evaluateStrictLeather(
 function evaluateEveningPieceShoppability(
   type: "formal-dress" | "clutch",
   swatch: ColorSwatch,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name } = swatch;
   if (
     swatch.isStatement === true ||
@@ -133,7 +146,7 @@ function evaluateFootwearShoppability(
     | "sneakers",
   swatch: ColorSwatch,
   ordinal: number,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name, role } = swatch;
   const isStatement = swatch.isStatement === true;
 
@@ -235,7 +248,7 @@ function evaluateAccessoryShoppability(
     | "sling",
   swatch: ColorSwatch,
   ordinal: number,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name, role } = swatch;
   const isStatement = swatch.isStatement === true;
 
@@ -325,7 +338,7 @@ function evaluateBottomShoppability(
     | "lounge-shorts",
   swatch: ColorSwatch,
   ordinal: number,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name, role } = swatch;
   const isStatement = swatch.isStatement === true;
 
@@ -453,7 +466,7 @@ function evaluateOuterAndTailoringShoppability(
   type: "coat" | "trench-coat" | "overshirt" | "suit" | "blazer" | "jacket",
   swatch: ColorSwatch,
   ordinal: number,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name, role } = swatch;
   const isStatement = swatch.isStatement === true;
 
@@ -585,13 +598,20 @@ export function getAccentHueFitTier(
 /**
  * Evaluates palette-independent retail shoppability and substrate affinity for a
  * `(GarmentType, ColorSwatch, ordinal)` triple.
+ *
+ * The optional `palette` is passed only where a garment genuinely needs
+ * palette-relative context — polo's secondary-accent subTier tie-break (issue
+ * #117). All existing 3-arg callers are unaffected: their subTier is
+ * palette-independent.
  */
 export function evaluateShoppability(
   type: GarmentType,
   swatch: ColorSwatch,
   ordinal = 0,
+  palette?: ColorPalette,
 ): ShoppabilityEvaluation {
   const evaluation = evaluateBaseShoppability(type, swatch, ordinal);
+  let base = evaluation;
   // Accent hue-family retail fit: a niche-family accent (a solid plum flannel,
   // a citrus plaid) demotes to niche. Never raises a tier — common/canonical
   // family fits leave the substrate evaluation untouched, and forbidden
@@ -601,9 +621,11 @@ export function evaluateShoppability(
     evaluation.tier !== "forbidden" &&
     getAccentHueFitTier(type, swatch.name) === "niche"
   ) {
-    return shoppability("niche", NICHE_ACCENT_FIT_SCORE);
+    base = shoppability("niche", NICHE_ACCENT_FIT_SCORE);
   }
-  return evaluation;
+  // Always constructs a new object (spread) — never mutate the shared
+  // FORBIDDEN_EVALUATION const, which is reused across call sites.
+  return { ...base, subTier: getSecondarySubTier(type, swatch, palette) };
 }
 
 /** Substrate-and-category shoppability before accent hue-family fit demotion. */
@@ -611,7 +633,7 @@ function evaluateBaseShoppability(
   type: GarmentType,
   swatch: ColorSwatch,
   ordinal = 0,
-): ShoppabilityEvaluation {
+): ShoppabilityEvaluationBase {
   const { name, role } = swatch;
   const isStatement = swatch.isStatement === true;
 
@@ -783,5 +805,217 @@ function evaluateBaseShoppability(
         return shoppability("niche", -1.0);
       }
       return shoppability("canonical", 2.1);
+  }
+}
+
+/**
+ * #117: the per-garment color-family priority hierarchy, relocated verbatim
+ * from styleCoach.ts's former `getSecondaryTierBucket`. Not derivable from
+ * scores: buckets encode intra-tier editorial ordering (jeans niche tier:
+ * light-mid < White < default all at score -0.8; polo ranks its palette's
+ * secondary accent above canonical light-mid neutrals), and for ~15 garment
+ * types (polo, henley, knit-top, blouse, scarf, ...) this switch IS the de
+ * facto color-family hierarchy because evaluateBaseShoppability gives them a
+ * near-flat canonical 2.1 via its default branch. Only polo reads `palette`.
+ */
+function getSecondarySubTier(
+  garmentType: GarmentType,
+  swatch: ColorSwatch,
+  palette?: ColorPalette,
+): number {
+  const { name, role } = swatch;
+  const isStatement = swatch.isStatement === true;
+
+  switch (garmentType) {
+    case "jeans":
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (name === "Charcoal" || name === "Black") return 1;
+      if (name === "Chocolate Brown" || name === "Espresso") return 2;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 3;
+      if (WHITE_SWATCH_NAMES.has(name)) return 4;
+      return 5;
+    case "lounge-shorts":
+      // #116: bucket order is intentionally monotonic with shoppability tier
+      // (canonical families 0-3, common woven 4, niche/default 5) so
+      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned.
+      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only and
+      // joins the knit staples at bucket 0.
+      if (
+        LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name) ||
+        WARM_LOUNGE_LIGHT_NEUTRAL_NAMES.has(name)
+      ) {
+        return 0;
+      }
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      return 5;
+    case "joggers":
+      // #116: bucket order is intentionally monotonic with shoppability tier
+      // (canonical families 0-3, common woven 4, niche/default 5) so
+      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned. Knit
+      // must outrank dark-blue AND earth-green: on light-cool four canonical
+      // candidates compete for three pool slots, so knit sits at bucket 1.
+      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only, so
+      // joggers defer it to the woven bucket 4 (`LIGHT_MID_TWILL_NEUTRAL_NAMES`),
+      // keeping the frozen mid-cool Warm joggers recommendation (Olive, per
+      // tests/itemDefaults.test.ts) ahead of it.
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
+      if (LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      return 5;
+    case "leggings":
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 3;
+      return 4;
+    case "crewneck-tee":
+      if (WHITE_SWATCH_NAMES.has(name)) return 0;
+      if (LIGHT_BASE_NEUTRAL_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name) && role !== "accent") return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (SHIRTING_BLUE_NAMES.has(name)) return 4;
+      if (role === "accent" && !isStatement) return 5;
+      if (isStatement) return 6;
+      if (name === "Pewter") return 7;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 8;
+      return 9;
+    case "long-sleeve-tee":
+    case "tank-top":
+      if (WHITE_SWATCH_NAMES.has(name)) return 0;
+      if (LIGHT_BASE_NEUTRAL_NAMES.has(name)) return 1;
+      if (isStatement) return 2;
+      if (SHIRTING_BLUE_NAMES.has(name)) return 3;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name) && role !== "accent") return 4;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
+      if (role === "accent") return 6;
+      if (name === "Pewter") return 7;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 8;
+      return 9;
+    case "polo": {
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (WHITE_SWATCH_NAMES.has(name)) return 1;
+      const secondaryAccent = palette?.accents[1] ?? palette?.accents[0];
+      if (secondaryAccent !== undefined && name === secondaryAccent) return 2;
+      if (role === "accent") return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
+      if (SHIRTING_BLUE_NAMES.has(name)) return 6;
+      return 7;
+    }
+    case "hoodie":
+    case "sweatshirt":
+      if (name === "Charcoal") return 0;
+      if (name === "Black") return 1;
+      if (isStatement) return 2;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
+      if (role === "accent") return 4;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 5;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 6;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 7;
+      return 8;
+    case "sweater":
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (role === "accent" && !isStatement) return 1;
+      if (isStatement) return 2;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 3;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 5;
+      return 6;
+    case "quarter-zip":
+    case "cardigan":
+    case "flannel":
+    case "turtleneck":
+      if (name === "Charcoal" || name === "Black") return 0;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
+      if (role === "accent" && !isStatement) return 2;
+      if (isStatement) return 3;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 5;
+      return 6;
+    case "henley":
+    case "knit-top":
+      if (garmentType === "knit-top" && WHITE_SWATCH_NAMES.has(name)) {
+        return 0;
+      }
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
+      if (role === "accent") return 3;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 5;
+      return 6;
+    case "blouse":
+    case "short-sleeve-shirt":
+      if (WHITE_SWATCH_NAMES.has(name)) return 0;
+      if (SHIRTING_BLUE_NAMES.has(name)) return 1;
+      if (garmentType === "short-sleeve-shirt" && role === "accent") return 2;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 3;
+      if (role === "accent") return 4;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 6;
+      return 7;
+    case "day-dress":
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (role === "accent" && !isStatement) return 1;
+      if (isStatement) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      return 5;
+    case "work-dress":
+    case "suit":
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
+      if (role === "accent") return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      return 5;
+    case "formal-dress":
+      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 0;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
+      return 3;
+    case "tie":
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 1;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
+      if (SHIRTING_BLUE_NAMES.has(name)) return 3;
+      return 4;
+    case "scarf":
+      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 0;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 1;
+      if (role === "accent") return 2;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 4;
+      return 5;
+    case "sling":
+    case "crossbody":
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
+      if (LEATHER_TONE_NAMES.has(name)) return 1;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      if (role === "accent") return 5;
+      return 6;
+    case "bag":
+      if (LEATHER_TONE_NAMES.has(name)) return 0;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 1;
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      return 5;
+    case "tote":
+      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
+      if (LEATHER_TONE_NAMES.has(name)) return 1;
+      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
+      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
+      if (LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name)) return 4;
+      if (role === "accent") return 5;
+      return 6;
+    default:
+      return 0;
   }
 }

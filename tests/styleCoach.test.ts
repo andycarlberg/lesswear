@@ -2433,3 +2433,358 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
     }
   });
 });
+
+import {
+  SIBLING_NEAR_DUPLICATE_PENALTY,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
+  WARM_SEASON_DEEP_ACCENT_PENALTY,
+} from "../src/data/garmentCoaching";
+import { GARMENT_ZONE_BY_TYPE } from "../src/data/silhouetteCoachingTables";
+import type { OklchColor } from "../src/lib/color";
+import {
+  createVividTracker,
+  explainSwatchScore,
+  type PlacedRackEntry,
+  type RackLedger,
+  type ScoreSlotOptions,
+  type SwatchScoreContribution,
+  scoreSwatchForSlot,
+} from "../src/lib/seeding";
+import type { Season } from "../src/types/wardrobe";
+
+function buildBreakdownLedger(
+  palette: ColorPalette,
+  placed: readonly PlacedRackEntry[] = [],
+  coreBottomClaims: ReadonlySet<string> = new Set(),
+): RackLedger {
+  const swatchOklchByHex = new Map<string, OklchColor | null>();
+  for (const swatch of palette.swatches) {
+    swatchOklchByHex.set(
+      swatch.hex.trim().toUpperCase(),
+      hexToOklch(swatch.hex),
+    );
+  }
+  return {
+    palette,
+    routine: DEFAULT_STARTER_ROUTINE,
+    track: "menswear",
+    totalClothingCount: 12,
+    hasOvershirtInScope: false,
+    hasNonDeepAccent: true,
+    placed: [...placed],
+    typeColorCounts: new Map(),
+    coreBottomClaims: new Set(coreBottomClaims),
+    vividTracker: createVividTracker(palette),
+    dressTiersByType: new Map(),
+    swatchOklchByHex,
+  };
+}
+
+function makePlacedEntry(
+  paletteId: PaletteId,
+  garmentType: GarmentType,
+  colorName: string,
+  ordinal = 0,
+  season: Season = "Year-Round",
+): PlacedRackEntry {
+  const swatch = getSwatch(paletteId, colorName);
+  return {
+    garmentType,
+    poolId: getGarmentPoolId(garmentType, "menswear"),
+    category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+    zone: GARMENT_ZONE_BY_TYPE[garmentType],
+    season,
+    ordinal,
+    swatchName: swatch.name,
+    colorHex: swatch.hex.trim().toUpperCase(),
+    oklch: hexToOklch(swatch.hex),
+    role: swatch.role,
+  };
+}
+
+function breakdownOptions(swatchIndex = 0): ScoreSlotOptions {
+  return { allowAccents: true, swatchIndex };
+}
+
+describe("swatch score breakdown (#118)", () => {
+  const MATRIX_PALETTES: readonly PaletteId[] = [
+    "light-warm",
+    "light-cool",
+    "crisp-cool",
+  ];
+
+  const MATRIX_SLOTS: readonly CoachSlotRequest[] = [
+    { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+    { garmentType: "chinos", season: "Year-Round", ordinal: 0 },
+    { garmentType: "sweater", season: "Year-Round", ordinal: 0 },
+    { garmentType: "loafers", season: "Year-Round", ordinal: 0 },
+    { garmentType: "belt", season: "Year-Round", ordinal: 0 },
+    { garmentType: "tie", season: "Year-Round", ordinal: 0 },
+  ];
+
+  it("scoreSwatchForSlot is the exact left-fold of explainSwatchScore", () => {
+    const violations: string[] = [];
+    for (const paletteId of MATRIX_PALETTES) {
+      const palette = PALETTES_BY_ID[paletteId];
+      const ledger = buildBreakdownLedger(palette);
+      for (const slot of MATRIX_SLOTS) {
+        for (
+          let swatchIndex = 0;
+          swatchIndex < palette.swatches.length;
+          swatchIndex += 1
+        ) {
+          const swatch = palette.swatches[swatchIndex];
+          if (swatch === undefined) {
+            continue;
+          }
+          const optionsVariants: readonly ScoreSlotOptions[] = [
+            breakdownOptions(swatchIndex),
+            {
+              allowAccents: true,
+              swatchIndex,
+              accentUsagePenalty: 1.5,
+            },
+          ];
+          for (const options of optionsVariants) {
+            const total = scoreSwatchForSlot(ledger, slot, swatch, options);
+            const folded = explainSwatchScore(
+              ledger,
+              slot,
+              swatch,
+              options,
+            ).reduce((sum, contribution) => sum + contribution.delta, 0);
+            if (folded !== total) {
+              violations.push(
+                `${paletteId}|${slot.garmentType}|${swatch.name}|${swatchIndex}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("isolates warm-season-depth for a deep accent on a Warm slot only", () => {
+    const palette = PALETTES_BY_ID["light-warm"];
+    const ledger = buildBreakdownLedger(palette);
+    const burgundy = getSwatch("light-warm", "Burgundy");
+    const burgundyOklch = hexToOklch(burgundy.hex);
+    expect(
+      burgundyOklch !== null &&
+        burgundyOklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
+    ).toBe(true);
+    const options = breakdownOptions();
+
+    const warmEntries = explainSwatchScore(
+      ledger,
+      { garmentType: "crewneck-tee", season: "Warm", ordinal: 0 },
+      burgundy,
+      options,
+    ).filter((contribution) => contribution.rule === "warm-season-depth");
+    expect(warmEntries).toEqual([
+      { rule: "warm-season-depth", delta: -WARM_SEASON_DEEP_ACCENT_PENALTY },
+    ]);
+
+    const yearRoundEntries = explainSwatchScore(
+      ledger,
+      { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+      burgundy,
+      options,
+    ).filter((contribution) => contribution.rule === "warm-season-depth");
+    expect(yearRoundEntries).toEqual([]);
+  });
+
+  it("isolates the sneaker-core-bottom-guard veto base by ordinal", () => {
+    const palette = PALETTES_BY_ID["crisp-cool"];
+    const navy = getSwatch("crisp-cool", "Navy");
+    const ledger = buildBreakdownLedger(palette, [], new Set(["Navy"]));
+    const cleanLedger = buildBreakdownLedger(palette);
+
+    for (const ordinal of [0, 1]) {
+      const slot: CoachSlotRequest = {
+        garmentType: "sneakers",
+        season: "Year-Round",
+        ordinal,
+      };
+      const contributions = explainSwatchScore(
+        ledger,
+        slot,
+        navy,
+        breakdownOptions(),
+      );
+      expect(contributions).toHaveLength(1);
+      const guard = contributions[0];
+      expect(guard?.rule).toBe("sneaker-core-bottom-guard");
+      const shopScore = evaluateShoppability("sneakers", navy, ordinal).score;
+      expect(guard?.delta).toBe(
+        (ordinal >= 1 ? -1000 : -25) +
+          shopScore -
+          0 * 2000 -
+          breakdownOptions().swatchIndex * 0.001,
+      );
+
+      const unclaimed = explainSwatchScore(
+        cleanLedger,
+        slot,
+        navy,
+        breakdownOptions(),
+      );
+      expect(
+        unclaimed.some(
+          (contribution) => contribution.rule === "sneaker-core-bottom-guard",
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("isolates tan-belt-boost on a tan leather-tone light-depth palette only", () => {
+    const beltSlot: CoachSlotRequest = {
+      garmentType: "belt",
+      season: "Year-Round",
+      ordinal: 0,
+    };
+
+    const lightWarm = buildBreakdownLedger(PALETTES_BY_ID["light-warm"]);
+    const boosted = explainSwatchScore(
+      lightWarm,
+      beltSlot,
+      getSwatch("light-warm", "Tan"),
+      breakdownOptions(),
+    ).filter((contribution) => contribution.rule === "tan-belt-boost");
+    expect(boosted).toEqual([{ rule: "tan-belt-boost", delta: 0.3 }]);
+
+    const lightCool = buildBreakdownLedger(PALETTES_BY_ID["light-cool"]);
+    const neutral = explainSwatchScore(
+      lightCool,
+      beltSlot,
+      getSwatch("light-cool", "Dark Brown"),
+      breakdownOptions(),
+    ).filter((contribution) => contribution.rule === "tan-belt-boost");
+    expect(neutral).toEqual([{ rule: "tan-belt-boost", delta: 0 }]);
+  });
+
+  it("emits one sibling-distinctness entry per near-duplicate focal sibling", () => {
+    const slot: CoachSlotRequest = {
+      garmentType: "sweater",
+      season: "Year-Round",
+      ordinal: 2,
+    };
+    const options = breakdownOptions();
+
+    const emptyLedger = buildBreakdownLedger(PALETTES_BY_ID["light-warm"]);
+    expect(
+      explainSwatchScore(
+        emptyLedger,
+        slot,
+        getSwatch("light-warm", "Sage"),
+        options,
+      ).filter((contribution) => contribution.rule === "sibling-distinctness"),
+    ).toEqual([]);
+
+    const nearDuplicateLedger = buildBreakdownLedger(
+      PALETTES_BY_ID["light-warm"],
+      [
+        makePlacedEntry("light-warm", "sweater", "Sage", 0),
+        makePlacedEntry("light-warm", "sweater", "Sage", 1),
+      ],
+    );
+    const siblingEntries: readonly SwatchScoreContribution[] =
+      explainSwatchScore(
+        nearDuplicateLedger,
+        slot,
+        getSwatch("light-warm", "Sage"),
+        options,
+      ).filter((contribution) => contribution.rule === "sibling-distinctness");
+    expect(siblingEntries).toEqual([
+      { rule: "sibling-distinctness", delta: -SIBLING_NEAR_DUPLICATE_PENALTY },
+      { rule: "sibling-distinctness", delta: -SIBLING_NEAR_DUPLICATE_PENALTY },
+    ]);
+  });
+
+  it("isolates accessory-contrast -3.5 for a tie sharing a placed dress-shirt color", () => {
+    const placed = [makePlacedEntry("light-cool", "dress-shirt", "Charcoal")];
+    const ledger = buildBreakdownLedger(PALETTES_BY_ID["light-cool"], placed);
+    const entries = explainSwatchScore(
+      ledger,
+      { garmentType: "tie", season: "Year-Round", ordinal: 0 },
+      getSwatch("light-cool", "Charcoal"),
+      breakdownOptions(),
+    ).filter((contribution) => contribution.rule === "accessory-contrast");
+    expect(entries).toEqual([{ rule: "accessory-contrast", delta: -3.5 }]);
+  });
+
+  it("emits index-tie-break last with the exact tie-break delta", () => {
+    const contributions = explainSwatchScore(
+      buildBreakdownLedger(PALETTES_BY_ID["light-warm"]),
+      { garmentType: "belt", season: "Year-Round", ordinal: 0 },
+      getSwatch("light-warm", "Tan"),
+      breakdownOptions(7),
+    );
+    const last = contributions[contributions.length - 1];
+    expect(last?.rule).toBe("index-tie-break");
+    expect(last?.delta).toBe(-(7 * 0.001));
+  });
+
+  it("returns a single -Infinity slot-infeasible veto entry", () => {
+    const ledger = buildBreakdownLedger(PALETTES_BY_ID["light-warm"]);
+    const burgundy = getSwatch("light-warm", "Burgundy");
+    const options: ScoreSlotOptions = {
+      allowAccents: false,
+      swatchIndex: 0,
+    };
+    const contributions = explainSwatchScore(
+      ledger,
+      { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+      burgundy,
+      options,
+    );
+    expect(contributions).toEqual([
+      { rule: "slot-infeasible", delta: Number.NEGATIVE_INFINITY },
+    ]);
+    expect(
+      scoreSwatchForSlot(
+        ledger,
+        { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+        burgundy,
+        options,
+      ),
+    ).toBe(Number.NEGATIVE_INFINITY);
+  });
+
+  it("returns a single -Infinity tier-forbidden veto entry", () => {
+    const palette = resolvePalette("light-warm", "rich", {
+      vibrancy: "rich",
+      harmony: "balanced",
+    });
+    const ledger = buildBreakdownLedger(palette);
+    const coral = palette.swatches.find((swatch) => swatch.name === "Coral");
+    expect(coral).toBeDefined();
+    if (coral === undefined) {
+      return;
+    }
+    // Issue #89: statement feasibility must pass so the composer's forbidden
+    // tier check is the veto — Coral is clear-chroma (never a vivid statement)
+    // and flannel is not vivid-eligible.
+    expect(coral.isStatement === true).toBe(false);
+    expect(VIVID_ELIGIBLE_GARMENT_TYPES.has("flannel")).toBe(false);
+    const flannelSlot: CoachSlotRequest = {
+      garmentType: "flannel",
+      season: "Year-Round",
+      ordinal: 0,
+    };
+    expect(evaluateShoppability("flannel", coral, 0).tier).toBe("forbidden");
+    const contributions = explainSwatchScore(
+      ledger,
+      flannelSlot,
+      coral,
+      breakdownOptions(),
+    );
+    expect(contributions).toEqual([
+      { rule: "tier-forbidden", delta: Number.NEGATIVE_INFINITY },
+    ]);
+    expect(
+      scoreSwatchForSlot(ledger, flannelSlot, coral, breakdownOptions()),
+    ).toBe(Number.NEGATIVE_INFINITY);
+  });
+});
