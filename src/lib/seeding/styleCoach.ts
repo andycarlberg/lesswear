@@ -1,12 +1,6 @@
 import {
   BRIGHT_POP_CATEGORY_ORDER,
-  DARK_BLUE_ANCHOR_NAMES,
-  DARK_NEUTRAL_FABRIC_NAMES,
   EARTH_GREEN_TWILL_NAMES,
-  FORMAL_SAFE_ACCENT_NAMES,
-  LIGHT_BASE_NEUTRAL_NAMES,
-  LIGHT_MID_TWILL_NEUTRAL_NAMES,
-  LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   MAX_VIVID_ITEMS,
   NAVY_TRIAD_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
@@ -20,20 +14,17 @@ import {
   PASS_5_ALWAYS_ACCENT_TYPES,
   PASS_5_ORDERED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
-  SHIRTING_BLUE_NAMES,
+  type ShoppabilityEvaluation,
   type ShoppabilityTier,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
   VIVID_ELIGIBLE_GARMENT_TYPES,
-  WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
-  WHITE_SWATCH_NAMES,
 } from "@/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
   ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
-  LEATHER_TONE_NAMES,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import {
@@ -686,7 +677,7 @@ function computeSandwichScore(
   return frames > 0 ? (goodSandwiches / frames) * 1.9 : 0;
 }
 
-interface ScoreSlotOptions {
+export interface ScoreSlotOptions {
   readonly allowAccents: boolean;
   readonly forceAccentOnly?: boolean | undefined;
   readonly unusedAccentsOnly?: boolean | undefined;
@@ -858,19 +849,403 @@ function isSwatchFeasibleForSlot(
   return true;
 }
 
-function scoreSwatchForSlot(
+/**
+ * Issue #118: one atomic `score +=` statement of the former monolith per
+ * contribution, emitted by a single shared composer so
+ * `scoreSwatchForSlot` and `explainSwatchScore` can never drift apart.
+ */
+export interface SwatchScoreContribution {
+  readonly rule: string;
+  readonly delta: number;
+}
+
+function scoreShoppabilityAndRepeat(
+  shop: ShoppabilityEvaluation,
+  slot: CoachSlotRequest,
+  effectiveSameCount: number,
+): readonly SwatchScoreContribution[] {
+  return [
+    {
+      rule: "shoppability-and-repeat",
+      delta:
+        shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) -
+        effectiveSameCount * 2000,
+    },
+  ];
+}
+
+function scoreWarmSeasonDepth(
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+  options: ScoreSlotOptions,
+  swatchOklch: OklchColor | null,
+): readonly SwatchScoreContribution[] {
+  if (
+    slot.season === "Warm" &&
+    (swatch.role === "accent" || options.usePass4BTiers === true) &&
+    swatchOklch !== null &&
+    swatchOklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
+  ) {
+    return [
+      { rule: "warm-season-depth", delta: -WARM_SEASON_DEEP_ACCENT_PENALTY },
+    ];
+  }
+  return [];
+}
+
+function scoreSiblingDistinctness(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatchOklch: OklchColor | null,
+): readonly SwatchScoreContribution[] {
+  if (!isFocalSiblingType(slot.garmentType)) {
+    return [];
+  }
+  // Sibling distinctness: two near-identical focal garments (including
+  // interchangeable pool mates like sweater + quarter-zip/cardigan) read as
+  // an accidental repeat. Scoped to focal-vs-focal pairs only — base tees and
+  // lounge bottoms are exempt, and non-focal utility items never penalize
+  // focal pool mates (e.g. long-sleeve-tee vs. henley).
+  const slotPoolId =
+    slot.poolId !== undefined
+      ? slot.poolId
+      : getGarmentPoolId(slot.garmentType, ledger.track);
+  const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
+  const contributions: SwatchScoreContribution[] = [];
+  for (const entry of ledger.placed) {
+    if (
+      isFocalSiblingType(entry.garmentType) &&
+      getFocalSiblingKey(entry.garmentType, entry.poolId) === slotKey &&
+      entry.oklch !== null &&
+      swatchOklch !== null &&
+      oklabDistance(swatchOklch, entry.oklch) <
+        SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
+    ) {
+      contributions.push({
+        rule: "sibling-distinctness",
+        delta: -SIBLING_NEAR_DUPLICATE_PENALTY,
+      });
+    }
+  }
+  return contributions;
+}
+
+function scoreCoWearContrast(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+  swatchHexNormalized: string,
+  swatchOklch: OklchColor | null,
+  isFlagshipOvercoatLead: boolean,
+): readonly SwatchScoreContribution[] {
+  if (isFlagshipOvercoatLead) {
+    return [];
+  }
+  return [
+    {
+      rule: "co-wear-contrast",
+      delta: computeCoWearContrastScore(
+        ledger,
+        slot,
+        swatchHexNormalized,
+        swatch.name,
+        swatchOklch,
+      ),
+    },
+  ];
+}
+
+// Cold mid-layer coat contrast & jacket <-> overshirt diversity
+function scoreOuterLayerDiversity(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  zone: OutfitZone,
+  swatchHexNormalized: string,
+  swatchName: string,
+): readonly SwatchScoreContribution[] {
+  const contributions: SwatchScoreContribution[] = [];
+  if (zone === "knit-mid" || zone === "shirt-jacket") {
+    const coatLeadMatches = ledger.placed.some(
+      (entry) =>
+        entry.garmentType === "coat" &&
+        entry.ordinal === 0 &&
+        isSamePlacedColor(swatchHexNormalized, entry),
+    );
+    if (coatLeadMatches) {
+      contributions.push({ rule: "outer-layer-diversity", delta: -2.6 });
+    }
+  }
+  if (slot.garmentType === "overshirt") {
+    const jacketMatches = ledger.placed.some(
+      (entry) =>
+        entry.garmentType === "jacket" &&
+        isSamePlacedColor(swatchHexNormalized, entry),
+    );
+    if (jacketMatches) {
+      contributions.push({ rule: "outer-layer-diversity", delta: -1.6 });
+    }
+  }
+  if (
+    slot.garmentType === "jacket" &&
+    ledger.hasOvershirtInScope &&
+    EARTH_GREEN_TWILL_NAMES.has(swatchName)
+  ) {
+    contributions.push({ rule: "outer-layer-diversity", delta: -0.45 });
+  }
+  return contributions;
+}
+
+function scoreSandwich(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  zone: OutfitZone,
+  swatchHexNormalized: string,
+  swatchOklch: OklchColor | null,
+): readonly SwatchScoreContribution[] {
+  if (
+    !(zone === "knit-mid" || zone === "shirt-jacket" || zone === "base-top")
+  ) {
+    return [];
+  }
+  return [
+    {
+      rule: "sandwich",
+      delta: computeSandwichScore(
+        ledger,
+        slot,
+        swatchHexNormalized,
+        swatchOklch,
+      ),
+    },
+  ];
+}
+
+// Bottom polarity diversity (non-lounge bottoms)
+function scoreBottomPolarity(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  zone: OutfitZone,
+  swatchOklch: OklchColor | null,
+): readonly SwatchScoreContribution[] {
+  if (
+    !(
+      zone === "bottom" &&
+      !LOUNGE_BOTTOM_TYPES.has(slot.garmentType) &&
+      swatchOklch !== null
+    )
+  ) {
+    return [];
+  }
+  const peerBottoms = ledger.placed.filter(
+    (entry) =>
+      entry.zone === "bottom" &&
+      !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+      seasonsOverlap(slot.season, entry.season),
+  );
+  if (peerBottoms.length === 0) {
+    return [];
+  }
+  const contributions: SwatchScoreContribution[] = [];
+  const hasLightPeer = peerBottoms.some(
+    (entry) => entry.oklch !== null && entry.oklch.L >= 0.5,
+  );
+  if (!hasLightPeer && swatchOklch.L >= 0.5) {
+    contributions.push({ rule: "bottom-polarity", delta: 1.4 });
+  }
+  const hasDarkPeer = peerBottoms.some(
+    (entry) => entry.oklch !== null && entry.oklch.L < 0.48,
+  );
+  if (!hasDarkPeer && swatchOklch.L < 0.48) {
+    contributions.push({ rule: "bottom-polarity", delta: 1.2 });
+  }
+  return contributions;
+}
+
+// Clothing zone & wardrobe concentration budget (home-only lounge bottoms excluded)
+function scoreConcentrationBudget(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  category: Category,
+  zone: OutfitZone,
+  swatchHexNormalized: string,
+  swatchName: string,
+  isFlagshipOvercoatLead: boolean,
+): readonly SwatchScoreContribution[] {
+  if (
+    !(
+      isClothingCategory(category) &&
+      !isFlagshipOvercoatLead &&
+      !LOUNGE_BOTTOM_TYPES.has(slot.garmentType)
+    )
+  ) {
+    return [];
+  }
+  let sameZoneCount = 0;
+  let clothingCountWithColor = 0;
+  let totalPlacedWithColor = 0;
+
+  for (const entry of ledger.placed) {
+    if (
+      LOUNGE_BOTTOM_TYPES.has(entry.garmentType) ||
+      !isSamePlacedColor(swatchHexNormalized, entry)
+    ) {
+      continue;
+    }
+    totalPlacedWithColor += 1;
+    if (entry.zone === zone) {
+      sameZoneCount += 1;
+    }
+    if (isClothingCategory(entry.category)) {
+      clothingCountWithColor += 1;
+    }
+  }
+
+  const share =
+    clothingCountWithColor / Math.max(12, ledger.totalClothingCount);
+  const contributions: SwatchScoreContribution[] = [
+    { rule: "concentration-budget", delta: -(sameZoneCount * 1.65) },
+    {
+      rule: "concentration-budget",
+      delta: -(share >= 0.18
+        ? ((share - 0.15) * 20) ** 1.4
+        : clothingCountWithColor * 0.35),
+    },
+  ];
+  if (
+    totalPlacedWithColor === 0 &&
+    !PURE_LEATHER_BROWN_NAMES.has(swatchName) &&
+    (zone === "base-top" ||
+      zone === "knit-mid" ||
+      zone === "shirt-jacket" ||
+      zone === "one-piece")
+  ) {
+    contributions.push({ rule: "concentration-budget", delta: 1.5 });
+  }
+  return contributions;
+}
+
+// Footwear & formal accessory polish
+function scoreSoftShoeDiversity(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatchHexNormalized: string,
+): readonly SwatchScoreContribution[] {
+  if (!SOFT_SHOE_TYPES.has(slot.garmentType)) {
+    return [];
+  }
+  let siblingSoftUsed = 0;
+  for (const entry of ledger.placed) {
+    if (
+      entry.garmentType !== slot.garmentType &&
+      SOFT_SHOE_TYPES.has(entry.garmentType) &&
+      isSamePlacedColor(swatchHexNormalized, entry)
+    ) {
+      siblingSoftUsed += 1;
+    }
+  }
+  return [{ rule: "soft-shoe-diversity", delta: -(siblingSoftUsed * 0.35) }];
+}
+
+function scoreTanBeltBoost(
+  slot: CoachSlotRequest,
+  palette: ColorPalette,
+  swatchName: string,
+): readonly SwatchScoreContribution[] {
+  return [
+    {
+      rule: "tan-belt-boost",
+      delta: getTanBeltBoost(slot.garmentType, palette, swatchName),
+    },
+  ];
+}
+
+function scoreAccessoryContrast(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatchHexNormalized: string,
+): readonly SwatchScoreContribution[] {
+  const contributions: SwatchScoreContribution[] = [];
+  if (CARRY_AND_EVENING_ACCESSORY_TYPES.has(slot.garmentType)) {
+    let sameAccessoryColorCount = 0;
+    for (const entry of ledger.placed) {
+      if (
+        entry.category === "Accessories" &&
+        isSamePlacedColor(swatchHexNormalized, entry)
+      ) {
+        sameAccessoryColorCount += 1;
+      }
+    }
+    contributions.push({
+      rule: "accessory-contrast",
+      delta: -(sameAccessoryColorCount * 1.8),
+    });
+  }
+  if (FORMAL_ACCESSORY_TYPES.has(slot.garmentType)) {
+    const matchesType = (targetType: GarmentType): boolean =>
+      ledger.placed.some(
+        (entry) =>
+          entry.garmentType === targetType &&
+          isSamePlacedColor(swatchHexNormalized, entry),
+      );
+    if (slot.garmentType === "tie" && matchesType("dress-shirt")) {
+      contributions.push({ rule: "accessory-contrast", delta: -3.5 });
+    } else if (slot.garmentType === "scarf" && matchesType("coat")) {
+      contributions.push({ rule: "accessory-contrast", delta: -2.2 });
+    } else if (
+      matchesType("suit") ||
+      matchesType("dress-shirt") ||
+      matchesType("coat")
+    ) {
+      contributions.push({ rule: "accessory-contrast", delta: -0.8 });
+    }
+  }
+  return contributions;
+}
+
+function scoreAccentUsage(
+  ledger: RackLedger,
+  options: ScoreSlotOptions,
+  swatchHexNormalized: string,
+): readonly SwatchScoreContribution[] {
+  if (
+    !(
+      options.accentUsagePenalty !== undefined && options.accentUsagePenalty > 0
+    )
+  ) {
+    return [];
+  }
+  const accentUsageCount = ledger.placed.filter(
+    (entry) =>
+      !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+      isSamePlacedColor(swatchHexNormalized, entry),
+  ).length;
+  return [
+    {
+      rule: "accent-usage",
+      delta: -(accentUsageCount * options.accentUsagePenalty),
+    },
+  ];
+}
+
+function scoreIndexTieBreak(
+  options: ScoreSlotOptions,
+): readonly SwatchScoreContribution[] {
+  return [{ rule: "index-tie-break", delta: -(options.swatchIndex * 0.001) }];
+}
+
+function composeSwatchScoreRules(
   ledger: RackLedger,
   slot: CoachSlotRequest,
   swatch: ColorSwatch,
   options: ScoreSlotOptions,
-): number {
+): readonly SwatchScoreContribution[] {
   if (!isSwatchFeasibleForSlot(ledger, slot, swatch, options)) {
-    return Number.NEGATIVE_INFINITY;
+    return [{ rule: "slot-infeasible", delta: Number.NEGATIVE_INFINITY }];
   }
 
   const shop = evaluateShoppability(slot.garmentType, swatch, slot.ordinal);
   if (shop.tier === "forbidden") {
-    return Number.NEGATIVE_INFINITY;
+    return [{ rule: "tier-forbidden", delta: Number.NEGATIVE_INFINITY }];
   }
 
   const sameTypeUsed =
@@ -885,247 +1260,84 @@ function scoreSwatchForSlot(
     slot.garmentType === "sneakers" &&
     ledger.coreBottomClaims.has(swatch.name)
   ) {
-    return (
-      (slot.ordinal >= 1 ? -1000 : -25) +
-      shop.score -
-      sameTypeUsed * 2000 -
-      options.swatchIndex * 0.001
-    );
+    return [
+      {
+        rule: "sneaker-core-bottom-guard",
+        delta:
+          (slot.ordinal >= 1 ? -1000 : -25) +
+          shop.score -
+          sameTypeUsed * 2000 -
+          options.swatchIndex * 0.001,
+      },
+    ];
   }
 
   const category = GARMENT_CATEGORY_BY_TYPE[slot.garmentType];
   const zone = GARMENT_ZONE_BY_TYPE[slot.garmentType];
-  const normalizedHex = normalizeHex(swatch.hex);
+  const swatchHexNormalized = normalizeHex(swatch.hex);
   const swatchOklch =
-    ledger.swatchOklchByHex.get(normalizedHex) ?? hexToOklch(swatch.hex);
+    ledger.swatchOklchByHex.get(swatchHexNormalized) ?? hexToOklch(swatch.hex);
   const isFlagshipOvercoatLead =
     FLAGSHIP_OVERCOAT_LEAD_TYPES.has(slot.garmentType) && slot.ordinal === 0;
 
-  let score =
-    shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) - effectiveSameCount * 2000;
-
-  // Warm-season depth: deep accents (OKLab L below the warm threshold — Plum,
-  // Burgundy) read as cold-weather textiles; warm-season garments lean lighter
-  // and airier. Scored across all passes, never a veto — a deep accent must
-  // still place when it is the only accent available. Scoped to Warm slots
-  // only: Year-Round tees legitimately carry deep accents, and Cold slots
-  // want depth.
-  if (
-    slot.season === "Warm" &&
-    (swatch.role === "accent" || options.usePass4BTiers === true) &&
-    swatchOklch !== null &&
-    swatchOklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
-  ) {
-    score -= WARM_SEASON_DEEP_ACCENT_PENALTY;
-  }
-
-  // Sibling distinctness: two near-identical focal garments (including
-  // interchangeable pool mates like sweater + quarter-zip/cardigan) read as
-  // an accidental repeat. Scoped to focal-vs-focal pairs only — base tees and
-  // lounge bottoms are exempt, and non-focal utility items never penalize
-  // focal pool mates (e.g. long-sleeve-tee vs. henley).
-  if (isFocalSiblingType(slot.garmentType)) {
-    const slotPoolId =
-      slot.poolId !== undefined
-        ? slot.poolId
-        : getGarmentPoolId(slot.garmentType, ledger.track);
-    const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
-    for (const entry of ledger.placed) {
-      if (
-        isFocalSiblingType(entry.garmentType) &&
-        getFocalSiblingKey(entry.garmentType, entry.poolId) === slotKey &&
-        entry.oklch !== null &&
-        swatchOklch !== null &&
-        oklabDistance(swatchOklch, entry.oklch) <
-          SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE
-      ) {
-        score -= SIBLING_NEAR_DUPLICATE_PENALTY;
-      }
-    }
-  }
-
-  if (!isFlagshipOvercoatLead) {
-    score += computeCoWearContrastScore(
+  return [
+    ...scoreShoppabilityAndRepeat(shop, slot, effectiveSameCount),
+    ...scoreWarmSeasonDepth(slot, swatch, options, swatchOklch),
+    ...scoreSiblingDistinctness(ledger, slot, swatchOklch),
+    ...scoreCoWearContrast(
       ledger,
       slot,
-      normalizedHex,
-      swatch.name,
+      swatch,
+      swatchHexNormalized,
       swatchOklch,
-    );
-  }
+      isFlagshipOvercoatLead,
+    ),
+    ...scoreOuterLayerDiversity(
+      ledger,
+      slot,
+      zone,
+      swatchHexNormalized,
+      swatch.name,
+    ),
+    ...scoreSandwich(ledger, slot, zone, swatchHexNormalized, swatchOklch),
+    ...scoreBottomPolarity(ledger, slot, zone, swatchOklch),
+    ...scoreConcentrationBudget(
+      ledger,
+      slot,
+      category,
+      zone,
+      swatchHexNormalized,
+      swatch.name,
+      isFlagshipOvercoatLead,
+    ),
+    ...scoreSoftShoeDiversity(ledger, slot, swatchHexNormalized),
+    ...scoreTanBeltBoost(slot, ledger.palette, swatch.name),
+    ...scoreAccessoryContrast(ledger, slot, swatchHexNormalized),
+    ...scoreAccentUsage(ledger, options, swatchHexNormalized),
+    ...scoreIndexTieBreak(options),
+  ];
+}
 
-  // Cold mid-layer coat contrast & jacket <-> overshirt diversity
-  if (zone === "knit-mid" || zone === "shirt-jacket") {
-    const coatLeadMatches = ledger.placed.some(
-      (entry) =>
-        entry.garmentType === "coat" &&
-        entry.ordinal === 0 &&
-        isSamePlacedColor(normalizedHex, entry),
-    );
-    if (coatLeadMatches) {
-      score -= 2.6;
-    }
-  }
-  if (slot.garmentType === "overshirt") {
-    const jacketMatches = ledger.placed.some(
-      (entry) =>
-        entry.garmentType === "jacket" &&
-        isSamePlacedColor(normalizedHex, entry),
-    );
-    if (jacketMatches) {
-      score -= 1.6;
-    }
-  }
-  if (
-    slot.garmentType === "jacket" &&
-    ledger.hasOvershirtInScope &&
-    EARTH_GREEN_TWILL_NAMES.has(swatch.name)
-  ) {
-    score -= 0.45;
-  }
+export function scoreSwatchForSlot(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+  options: ScoreSlotOptions,
+): number {
+  return composeSwatchScoreRules(ledger, slot, swatch, options).reduce(
+    (total, contribution) => total + contribution.delta,
+    0,
+  );
+}
 
-  // Sandwich score
-  if (zone === "knit-mid" || zone === "shirt-jacket" || zone === "base-top") {
-    score += computeSandwichScore(ledger, slot, normalizedHex, swatchOklch);
-  }
-
-  // Bottom polarity diversity (non-lounge bottoms)
-  if (
-    zone === "bottom" &&
-    !LOUNGE_BOTTOM_TYPES.has(slot.garmentType) &&
-    swatchOklch !== null
-  ) {
-    const peerBottoms = ledger.placed.filter(
-      (entry) =>
-        entry.zone === "bottom" &&
-        !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
-        seasonsOverlap(slot.season, entry.season),
-    );
-    if (peerBottoms.length > 0) {
-      const hasLightPeer = peerBottoms.some(
-        (entry) => entry.oklch !== null && entry.oklch.L >= 0.5,
-      );
-      if (!hasLightPeer && swatchOklch.L >= 0.5) {
-        score += 1.4;
-      }
-      const hasDarkPeer = peerBottoms.some(
-        (entry) => entry.oklch !== null && entry.oklch.L < 0.48,
-      );
-      if (!hasDarkPeer && swatchOklch.L < 0.48) {
-        score += 1.2;
-      }
-    }
-  }
-
-  // Clothing zone & wardrobe concentration budget (home-only lounge bottoms excluded)
-  if (
-    isClothingCategory(category) &&
-    !isFlagshipOvercoatLead &&
-    !LOUNGE_BOTTOM_TYPES.has(slot.garmentType)
-  ) {
-    let sameZoneCount = 0;
-    let clothingCountWithColor = 0;
-    let totalPlacedWithColor = 0;
-
-    for (const entry of ledger.placed) {
-      if (
-        LOUNGE_BOTTOM_TYPES.has(entry.garmentType) ||
-        !isSamePlacedColor(normalizedHex, entry)
-      ) {
-        continue;
-      }
-      totalPlacedWithColor += 1;
-      if (entry.zone === zone) {
-        sameZoneCount += 1;
-      }
-      if (isClothingCategory(entry.category)) {
-        clothingCountWithColor += 1;
-      }
-    }
-
-    score -= sameZoneCount * 1.65;
-    const share =
-      clothingCountWithColor / Math.max(12, ledger.totalClothingCount);
-    score -=
-      share >= 0.18
-        ? ((share - 0.15) * 20) ** 1.4
-        : clothingCountWithColor * 0.35;
-
-    if (
-      totalPlacedWithColor === 0 &&
-      !PURE_LEATHER_BROWN_NAMES.has(swatch.name) &&
-      (zone === "base-top" ||
-        zone === "knit-mid" ||
-        zone === "shirt-jacket" ||
-        zone === "one-piece")
-    ) {
-      score += 1.5;
-    }
-  }
-
-  // Footwear & formal accessory polish
-  if (SOFT_SHOE_TYPES.has(slot.garmentType)) {
-    let siblingSoftUsed = 0;
-    for (const entry of ledger.placed) {
-      if (
-        entry.garmentType !== slot.garmentType &&
-        SOFT_SHOE_TYPES.has(entry.garmentType) &&
-        isSamePlacedColor(normalizedHex, entry)
-      ) {
-        siblingSoftUsed += 1;
-      }
-    }
-    score -= siblingSoftUsed * 0.35;
-  }
-
-  score += getTanBeltBoost(slot.garmentType, ledger.palette, swatch.name);
-
-  if (CARRY_AND_EVENING_ACCESSORY_TYPES.has(slot.garmentType)) {
-    let sameAccessoryColorCount = 0;
-    for (const entry of ledger.placed) {
-      if (
-        entry.category === "Accessories" &&
-        isSamePlacedColor(normalizedHex, entry)
-      ) {
-        sameAccessoryColorCount += 1;
-      }
-    }
-    score -= sameAccessoryColorCount * 1.8;
-  }
-
-  if (FORMAL_ACCESSORY_TYPES.has(slot.garmentType)) {
-    const matchesType = (targetType: GarmentType): boolean =>
-      ledger.placed.some(
-        (entry) =>
-          entry.garmentType === targetType &&
-          isSamePlacedColor(normalizedHex, entry),
-      );
-    if (slot.garmentType === "tie" && matchesType("dress-shirt")) {
-      score -= 3.5;
-    } else if (slot.garmentType === "scarf" && matchesType("coat")) {
-      score -= 2.2;
-    } else if (
-      matchesType("suit") ||
-      matchesType("dress-shirt") ||
-      matchesType("coat")
-    ) {
-      score -= 0.8;
-    }
-  }
-
-  if (
-    options.accentUsagePenalty !== undefined &&
-    options.accentUsagePenalty > 0
-  ) {
-    const accentUsageCount = ledger.placed.filter(
-      (entry) =>
-        !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
-        isSamePlacedColor(normalizedHex, entry),
-    ).length;
-    score -= accentUsageCount * options.accentUsagePenalty;
-  }
-
-  return score - options.swatchIndex * 0.001;
+/** Returns the exact contribution list `scoreSwatchForSlot` folds into a total. */
+export function explainSwatchScore(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+  options: ScoreSlotOptions,
+): readonly SwatchScoreContribution[] {
+  return composeSwatchScoreRules(ledger, slot, swatch, options);
 }
 
 function narrowCandidates<T>(
@@ -1348,12 +1560,15 @@ function getLoungeSwatchPool(
   };
   return palette.swatches
     .map((swatch, index) => {
-      const evaluation = evaluateShoppability(garmentType, swatch, 0);
+      // Palette-relative subTier (#117): polo-style secondary-accent ordering
+      // lives in the unified evaluation, threaded through as the 4th arg.
+      const evaluation = evaluateShoppability(garmentType, swatch, 0, palette);
       return {
         swatch,
         index,
         tierRank: tierRank[evaluation.tier],
         score: evaluation.score,
+        subTier: evaluation.subTier,
       };
     })
     .filter(
@@ -1366,8 +1581,7 @@ function getLoungeSwatchPool(
       (a, b) =>
         a.tierRank - b.tierRank ||
         b.score - a.score ||
-        getSecondaryTierBucket(garmentType, a.swatch, palette) -
-          getSecondaryTierBucket(garmentType, b.swatch, palette) ||
+        a.subTier - b.subTier ||
         a.index - b.index,
     )
     .slice(0, 3)
@@ -1751,212 +1965,6 @@ export function allocateWardrobeColors(
   });
 }
 
-function isLightMidNeutral(name: string): boolean {
-  return LIGHT_MID_TWILL_NEUTRAL_NAMES.has(name);
-}
-
-function getSecondaryTierBucket(
-  garmentType: GarmentType,
-  swatch: ColorSwatch,
-  palette: ColorPalette,
-): number {
-  const { name, role } = swatch;
-  const isStatement = swatch.isStatement === true;
-
-  switch (garmentType) {
-    case "jeans":
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (name === "Charcoal" || name === "Black") return 1;
-      if (name === "Chocolate Brown" || name === "Espresso") return 2;
-      if (isLightMidNeutral(name)) return 3;
-      if (WHITE_SWATCH_NAMES.has(name)) return 4;
-      return 5;
-    case "lounge-shorts":
-      // #116: bucket order is intentionally monotonic with shoppability tier
-      // (canonical families 0-3, common woven 4, niche/default 5) so
-      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned.
-      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only and
-      // joins the knit staples at bucket 0.
-      if (
-        LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name) ||
-        WARM_LOUNGE_LIGHT_NEUTRAL_NAMES.has(name)
-      ) {
-        return 0;
-      }
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      return 5;
-    case "joggers":
-      // #116: bucket order is intentionally monotonic with shoppability tier
-      // (canonical families 0-3, common woven 4, niche/default 5) so
-      // getCoachGarmentRotation and getLoungeSwatchPool stay aligned. Knit
-      // must outrank dark-blue AND earth-green: on light-cool four canonical
-      // candidates compete for three pool slots, so knit sits at bucket 1.
-      // `WARM_LOUNGE_LIGHT_NEUTRAL_NAMES` (`Stone`) is lounge-shorts-only, so
-      // joggers defer it to the woven bucket 4 (`isLightMidNeutral`), keeping
-      // the frozen mid-cool Warm joggers recommendation (Olive, per
-      // tests/itemDefaults.test.ts) ahead of it.
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
-      if (LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES.has(name)) return 1;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      return 5;
-    case "leggings":
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
-      if (isLightMidNeutral(name)) return 3;
-      return 4;
-    case "crewneck-tee":
-      if (WHITE_SWATCH_NAMES.has(name)) return 0;
-      if (LIGHT_BASE_NEUTRAL_NAMES.has(name)) return 1;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name) && role !== "accent") return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (SHIRTING_BLUE_NAMES.has(name)) return 4;
-      if (role === "accent" && !isStatement) return 5;
-      if (isStatement) return 6;
-      if (name === "Pewter") return 7;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 8;
-      return 9;
-    case "long-sleeve-tee":
-    case "tank-top":
-      if (WHITE_SWATCH_NAMES.has(name)) return 0;
-      if (LIGHT_BASE_NEUTRAL_NAMES.has(name)) return 1;
-      if (isStatement) return 2;
-      if (SHIRTING_BLUE_NAMES.has(name)) return 3;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name) && role !== "accent") return 4;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
-      if (role === "accent") return 6;
-      if (name === "Pewter") return 7;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 8;
-      return 9;
-    case "polo": {
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (WHITE_SWATCH_NAMES.has(name)) return 1;
-      const secondaryAccent = palette.accents[1] ?? palette.accents[0];
-      if (secondaryAccent !== undefined && name === secondaryAccent) return 2;
-      if (role === "accent") return 3;
-      if (isLightMidNeutral(name)) return 4;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
-      if (SHIRTING_BLUE_NAMES.has(name)) return 6;
-      return 7;
-    }
-    case "hoodie":
-    case "sweatshirt":
-      if (name === "Charcoal") return 0;
-      if (name === "Black") return 1;
-      if (isStatement) return 2;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
-      if (role === "accent") return 4;
-      if (isLightMidNeutral(name)) return 5;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 6;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 7;
-      return 8;
-    case "sweater":
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (role === "accent" && !isStatement) return 1;
-      if (isStatement) return 2;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 3;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
-      if (isLightMidNeutral(name)) return 5;
-      return 6;
-    case "quarter-zip":
-    case "cardigan":
-    case "flannel":
-    case "turtleneck":
-      if (name === "Charcoal" || name === "Black") return 0;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
-      if (role === "accent" && !isStatement) return 2;
-      if (isStatement) return 3;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
-      if (isLightMidNeutral(name)) return 5;
-      return 6;
-    case "henley":
-    case "knit-top":
-      if (garmentType === "knit-top" && WHITE_SWATCH_NAMES.has(name)) {
-        return 0;
-      }
-      if (isLightMidNeutral(name)) return 1;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
-      if (role === "accent") return 3;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 4;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 5;
-      return 6;
-    case "blouse":
-    case "short-sleeve-shirt":
-      if (WHITE_SWATCH_NAMES.has(name)) return 0;
-      if (SHIRTING_BLUE_NAMES.has(name)) return 1;
-      if (garmentType === "short-sleeve-shirt" && role === "accent") return 2;
-      if (isLightMidNeutral(name)) return 3;
-      if (role === "accent") return 4;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 5;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 6;
-      return 7;
-    case "day-dress":
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (role === "accent" && !isStatement) return 1;
-      if (isStatement) return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      return 5;
-    case "work-dress":
-    case "suit":
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 1;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
-      if (role === "accent") return 3;
-      if (isLightMidNeutral(name)) return 4;
-      return 5;
-    case "formal-dress":
-      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 0;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 1;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
-      return 3;
-    case "tie":
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 1;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
-      if (SHIRTING_BLUE_NAMES.has(name)) return 3;
-      return 4;
-    case "scarf":
-      if (FORMAL_SAFE_ACCENT_NAMES.has(name)) return 0;
-      if (isLightMidNeutral(name)) return 1;
-      if (role === "accent") return 2;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 4;
-      return 5;
-    case "sling":
-    case "crossbody":
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 0;
-      if (LEATHER_TONE_NAMES.has(name)) return 1;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 2;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      if (role === "accent") return 5;
-      return 6;
-    case "bag":
-      if (LEATHER_TONE_NAMES.has(name)) return 0;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 1;
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      return 5;
-    case "tote":
-      if (DARK_BLUE_ANCHOR_NAMES.has(name)) return 0;
-      if (LEATHER_TONE_NAMES.has(name)) return 1;
-      if (DARK_NEUTRAL_FABRIC_NAMES.has(name)) return 2;
-      if (EARTH_GREEN_TWILL_NAMES.has(name)) return 3;
-      if (isLightMidNeutral(name)) return 4;
-      if (role === "accent") return 5;
-      return 6;
-    default:
-      return 0;
-  }
-}
-
 function getLeadShoppabilityRank(
   garmentType: GarmentType,
   swatch: ColorSwatch,
@@ -2081,8 +2089,8 @@ export function getCoachGarmentRotation(
         return scoreDelta;
       }
       const tierDelta =
-        getSecondaryTierBucket(garmentType, a, activePalette) -
-        getSecondaryTierBucket(garmentType, b, activePalette);
+        evaluateShoppability(garmentType, a, 0, activePalette).subTier -
+        evaluateShoppability(garmentType, b, 0, activePalette).subTier;
       if (tierDelta !== 0) {
         return tierDelta;
       }
@@ -2107,8 +2115,8 @@ export function getCoachGarmentRotation(
     }
 
     const tierDelta =
-      getSecondaryTierBucket(garmentType, a, activePalette) -
-      getSecondaryTierBucket(garmentType, b, activePalette);
+      evaluateShoppability(garmentType, a, 0, activePalette).subTier -
+      evaluateShoppability(garmentType, b, 0, activePalette).subTier;
     if (tierDelta !== 0) {
       return tierDelta;
     }

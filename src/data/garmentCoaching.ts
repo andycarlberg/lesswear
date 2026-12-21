@@ -181,6 +181,14 @@ export type ShoppabilityTier = "forbidden" | "niche" | "common" | "canonical";
 export interface ShoppabilityEvaluation {
   readonly tier: ShoppabilityTier;
   readonly score: number;
+  /**
+   * Ordinal-independent per-garment color-family priority rank (integer, lower
+   * = higher priority) consumed as the tie-break by getCoachGarmentRotation
+   * and getLoungeSwatchPool sorts. Computed once in
+   * src/lib/seeding/shoppability.ts (issue #117): this replaces the former
+   * duplicate getSecondaryTierBucket switch in styleCoach.ts.
+   */
+  readonly subTier: number;
 }
 
 /** Retail hue families for accent-role swatches, grouped by how stores stock them. */

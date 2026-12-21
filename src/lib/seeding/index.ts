@@ -70,6 +70,7 @@ export {
   allocateWardrobeColors,
   type CoachSlotRequest,
   createVividTracker,
+  explainSwatchScore,
   type GetCoachGarmentRotationParams,
   getCoachGarmentRotation,
   isStatementAllowed,
@@ -79,5 +80,8 @@ export {
   planCoachNeedColors,
   type RackLedger,
   resolveStatementCanonicalName,
+  type ScoreSlotOptions,
+  type SwatchScoreContribution,
+  scoreSwatchForSlot,
   type VividTracker,
 } from "./styleCoach";
