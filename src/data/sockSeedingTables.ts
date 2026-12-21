@@ -10,9 +10,14 @@ import type { LeatherTone, SockGarmentType } from "../types/wardrobe";
  * One pair = one wear between washes, so sock targets scale from the tiers'
  * COVERAGE_DAYS_BY_TIER days plus a one-pair buffer. Targets are starting
  * points the user adjusts to their own laundry cadence (issue #109
- * philosophy).
+ * philosophy). Issue #125 splits the everyday demand across the two
+ * bottom-adjacent stacks: casual-dress sizes from everyday + smart-casual,
+ * crew sizes from everyday + cold-weather lounge.
  */
-export const SOCK_CREW_DAYS_SHARE = 0.75;
+export const DRESS_SOCK_DAYS_SHARE = 0.75;
+export const CASUAL_DRESS_SMART_DAYS_SHARE = 0.75;
+export const CASUAL_DRESS_EVERYDAY_DAYS_SHARE = 0.5;
+export const CREW_EVERYDAY_DAYS_SHARE = 0.5;
 export const NO_SHOW_DAYS_SHARE = 0.5;
 export const SOCK_TARGET_BUFFER = 1;
 export const MAX_SOCK_GROUP_TARGET = 10;
@@ -38,28 +43,31 @@ export const BOOT_CREW_TARGET_BY_CLIMATE = {
  */
 export const SOCK_COLOR_PREFERENCE_BY_TYPE = {
   "dress-socks": ["Charcoal", "Navy", "Black"],
-  "crew-socks": ["Charcoal", "Navy", "Light Gray"],
+  "casual-dress-socks": ["Charcoal", "Navy", "Light Gray"],
   "no-show-socks": ["Soft White", "Light Gray", "Off-White", "Crisp White"],
   "boot-socks": ["Charcoal", "Pewter", "Navy"],
-  // Lounge color is flexible in reality (cozy heather grays lead); the
+  // Crew color is flexible in reality (cozy heather grays lead); the
   // swatch exists for rendering, matching the no-show approach.
-  "lounge-socks": ["Light Gray", "Pewter", "Charcoal"],
+  "crew-socks": ["Light Gray", "Pewter", "Charcoal"],
 } as const satisfies Readonly<Record<SockGarmentType, readonly string[]>>;
 
 /**
  * Seeded shopping guidance per sock group. `{color}` is replaced with the
  * resolved swatch NAME (never a hex) by the logic layer in sockItems.ts.
+ * Issue #125's thin-weave/footwear distinction: casual-dress pairs with
+ * casual trousers and leather casual shoes; crew is cushioned housewear
+ * for joggers/slippers and lifestyle sneakers, color flexible (no {color}).
  */
 export const SOCK_NOTE_BY_TYPE = {
-  "crew-socks":
-    "Solid or subtle pattern (dots, stripes, marl) anchored in {color} works well here.",
   "dress-socks":
-    "Stick to solid {color} (or tonal micro-texture) matching trousers or shoes.",
+    "Fine-gauge over-the-calf or mid-calf; stick to solid {color} (or tonal micro-texture) matching trousers or shoes.",
+  "casual-dress-socks":
+    "Thin-weave, fine-gauge flat-knit combed cotton or lightweight merino; solid or subtle pattern (dots, stripes, marl) anchored in {color}. Pairs with jeans, chinos, or casual trousers and loafers, derbies, chukkas, or minimalist leather sneakers.",
   "no-show-socks":
     "Color is flexible (neutral black, white, gray, or skin-tone). Use ultra-low liners with silicone grips for loafers/flats, or low-cut/tab-back no-show for sneakers.",
   "boot-socks": "Mid- or heavy-weight wool; ensure height clears boot collar.",
-  "lounge-socks":
-    "Soft, cushioned, or mid-weight wool/terry socks for indoor wear with joggers or slippers; color is flexible.",
+  "crew-socks":
+    "Soft, cushioned, or ribbed cotton/merino for indoor loungewear with joggers or slippers and casual everyday jeans with lifestyle or athletic sneakers; color is flexible.",
 } as const satisfies Readonly<Record<SockGarmentType, string>>;
 
 /**
@@ -130,24 +138,25 @@ export const SOCK_FALLBACK_COLOR_BY_LEATHER_TONE = {
 } as const satisfies Readonly<Record<LeatherTone, string>>;
 
 /**
- * Per-type color-group caps: crew drawers legitimately hold three neutral
- * stacks (e.g. Charcoal, Slate Blue, Taupe), while dress drawers stay at two
- * and no-show/boot/lounge remain single stacks.
+ * Per-type color-group caps: casual-dress drawers legitimately hold three
+ * neutral stacks (e.g. Charcoal, Slate Blue, Taupe), while dress drawers
+ * stay at two and crew/no-show/boot remain single stacks.
  */
 export const SOCK_MAX_GROUPS_BY_TYPE = {
   "dress-socks": 2,
-  "crew-socks": 3,
+  "casual-dress-socks": 3,
+  "crew-socks": 1,
   "no-show-socks": 1,
   "boot-socks": 1,
-  "lounge-socks": 1,
 } as const satisfies Readonly<Record<SockGarmentType, number>>;
 
 /**
- * Lounge-sock demand share: one pair per wear between washes (lounge socks
- * are worn once around the house before laundering), so lounge days map
- * 1:1 to pairs — same one-per-wear philosophy as the other sock formulas.
+ * Crew-sock demand share: one pair per wear between washes (crew socks are
+ * worn once around the house before laundering), so cold-weather lounge
+ * days map 1:1 to pairs — same one-per-wear philosophy as the other sock
+ * formulas.
  */
-export const LOUNGE_SOCK_DAYS_SHARE = 1;
+export const CREW_LOUNGE_DAYS_SHARE = 1;
 
 /**
  * The 2-pair floor applies only when the total demand can give EVERY

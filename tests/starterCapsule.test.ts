@@ -578,18 +578,19 @@ describe("schedule-driven starter sizing", () => {
             );
             expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
             expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
-            // No-show and lounge colors are flexible, so their titles
-            // stay bare (issue #109) while every other item leads its
-            // title with the color name.
+            // No-show and crew colors are flexible, so their titles
+            // stay bare (issue #109; crew joined the bare-title list in
+            // issue #125) while every other item leads its title with
+            // the color name.
             if (
               item.garmentType !== "no-show-socks" &&
-              item.garmentType !== "lounge-socks"
+              item.garmentType !== "crew-socks"
             ) {
               expect(item.title).toContain(item.colorName);
             } else if (item.garmentType === "no-show-socks") {
               expect(item.title).toBe("No-Show Socks");
             } else {
-              expect(item.title).toBe("Lounge Socks");
+              expect(item.title).toBe("Crew Socks");
             }
             expect(item.notes.trim().length).toBeGreaterThan(0);
           }
@@ -4400,24 +4401,25 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       ocbd: 2,
       polo: 1,
       blazer: 1,
-      // Issue #109: the business-casual bump also mints the dedicated
+      // Issue #109/#125: the business-casual bump also mints the dedicated
       // dress-socks group in the sock pass (one group, not pairs). The
       // planner receives the SURVIVING items plus this sync's additions
       // (post-sync wardrobe), so the new chinos/trousers participate in
       // band planning — but the dress band is trousers-only, and the
       // surviving trousers' qualifying shades already determine the
-      // group count: exactly one dress group mints while crew groups see
-      // no delta at all (pinned as observed).
+      // group count: exactly one dress group mints while casual-dress
+      // groups see no delta at all (pinned as observed).
       "dress-socks": 1,
     });
-    // The sock pass's only delta is that one dress addition: no crew adds
-    // ride along and no crew breakdown entry exists at all.
+    // The sock pass's only delta is that one dress addition: no
+    // casual-dress adds ride along and no casual-dress breakdown entry
+    // exists at all.
     expect(
-      plan.toAdd.filter((item) => item.garmentType === "crew-socks"),
+      plan.toAdd.filter((item) => item.garmentType === "casual-dress-socks"),
     ).toEqual([]);
     expect(
       plan.silhouetteBreakdown.some(
-        (entry) => entry.garmentType === "crew-socks",
+        (entry) => entry.garmentType === "casual-dress-socks",
       ),
     ).toBe(false);
 
@@ -4507,22 +4509,23 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       overshirt: 1,
       blazer: 1,
       belt: 1,
-      // Issue #109: LEAN_ROUTINE has no business-casual or formal coverage,
-      // so dress-sock DEMAND is zero and planSockGroups skips the type
-      // entirely (the leatherTone/static fallback never runs — color
-      // selection happens only for demanded types). The seeded Charcoal
-      // dress group (the band's only group after the trousers-only
-      // narrowing) is unmatched and trims. Crew: LEAN has no everyday or
-      // smart-casual coverage either, so crew demand is zero and ALL THREE
-      // seeded crew color groups trim (the type-only activation no longer
-      // counts lounge days). Boot: the lean wardrobe keeps no boots (the
-      // seeded Need boots trim with the clothing), so the boots-presence
-      // gate yields zero demand and the boot group trims. No-show retains
-      // its group (warm lounge days count toward its demand) and lounge
-      // retains its group (cold lounge days seed the Lounge Socks stack)
-      // — both retarget instead of trimming.
+      // Issue #109/#125: LEAN_ROUTINE has no business-casual or formal
+      // coverage, so dress-sock DEMAND is zero and planSockGroups skips
+      // the type entirely (the leatherTone/static fallback never runs —
+      // color selection happens only for demanded types). The seeded
+      // Charcoal dress group (the band's only group after the
+      // trousers-only narrowing) is unmatched and trims. Casual-dress:
+      // LEAN has no everyday or smart-casual coverage either, so
+      // casual-dress demand is zero and ALL THREE seeded casual-dress
+      // color groups trim. Crew: LEAN's cold lounge days keep the
+      // cushioned crew stack's demand alive, so the seeded crew group
+      // RETARGETS instead of trimming. Boot: the lean wardrobe keeps no
+      // boots (the seeded Need boots trim with the clothing), so the
+      // boots-presence gate yields zero demand and the boot group trims.
+      // No-show retains its group (warm lounge days count toward its
+      // demand) — it retargets instead of trimming.
       "dress-socks": 1,
-      "crew-socks": 3,
+      "casual-dress-socks": 3,
       "boot-socks": 1,
     });
 
@@ -4584,14 +4587,15 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
 
     expect(plan.toAdd).toHaveLength(0);
     expect(plan.toRemoveIds).toHaveLength(0);
-    // Issue #109: of the seven seeded sock color groups left over from the
-    // heavier routine, the dress group and all THREE crew color groups are
-    // protected surplus (zero lean demand — crew no longer counts lounge
-    // days). The boot group MATCHES (the boots-presence gate reads the
-    // post-sync wardrobe, whose Owned boots survive, so the wool group
-    // re-attaches instead of stranding as surplus); no-show and lounge
-    // retain their groups (their lounge-day demand stays) — 24 silhouettes
-    // + 4 sock groups = 28.
+    // Issue #109/#125: of the seven seeded sock color groups left over from
+    // the heavier routine, the dress group and all THREE casual-dress
+    // color groups are protected surplus (zero lean demand — casual-dress
+    // sizes from everyday + smart only). The cushioned crew group and the
+    // no-show group MATCH (LEAN's lounge days keep their demand alive, so
+    // they re-attach instead of stranding as surplus); the boot group
+    // MATCHES (the boots-presence gate reads the post-sync wardrobe, whose
+    // Owned boots survive, so the wool group re-attaches instead of
+    // stranding as surplus) — 24 silhouettes + 4 sock groups = 28.
     expect(plan.protectedSurplusCount).toBe(28);
 
     for (const entry of plan.silhouetteBreakdown) {

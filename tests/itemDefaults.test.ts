@@ -80,12 +80,13 @@ describe("getDefaultSeasonForGarment", () => {
     expect(getDefaultSeasonForGarment("turtleneck", "menswear")).toBe("Cold");
   });
 
-  it("pins Year-Round as the smart default season for the four sock groups on every track (#109)", () => {
+  it("pins Year-Round as the smart default season for the five sock groups on every track (#109/#125)", () => {
     // Sock groups are deliberately template-free: their default season is
-    // Year-Round regardless of track (boot/no-show seasonality is decided
-    // by the seeding routines, not the item-defaults fallback).
+    // Year-Round regardless of track (boot/no-show/crew seasonality is
+    // decided by the seeding routines, not the item-defaults fallback).
     for (const sockType of [
       "dress-socks",
+      "casual-dress-socks",
       "crew-socks",
       "no-show-socks",
       "boot-socks",

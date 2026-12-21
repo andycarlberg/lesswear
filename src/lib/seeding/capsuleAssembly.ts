@@ -656,12 +656,12 @@ export function planRoutineSync(
   }
   const matchedSockIds = new Set<string>();
   /**
-   * Matching per sock family: no-show/boot colors are flexible placeholders
-   * (the swatch exists for rendering), so they match by TYPE alone — an
-   * Owned no-show group re-attaches even when the palette's liner shade
-   * changed. Trouser-driven groups match on the actual SHADE (normalized
-   * hex): a renamed group re-attaches through its color, while a
-   * different-shade bottom correctly mints its own group instead of
+   * Matching per sock family: no-show/boot/crew colors are flexible
+   * placeholders (the swatch exists for rendering), so they match by TYPE
+   * alone — an Owned no-show group re-attaches even when the palette's
+   * liner shade changed. Trouser-driven groups match on the actual SHADE
+   * (normalized hex): a renamed group re-attaches through its color, while
+   * a different-shade bottom correctly mints its own group instead of
    * silently keeping the old shade.
    */
   const matchesPlannedGroup = (item: WardrobeItem, group: PlannedSockGroup) => {
@@ -671,7 +671,7 @@ export function planRoutineSync(
     if (
       item.garmentType === "no-show-socks" ||
       item.garmentType === "boot-socks" ||
-      item.garmentType === "lounge-socks"
+      item.garmentType === "crew-socks"
     ) {
       return !matchedSockIds.has(item.id);
     }

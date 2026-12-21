@@ -13,10 +13,10 @@ import type {
  */
 export type SocksGarmentType =
   | "dress-socks"
+  | "casual-dress-socks"
   | "crew-socks"
   | "boot-socks"
-  | "no-show-socks"
-  | "lounge-socks";
+  | "no-show-socks";
 
 function getOutlineProps({
   stroke,
@@ -63,12 +63,19 @@ function createSockGeometry(
   };
 }
 
-/** Over-the-calf dress sock: tallest, sleekest shaft at a relaxed obtuse ankle angle. */
+/**
+ * Fine-gauge over-the-calf dress sock: tallest, sleekest shaft at a
+ * relaxed obtuse ankle angle.
+ */
 const DRESS_SOCKS_SILHOUETTE =
   "M 26.6 23.3 Q 26 20.7 28.6 20.2 L 44.8 17.1 Q 47.4 16.6 47.9 19.2 L 56.3 67.7 C 58.1 76.8 62 75.6 69.1 77.8 L 83.9 82.3 C 91.7 84.7 95.3 90.6 92.7 95.9 C 91.9 101.6 85.7 104.5 77.9 102.2 L 45.1 92.2 C 42.6 91.4 38.4 90.1 37.4 81.6 C 38.5 85.7 37.7 87.6 37.1 72.4 Z";
 
-/** Standard all-season crew sock: mid-calf height with classic ribbed cuff. */
-const CREW_SOCKS_SILHOUETTE =
+/**
+ * Mid-calf casual dress sock (issue #125 rename): the slim, classic
+ * ribbed-cuff shaft that reads as the thin-weave, trouser-matched stack
+ * at 64px card size.
+ */
+const CASUAL_DRESS_SOCKS_SILHOUETTE =
   "M 23.5 27.3 Q 23.1 24.4 25.9 23.9 L 47.3 20.1 Q 50.2 19.6 50.7 22.6 L 55.8 58.3 C 57.6 68.4 62.5 67.7 70.1 70 L 86.1 75 C 94.8 77.6 98.5 84.5 95.5 91 C 94.4 98.2 87.4 101.8 78.6 99.1 L 41.3 87.6 C 38.6 86.8 33.2 85.1 32 75 C 33 79.4 31.4 80.6 31.1 63.8 Z";
 
 /** Mid-heavy wool boot sock: chunkier shaft with thick double-banded wool cuff. */
@@ -80,11 +87,11 @@ const NO_SHOW_SOCKS_SILHOUETTE =
   "M 29.6 39.4 C 30.7 35.2 34.4 33.9 38.3 36 C 45.1 39.9 46.7 51.5 62.4 55.3 C 76 58.8 85.8 55.7 93.7 64.3 C 99 70.1 99.4 76.9 95 81.3 C 90.5 85.7 81.7 85.7 72.1 83.5 L 35.5 74.3 C 25 71.7 20.2 63.8 22.6 54.4 C 24.1 48.1 27.6 43.3 29.6 39.4 Z";
 
 /**
- * Relaxed lounge sock: a shorter, chunkier crew with a clean shaft,
- * soft double-band cuff, and vertical calf ribs so it reads as cozy
- * housewear at 64px card size.
+ * Cushioned crew sock (issue #125 rename): a shorter, chunkier shaft
+ * with a clean body, soft double-band cuff, and vertical calf ribs so
+ * it reads as cozy everyday housewear at 64px card size.
  */
-const LOUNGE_SOCKS_SILHOUETTE =
+const CREW_SOCKS_SILHOUETTE =
   "M 23.2 33.4 Q 22.6 30.4 25.6 29.8 L 49.2 25.6 Q 52.2 25.1 52.8 28.1 L 57.6 58.6 C 59.4 67.6 64 67.4 71.2 69.8 L 86.8 74.8 C 95.2 77.5 98.4 84.4 95.3 90.9 C 93.8 97.6 86.8 101.2 78.2 98.5 L 41.8 87.2 C 38.8 86.3 33.4 84.6 32.2 74.8 C 33.2 79 31.6 79.8 31.2 64.2 Z";
 
 export const SOCKS_GEOMETRY: Record<SocksGarmentType, GarmentGeometry> = {
@@ -107,8 +114,8 @@ export const SOCKS_GEOMETRY: Record<SocksGarmentType, GarmentGeometry> = {
       );
     },
   ),
-  "crew-socks": createSockGeometry(
-    CREW_SOCKS_SILHOUETTE,
+  "casual-dress-socks": createSockGeometry(
+    CASUAL_DRESS_SOCKS_SILHOUETTE,
     (props: GarmentDetailProps) => {
       const detail = getDetailProps(props);
       return (
@@ -119,6 +126,26 @@ export const SOCKS_GEOMETRY: Record<SocksGarmentType, GarmentGeometry> = {
           <path d="M 43.7 24 L 44.8 29.9" {...detail} />
           <path d="M 32.4 66.5 Q 59.2 78.2 50.3 89.8" {...detail} />
           <path d="M 82.7 74.5 Q 73 84.2 75.5 97.5" {...detail} />
+        </>
+      );
+    },
+  ),
+  "crew-socks": createSockGeometry(
+    CREW_SOCKS_SILHOUETTE,
+    (props: GarmentDetailProps) => {
+      const detail = getDetailProps(props);
+      return (
+        <>
+          {/* Soft double-band cuff */}
+          <path d="M 24.8 39.2 L 53.6 34.2" {...detail} />
+          <path d="M 26.2 45.4 L 54.6 40.4" {...detail} />
+          {/* Three evenly spaced vertical calf ribs parallel to the shaft */}
+          <path d="M 33.4 48.2 L 36.1 65.2" {...detail} />
+          <path d="M 40.4 47.0 L 43.1 64.0" {...detail} />
+          <path d="M 47.4 45.8 L 50.1 62.8" {...detail} />
+          {/* Heel and toe caps anchored inside the silhouette */}
+          <path d="M 32.6 67.2 Q 58.6 78.4 49.8 89.6" {...detail} />
+          <path d="M 83.2 74.1 Q 73.6 83.8 76 97.2" {...detail} />
         </>
       );
     },
@@ -161,26 +188,6 @@ export const SOCKS_GEOMETRY: Record<SocksGarmentType, GarmentGeometry> = {
             {...detail}
           />
           <path d="M 80.8 63.2 C 77.6 68.3 75.7 76.3 77.9 84" {...detail} />
-        </>
-      );
-    },
-  ),
-  "lounge-socks": createSockGeometry(
-    LOUNGE_SOCKS_SILHOUETTE,
-    (props: GarmentDetailProps) => {
-      const detail = getDetailProps(props);
-      return (
-        <>
-          {/* Soft double-band cuff */}
-          <path d="M 24.8 39.2 L 53.6 34.2" {...detail} />
-          <path d="M 26.2 45.4 L 54.6 40.4" {...detail} />
-          {/* Three evenly spaced vertical calf ribs parallel to the shaft */}
-          <path d="M 33.4 48.2 L 36.1 65.2" {...detail} />
-          <path d="M 40.4 47.0 L 43.1 64.0" {...detail} />
-          <path d="M 47.4 45.8 L 50.1 62.8" {...detail} />
-          {/* Heel and toe caps anchored inside the silhouette */}
-          <path d="M 32.6 67.2 Q 58.6 78.4 49.8 89.6" {...detail} />
-          <path d="M 83.2 74.1 Q 73.6 83.8 76 97.2" {...detail} />
         </>
       );
     },

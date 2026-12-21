@@ -1,0 +1,73 @@
+{
+  "schemaVersion": 8,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v9-sock-crew",
+      "title": "Charcoal Crew Socks",
+      "category": "Accessories",
+      "garmentType": "crew-socks",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Thin merino crew socks matched to trousers",
+      "ownedCount": 0,
+      "targetCount": 5,
+      "targetEdited": false
+    },
+    {
+      "id": "v9-sock-lounge",
+      "title": "Light Gray Lounge Socks",
+      "category": "Accessories",
+      "garmentType": "lounge-socks",
+      "colorName": "Light Gray",
+      "colorHex": "#9FA6AD",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": "Cozy cushioned house socks",
+      "ownedCount": 4,
+      "targetCount": 4
+    },
+    {
+      "id": "v9-sock-no-show",
+      "title": "Soft White No-Show Socks",
+      "category": "Accessories",
+      "garmentType": "no-show-socks",
+      "colorName": "Soft White",
+      "colorHex": "#EFEDE8",
+      "season": "Warm",
+      "status": "Need",
+      "notes": "Liner pairs for sneakers",
+      "ownedCount": 1,
+      "targetCount": 3
+    },
+    {
+      "id": "v9-sock-belt",
+      "title": "Chocolate Brown Belt",
+      "category": "Accessories",
+      "garmentType": "belt",
+      "colorName": "Chocolate Brown",
+      "colorHex": "#483226",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": ""
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "legacySockNotes": "Charcoal/navy merino crew",
+    "customRules": "",
+    "starterRoutine": {
+      "coverage": {
+        "lounge": "1-2-days",
+        "everyday": "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        "formal": "never"
+      },
+      "climate": "four-season"
+    }
+  }
+}

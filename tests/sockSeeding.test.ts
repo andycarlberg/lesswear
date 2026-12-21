@@ -97,10 +97,10 @@ describe("computeSockDemand", () => {
   it("returns zero demand for an all-never routine", () => {
     expect(computeSockDemand(routineWith({}, "four-season"))).toEqual({
       "dress-socks": 0,
+      "casual-dress-socks": 0,
       "crew-socks": 0,
       "no-show-socks": 0,
       "boot-socks": 0,
-      "lounge-socks": 0,
     });
   });
 
@@ -115,20 +115,19 @@ describe("computeSockDemand", () => {
     );
     expect(computeSockDemand(routine)).toEqual({
       "dress-socks": 0,
-      // ceil((9 + 2) * 0.75) + 1 buffer = 10 — the order text's inline "= 9"
-      // drops the +1 buffer that its own formula (and its mostly-cold and
-      // no-show evaluations) apply; the formula text is normative here.
-      "crew-socks": 10,
+      // ceil(9 * 0.5 + 2 * 0.75) + 1 buffer = 7 — the thin stack splits the
+      // everyday demand with crew (issue #125 rebalance).
+      "casual-dress-socks": 7,
+      // Warm climate drops the lounge term: ceil(9 * 0.5) + 1 = 6.
+      "crew-socks": 6,
       // Warm lounge joins the no-show days: (9 + 2 + 1) * 0.5 = 6 -> +1 = 7.
       "no-show-socks": 7,
       "boot-socks": 0,
-      // Warm climates seed no lounge stack (warm lounge = no-show/barefoot).
-      "lounge-socks": 0,
     });
     expect(COVERAGE_DAYS_BY_TIER["7-10-days"]).toBe(9);
   });
 
-  it("pins the casual-heavy mostly-cold persona (lounge seeds its own stack, not crew)", () => {
+  it("pins the casual-heavy mostly-cold persona (cold lounge seeds the cushioned crew stack)", () => {
     const routine = routineWith(
       {
         lounge: "rarely",
@@ -139,12 +138,12 @@ describe("computeSockDemand", () => {
     );
     expect(computeSockDemand(routine)).toEqual({
       "dress-socks": 0,
-      "crew-socks": 10,
+      "casual-dress-socks": 7,
+      // Cold lounge days join everyday at their own shares:
+      // ceil(9 * 0.5 + 1 * 1) + 1 = 7.
+      "crew-socks": 7,
       "no-show-socks": 0,
       "boot-socks": 4,
-      // Lounge days no longer inflate crew: the soft stack seeds 1:1 with
-      // lounge days (rarely = 1 day) plus the one-pair buffer.
-      "lounge-socks": 2,
     });
   });
 
@@ -152,10 +151,10 @@ describe("computeSockDemand", () => {
     const routine = routineWith({ everyday: "3-5-days" }, "four-season");
     expect(computeSockDemand(routine)).toEqual({
       "dress-socks": 0,
-      "crew-socks": 5,
+      "casual-dress-socks": 4,
+      "crew-socks": 4,
       "no-show-socks": 4,
       "boot-socks": 3,
-      "lounge-socks": 0,
     });
   });
 
@@ -169,10 +168,10 @@ describe("computeSockDemand", () => {
     );
     expect(computeSockDemand(routine)).toEqual({
       "dress-socks": 10,
+      "casual-dress-socks": 0,
       "crew-socks": 0,
       "no-show-socks": 0,
       "boot-socks": 3,
-      "lounge-socks": 0,
     });
   });
 
@@ -238,16 +237,20 @@ describe("computeSockDemand", () => {
     const violations: string[] = [];
     const tierSweeps = [
       { tier: "everyday", sockType: "crew-socks" },
+      { tier: "everyday", sockType: "casual-dress-socks" },
+      { tier: "smart-casual", sockType: "casual-dress-socks" },
       { tier: "formal", sockType: "dress-socks" },
     ] as const;
     for (const climate of CLIMATES) {
       for (const { tier, sockType } of tierSweeps) {
         let previous = -1;
         for (const step of TIER_COVERAGES) {
-          const coverage: Partial<RoutineCoverage> =
-            tier === "everyday" ? { everyday: step } : { formal: step };
+          const coverage: Partial<RoutineCoverage> = { [tier]: step };
           if (tier === "everyday") {
-            // Keep the crew gate open across the sweep via an active lounge tier.
+            // Scoped to the everyday rows: the active lounge tier keeps
+            // crew's cold-lounge term in the sweep (at everyday "never" the
+            // cold climates still seed 2 pairs via lounge alone), and it
+            // never enters the casual-dress formula at all.
             coverage.lounge = "rarely";
           }
           const target = computeSockDemand(routineWith(coverage, climate))[
@@ -271,7 +274,9 @@ describe("resolveSockColor", () => {
 
   it("resolves the preferred lead in preference order", () => {
     expect(resolveSockColor("dress-socks", palette).name).toBe("Charcoal");
-    expect(resolveSockColor("crew-socks", palette).name).toBe("Charcoal");
+    expect(resolveSockColor("casual-dress-socks", palette).name).toBe(
+      "Charcoal",
+    );
     expect(resolveSockColor("boot-socks", palette).name).toBe("Charcoal");
   });
 
@@ -416,8 +421,9 @@ describe("planSockGroups", () => {
     // Standing refutation pin (issue #109 reviewer question, asked twice):
     // selection is capped at the PAIR TOTAL as well as the per-type cap, so
     // a thin pair total can never split into a 0-pair group. Dress (cap 2)
-    // splits its minimum demand 1/1; crew (cap 3, three qualifying bottoms)
-    // drops its third color at a 2-pair total instead of minting 1/1/0.
+    // splits its minimum demand 1/1; casual-dress (cap 3, three qualifying
+    // bottoms) drops its third color at a 2-pair total instead of minting
+    // 1/1/0.
     const routine = routineWith({ formal: "rarely" }, "four-season");
     expect(computeSockDemand(routine)["dress-socks"]).toBe(2);
     const groups = planSockGroups({
@@ -434,22 +440,25 @@ describe("planSockGroups", () => {
     );
     expect(groups.map((group) => group.targetCount)).toEqual([1, 1]);
 
-    const thinCrewRoutine = routineWith({ everyday: "rarely" }, "four-season");
-    expect(computeSockDemand(thinCrewRoutine)["crew-socks"]).toBe(2);
-    const crewGroups = planSockGroups({
-      routine: thinCrewRoutine,
+    const thinCasualRoutine = routineWith(
+      { everyday: "rarely" },
+      "four-season",
+    );
+    expect(computeSockDemand(thinCasualRoutine)["casual-dress-socks"]).toBe(2);
+    const casualGroups = planSockGroups({
+      routine: thinCasualRoutine,
       items: [
         bottomItem("jeans", "Slate Blue"),
         bottomItem("jeans", "Charcoal"),
         bottomItem("chinos", "Taupe"),
       ],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
-    expect(crewGroups.map((group) => group.colorName)).toEqual([
+    }).filter((group) => group.garmentType === "casual-dress-socks");
+    expect(casualGroups.map((group) => group.colorName)).toEqual([
       "Charcoal",
       "Navy",
     ]);
-    expect(crewGroups.map((group) => group.targetCount)).toEqual([1, 1]);
+    expect(casualGroups.map((group) => group.targetCount)).toEqual([1, 1]);
   });
 
   it("carries the full total on a single color at 10 pairs", () => {
@@ -545,28 +554,28 @@ describe("planSockGroups", () => {
       routine,
       items: [bottomItem("jeans", "Indigo")],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(groups).toEqual([
       {
-        garmentType: "crew-socks",
+        garmentType: "casual-dress-socks",
         colorName: "Navy",
         colorHex: expect.any(String),
-        targetCount: 5,
+        targetCount: 4,
       },
     ]);
   });
 
-  it("mints two crew groups directly for two distinct qualifying casual neutrals even below 6 total", () => {
+  it("mints two casual-dress groups directly for two distinct qualifying casual neutrals even below 6 total", () => {
     const routine = routineWith({ everyday: "3-5-days" }, "four-season");
-    expect(computeSockDemand(routine)["crew-socks"]).toBe(5);
+    expect(computeSockDemand(routine)["casual-dress-socks"]).toBe(4);
     const groups = planSockGroups({
       routine,
       items: [bottomItem("jeans", "Navy"), bottomItem("trousers", "Charcoal")],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(groups.map((group) => [group.colorName, group.targetCount])).toEqual(
       [
-        ["Charcoal", 3],
+        ["Charcoal", 2],
         ["Navy", 2],
       ],
     );
@@ -581,46 +590,46 @@ describe("planSockGroups", () => {
         bottomItem("trousers", "Charcoal"),
       ],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(groups).toEqual([
       {
-        garmentType: "crew-socks",
+        garmentType: "casual-dress-socks",
         colorName: "Charcoal",
         colorHex: expect.any(String),
-        targetCount: 5,
+        targetCount: 4,
       },
     ]);
   });
 
-  it("falls back to the static crew preference at zero qualifying casual bottoms (single below 6)", () => {
+  it("falls back to the static casual-dress preference at zero qualifying casual bottoms (single below 6)", () => {
     const routine = routineWith({ everyday: "3-5-days" }, "four-season");
     const groups = planSockGroups({
       routine,
       items: [bottomItem("chinos", "Burgundy")],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(groups).toEqual([
       {
-        garmentType: "crew-socks",
+        garmentType: "casual-dress-socks",
         colorName: "Charcoal",
         colorHex: expect.any(String),
-        targetCount: 5,
+        targetCount: 4,
       },
     ]);
   });
 
-  it("doubles the static crew fallback at >= 6 total with the next distinct resident preference", () => {
+  it("doubles the static casual-dress fallback at >= 6 total with the next distinct resident preference", () => {
     const routine = routineWith({ everyday: "7-10-days" }, "four-season");
-    expect(computeSockDemand(routine)["crew-socks"]).toBe(8);
+    expect(computeSockDemand(routine)["casual-dress-socks"]).toBe(6);
     const groups = planSockGroups({
       routine,
       items: [bottomItem("chinos", "Burgundy")],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(groups.map((group) => [group.colorName, group.targetCount])).toEqual(
       [
-        ["Charcoal", 4],
-        ["Navy", 4],
+        ["Charcoal", 3],
+        ["Navy", 3],
       ],
     );
   });
@@ -642,13 +651,20 @@ describe("planSockGroups", () => {
     ).toEqual([]);
     expect(
       groups
-        .filter((group) => group.garmentType === "crew-socks")
+        .filter((group) => group.garmentType === "casual-dress-socks")
         .map((group) => [
           group.garmentType,
           group.colorName,
           group.targetCount,
         ]),
-    ).toEqual([["crew-socks", "Navy", 5]]);
+    ).toEqual([["casual-dress-socks", "Navy", 4]]);
+    // The cushioned crew stack keeps its single-group static color
+    // (mid-cool resolves Charcoal) at its everyday-driven demand.
+    expect(
+      groups
+        .filter((group) => group.garmentType === "crew-socks")
+        .map((group) => [group.colorName, group.targetCount]),
+    ).toEqual([["Charcoal", 4]]);
 
     // With boots in the wardrobe, the single wool group mints at the
     // mostly-cold cadence — the gate fires on presence, not tiers.
@@ -729,12 +745,12 @@ describe("planSockGroups", () => {
           "Camel",
         ]);
         const isDenimFallback =
-          group.garmentType === "crew-socks" &&
+          group.garmentType === "casual-dress-socks" &&
           group.colorName === "Indigo" &&
           !resolvePalette(id).swatches.some((swatch) => swatch.name === "Navy");
         if (
           (group.garmentType === "dress-socks" ||
-            group.garmentType === "crew-socks") &&
+            group.garmentType === "casual-dress-socks") &&
           !LITERAL_SOCK_NEUTRAL_FAMILY.has(group.colorName) &&
           !isDenimFallback
         ) {
@@ -930,48 +946,52 @@ describe("buildSeededCloset sock groups", () => {
       expect(item.id.startsWith("starter-mid-cool-accessories-")).toBe(true);
     }
     // Default mid-cool plans one dress group (Charcoal, trousers-only band
-    // at the 2-pair demand), three crew color groups (Charcoal 3, Navy 2,
-    // Stone 2 — crew sizes strictly from everyday + smart now that lounge
-    // days seed their own stack), one no-show, one boot, and one lounge
-    // group (2 lounge days -> 3 pairs) — minted in plan order so primaries
-    // keep bare slot ids and later groups take -2/-3 suffixes.
+    // at the 2-pair demand), three casual-dress color groups (Charcoal 2,
+    // Navy 2, Stone 1 — an even split of the 5-pair everyday + smart demand
+    // since 5 < 2 x 3, weighted Charcoal 2 / Navy 1 / Stone 1 by bottoms),
+    // one crew group (everyday share plus the 2 cold lounge days -> 6
+    // pairs), one no-show, and one boot group — minted in plan order so
+    // primaries keep bare slot ids and later groups take -2/-3 suffixes.
     const dress = sockItemByType(capsule, "dress-socks");
     expect(dress?.id).toBe("starter-mid-cool-accessories-dress-socks");
-    const crewGroups = sockItemsByType(capsule, "crew-socks");
-    expect(crewGroups.map((item) => item.id)).toEqual([
-      "starter-mid-cool-accessories-crew-socks",
-      "starter-mid-cool-accessories-crew-socks-2",
-      "starter-mid-cool-accessories-crew-socks-3",
+    const casualDressGroups = sockItemsByType(capsule, "casual-dress-socks");
+    expect(casualDressGroups.map((item) => item.id)).toEqual([
+      "starter-mid-cool-accessories-casual-dress-socks",
+      "starter-mid-cool-accessories-casual-dress-socks-2",
+      "starter-mid-cool-accessories-casual-dress-socks-3",
     ]);
-    expect(crewGroups.map((item) => item.colorName)).toEqual([
+    expect(casualDressGroups.map((item) => item.colorName)).toEqual([
       "Charcoal",
       "Navy",
       "Stone",
     ]);
-    expect(crewGroups.map((item) => item.targetCount)).toEqual([3, 2, 2]);
-    const loungeGroup = sockItemByType(capsule, "lounge-socks");
-    expect(loungeGroup?.id).toBe("starter-mid-cool-accessories-lounge-socks");
-    expect(loungeGroup?.title).toBe("Lounge Socks");
-    expect(loungeGroup?.targetCount).toBe(3);
+    expect(casualDressGroups.map((item) => item.targetCount)).toEqual([
+      2, 2, 1,
+    ]);
+    const crewGroup = sockItemByType(capsule, "crew-socks");
+    expect(crewGroup?.id).toBe("starter-mid-cool-accessories-crew-socks");
+    expect(crewGroup?.title).toBe("Crew Socks");
+    expect(crewGroup?.targetCount).toBe(6);
   });
 
   it("seeds titles and notes from the resolved swatch name (never a hex)", () => {
     for (const item of sockItems) {
-      // No-show and lounge colors are flexible, so their titles stay bare
+      // No-show and crew colors are flexible, so their titles stay bare
       // while the color fields stay populated for swatch rendering
-      // (issue #109).
+      // (issue #109; crew joined the bare-title list in issue #125).
       const expectedTitle =
         item.garmentType === "no-show-socks" ||
-        item.garmentType === "lounge-socks"
+        item.garmentType === "crew-socks"
           ? GARMENT_LABEL_BY_TYPE[item.garmentType]
           : `${item.colorName} ${GARMENT_LABEL_BY_TYPE[item.garmentType]}`;
       expect(item.title).toBe(expectedTitle);
       expect(item.notes).not.toContain("#");
       expect(item.colorHex).toMatch(/^#[0-9A-Fa-f]{6}$/);
-      // The no-show and boot notes intentionally omit the color placeholder
-      // (no-show color is flexible per issue #109; boot copy is material-only).
+      // The no-show and crew notes intentionally omit the color placeholder
+      // (both colors are flexible — issue #109/#125; boot copy is
+      // material-only).
       if (
-        item.garmentType === "crew-socks" ||
+        item.garmentType === "casual-dress-socks" ||
         item.garmentType === "dress-socks"
       ) {
         expect(item.notes).toContain(item.colorName);
@@ -981,6 +1001,9 @@ describe("buildSeededCloset sock groups", () => {
     expect(noShow?.title).toBe("No-Show Socks");
     expect(noShow?.colorName).toBeTruthy();
     expect(noShow?.notes).toContain("Color is flexible");
+    const crew = sockItemByType(sockItems, "crew-socks");
+    expect(crew?.title).toBe("Crew Socks");
+    expect(crew?.notes).toContain("color is flexible");
   });
 
   it("resolves mid-cool colors and seasons per planned group", () => {
@@ -989,16 +1012,17 @@ describe("buildSeededCloset sock groups", () => {
     // (casual band only — the narrowed dress band is trousers-only), and
     // trousers Charcoal. Dress = one Charcoal group carrying the full
     // 2-pair demand; casual band weighs Charcoal 2 / Navy 1 / Stone 1
-    // -> 4/2/2 of the 8-pair demand.
+    // -> even split 2/2/1 of the 5-pair demand.
     const dressGroups = sockItemsByType(capsule, "dress-socks");
     expect(dressGroups.map((item) => item.colorName)).toEqual(["Charcoal"]);
     expect(dressGroups.map((item) => item.targetCount)).toEqual([2]);
-    const crewGroups = sockItemsByType(capsule, "crew-socks");
-    expect(crewGroups.map((item) => item.season)).toEqual([
+    const casualDressGroups = sockItemsByType(capsule, "casual-dress-socks");
+    expect(casualDressGroups.map((item) => item.season)).toEqual([
       "Year-Round",
       "Year-Round",
       "Year-Round",
     ]);
+    expect(sockItemByType(capsule, "crew-socks")?.season).toBe("Year-Round");
     expect(sockItemByType(capsule, "boot-socks")?.season).toBe("Cold");
     expect(sockItemByType(capsule, "no-show-socks")?.season).toBe("Warm");
   });
@@ -1007,12 +1031,14 @@ describe("buildSeededCloset sock groups", () => {
     // The first heuristic export (light-cool, lounge 7-10 / everyday 3-5 /
     // smart 1-2 / business-casual rarely / formal rarely, four-season): the
     // narrowed trousers-only dress band keeps Taupe chinos out of the dress
-    // stack — Taupe chinos mint Taupe CREW socks — and the charcoal jeans
-    // wash keeps Charcoal under the name-first denim rule. Crew sizes
-    // strictly from everyday + smart (7 pairs), while the 9 cold lounge
-    // days seed their own color-flexible Lounge Socks stack (10 pairs).
-    // Accessories holds 5 single-unit garments; the seeded Basics drawer
-    // is exactly these 7 groups.
+    // stack — Taupe chinos mint Taupe CASUAL DRESS socks — and the charcoal
+    // jeans wash keeps Charcoal under the name-first denim rule. The
+    // casual-dress stack sizes from everyday + smart (5 pairs, even split
+    // 2/2/1 across three shades since 5 < 2 x 3), while the 9 cold lounge
+    // days join everyday in the cushioned Crew stack (10 pairs, the
+    // formula's 13 clamped by MAX_SOCK_GROUP_TARGET). Accessories holds 5
+    // single-unit garments; the seeded Basics drawer is exactly these
+    // 7 groups.
     const heuristicRoutine = routineWith(
       {
         lounge: "7-10-days",
@@ -1042,12 +1068,12 @@ describe("buildSeededCloset sock groups", () => {
       );
     expect(sockGroups).toEqual([
       "dress-socks:Charcoal:3",
-      "crew-socks:Charcoal:3",
-      "crew-socks:Slate Blue:2",
-      "crew-socks:Taupe:2",
+      "casual-dress-socks:Charcoal:2",
+      "casual-dress-socks:Slate Blue:2",
+      "casual-dress-socks:Taupe:1",
+      "crew-socks:Light Gray:10",
       "no-show-socks:Soft White:9",
       "boot-socks:Charcoal:3",
-      "lounge-socks:Light Gray:10",
     ]);
     const summary = summarizeSockPairs(
       capsule.filter((item) => isSockGarmentType(item.garmentType)),
@@ -1055,20 +1081,29 @@ describe("buildSeededCloset sock groups", () => {
     expect(summary).toEqual({
       groupCount: 7,
       ownedPairs: 0,
-      targetPairs: 32,
+      targetPairs: 30,
     });
   });
 
-  it("seeds crew socks Warm-season on mostly-warm", () => {
+  it("seeds casual dress socks Warm-season on mostly-warm while crew stays Year-Round", () => {
     const warmRoutine: StarterRoutine = {
       ...DEFAULT_STARTER_ROUTINE,
       climate: "mostly-warm",
     };
     const warmCapsule = buildSeededCloset("mid-cool", warmRoutine);
+    const casualDressGroups = sockItemsByType(
+      warmCapsule,
+      "casual-dress-socks",
+    );
+    expect(casualDressGroups.length).toBeGreaterThanOrEqual(1);
+    for (const item of casualDressGroups) {
+      expect(item.season).toBe("Warm");
+    }
+    // Issue #125: the cushioned crew stack is Year-Round unconditionally.
     const crewGroups = sockItemsByType(warmCapsule, "crew-socks");
     expect(crewGroups.length).toBeGreaterThanOrEqual(1);
     for (const item of crewGroups) {
-      expect(item.season).toBe("Warm");
+      expect(item.season).toBe("Year-Round");
     }
   });
 });
@@ -1076,7 +1111,7 @@ describe("buildSeededCloset sock groups", () => {
 describe("mintSockItem", () => {
   it("replaces the {color} placeholder with the planned color name", () => {
     const item = mintSockItem({
-      garmentType: "crew-socks",
+      garmentType: "casual-dress-socks",
       targetCount: 4,
       colorName: "Charcoal",
       colorHex: "#363B40",
@@ -1086,7 +1121,7 @@ describe("mintSockItem", () => {
     });
     expect(item.notes).toContain("anchored in Charcoal");
     expect(item.notes).not.toContain("{color}");
-    expect(item.id).toBe("starter-mid-cool-accessories-crew-socks");
+    expect(item.id).toBe("starter-mid-cool-accessories-casual-dress-socks");
     expect(item.colorName).toBe("Charcoal");
     expect(item.colorHex).toBe("#363B40");
   });
@@ -1337,31 +1372,34 @@ describe("planRoutineSync sock rules", () => {
 
   it("corrects untouched zero-owned targets to the newly planned split per color", () => {
     // Synthetic wardrobe: one Navy chinos + one Charcoal trousers (both
-    // neutral, 1+1 weights) with crew groups seeded from a heavier routine.
+    // neutral, 1+1 weights) with casual-dress groups seeded from a heavier
+    // routine.
     const bottoms: WardrobeItem[] = [
       bottomItem("chinos", "Navy"),
       bottomItem("trousers", "Charcoal"),
     ];
-    const crewSeed = sockItemByType(
+    const casualSeed = sockItemByType(
       buildSeededCloset(
         "mid-cool",
         routineWith({ everyday: "7-10-days" }, "four-season"),
       ),
-      "crew-socks",
+      "casual-dress-socks",
     );
-    if (crewSeed === undefined) throw new Error("missing crew-socks seed");
+    if (casualSeed === undefined) {
+      throw new Error("missing casual-dress-socks seed");
+    }
     const currentItems: WardrobeItem[] = [
       ...bottoms,
       {
-        ...crewSeed,
-        id: "starter-mid-cool-accessories-crew-socks",
+        ...casualSeed,
+        id: "starter-mid-cool-accessories-casual-dress-socks",
         colorName: "Navy",
         colorHex: "#1E2A3A",
         targetCount: 4,
       },
       {
-        ...crewSeed,
-        id: "starter-mid-cool-accessories-crew-socks-2",
+        ...casualSeed,
+        id: "starter-mid-cool-accessories-casual-dress-socks-2",
         colorName: "Charcoal",
         colorHex: "#363B40",
         targetCount: 4,
@@ -1370,34 +1408,37 @@ describe("planRoutineSync sock rules", () => {
 
     const lighterRoutine = routineWith({ everyday: "3-5-days" }, "four-season");
     const plan = planRoutineSync(currentItems, "mid-cool", lighterRoutine);
-    // The 5-pair lighter demand splits Charcoal 3 / Navy 2 across the
+    // The 4-pair lighter demand splits Charcoal 2 / Navy 2 across the
     // matched (type, color) groups; each correction also reconciles the
     // routine-derived season.
     expect(plan.sockTargetUpdates).toEqual([
       {
-        id: "starter-mid-cool-accessories-crew-socks-2",
-        targetCount: 3,
+        id: "starter-mid-cool-accessories-casual-dress-socks-2",
+        targetCount: 2,
         season: "Year-Round",
       },
       {
-        id: "starter-mid-cool-accessories-crew-socks",
+        id: "starter-mid-cool-accessories-casual-dress-socks",
         targetCount: 2,
         season: "Year-Round",
       },
     ]);
     const nextById = new Map(plan.nextItems.map((item) => [item.id, item]));
     expect(
-      nextById.get("starter-mid-cool-accessories-crew-socks")?.targetCount,
+      nextById.get("starter-mid-cool-accessories-casual-dress-socks")
+        ?.targetCount,
     ).toBe(2);
     expect(
-      nextById.get("starter-mid-cool-accessories-crew-socks-2")?.targetCount,
-    ).toBe(3);
-    // Both planned crew groups matched existing items; no crew/dress group
-    // mints (the no-show group may still mint — this routine activates it).
+      nextById.get("starter-mid-cool-accessories-casual-dress-socks-2")
+        ?.targetCount,
+    ).toBe(2);
+    // Both planned casual-dress groups matched existing items; no
+    // casual-dress/dress group mints (the crew and no-show groups may still
+    // mint — this routine activates them).
     expect(
       plan.toAdd.filter(
         (item) =>
-          item.garmentType === "crew-socks" ||
+          item.garmentType === "casual-dress-socks" ||
           item.garmentType === "dress-socks",
       ),
     ).toEqual([]);
@@ -1405,20 +1446,20 @@ describe("planRoutineSync sock rules", () => {
 
   it("reports sock silhouette deltas with pair targets summed from the planned groups", () => {
     const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
-    // everyday rarely drives crew demand to 2 pairs: the total-capped
-    // selection keeps two color groups (Charcoal 1 / Navy 1) and the
-    // Stone group — untouched and zero-owned — trims. The breakdown row's
-    // targetCount is the planned PAIR total (2), not the group count.
+    // everyday rarely drives casual-dress demand to 2 pairs: the
+    // total-capped selection keeps two color groups (Charcoal 1 / Navy 1)
+    // and the Stone group — untouched and zero-owned — trims. The breakdown
+    // row's targetCount is the planned PAIR total (2), not the group count.
     const thinRoutine = routineWith({ everyday: "rarely" }, "four-season");
     const plan = planRoutineSync(seeded, "mid-cool", thinRoutine);
-    const crewDemand = computeSockDemand(thinRoutine)["crew-socks"];
-    expect(crewDemand).toBe(2);
-    const crewEntry = plan.silhouetteBreakdown.find(
-      (entry) => entry.garmentType === "crew-socks",
+    const casualDemand = computeSockDemand(thinRoutine)["casual-dress-socks"];
+    expect(casualDemand).toBe(2);
+    const casualEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "casual-dress-socks",
     );
-    expect(crewEntry).toBeDefined();
-    expect(crewEntry?.targetCount).toBe(crewDemand);
-    expect(crewEntry?.toRemoveCount).toBeGreaterThan(0);
+    expect(casualEntry).toBeDefined();
+    expect(casualEntry?.targetCount).toBe(casualDemand);
+    expect(casualEntry?.toRemoveCount).toBeGreaterThan(0);
   });
 
   it("keeps a surviving custom sock group out of clothing color allocation", () => {
@@ -1426,8 +1467,9 @@ describe("planRoutineSync sock rules", () => {
     // ledger: the clothing plan synced with the group present must equal
     // the plan synced without it — its color must not consume the ledger's
     // vivid capacity, co-wear tiers, or per-type color counts. Pinned on
-    // the deep-cool lounge/everyday/biz routine where a Plum crew group
-    // verifiably shifted clothing picks while it was still ledger-visible.
+    // the deep-cool lounge/everyday/biz routine where a Plum casual-dress
+    // group verifiably shifted clothing picks while it was still
+    // ledger-visible (pre-#125 taxonomy: the "crew" stack).
     const from = buildSeededCloset("deep-cool", DEFAULT_STARTER_ROUTINE);
     const to = routineWith(
       {
@@ -1437,18 +1479,20 @@ describe("planRoutineSync sock rules", () => {
       },
       "four-season",
     );
-    const crewSeed = sockItemByType(
+    const casualSeed = sockItemByType(
       buildSeededCloset("deep-cool", to),
-      "crew-socks",
+      "casual-dress-socks",
     );
-    if (crewSeed === undefined) throw new Error("missing crew-socks seed");
+    if (casualSeed === undefined) {
+      throw new Error("missing casual-dress-socks seed");
+    }
     const vividSockGroup: WardrobeItem = {
-      ...crewSeed,
-      id: "custom-vivid-crew-socks",
-      title: "Plum Crew Socks",
+      ...casualSeed,
+      id: "custom-vivid-casual-dress-socks",
+      title: "Plum Casual Dress Socks",
       colorName: "Plum",
       colorHex: "#6D4960",
-      notes: "Custom vivid crew socks",
+      notes: "Custom vivid casual dress socks",
       status: "Owned",
       ownedCount: 1,
       targetCount: 1,
@@ -1477,10 +1521,10 @@ describe("summarizeSockPairs", () => {
     expect(summarizeSockPairs(capsule)).toEqual({
       groupCount:
         sockItemsByType(capsule, "dress-socks").length +
+        sockItemsByType(capsule, "casual-dress-socks").length +
         sockItemsByType(capsule, "crew-socks").length +
         sockItemsByType(capsule, "no-show-socks").length +
-        sockItemsByType(capsule, "boot-socks").length +
-        sockItemsByType(capsule, "lounge-socks").length,
+        sockItemsByType(capsule, "boot-socks").length,
       ownedPairs: 0,
       targetPairs,
     });

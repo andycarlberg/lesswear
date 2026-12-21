@@ -1,13 +1,16 @@
 import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";
 import {
   BOOT_CREW_TARGET_BY_CLIMATE,
-  LOUNGE_SOCK_DAYS_SHARE,
+  CASUAL_DRESS_EVERYDAY_DAYS_SHARE,
+  CASUAL_DRESS_SMART_DAYS_SHARE,
+  CREW_EVERYDAY_DAYS_SHARE,
+  CREW_LOUNGE_DAYS_SHARE,
+  DRESS_SOCK_DAYS_SHARE,
   MAX_NO_SHOW_TARGET,
   MAX_SOCK_GROUP_TARGET,
   NO_SHOW_DAYS_SHARE,
   SOCK_BOTTOM_TYPES_BY_BAND,
   SOCK_COLOR_PREFERENCE_BY_TYPE,
-  SOCK_CREW_DAYS_SHARE,
   SOCK_DENIM_SOCK_COLOR,
   SOCK_FALLBACK_COLOR_BY_LEATHER_TONE,
   SOCK_MAX_GROUPS_BY_TYPE,
@@ -16,6 +19,7 @@ import {
   SOCK_NOTE_BY_TYPE,
   SOCK_SECOND_STATIC_GROUP_MIN_TOTAL,
   SOCK_TARGET_BUFFER,
+  type SockBottomBand,
 } from "@/data/sockSeedingTables";
 import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
@@ -35,7 +39,7 @@ import { allocateUniqueId } from "./idAllocation";
 
 const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
-/** Issue #109: true only for the four sock group garment types. */
+/** Issue #109: true only for the five sock group garment types. */
 export function isSockGarmentType(
   garmentType: GarmentType,
 ): garmentType is SockGarmentType {
@@ -82,31 +86,37 @@ export function computeSockDemand(
     "dress-socks":
       isActive("business-casual") || isActive("formal")
         ? clamp(
-            Math.ceil((bizDays + formalDays) * SOCK_CREW_DAYS_SHARE) +
+            Math.ceil((bizDays + formalDays) * DRESS_SOCK_DAYS_SHARE) +
               SOCK_TARGET_BUFFER,
+            2,
+            MAX_SOCK_GROUP_TARGET,
+          )
+        : 0,
+    "casual-dress-socks":
+      // Issue #125: the thin-weave, bottom-matched stack sizes from the
+      // tiers it actually serves (everyday + smart-casual); cold-weather
+      // lounge wear gets its own cushioned crew group below.
+      isActive("everyday") || isActive("smart-casual")
+        ? clamp(
+            Math.ceil(
+              everydayDays * CASUAL_DRESS_EVERYDAY_DAYS_SHARE +
+                smartDays * CASUAL_DRESS_SMART_DAYS_SHARE,
+            ) + SOCK_TARGET_BUFFER,
             2,
             MAX_SOCK_GROUP_TARGET,
           )
         : 0,
     "crew-socks":
-      // Issue #109 follow-up: lounge days NO LONGER inflate the trouser-
-      // matched crew stack — cold-weather lounge wear gets its own soft,
-      // color-flexible lounge-socks group below, so crew sizes strictly
-      // from the tiers it actually serves (everyday + smart-casual).
-      isActive("everyday") || isActive("smart-casual")
+      // Cushioned, color-flexible housewear: cold-weather lounge days only
+      // (warm-weather lounge stays with no-show liners or barefoot), with
+      // everyday jeans wear adding its own share — one pair per wear
+      // between washes.
+      isActive("everyday") || (cold && isActive("lounge"))
         ? clamp(
-            Math.ceil((everydayDays + smartDays) * SOCK_CREW_DAYS_SHARE) +
-              SOCK_TARGET_BUFFER,
-            2,
-            MAX_SOCK_GROUP_TARGET,
-          )
-        : 0,
-    "lounge-socks":
-      // Cold-weather lounge days only (warm-weather lounge stays with
-      // no-show liners or barefoot): one pair per wear between washes.
-      cold && isActive("lounge")
-        ? clamp(
-            Math.ceil(loungeDays * LOUNGE_SOCK_DAYS_SHARE) + SOCK_TARGET_BUFFER,
+            Math.ceil(
+              everydayDays * CREW_EVERYDAY_DAYS_SHARE +
+                (cold ? loungeDays * CREW_LOUNGE_DAYS_SHARE : 0),
+            ) + SOCK_TARGET_BUFFER,
             2,
             MAX_SOCK_GROUP_TARGET,
           )
@@ -194,10 +204,11 @@ export function resolveSockColor(
 }
 
 /**
- * The routine-derived season per sock group (crew weight follows climate:
- * lightweight = Warm in mostly-warm, standard = Year-Round otherwise; boot
- * wool is Cold; dress socks are thin Year-Round; no-show liners are Warm).
- * Shared by minting and by sync's untouched-group season reconciliation.
+ * The routine-derived season per sock group (issue #125: crew is
+ * Year-Round cushioned housewear; the thin casual-dress stack lightens to
+ * Warm in mostly-warm climates; boot wool is Cold; dress socks are thin
+ * Year-Round; no-show liners are Warm). Shared by minting and by sync's
+ * untouched-group season reconciliation.
  */
 export function sockSeasonFor(
   garmentType: SockGarmentType,
@@ -209,10 +220,10 @@ export function sockSeasonFor(
   if (garmentType === "no-show-socks") {
     return "Warm";
   }
-  if (garmentType === "lounge-socks") {
-    return "Cold";
-  }
   if (garmentType === "crew-socks") {
+    return "Year-Round";
+  }
+  if (garmentType === "casual-dress-socks") {
     return routine.climate === "mostly-warm" ? "Warm" : "Year-Round";
   }
   return "Year-Round";
@@ -247,12 +258,12 @@ export function mintSockItem(params: {
 
   return {
     id: allocateUniqueId(paletteId, `accessories-${garmentType}`, usedIds),
-    // No-show and lounge colors are flexible (the populated
+    // No-show and crew colors are flexible (the populated
     // colorName/colorHex exist only because WardrobeItem requires them for
     // swatch rendering), so those titles stay bare instead of leading with
     // an arbitrary placeholder color.
     title:
-      garmentType === "no-show-socks" || garmentType === "lounge-socks"
+      garmentType === "no-show-socks" || garmentType === "crew-socks"
         ? GARMENT_LABEL_BY_TYPE[garmentType]
         : `${colorName} ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
     category: GARMENT_CATEGORY_BY_TYPE[garmentType],
@@ -462,15 +473,17 @@ function normalizeSwatchHex(hex: string): string {
  * path). Pure: same inputs always yield the same groups.
  *
  * Per sock type with demand > 0:
- * - no-show-socks and boot-socks keep their single-group static behavior
- *   (lightest neutral / Charcoal-first via resolveSockColor).
+ * - no-show-socks, boot-socks, and crew-socks keep their single-group static
+ *   behavior (lightest neutral / Charcoal-first / Light Gray-first via
+ *   resolveSockColor).
  * - dress-socks mirror the dress band's trousers only (chinos are
  *   casual-band): qualifying neutral colors earn groups weighted by bottom
  *   counts (non-neutral bottoms are absorbed into the qualifying weights;
  *   the leatherTone fallback fires only at zero qualifying colors).
- * - crew-socks mirror the casual band's jeans+chinos+trousers (denim maps to
- *   Navy), falling back to the static preference list at zero qualifying
- *   colors, doubling only at >= SOCK_SECOND_STATIC_GROUP_MIN_TOTAL pairs.
+ * - casual-dress-socks mirror the casual band's jeans+chinos+trousers
+ *   (denim maps to Navy), falling back to the static preference list at
+ *   zero qualifying colors, doubling only at >=
+ *   SOCK_SECOND_STATIC_GROUP_MIN_TOTAL pairs.
  */
 export function planSockGroups(params: {
   routine: StarterRoutine;
@@ -487,13 +500,14 @@ export function planSockGroups(params: {
       continue;
     }
 
-    // no-show/boot/lounge keep their existing single-group static colors:
-    // lounge-socks are color-flexible housewear, never bottom-color-matched
-    // (joggers and lounge-shorts stay out of all bottom bands).
+    // no-show/boot/crew keep their existing single-group static colors:
+    // crew-socks are color-flexible cushioned housewear, never
+    // bottom-color-matched (joggers and lounge-shorts stay out of all
+    // bottom bands).
     if (
       sockType === "no-show-socks" ||
       sockType === "boot-socks" ||
-      sockType === "lounge-socks"
+      sockType === "crew-socks"
     ) {
       const swatch = resolveSockColor(sockType, palette);
       groups.push({
@@ -505,7 +519,10 @@ export function planSockGroups(params: {
       continue;
     }
 
-    const band = sockType === "dress-socks" ? "dress" : "casual";
+    // Only the bottom-matched types reach here (the static branch above
+    // absorbs no-show/boot/crew): casual-dress-socks own the casual band.
+    const band: SockBottomBand =
+      sockType === "casual-dress-socks" ? "casual" : "dress";
     const bandTypes: readonly GarmentType[] = SOCK_BOTTOM_TYPES_BY_BAND[band];
     // Deterministic bottom order: representative selection (the first
     // bottom seen per color) must not depend on the wardrobe's item order,
