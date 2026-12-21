@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SaveResult, ValidationResult } from "@/lib/storage";
-import { STORAGE_PROVIDERS } from "@/lib/storageProviders";
-import { DEFAULT_FILE_NAME } from "@/lib/storageProviders/googleDrive";
+import { DEFAULT_FILE_NAME, STORAGE_PROVIDERS } from "@/lib/storageProviders";
 import {
   detectRemoteConflict,
   evaluateSyncStatus,

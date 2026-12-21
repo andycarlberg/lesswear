@@ -136,6 +136,28 @@ describe("anti-goal static guards", () => {
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
+  // Issue #134: the seam controller reaches into a provider implementation
+  // for DEFAULT_FILE_NAME instead of the port — keep the hoist permanent.
+  it("restricts the sync controller to importing the provider port, not provider internals", () => {
+    // Static `from`, dynamic import(), and side-effect import forms; a bare
+    // provider-dir mention in a comment or string is not a violation.
+    const internalProviderSpecifier =
+      /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["'][^"']*storageProviders\/[^"']*["']/g;
+    // Positive controls: the exact shapes this guard rejects.
+    for (const probe of [
+      "import { X } from '@/lib/storageProviders/googleDrive';",
+      'const load = () => import("@/lib/storageProviders/googleDrive");',
+    ]) {
+      expect(probe.match(internalProviderSpecifier)).not.toBeNull();
+    }
+    expect(
+      readFileSync(join(SRC_DIR, "hooks", "useStorageSync.ts"), "utf8").match(
+        internalProviderSpecifier,
+      ),
+      "useStorageSync.ts imports a provider implementation detail; import the port @/lib/storageProviders instead (Issue #134)",
+    ).toBeNull();
+  });
+
   it("restricts VITE_ env reads to provider modules", () => {
     for (const file of sourceFiles) {
       if (isProviderFile(file)) {
