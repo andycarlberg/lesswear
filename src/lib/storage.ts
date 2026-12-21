@@ -8,6 +8,15 @@ import {
   markOnboardingDraftReset,
 } from "@/lib/onboardingDraft";
 import {
+  isSockGarmentType,
+  SOCK_OWNED_COUNT_MAX,
+  SOCK_OWNED_COUNT_MIN,
+  SOCK_QUANTITY_KEYS,
+  SOCK_TARGET_COUNT_MAX,
+  SOCK_TARGET_COUNT_MIN,
+  sockStatusFromCounts,
+} from "@/lib/sockContract";
+import {
   type AppState,
   BLACK_WHITE_RESULTS,
   type BlackWhiteResult,
@@ -44,7 +53,6 @@ import {
   SIZABLE_CATEGORIES,
   SKIN_DEPTHS,
   type SkinDepth,
-  SOCK_GARMENT_TYPES,
   type StarterRoutine,
   TIER_COVERAGES,
   type TierCoverage,
@@ -79,7 +87,6 @@ const VALID_CLIMATES = new Set<string>(CLIMATES);
 const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
 const VALID_WARDROBE_TRACKS = new Set<string>(WARDROBE_TRACKS);
 const VALID_SEARCH_ENGINES = new Set<string>(SEARCH_ENGINES);
-const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
 export type ValidationResult =
   { ok: true; state: AppState } | { ok: false; error: string };
@@ -189,7 +196,7 @@ function validateItem(
   // group of pairs with required owned/target counts; status derives
   // Need/Owned from those counts and is never "Upgrade". Non-sock items must
   // not carry any quantity fields.
-  const isSock = SOCK_GARMENT_TYPE_SET.has(garmentType.value);
+  const isSock = isSockGarmentType(garmentType.value);
   let sockOwnedCount: number | undefined;
   let sockTargetCount: number | undefined;
   let sockTargetEdited: boolean | undefined;
@@ -199,8 +206,8 @@ function validateItem(
     if (
       typeof input.ownedCount !== "number" ||
       !Number.isInteger(input.ownedCount) ||
-      input.ownedCount < 0 ||
-      input.ownedCount > 99
+      input.ownedCount < SOCK_OWNED_COUNT_MIN ||
+      input.ownedCount > SOCK_OWNED_COUNT_MAX
     ) {
       return {
         ok: false,
@@ -210,8 +217,8 @@ function validateItem(
     if (
       typeof input.targetCount !== "number" ||
       !Number.isInteger(input.targetCount) ||
-      input.targetCount < 1 ||
-      input.targetCount > 99
+      input.targetCount < SOCK_TARGET_COUNT_MIN ||
+      input.targetCount > SOCK_TARGET_COUNT_MAX
     ) {
       // targetCount 0 is invalid: deleting the item is how a user expresses
       // "none wanted".
@@ -220,19 +227,23 @@ function validateItem(
         error: `items[${index}].targetCount must be an integer between 1 and 99`,
       };
     }
+    const derivedStatus = sockStatusFromCounts(
+      input.ownedCount,
+      input.targetCount,
+    );
     if (status.value === "Upgrade") {
       return {
         ok: false,
         error: `items[${index}].status must be "Need" or "Owned" for sock items`,
       };
     }
-    if (status.value === "Owned" && input.ownedCount < input.targetCount) {
+    if (status.value === "Owned" && derivedStatus === "Need") {
       return {
         ok: false,
         error: `items[${index}].status must be "Need" when ownedCount < targetCount`,
       };
     }
-    if (status.value === "Need" && input.ownedCount >= input.targetCount) {
+    if (status.value === "Need" && derivedStatus === "Owned") {
       return {
         ok: false,
         error: `items[${index}].status must be "Owned" when ownedCount >= targetCount`,
@@ -265,29 +276,13 @@ function validateItem(
       sockNotesEdited = input.notesEdited;
     }
   } else {
-    if (input.ownedCount !== undefined) {
-      return {
-        ok: false,
-        error: `items[${index}].ownedCount is only valid for sock items`,
-      };
-    }
-    if (input.targetCount !== undefined) {
-      return {
-        ok: false,
-        error: `items[${index}].targetCount is only valid for sock items`,
-      };
-    }
-    if (input.targetEdited !== undefined) {
-      return {
-        ok: false,
-        error: `items[${index}].targetEdited is only valid for sock items`,
-      };
-    }
-    if (input.notesEdited !== undefined) {
-      return {
-        ok: false,
-        error: `items[${index}].notesEdited is only valid for sock items`,
-      };
+    for (const key of SOCK_QUANTITY_KEYS) {
+      if (input[key] !== undefined) {
+        return {
+          ok: false,
+          error: `items[${index}].${key} is only valid for sock items`,
+        };
+      }
     }
   }
 

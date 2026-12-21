@@ -6,6 +6,13 @@ import {
   resolveGeneratedNotes,
 } from "@/lib/seeding";
 import {
+  clampSockOwned,
+  clampSockTargetCount,
+  isSockGarmentType,
+  normalizeSockContract,
+  sockStatusFromCounts,
+} from "@/lib/sockContract";
+import {
   clearSavedAppState,
   createDefaultState,
   exportStateJson,
@@ -29,7 +36,6 @@ import {
   type PaletteVibrancy,
   type RecommenderAnswers,
   type ReferenceProfile,
-  SOCK_GARMENT_TYPES,
   type StarterRoutine,
   type WardrobeItem,
   type WardrobeTrack,
@@ -187,68 +193,6 @@ function applyMutation(
     state: nextState,
     shouldPersist: true,
   };
-}
-
-function isSockGarment(garmentType: WardrobeItem["garmentType"]): boolean {
-  return SOCK_GARMENT_TYPES.some((sockType) => sockType === garmentType);
-}
-
-/**
- * Issue #109: the store owns the sock quantity contract at the mutation
- * boundary. Sock items always carry bounded integer pair counts with the
- * status derived from them (never "Upgrade"), so an ADD_ITEM or UPDATE_ITEM
- * caller that omits the fields still persists a validator-clean item.
- * Non-sock items never carry quantity keys at all — converting a silhouette
- * strips them (key absent, not merely undefined) so persisted state and the
- * shopping export honor the non-sock contract.
- */
-function normalizeSockContract(item: WardrobeItem): WardrobeItem {
-  if (!isSockGarment(item.garmentType)) {
-    // Key PRESENCE, not value: a conversion payload can carry explicit
-    // `undefined` values (the sheet's sock→non-sock save), which leave the
-    // keys present-but-undefined — the early-out must not mistake that for
-    // an already-clean item.
-    if (
-      !Object.hasOwn(item, "ownedCount") &&
-      !Object.hasOwn(item, "targetCount") &&
-      !Object.hasOwn(item, "targetEdited") &&
-      !Object.hasOwn(item, "notesEdited")
-    ) {
-      return item;
-    }
-    const stripped: WardrobeItem = { ...item };
-    delete stripped.ownedCount;
-    delete stripped.targetCount;
-    delete stripped.targetEdited;
-    delete stripped.notesEdited;
-    return stripped;
-  }
-  const rawTarget = item.targetCount;
-  const rawOwned = item.ownedCount;
-  const targetCount = Math.min(
-    Math.max(
-      Math.trunc(
-        typeof rawTarget === "number" && Number.isFinite(rawTarget)
-          ? rawTarget
-          : 1,
-      ),
-      1,
-    ),
-    99,
-  );
-  const ownedCount = Math.min(
-    Math.max(
-      Math.trunc(
-        typeof rawOwned === "number" && Number.isFinite(rawOwned)
-          ? rawOwned
-          : 0,
-      ),
-      0,
-    ),
-    99,
-  );
-  const status: ItemStatus = ownedCount >= targetCount ? "Owned" : "Need";
-  return { ...item, ownedCount, targetCount, status };
 }
 
 function storeReducer(
@@ -499,32 +443,24 @@ function storeReducer(
       const sockItem = current.state.items.find(
         (item) => item.id === action.id,
       );
-      if (
-        sockItem === undefined ||
-        !SOCK_GARMENT_TYPES.some((type) => type === sockItem.garmentType)
-      ) {
+      if (sockItem === undefined || !isSockGarmentType(sockItem.garmentType)) {
         return current;
       }
-      // The adjustment ceiling is the target only while the group is below
-      // it; surplus pairs kept by a lowered target must decrement one at a
-      // time, so the ceiling is never below the current owned count.
-      // Quantities are integers: reject non-finite deltas and truncate the
-      // DELTA itself before it applies — truncating the sum would let a
-      // fractional delta (-0.5) remove an extra pair.
-      if (!Number.isFinite(action.delta)) {
-        return current;
-      }
-      const currentOwned = sockItem.ownedCount ?? 0;
-      const adjustmentCeiling = Math.max(
+      // A non-finite delta is a pinned NO-OP: the stored item stays
+      // untouched (no applyMutation, no persist). The truncation and
+      // adjustment-ceiling rationale lives in clampSockOwned.
+      const nextOwned = clampSockOwned(
+        sockItem.ownedCount ?? 0,
+        action.delta,
         sockItem.targetCount ?? 0,
-        currentOwned,
       );
-      const nextOwned = Math.min(
-        Math.max(currentOwned + Math.trunc(action.delta), 0),
-        adjustmentCeiling,
+      if (nextOwned === null) {
+        return current;
+      }
+      const nextStatus = sockStatusFromCounts(
+        nextOwned,
+        sockItem.targetCount ?? 0,
       );
-      const nextStatus: ItemStatus =
-        nextOwned >= (sockItem.targetCount ?? 0) ? "Owned" : "Need";
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) =>
@@ -539,23 +475,20 @@ function storeReducer(
       const sockItem = current.state.items.find(
         (item) => item.id === action.id,
       );
-      if (
-        sockItem === undefined ||
-        !SOCK_GARMENT_TYPES.some((type) => type === sockItem.garmentType)
-      ) {
+      if (sockItem === undefined || !isSockGarmentType(sockItem.garmentType)) {
         return current;
       }
-      // Targets are integers 1..99: reject non-finite values and truncate
-      // fractional ones before the bounds apply.
-      if (!Number.isFinite(action.targetCount)) {
+      // A non-finite target is a pinned NO-OP: the stored item stays
+      // untouched (no applyMutation, no persist). The truncate-then-bounds
+      // rationale lives in clampSockTargetCount.
+      const nextTarget = clampSockTargetCount(action.targetCount);
+      if (nextTarget === null) {
         return current;
       }
-      const nextTarget = Math.min(
-        Math.max(Math.trunc(action.targetCount), 1),
-        99,
+      const nextStatus = sockStatusFromCounts(
+        sockItem.ownedCount ?? 0,
+        nextTarget,
       );
-      const nextStatus: ItemStatus =
-        (sockItem.ownedCount ?? 0) >= nextTarget ? "Owned" : "Need";
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) =>

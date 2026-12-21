@@ -8,6 +8,7 @@ import {
   type StarterTemplate,
   WOMENSWEAR_TEMPLATES,
 } from "@/data/starterCapsule";
+import { isUntouchedSockGroup } from "@/lib/sockContract";
 import {
   type Climate,
   type ColorAppetite,
@@ -394,20 +395,6 @@ function partitionPoolByClimate(
 /** Shared hex normalization for color comparisons (see paletteCohesion). */
 function normalizeHexToken(hex: string): string {
   return hex.trim().toUpperCase();
-}
-
-/** Untouched = a zero-owned Need group the user never edited in any way. */
-function isUntouchedSockGroup(item: WardrobeItem): boolean {
-  return (
-    item.status === "Need" &&
-    (item.ownedCount ?? 0) === 0 &&
-    !item.targetEdited &&
-    !item.colorEdited &&
-    // Notes-edit provenance (issue #109 review): user-authored notes are
-    // user content — a notes-edited zero-owned group never trims, exactly
-    // like a target- or color-edited one.
-    !item.notesEdited
-  );
 }
 
 /**
