@@ -94,6 +94,8 @@ jobs:
 
       - name: Run built-dist invariants (base mode)
         run: pnpm exec vitest run tests/invariants.dist.test.ts
+        env:
+          LESSWEAR_EXPECTED_BUILD_MODE: default
 
       - name: Read Playwright version
         id: playwright-version
@@ -124,6 +126,8 @@ jobs:
 
       - name: Verify site-mode dist output
         run: pnpm exec vitest run tests/invariants.dist.test.ts
+        env:
+          LESSWEAR_EXPECTED_BUILD_MODE: site
 
   ci:
     name: ci

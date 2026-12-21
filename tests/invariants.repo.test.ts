@@ -472,6 +472,30 @@ describe("accessibility token and motion invariants", () => {
       expect(validateTailwindOutlineTokens(tokens)).toBeNull();
     }
 
+    // (Issue #130 review) An unconditional restore AFTER a merge arm renders
+    // in every branch: the arm branch must not be validated without it.
+    const suffixRestoreBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", "focus-visible:outline-2", active && "opacity-50", "focus-visible:outline-solid")} />`,
+    );
+    expect(suffixRestoreBranches).toHaveLength(2);
+    for (const { tokens } of suffixRestoreBranches) {
+      expect(validateTailwindOutlineTokens(tokens)).toBeNull();
+    }
+
+    // (Issue #130 review) An unconditional suppression prefix renders with
+    // each ternary arm: the true arm pairs suppression with width and no
+    // restore, which the arm-in-isolation model missed.
+    const ternaryPrefixBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", active ? "focus-visible:outline-2" : "focus:outline-none")} />`,
+    );
+    expect(ternaryPrefixBranches).toHaveLength(2);
+    expect(
+      validateTailwindOutlineTokens(ternaryPrefixBranches[0]?.tokens ?? []),
+    ).not.toBeNull();
+    expect(
+      validateTailwindOutlineTokens(ternaryPrefixBranches[1]?.tokens ?? []),
+    ).toBeNull();
+
     const sourceFiles = collectSourceFiles(SRC_DIR);
     for (const file of sourceFiles) {
       const content = readFileSync(file, "utf8");
@@ -650,29 +674,47 @@ function findMatchingBrace(code: string, startIndex: number): number {
   return code.length;
 }
 
+type SegmentBoundary = "merge" | "split-true" | "split-false" | "arg-end";
+
 type StringSegment = {
   text: string;
-  // `&&`/`||` merge the following arm with the tokens before the boundary
-  // (both render together when the condition holds); ternary `?`/`:` sides
-  // stay mutually exclusive.
-  boundaryAfter: "merge" | "split" | null;
+  // Operator state around each segment: `&&`/`||` arms are independent
+  // booleans, a ternary `?` opens the true arm and `:` the false arm, and a
+  // top-level comma closes the current argument. `boundaryBefore` carries an
+  // operator that fires before the first segment of its arm, so
+  // `cn(cond && "x")` classifies "x" as a conditional arm.
+  boundaryBefore: SegmentBoundary | null;
+  boundaryAfter: SegmentBoundary | null;
 };
 
-// Extracts string-literal contents in order and flags whether a conditional
-// operator (&&, ||, ternary ?/:) separates that segment from the next. Tokens
-// must never merge across a ternary boundary: the tokens on either side
-// render in mutually exclusive branches (e.g. `cn("outline-none",
-// "focus-visible:outline-2", enabled && "focus-visible:outline-solid")`
-// renders the suppression without any style restore when `enabled` is false).
+// Extracts string-literal contents in order with the operator that enters
+// and follows each one, so rendered branches can be modeled completely:
+// tokens must never merge across a ternary boundary — e.g.
+// `cn("outline-none", "focus-visible:outline-2", enabled &&
+// "focus-visible:outline-solid")` renders suppression + width with no
+// style restore when `enabled` is false.
 function extractStringSegments(code: string): StringSegment[] {
   const segments: StringSegment[] = [];
   let i = 0;
+  let pending: SegmentBoundary | null = null;
+  let depth = 0;
 
-  const markBoundaryAfterLast = (kind: "merge" | "split"): void => {
+  const markLast = (kind: SegmentBoundary): void => {
     const last = segments.at(-1);
     if (last) {
       last.boundaryAfter = kind;
+    } else {
+      pending = kind;
     }
+  };
+
+  const push = (text: string): void => {
+    segments.push({
+      text,
+      boundaryBefore: pending,
+      boundaryAfter: null,
+    });
+    pending = null;
   };
 
   while (i < code.length) {
@@ -685,10 +727,7 @@ function extractStringSegments(code: string): StringSegment[] {
     const ch = code[i];
     if (ch === '"' || ch === "'") {
       const end = findQuotedStringEnd(code, i);
-      segments.push({
-        text: code.slice(i + 1, end),
-        boundaryAfter: null,
-      });
+      push(code.slice(i + 1, end));
       i = end + 1;
       continue;
     }
@@ -703,18 +742,12 @@ function extractStringSegments(code: string): StringSegment[] {
           continue;
         }
         if (tch === "`") {
-          segments.push({
-            text: code.slice(chunkStart, i),
-            boundaryAfter: null,
-          });
+          push(code.slice(chunkStart, i));
           i += 1;
           break;
         }
         if (tch === "$" && code[i + 1] === "{") {
-          segments.push({
-            text: code.slice(chunkStart, i),
-            boundaryAfter: null,
-          });
+          push(code.slice(chunkStart, i));
           i += 2;
           const exprEnd = findMatchingBrace(code, i);
           segments.push(...extractStringSegments(code.slice(i, exprEnd)));
@@ -727,30 +760,45 @@ function extractStringSegments(code: string): StringSegment[] {
       continue;
     }
 
+    if (ch === "(" || ch === "[" || ch === "{") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ")" || ch === "]" || ch === "}") {
+      depth = Math.max(0, depth - 1);
+      i += 1;
+      continue;
+    }
+    if (ch === "," && depth === 0) {
+      markLast("arg-end");
+      i += 1;
+      continue;
+    }
+
     if (ch === "&" && code[i + 1] === "&") {
-      markBoundaryAfterLast("merge");
+      markLast("merge");
       i += 2;
       continue;
     }
     if (ch === "|" && code[i + 1] === "|") {
-      markBoundaryAfterLast("merge");
+      markLast("merge");
       i += 2;
       continue;
     }
     // `??` and `?.` are not conditional branches; a bare `?` opens a ternary
-    // and a `:` closes one (or separates a clsx object key). Ternary sides
-    // stay independent — never merged into one valid result.
+    // and a `:` closes one (or separates a clsx object key).
     if (ch === "?") {
       if (code[i + 1] === "?" || code[i + 1] === ".") {
         i += 2;
         continue;
       }
-      markBoundaryAfterLast("split");
+      markLast("split-true");
       i += 1;
       continue;
     }
     if (ch === ":") {
-      markBoundaryAfterLast("split");
+      markLast("split-false");
       i += 1;
       continue;
     }
@@ -787,39 +835,108 @@ function collectClassNameTokenLists(
     } else if (ch === "{") {
       const end = findMatchingBrace(source, start + 1);
       const expr = source.slice(start + 1, end);
-      // One token list per rendered combination: each conditional arm is
-      // validated with the unconditional tokens that render alongside it
-      // (`&&`/`||` arms inherit the prefix; ternary arms stay exclusive), so
-      // a combination that is only invalid with the prefix present is not
-      // missed by validating the arm in isolation.
-      const branchLists: string[][] = [];
-      let unconditional: string[] = [];
-      let arm: string[] = [];
-      const pushRendered = (tokens: string[]): void => {
-        if (tokens.length > 0) {
-          branchLists.push(tokens);
-        }
-      };
-      for (const segment of extractStringSegments(expr)) {
-        arm.push(...segment.text.trim().split(/\s+/).filter(Boolean));
-        if (segment.boundaryAfter === null) {
-          continue;
-        }
-        const rendered = [...unconditional, ...arm];
-        pushRendered(rendered);
-        if (segment.boundaryAfter === "merge") {
-          unconditional = rendered;
-        }
-        arm = [];
-      }
-      pushRendered([...unconditional, ...arm]);
-      for (const tokens of branchLists) {
+      // `cn(...)`-style wrappers are not part of the class expression: strip
+      // the outer call so its parens don't hide top-level argument commas.
+      const callMatch = /^\s*[\w$]+(?:\.\w+)*\s*\(/.exec(expr);
+      const innerExpr =
+        callMatch && expr.endsWith(")")
+          ? expr.slice(callMatch[0].length, -1)
+          : expr;
+      for (const tokens of renderBranchTokenLists(innerExpr)) {
         results.push({ line, tokens });
       }
     }
   }
 
   return results;
+}
+
+// Renders one token list per reachable branch of a className expression:
+// unconditional arguments render in every branch, `&&`/`||` arms are
+// independent booleans, and each ternary contributes a true/false choice —
+// so a suppression/width pair is always judged with the full token set it
+// renders with (Issue #130 review: suffix arguments after a merge arm were
+// dropped, and ternary arms were validated in isolation).
+const MAX_RENDERED_BRANCHES = 32;
+
+function renderBranchTokenLists(expr: string): string[][] {
+  const unconditional: string[] = [];
+  const mergeArms: string[][] = [];
+  const choiceGroups: string[][][] = [];
+  let openChoice: string[][] | null = null;
+  let container: "top" | "merge" | "arm" = "top";
+  let armTokens: string[] = [];
+
+  const closeArm = (): void => {
+    if (container === "merge") {
+      if (armTokens.length > 0) {
+        mergeArms.push(armTokens);
+      }
+    } else if (container === "arm" && openChoice) {
+      openChoice[openChoice.length - 1] = armTokens;
+    }
+    armTokens = [];
+  };
+
+  const closeChoice = (): void => {
+    if (openChoice) {
+      choiceGroups.push(openChoice);
+      openChoice = null;
+    }
+    container = "top";
+  };
+
+  const segments = extractStringSegments(expr);
+  segments.forEach((segment, index) => {
+    const entry =
+      segment.boundaryBefore ?? segments[index - 1]?.boundaryAfter ?? null;
+    if (entry === "split-true" || entry === "split-false") {
+      // Each `?`/`:` opens one more mutually exclusive alternative of the
+      // current ternary chain (`c ? "a" : d ? "b" : "c"` yields three arms).
+      closeArm();
+      if (!openChoice) {
+        openChoice = [];
+      }
+      openChoice.push([]);
+      container = "arm";
+    } else if (entry === "merge") {
+      if (openChoice) {
+        throw new Error("unmodeled conditional inside a ternary arm");
+      }
+      closeArm();
+      container = "merge";
+    } else if (entry === "arg-end") {
+      closeArm();
+      closeChoice();
+    }
+
+    const tokens = segment.text.trim().split(/\s+/).filter(Boolean);
+    if (container === "top") {
+      unconditional.push(...tokens);
+    } else {
+      armTokens.push(...tokens);
+    }
+  });
+  closeArm();
+  closeChoice();
+
+  let branches: string[][] = [unconditional];
+  for (const arm of mergeArms) {
+    branches = branches.flatMap((branch) => [branch, [...branch, ...arm]]);
+  }
+  for (const choice of choiceGroups) {
+    branches = branches.flatMap((branch) =>
+      choice
+        .filter((alternative) => alternative.length > 0)
+        .map((alternative) => [...branch, ...alternative]),
+    );
+  }
+  if (branches.length > MAX_RENDERED_BRANCHES) {
+    throw new Error(
+      `unmodeled className conditional complexity (${branches.length} branches); extend renderBranchTokenLists`,
+    );
+  }
+  return branches.filter((tokens) => tokens.length > 0);
 }
 
 function collectOpeningTags(

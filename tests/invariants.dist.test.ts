@@ -128,14 +128,41 @@ describe("legal pages", () => {
     // build:site writes a build-mode marker so a production artifact is never
     // mistaken for a default one; the default build leaves no marker behind.
     const markerPath = join(DIST_DIR, ".build-mode");
-    const buildMode = existsSync(markerPath)
+    const markerExists = existsSync(markerPath);
+    const marker = markerExists
       ? readFileSync(markerPath, "utf8").trim()
-      : "default";
-    const expectsLegal = buildMode === "site";
-    expect(
-      existsSync(join(DIST_DIR, "privacy.html")),
-      `privacy.html must ${expectsLegal ? "ship" : "not ship"} in a ${buildMode} build`,
-    ).toBe(expectsLegal);
+      : null;
+    // CI passes the expected mode so a build:site regression that drops the
+    // marker cannot pass the site check by masquerading as a default
+    // artifact; local runs without the env stay mode-agnostic.
+    const expectedBuildMode = (
+      process.env.LESSWEAR_EXPECTED_BUILD_MODE ?? ""
+    ).trim();
+    if (expectedBuildMode === "site") {
+      expect(marker, "site builds must write the .build-mode marker").toBe(
+        "site",
+      );
+      expect(
+        existsSync(join(DIST_DIR, "privacy.html")),
+        "site builds must ship privacy.html",
+      ).toBe(true);
+    } else if (expectedBuildMode === "default") {
+      expect(
+        markerExists,
+        "default builds must leave no .build-mode marker behind",
+      ).toBe(false);
+      expect(
+        existsSync(join(DIST_DIR, "privacy.html")),
+        "default builds must not ship privacy.html",
+      ).toBe(false);
+    } else {
+      const buildMode = marker ?? "default";
+      const expectsLegal = buildMode === "site";
+      expect(
+        existsSync(join(DIST_DIR, "privacy.html")),
+        `privacy.html must ${expectsLegal ? "ship" : "not ship"} in a ${buildMode} build`,
+      ).toBe(expectsLegal);
+    }
     // The SPA's navigation fallback must be root-only: any other path — the
     // privacy policy page included — must hit the network so unknown routes
     // 404 instead of blindly returning the app.
