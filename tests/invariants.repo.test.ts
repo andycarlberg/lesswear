@@ -1831,3 +1831,72 @@ describe("dangling test-path reference guard (#107 reflect)", () => {
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });
+
+describe("store reducer extraction boundaries (#136)", () => {
+  const REDUCER_PATH = join(SRC_DIR, "lib", "wardrobeReducer.ts");
+  const STORE_HOOK_PATH = join(SRC_DIR, "hooks", "useWardrobeStore.ts");
+
+  // Issue #136: the reducer must remain pure over StoreInternalState —
+  // no IO in the reducer, IO stays in effects. Expected RED until the
+  // extraction lands (the verbatim-moved reducer matches none of these
+  // by construction: clamps live in @/lib/sockContract since #135 and
+  // crypto/Date/localStorage IO stayed in the hook).
+  it("extracts src/lib/wardrobeReducer.ts as a pure module with no IO, nondeterminism, React, or UI-direction imports (#136)", () => {
+    expect(
+      existsSync(REDUCER_PATH),
+      "src/lib/wardrobeReducer.ts must exist (issue #136)",
+    ).toBe(true);
+
+    const reducerSource = readFileSync(REDUCER_PATH, "utf8");
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: window/document/localStorage/sessionStorage/navigator/crypto access found",
+    ).not.toMatch(
+      /\b(?:window|document|localStorage|sessionStorage|navigator|crypto)\s*[.[]/,
+    );
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: fetch call found",
+    ).not.toMatch(/\bfetch\s*\(/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: import.meta.env read found",
+    ).not.toMatch(/import\.meta\.env/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: nondeterminism (Date.now / new Date / Math.random) found",
+    ).not.toMatch(/\bDate\.now\b/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: nondeterminism (Date.now / new Date / Math.random) found",
+    ).not.toMatch(/\bnew\s+Date\b/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: nondeterminism (Date.now / new Date / Math.random) found",
+    ).not.toMatch(/\bMath\.random\b/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: React import found",
+    ).not.toMatch(/\bfrom\s+["']react["']/);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: UI-direction import (@/hooks|@/components|../hooks|../components) found",
+    ).not.toMatch(/["']@\/(?:hooks|components)\//);
+    expect(
+      reducerSource,
+      "issue #136: the reducer must remain pure over StoreInternalState — no IO in the reducer, IO stays in effects: UI-direction import (@/hooks|@/components|../hooks|../components) found",
+    ).not.toMatch(/["']\.\.\/(?:hooks|components)\//);
+  });
+
+  it("keeps useWardrobeStore consuming the extracted reducer instead of re-declaring storeReducer (#136)", () => {
+    const hookSource = readFileSync(STORE_HOOK_PATH, "utf8");
+    expect(
+      hookSource,
+      'issue #136: useWardrobeStore must consume the extracted reducer — missing import from "@/lib/wardrobeReducer"',
+    ).toContain('from "@/lib/wardrobeReducer"');
+    expect(
+      hookSource,
+      "issue #136: the reducer cannot silently regress back into the hook — function storeReducer re-declared in useWardrobeStore",
+    ).not.toMatch(/\bfunction\s+storeReducer\b/);
+  });
+});

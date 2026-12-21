@@ -1,0 +1,477 @@
+import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
+import {
+  buildSeededCloset,
+  planRoutineSync,
+  resolveGeneratedNotes,
+} from "@/lib/seeding";
+import {
+  clampSockOwned,
+  clampSockTargetCount,
+  isSockGarmentType,
+  normalizeSockContract,
+  sockStatusFromCounts,
+} from "@/lib/sockContract";
+import { createDefaultState } from "@/lib/storage";
+import {
+  type AppState,
+  type ColorAppetite,
+  DEFAULT_WARDROBE_TRACK,
+  type ItemStatus,
+  type PaletteHarmony,
+  type PaletteId,
+  type PaletteVibrancy,
+  type RecommenderAnswers,
+  type ReferenceProfile,
+  type StarterRoutine,
+  type WardrobeItem,
+  type WardrobeTrack,
+} from "@/types/wardrobe";
+
+export type WardrobeItemPatch = Partial<Omit<WardrobeItem, "id">>;
+
+export interface ItemColorUpdate {
+  readonly id: string;
+  readonly colorName: string;
+  readonly colorHex: string;
+  readonly title?: string | undefined;
+}
+
+export interface StoreInternalState {
+  state: AppState;
+  storageError: string | null;
+  preservedLoadError: string | null;
+  persistenceBlocked: boolean;
+  shouldPersist: boolean;
+  knownResetGeneration: string | null;
+  hasPersistedOrLoaded: boolean;
+}
+
+export type StoreAction =
+  | {
+      type: "SEED_CAPSULE";
+      paletteId?: PaletteId | undefined;
+      routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
+      paletteGuideAnswers?: RecommenderAnswers | undefined;
+      paletteVibrancy?: PaletteVibrancy | undefined;
+      paletteHarmony?: PaletteHarmony | undefined;
+      wardrobeTrack?: WardrobeTrack | undefined;
+    }
+  | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
+  | {
+      type: "START_EMPTY";
+      paletteId?: PaletteId | undefined;
+      routine?: StarterRoutine | undefined;
+      colorAppetite?: ColorAppetite | undefined;
+      paletteGuideAnswers?: RecommenderAnswers | undefined;
+      paletteVibrancy?: PaletteVibrancy | undefined;
+      paletteHarmony?: PaletteHarmony | undefined;
+      wardrobeTrack?: WardrobeTrack | undefined;
+    }
+  | { type: "ADD_ITEM"; item: WardrobeItem }
+  | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
+  | { type: "SET_COLOR_EDITED"; id: string }
+  | { type: "RECOLOR_ITEMS"; updates: readonly ItemColorUpdate[] }
+  | { type: "DELETE_ITEM"; id: string }
+  | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
+  | { type: "ADJUST_SOCK_OWNED"; id: string; delta: number }
+  | { type: "SET_SOCK_TARGET"; id: string; targetCount: number }
+  | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
+  | { type: "IMPORT_STATE"; state: AppState; generation: string | null }
+  | { type: "CLEAR_STORAGE_ERROR" }
+  | { type: "RESOLVE_LOAD_ERROR" }
+  | { type: "RESET_ALL_DATA"; generation: string | null }
+  | { type: "SET_STORAGE_ERROR"; error: string }
+  | { type: "MARK_PERSISTED" };
+
+function applyMutation(
+  current: StoreInternalState,
+  nextState: AppState,
+): StoreInternalState {
+  if (current.persistenceBlocked) {
+    return {
+      ...current,
+      state: nextState,
+      storageError: current.storageError ?? current.preservedLoadError,
+      shouldPersist: false,
+    };
+  }
+  return {
+    ...current,
+    state: nextState,
+    shouldPersist: true,
+  };
+}
+
+export function storeReducer(
+  current: StoreInternalState,
+  action: StoreAction,
+): StoreInternalState {
+  switch (action.type) {
+    case "SEED_CAPSULE": {
+      const targetPaletteId =
+        action.paletteId ?? current.state.profile.activePaletteId;
+      const targetRoutine =
+        action.routine ??
+        current.state.profile.starterRoutine ??
+        DEFAULT_STARTER_ROUTINE;
+      const targetColorAppetite =
+        action.colorAppetite ?? current.state.profile.colorAppetite;
+      const targetVibrancy =
+        action.paletteVibrancy ?? current.state.profile.paletteVibrancy;
+      const targetHarmony =
+        action.paletteHarmony ?? current.state.profile.paletteHarmony;
+      const targetTrack =
+        action.wardrobeTrack ??
+        current.state.profile.wardrobeTrack ??
+        DEFAULT_WARDROBE_TRACK;
+      const nextProfile: ReferenceProfile = {
+        ...current.state.profile,
+        activePaletteId: targetPaletteId,
+        starterRoutine: targetRoutine,
+      };
+      if (action.wardrobeTrack !== undefined) {
+        nextProfile.wardrobeTrack = action.wardrobeTrack;
+      }
+      if (targetColorAppetite !== undefined) {
+        nextProfile.colorAppetite = targetColorAppetite;
+      }
+      if (action.paletteGuideAnswers !== undefined) {
+        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+      }
+      if (targetVibrancy !== undefined) {
+        nextProfile.paletteVibrancy = targetVibrancy;
+      }
+      if (targetHarmony !== undefined) {
+        nextProfile.paletteHarmony = targetHarmony;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: buildSeededCloset(
+          targetPaletteId,
+          targetRoutine,
+          targetColorAppetite,
+          { vibrancy: targetVibrancy, harmony: targetHarmony },
+          targetTrack,
+        ),
+        profile: nextProfile,
+      });
+    }
+
+    case "SYNC_ROUTINE": {
+      const plan = planRoutineSync(
+        current.state.items,
+        current.state.profile.activePaletteId,
+        action.routine,
+        current.state.profile.colorAppetite,
+        {
+          vibrancy: current.state.profile.paletteVibrancy,
+          harmony: current.state.profile.paletteHarmony,
+        },
+        current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+      );
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: plan.nextItems,
+        profile: {
+          ...current.state.profile,
+          starterRoutine: action.routine,
+        },
+      });
+    }
+
+    case "START_EMPTY": {
+      const targetPaletteId =
+        action.paletteId ?? current.state.profile.activePaletteId;
+      const nextProfile: ReferenceProfile = {
+        ...current.state.profile,
+        activePaletteId: targetPaletteId,
+      };
+      if (action.wardrobeTrack !== undefined) {
+        nextProfile.wardrobeTrack = action.wardrobeTrack;
+      }
+      if (action.routine !== undefined) {
+        nextProfile.starterRoutine = action.routine;
+      }
+      if (action.colorAppetite !== undefined) {
+        nextProfile.colorAppetite = action.colorAppetite;
+      }
+      if (action.paletteGuideAnswers !== undefined) {
+        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+      }
+      if (action.paletteVibrancy !== undefined) {
+        nextProfile.paletteVibrancy = action.paletteVibrancy;
+      }
+      if (action.paletteHarmony !== undefined) {
+        nextProfile.paletteHarmony = action.paletteHarmony;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: [],
+        profile: nextProfile,
+      });
+    }
+
+    case "ADD_ITEM":
+      return applyMutation(current, {
+        ...current.state,
+        seeded: true,
+        items: [...current.state.items, normalizeSockContract(action.item)],
+      });
+
+    case "UPDATE_ITEM": {
+      // Color provenance (Option C tri-state, fail-open): only colorEdited:
+      // true is ever written. A color change (user picked a different swatch
+      // or color label) or an explicit colorEdited: true stamps provenance;
+      // colorEdited: false in a patch is ignored — absence stays absent so
+      // generator-fresh items remain eligible for suggestion. Unchanged
+      // color fields in a full-sheet save do not count as a color edit.
+      // Notes provenance (issue #109 review): a notes change or an explicit
+      // notesEdited: true stamps notesEdited — a notes-edited zero-owned
+      // sock group is user content that routine sync must never trim.
+      const { colorEdited, ...restUpdates } = action.updates;
+      const targetItem = current.state.items.find(
+        (candidate) => candidate.id === action.id,
+      );
+      const shouldStampNotesEdited =
+        restUpdates.notesEdited === true ||
+        (restUpdates.notes !== undefined &&
+          targetItem !== undefined &&
+          restUpdates.notes !== targetItem.notes);
+      if (shouldStampNotesEdited && restUpdates.notesEdited === undefined) {
+        restUpdates.notesEdited = true;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) => {
+          if (item.id !== action.id) {
+            return item;
+          }
+          const updated: WardrobeItem = { ...item, ...restUpdates };
+          const shouldStampColorEdited =
+            colorEdited === true ||
+            // Compare hexes case-insensitively: ItemDetailSheet normalizes
+            // colorHex to uppercase on every save, so a case-only diff is not
+            // a color change and must not stamp provenance.
+            (restUpdates.colorHex !== undefined &&
+              restUpdates.colorHex.trim().toUpperCase() !==
+                item.colorHex.trim().toUpperCase()) ||
+            (restUpdates.colorName !== undefined &&
+              restUpdates.colorName !== item.colorName);
+          const normalized = normalizeSockContract(updated);
+          return shouldStampColorEdited
+            ? { ...normalized, colorEdited: true }
+            : normalized;
+        }),
+      });
+    }
+
+    case "SET_COLOR_EDITED": {
+      // Keep-dismissal path for the drift disclosure: stamps colorEdited: true
+      // ("the user explicitly kept this color"). No-op for unknown ids.
+      if (!current.state.items.some((item) => item.id === action.id)) {
+        return current;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id ? { ...item, colorEdited: true } : item,
+        ),
+      });
+    }
+
+    case "RECOLOR_ITEMS": {
+      if (action.updates.length === 0) {
+        return current;
+      }
+      const updatesById = new Map<string, ItemColorUpdate>(
+        action.updates.map((update) => [update.id, update]),
+      );
+      let hasMatch = false;
+      const nextItems = current.state.items.map((item) => {
+        const update = updatesById.get(item.id);
+        if (update === undefined) {
+          return item;
+        }
+        hasMatch = true;
+        // Issue #66: a recolor recommendation (seed drift or off-palette
+        // remediation) that changes the resolved finish must carry the
+        // generated notes with it; user-authored notes are preserved inside
+        // resolveGeneratedNotes (undefined means leave untouched).
+        const nextNotes = resolveGeneratedNotes(
+          item.garmentType,
+          current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+          update.colorName,
+          item.notes,
+        );
+        return {
+          ...item,
+          colorName: update.colorName,
+          colorHex: update.colorHex,
+          ...(update.title !== undefined ? { title: update.title } : {}),
+          ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+        };
+      });
+      if (!hasMatch) {
+        return current;
+      }
+      return applyMutation(current, {
+        ...current.state,
+        items: nextItems,
+      });
+    }
+
+    case "DELETE_ITEM":
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.filter((item) => item.id !== action.id),
+      });
+
+    case "SET_ITEM_STATUS":
+      // Issue #109: route through the sock normalizer so a status dispatch on
+      // a sock group can never persist "Upgrade" or desync status from its
+      // pair counts — sock status is count-derived, whatever the caller asks
+      // for. Non-sock items pass through unchanged.
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id
+            ? normalizeSockContract({ ...item, status: action.status })
+            : item,
+        ),
+      });
+
+    case "ADJUST_SOCK_OWNED": {
+      // Issue #109: sock items carry an owned/target pair count pair; status
+      // re-derives from the counts (never "Upgrade"). No-op for unknown or
+      // non-sock ids — quantities must stay undefined on non-sock items.
+      const sockItem = current.state.items.find(
+        (item) => item.id === action.id,
+      );
+      if (sockItem === undefined || !isSockGarmentType(sockItem.garmentType)) {
+        return current;
+      }
+      // A non-finite delta is a pinned NO-OP: the stored item stays
+      // untouched (no applyMutation, no persist). The truncation and
+      // adjustment-ceiling rationale lives in clampSockOwned.
+      const nextOwned = clampSockOwned(
+        sockItem.ownedCount ?? 0,
+        action.delta,
+        sockItem.targetCount ?? 0,
+      );
+      if (nextOwned === null) {
+        return current;
+      }
+      const nextStatus = sockStatusFromCounts(
+        nextOwned,
+        sockItem.targetCount ?? 0,
+      );
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id
+            ? { ...item, ownedCount: nextOwned, status: nextStatus }
+            : item,
+        ),
+      });
+    }
+
+    case "SET_SOCK_TARGET": {
+      const sockItem = current.state.items.find(
+        (item) => item.id === action.id,
+      );
+      if (sockItem === undefined || !isSockGarmentType(sockItem.garmentType)) {
+        return current;
+      }
+      // A non-finite target is a pinned NO-OP: the stored item stays
+      // untouched (no applyMutation, no persist). The truncate-then-bounds
+      // rationale lives in clampSockTargetCount.
+      const nextTarget = clampSockTargetCount(action.targetCount);
+      if (nextTarget === null) {
+        return current;
+      }
+      const nextStatus = sockStatusFromCounts(
+        sockItem.ownedCount ?? 0,
+        nextTarget,
+      );
+      return applyMutation(current, {
+        ...current.state,
+        items: current.state.items.map((item) =>
+          item.id === action.id
+            ? {
+                ...item,
+                targetCount: nextTarget,
+                targetEdited: true,
+                status: nextStatus,
+              }
+            : item,
+        ),
+      });
+    }
+
+    case "UPDATE_PROFILE":
+      return applyMutation(current, {
+        ...current.state,
+        profile: {
+          ...current.state.profile,
+          ...action.updates,
+        },
+      });
+
+    case "IMPORT_STATE":
+      return {
+        ...current,
+        state: action.state,
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
+        shouldPersist: true,
+        knownResetGeneration: action.generation,
+        hasPersistedOrLoaded: false,
+      };
+
+    case "CLEAR_STORAGE_ERROR":
+      return {
+        ...current,
+        storageError: null,
+      };
+
+    case "RESOLVE_LOAD_ERROR":
+      return {
+        ...current,
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
+        shouldPersist: current.state.seeded || current.state.items.length > 0,
+      };
+
+    case "RESET_ALL_DATA":
+      return {
+        state: createDefaultState(),
+        storageError: null,
+        preservedLoadError: null,
+        persistenceBlocked: false,
+        shouldPersist: false,
+        knownResetGeneration: action.generation,
+        hasPersistedOrLoaded: false,
+      };
+
+    case "SET_STORAGE_ERROR":
+      return {
+        ...current,
+        storageError: action.error,
+        shouldPersist: false,
+      };
+
+    case "MARK_PERSISTED":
+      return {
+        ...current,
+        storageError: null,
+        shouldPersist: false,
+        hasPersistedOrLoaded: true,
+      };
+  }
+}
