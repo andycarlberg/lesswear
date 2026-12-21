@@ -14405,6 +14405,87 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     expect(warmShorts.name).toBe("Stone");
   });
 
+  it("pins the unified per-garment subTier ladders from the relocated color-family hierarchy (#117)", () => {
+    // Issue #117 relocated styleCoach.ts's getSecondaryTierBucket switch into
+    // getSecondarySubTier in src/lib/seeding/shoppability.ts, attached to
+    // every evaluateShoppability return as ShoppabilityEvaluation.subTier.
+    // Each value must equal the former bucket for the same (garmentType,
+    // swatch) pair — a verbatim relocation, not a redesign. Name-driven and
+    // ordinal-independent: hex/role are inert for these ladder swatches.
+    const syntheticSwatch = (name: string) => ({
+      name,
+      hex: "#000000",
+      role: "anchor" as const,
+    });
+
+    const subTierLadders: Readonly<
+      Record<string, readonly (readonly [string, number])[]>
+    > = {
+      // #116 bucket order is intentionally monotonic: dark fabric, then knit
+      // staples, then dark-blue, then earth-green, then woven light-mid
+      // (Stone deferred to woven — the frozen mid-cool Warm joggers lead
+      // Olive stays ahead of it).
+      joggers: [
+        ["Charcoal", 0],
+        ["Light Gray", 1],
+        ["Navy", 2],
+        ["Olive", 3],
+        ["Stone", 4],
+      ],
+      // Knit staples AND warm-lounge Stone share subTier 0 on lounge-shorts.
+      "lounge-shorts": [
+        ["Light Gray", 0],
+        ["Stone", 0],
+        ["Oatmeal", 0],
+        ["Navy", 1],
+        ["Charcoal", 2],
+        ["Olive", 3],
+      ],
+      leggings: [
+        ["Charcoal", 0],
+        ["Navy", 1],
+        ["Olive", 2],
+        ["Light Gray", 3],
+      ],
+    };
+
+    const violations: string[] = [];
+    for (const [garmentType, ladder] of Object.entries(subTierLadders)) {
+      for (const [index, [name, expectedSubTier]] of ladder.entries()) {
+        const actual = evaluateShoppability(
+          garmentType as GarmentType,
+          syntheticSwatch(name),
+          0,
+        ).subTier;
+        if (actual !== expectedSubTier) {
+          violations.push(
+            `${garmentType} ${name}: subTier ${actual} != frozen ${expectedSubTier}`,
+          );
+        }
+        if (index > 0) {
+          const previous = ladder[index - 1];
+          if (previous === undefined) {
+            continue;
+          }
+          const previousSubTier = evaluateShoppability(
+            garmentType as GarmentType,
+            syntheticSwatch(previous[0]),
+            0,
+          ).subTier;
+          // Non-decreasing: the ladders deliberately tie at subTier 0
+          // (lounge-shorts knit + warm-lounge staples), so strict < would
+          // contradict the exact pins above.
+          if (previousSubTier > actual) {
+            violations.push(
+              `${garmentType} ladder not monotonic: ${previous[0]} (${previousSubTier}) > ${name} (${actual})`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
   it("keeps off-palette replacement eligibility statement-free for garments outside VIVID_ELIGIBLE_GARMENT_TYPES (audit P1-2 / WI-2)", () => {
     // The closest-match path (suggestOffPaletteReplacement Owned/Upgrade) must
     // obey the same statement cap as seeding — bright pieces never land on
