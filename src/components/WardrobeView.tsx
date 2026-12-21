@@ -2,6 +2,7 @@ import { Check, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import { summarizeSockPairs } from "@/lib/seeding";
+import { clampSockOwned, sockStatusFromCounts } from "@/lib/sockContract";
 import { cn } from "@/lib/utils";
 import type { CuratedColorRanks } from "@/lib/wardrobeOrder";
 import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";
@@ -223,20 +224,20 @@ export function WardrobeView({
    * focus back to the active filter, and announce the resulting count.
    */
   function handleAdjustSockCount(item: WardrobeItem, delta: number) {
-    const ownedPairs = item.ownedCount ?? 0;
-    const targetPairs = item.targetCount ?? 0;
-    const nextOwnedPairs = Math.min(
-      Math.max(ownedPairs + delta, 0),
-      Math.max(targetPairs, ownedPairs),
+    const nextOwnedPairs =
+      clampSockOwned(item.ownedCount ?? 0, delta, item.targetCount ?? 0) ??
+      item.ownedCount ??
+      0;
+    const nextStatus = sockStatusFromCounts(
+      nextOwnedPairs,
+      item.targetCount ?? 0,
     );
-    const nextStatus: ItemStatus =
-      nextOwnedPairs >= targetPairs ? "Owned" : "Need";
     if (statusFilter !== "All" && nextStatus !== statusFilter) {
       setPendingFocus({ kind: "after-pair-change", itemId: item.id });
     }
     onAdjustSockOwned?.(item.id, delta);
     setPairCountAnnouncement(
-      `${item.title}: ${nextOwnedPairs} of ${targetPairs} pairs owned.`,
+      `${item.title}: ${nextOwnedPairs} of ${item.targetCount ?? 0} pairs owned.`,
     );
   }
 

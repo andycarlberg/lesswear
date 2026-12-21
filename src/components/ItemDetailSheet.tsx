@@ -47,6 +47,11 @@ import {
 } from "@/lib/paletteCohesion";
 import { planSeedDrift } from "@/lib/seedDrift";
 import { updateDefaultItemTitle } from "@/lib/seeding";
+import {
+  clampSockOwned,
+  SOCK_TARGET_COUNT_MAX,
+  SOCK_TARGET_COUNT_MIN,
+} from "@/lib/sockContract";
 import { cn } from "@/lib/utils";
 import { getWardrobeTrackLabel } from "@/lib/wardrobeTracks";
 import {
@@ -596,12 +601,12 @@ export function ItemDetailSheet({
     // drafted pairs, so decrements remove exactly one pair and only
     // increments below the (raised) ceiling clamp at the target.
     setDraft((prev) => {
-      const draftedOwned = prev.ownedCount ?? 0;
-      const ceiling = Math.max(prev.targetCount ?? 1, draftedOwned);
-      return {
-        ...prev,
-        ownedCount: Math.min(Math.max(draftedOwned + delta, 0), ceiling),
-      };
+      const nextOwned = clampSockOwned(
+        prev.ownedCount ?? 0,
+        delta,
+        prev.targetCount ?? 1,
+      );
+      return nextOwned === null ? prev : { ...prev, ownedCount: nextOwned };
     });
   }
 
@@ -611,7 +616,9 @@ export function ItemDetailSheet({
       return null;
     }
     const parsed = Number.parseInt(trimmed, 10);
-    return parsed >= 1 && parsed <= 99 ? parsed : null;
+    return parsed >= SOCK_TARGET_COUNT_MIN && parsed <= SOCK_TARGET_COUNT_MAX
+      ? parsed
+      : null;
   }
 
   function handleTargetChange(raw: string) {

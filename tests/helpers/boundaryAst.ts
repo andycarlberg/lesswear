@@ -1134,12 +1134,16 @@ export function collectSeedingBoundaryViolations(
         // Issue #109: capsuleAssembly mints the dedicated sock pass through
         // the sockItems helper module.
         seedingSubpath === "sockItems";
+      // Issue #135: capsuleAssembly consumes the sock quantity contract's
+      // untouched-group predicate (garmentPurpose precedent).
+      const allowedLibSubpath = libSubpath === "sockContract";
       const allowed =
         isFacadeImport ||
         isRestrictedDir ||
         (inData && allowedDataSubpath) ||
         (inSeeding && allowedSeedingSubpath) ||
-        (inTypes && typesSubpath === "wardrobe");
+        (inTypes && typesSubpath === "wardrobe") ||
+        (inLib && !inSeeding && allowedLibSubpath);
       if (!allowed) {
         violations.push(
           `${relFile}: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ${specifier}`,

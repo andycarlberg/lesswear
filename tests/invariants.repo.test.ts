@@ -1503,6 +1503,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
           'import { recommendNextColorForGarment } from "@/lib/itemDefaults";',
           'import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";',
+          'import { isUntouchedSockGroup } from "@/lib/sockContract";',
           'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
           'import { ReferenceView } from "@/components/ReferenceView";',
           'import { getStorageProvider } from "@/lib/storageProviders";',
