@@ -881,6 +881,10 @@ describe("domain invariants", () => {
     expect(COACH_PASTEL_SWATCH_NAMES).toEqual(PASTEL_SWATCH_NAMES);
     expect(COACH_CASUAL_EARTH_NAMES).toEqual(CASUAL_EARTH_NAMES);
     expect(COACH_SUEDE_NEUTRAL_NAMES).toEqual(SUEDE_NEUTRAL_NAMES);
+    // Issue #132: pin the alias target itself — production SUEDE_NEUTRAL_NAMES
+    // is declared as LIGHT_MID_TWILL_NEUTRAL_NAMES, so pin the twill set
+    // against the fixture mirror explicitly.
+    expect(LIGHT_MID_TWILL_NEUTRAL_NAMES).toEqual(SUEDE_NEUTRAL_NAMES);
     expect(CORE_BOTTOM_GARMENT_TYPES).toEqual(new Set(CORE_BOTTOM_TYPES));
 
     // garmentMaterials finish tables & shoppability lookup alignment
