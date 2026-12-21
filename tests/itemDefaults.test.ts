@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { MAX_VIVID_ITEMS } from "@/data/garmentCoaching";
 import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
+import * as itemDefaultsModule from "@/lib/itemDefaults";
 import {
   getDefaultSeasonForGarment,
   recommendNextColorForGarment,
@@ -794,7 +795,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     ).toBeTruthy();
   });
 
-  it("refreshes untouched defaults when recommendation inputs update while open in Create mode and preserves touched fields", () => {
+  it("keeps untouched draft defaults frozen during prop drift while the live Suggested cue recomputes (#133)", () => {
     const { rerender } = renderSheet();
 
     const titleInput = screen.getByLabelText("Title") as HTMLInputElement;
@@ -836,8 +837,12 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       }),
     );
 
+    // Issue #133: smart defaults are applied exactly once at draft creation,
+    // so an untouched draft keeps its creation-time defaults across prop
+    // drift; only the display-only Suggested cue recomputes against the new
+    // recommendation inputs.
     expect(titleInput.value).toBe("My Daily Tee");
-    expect(colorLabelInput.value).toBe("Stone");
+    expect(colorLabelInput.value).toBe("Soft White");
     expect(
       within(getSwatchButton("Stone")).getByText("Suggested"),
     ).toBeTruthy();
@@ -916,5 +921,112 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       targetCount: 2,
       status: "Owned",
     });
+  });
+
+  it("applies the silhouette season/swatch default exactly once per handler with no render-phase update (#133)", () => {
+    const seasonSpy = vi.spyOn(
+      itemDefaultsModule,
+      "getDefaultSeasonForGarment",
+    );
+    const colorSpy = vi.spyOn(
+      itemDefaultsModule,
+      "recommendNextColorForGarment",
+    );
+
+    try {
+      const clickPath = renderSheet();
+
+      // Baseline: the suite and the component share the "@/lib/itemDefaults"
+      // alias, so the spies must intercept the component's own calls. Fail
+      // loudly on a silent non-intercept rather than vacuously passing.
+      expect(seasonSpy.mock.calls.length).toBeGreaterThan(0);
+      expect(colorSpy.mock.calls.length).toBeGreaterThan(0);
+
+      // (a) Click-path contract: one handler call + one Suggested-cue render.
+      fireEvent.change(screen.getByLabelText("Category"), {
+        target: { value: "Bottoms" },
+      });
+      seasonSpy.mockClear();
+      colorSpy.mockClear();
+
+      fireEvent.click(screen.getByRole("button", { name: "Joggers" }));
+      expect(colorSpy).toHaveBeenCalledTimes(2);
+      expect(seasonSpy).toHaveBeenCalledTimes(2);
+      clickPath.unmount();
+
+      // (b) Reset-boundary regression: reopening the sheet through the
+      // resetKey lifecycle (Edit on an off-suggestion item -> closed -> Add)
+      // must apply the add-mode defaults exactly once. Pre-#133 the
+      // render-phase block fired off suggestions computed for the stale edit
+      // draft and forced extra convergence render passes.
+      const editItem = makeItem({
+        id: "edit-jeans-1",
+        title: "Olive Jeans",
+        category: "Bottoms",
+        garmentType: "jeans",
+        colorName: "Olive",
+        colorHex: "#555D4D",
+        season: "Year-Round",
+        status: "Owned",
+      });
+      const { rerender } = renderSheet({ item: editItem, existingItems: [] });
+      rerender(
+        createElement(ItemDetailSheet, {
+          open: false,
+          onOpenChange: vi.fn(),
+          item: editItem,
+          activePalette,
+          existingItems: [],
+          wardrobeTrack: "menswear",
+          colorAppetite: "balanced",
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onAdjustSockOwned: vi.fn(),
+          onSetSockTarget: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      );
+      seasonSpy.mockClear();
+      colorSpy.mockClear();
+
+      rerender(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item: null,
+          activePalette,
+          existingItems: [],
+          wardrobeTrack: "menswear",
+          colorAppetite: "balanced",
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onAdjustSockOwned: vi.fn(),
+          onSetSockTarget: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      );
+
+      // The reopened Add draft carries the fresh add-mode default (Base Tops
+      // silhouette with an empty rack leads Soft White), not the jeans
+      // suggestion the stale block would have forced through convergence.
+      const colorLabelInput = screen.getByLabelText(
+        "Color label",
+      ) as HTMLInputElement;
+      expect(colorLabelInput.value).toBe("Soft White");
+      // Issue #133: the sanctioned resetKey reset block is itself a
+      // render-phase update, so React re-runs the body once with the stale
+      // edit draft (cue computed) and once with the fresh add draft (cue
+      // again): createDraft + 2 cue passes = 3 observed calls (was 4
+      // pre-fix, when the deleted render-phase block added a third
+      // convergence pass). Measured, not the spec-predicted 2.
+      expect(colorSpy).toHaveBeenCalledTimes(3);
+      expect(seasonSpy).toHaveBeenCalledTimes(3);
+    } finally {
+      // afterEach(cleanup) does not restore spies.
+      seasonSpy.mockRestore();
+      colorSpy.mockRestore();
+    }
   });
 });
