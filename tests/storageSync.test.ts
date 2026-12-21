@@ -14,7 +14,7 @@ import {
   useStorageSync,
 } from "../src/hooks/useStorageSync";
 import type { ValidationResult } from "../src/lib/storage";
-import { DEFAULT_FILE_NAME } from "../src/lib/storageProviders/googleDrive";
+import { DEFAULT_FILE_NAME } from "../src/lib/storageProviders";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import type {
   RemoteFileRef,

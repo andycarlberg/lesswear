@@ -12,7 +12,6 @@ export const GIS_SCRIPT_URL = "https://accounts.google.com/gsi/client";
 export const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
 
 export const FILE_MIME_TYPE = "application/json";
-export const DEFAULT_FILE_NAME = "Lesswear wardrobe.json";
 export const LIST_PAGE_SIZE = 50;
 /** Upper bound on listFiles pages so a pathological token can't loop forever. */
 const MAX_LIST_PAGES = 20;

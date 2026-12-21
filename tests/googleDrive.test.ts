@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   createGoogleDriveProvider,
-  DEFAULT_FILE_NAME,
   DRIVE_SCOPE,
   FILE_MIME_TYPE,
   GIS_SCRIPT_URL,
@@ -9,6 +8,7 @@ import {
   LIST_PAGE_SIZE,
 } from "@/lib/storageProviders/googleDrive";
 import {
+  DEFAULT_FILE_NAME,
   getStorageProvider,
   STORAGE_PROVIDERS,
 } from "@/lib/storageProviders/index";
