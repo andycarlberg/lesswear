@@ -22,6 +22,7 @@ Two agent backends share this single pipeline:
 
 import argparse
 import asyncio
+import fnmatch
 import json
 import os
 import re
@@ -50,7 +51,6 @@ class WorkflowPaths:
     orders: Path
     brain: Path
     biome: Path
-    invariants: Path
     backends: Path
     backends_local: Path
     worktrees_dir: Path
@@ -65,7 +65,6 @@ class WorkflowPaths:
             orders=workflow_dir / "orders.json",
             brain=workflow_dir / "brain.md",
             biome=resolved / "biome.json",
-            invariants=resolved / "tests" / "invariants.test.ts",
             backends=workflow_dir / "backends.json",
             backends_local=workflow_dir / "backends.local.json",
             worktrees_dir=workflow_dir / ".worktrees",
@@ -575,6 +574,17 @@ def _status_snapshot(cwd: Path, *, include_ignored: bool = False) -> dict[str, F
 _CLEAN = object()
 
 
+def _head_file_paths(cwd: Path) -> set[str]:
+    """Paths tracked in the HEAD commit of `cwd`."""
+    code, out = run_cmd(
+        ["git", "ls-tree", "-r", "--name-only", "-z", "HEAD"],
+        cwd,
+    )
+    if code != 0:
+        raise RuntimeError(f"git ls-tree failed in {cwd}: {out.strip()}")
+    return {path for path in out.split("\0") if path}
+
+
 def _cleanup_worktree_path(root: Path, wt_path: Path) -> None:
     """Remove a worktree directory and its git registration."""
     wt_node_modules = wt_path / "node_modules"
@@ -634,9 +644,21 @@ def remove_worktree(paths: WorkflowPaths, wt: Worktree) -> None:
 
 
 def collect_worktree_changes(
-    wt: Worktree, allowed: set[str]
+    wt: Worktree,
+    allowed: set[str],
+    new_file_globs: tuple[str, ...] = (),
 ) -> tuple[list[str], list[str]]:
-    """Return (in_scope_paths, out_of_scope_paths) changed inside `wt`."""
+    """Return (in_scope_paths, out_of_scope_paths) changed inside `wt`.
+
+    Paths in `allowed` are always in scope. A changed path counts as newly
+    created by the worker — and is admitted when it matches any
+    `new_file_globs` pattern — only if it was absent from the worktree's
+    pre-status, still exists, and is not tracked in HEAD: a committed,
+    unmodified file appears in neither status snapshot, so the HEAD check
+    keeps existing files closed to modification. Globs additionally must
+    match the path's nesting depth, because fnmatch's `*` crosses `/` while
+    the rollback globs (e.g. `_invariants_files`) do not.
+    """
     post_status = _status_snapshot(wt.path)
     allowed_norm = {Path(p).as_posix() for p in allowed}
     changed = sorted(
@@ -644,8 +666,34 @@ def collect_worktree_changes(
         for p in set(wt.pre_status) | set(post_status)
         if wt.pre_status.get(p, _CLEAN) != post_status.get(p, _CLEAN)
     )
-    in_scope = [p for p in changed if p in allowed_norm]
-    out_of_scope = [p for p in changed if p not in allowed_norm]
+
+    head_paths: set[str] | None = None
+
+    def _head_paths() -> set[str]:
+        nonlocal head_paths
+        if head_paths is None:
+            head_paths = _head_file_paths(wt.path)
+        return head_paths
+
+    def _matching_globs(path: str) -> tuple[str, ...]:
+        return tuple(
+            glob
+            for glob in new_file_globs
+            if fnmatch.fnmatch(path, glob)
+            and path.count("/") == glob.count("/")
+        )
+
+    def _admit_new_file(path: str) -> bool:
+        return (
+            not wt.pre_status.get(path)
+            and bool(_matching_globs(path))
+            and path not in _head_paths()
+        )
+
+    in_scope = [p for p in changed if p in allowed_norm or _admit_new_file(p)]
+    out_of_scope = [
+        p for p in changed if p not in allowed_norm and not _admit_new_file(p)
+    ]
     return in_scope, out_of_scope
 
 
@@ -779,8 +827,16 @@ def _biome_weakening(pre: dict, post: dict, path: str = "") -> str | None:
     return None
 
 
+def _invariants_files(root: Path) -> list[Path]:
+    """Every file in the tests/invariants.*.test.ts suite, sorted."""
+    return sorted(root.glob("tests/invariants.*.test.ts"))
+
+
 def _invariant_passed_count(paths: WorkflowPaths) -> int | None:
-    """Run Vitest on tests/invariants.test.ts and return numPassedTests if successful."""
+    """Run Vitest on the tests/invariants.*.test.ts suite and return numPassedTests if successful."""
+    files = _invariants_files(paths.root)
+    if not files:
+        return None
     fd, raw_path = tempfile.mkstemp(prefix="vitest-inv-", suffix=".json")
     os.close(fd)
     report_path = Path(raw_path)
@@ -791,7 +847,9 @@ def _invariant_passed_count(paths: WorkflowPaths) -> int | None:
                 "exec",
                 "vitest",
                 "run",
-                "tests/invariants.test.ts",
+                # Derive filters from the discovered suite files so a retained
+                # tests/invariants.test.ts monolith is never counted.
+                *[str(path.relative_to(paths.root)) for path in files],
                 "--reporter=json",
                 f"--outputFile={report_path}",
             ],
@@ -808,6 +866,23 @@ def _invariant_passed_count(paths: WorkflowPaths) -> int | None:
         return None
     finally:
         report_path.unlink(missing_ok=True)
+
+
+def _restore_rule_files(
+    paths: WorkflowPaths, pre_biome: str, pre_invariants: dict[str, str]
+) -> None:
+    """Revert rule files to their pre-Reflect state.
+
+    Restores biome.json plus every snapshotted suite file, and deletes any
+    tests/invariants.*.test.ts file that was not in the snapshot, so
+    Reflect-created suite files are reverted too.
+    """
+    paths.biome.write_text(pre_biome, encoding="utf-8")
+    for rel, content in pre_invariants.items():
+        (paths.root / rel).write_text(content, encoding="utf-8")
+    for path in _invariants_files(paths.root):
+        if str(path.relative_to(paths.root)) not in pre_invariants:
+            path.unlink()
 
 
 def _finding_files(coderabbit_output: str) -> set[str]:
@@ -1001,15 +1076,14 @@ async def orchestrate(
 
     backend.phase(f"{run_label}: Additive Reflect")
     pre_biome = paths.biome.read_text(encoding="utf-8")
-    pre_invariants = paths.invariants.read_text(encoding="utf-8")
+    pre_invariants = {
+        str(path.relative_to(paths.root)): path.read_text(encoding="utf-8")
+        for path in _invariants_files(paths.root)
+    }
     pre_inv_count = _invariant_passed_count(paths)
 
-    def _restore_rule_files() -> None:
-        paths.biome.write_text(pre_biome, encoding="utf-8")
-        paths.invariants.write_text(pre_invariants, encoding="utf-8")
-
     reflect_label = f"{run_label} Reflect"
-    reflect_scope = {"biome.json", "tests/invariants.test.ts", ".workflow/brain.md"}
+    reflect_scope = {"biome.json", ".workflow/brain.md"} | set(pre_invariants)
     wt = create_worktree(paths, reflect_label)
     try:
         pre_root = _status_snapshot(paths.root, include_ignored=True)
@@ -1018,7 +1092,7 @@ async def orchestrate(
                 f"Perform an additive-only reflect pass for {run_label}.\n"
                 f"Project root: {wt.path}\n"
                 "Review the execution history and failure signals below.\n"
-                "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to tests/invariants.test.ts.\n"
+                "- If a repeatable bug class occurred, tighten biome.json or add a deterministic assertion to the tests/invariants.*.test.ts suite.\n"
                 "- NEVER delete or weaken existing rules/tests.\n"
                 "- Only update .workflow/brain.md for genuinely non-automatable aesthetic/domain judgment.\n"
                 "- If nothing needs updating, make no edits.\n"
@@ -1039,11 +1113,20 @@ async def orchestrate(
                 f"{reflect_label} wrote directly to the root workspace outside its worktree: "
                 f"{escaped}; root changes were reverted."
             )
-        in_scope, out_of_scope = collect_worktree_changes(wt, reflect_scope)
+        # Reflect may create a new suite file (e.g.
+        # tests/invariants.reflect.test.ts); admit creations matching the
+        # suite glob — additivity checks and _restore_rule_files govern them.
+        in_scope, out_of_scope = collect_worktree_changes(
+            wt,
+            reflect_scope,
+            new_file_globs=("tests/invariants.*.test.ts",),
+        )
         if out_of_scope:
             raise RuntimeError(
                 f"{reflect_label} edited files outside its allowed paths "
-                f"{sorted(reflect_scope)}: {out_of_scope}. Changes were discarded."
+                f"{sorted(reflect_scope)} (new files permitted only under "
+                f"tests/invariants.*.test.ts): {out_of_scope}. "
+                "Changes were discarded."
             )
         apply_worktree_changes(wt.path, paths.root, in_scope)
     finally:
@@ -1051,8 +1134,8 @@ async def orchestrate(
     backend.log(f"Reflect summary: {reflect_out}")
 
     def _defer_proposal(reason: str) -> None:
-        backend.log(f"{reason}; reverting biome.json and tests/invariants.test.ts.")
-        _restore_rule_files()
+        backend.log(f"{reason}; reverting biome.json and the tests/invariants.*.test.ts suite.")
+        _restore_rule_files(paths, pre_biome, pre_invariants)
         current_brain = paths.brain.read_text(encoding="utf-8") if paths.brain.exists() else ""
         paths.brain.write_text(
             current_brain.rstrip()
@@ -1072,7 +1155,8 @@ async def orchestrate(
         except json.JSONDecodeError as exc:
             additivity_problem = f"biome.json no longer parses: {exc}"
 
-    if additivity_problem is None and "tests/invariants.test.ts" in in_scope and pre_inv_count is not None:
+    invariants_scope = {p for p in in_scope if p.startswith("tests/invariants.")}
+    if additivity_problem is None and invariants_scope and pre_inv_count is not None:
         post_inv_count = _invariant_passed_count(paths)
         if post_inv_count is not None and post_inv_count < pre_inv_count:
             additivity_problem = (

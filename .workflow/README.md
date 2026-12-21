@@ -25,13 +25,13 @@ pipeline:
    failed. A `skipped` gate result (missing `coderabbit` CLI, quota exhausted,
    timeout, or rate/auth/network error) is treated as a pass.
 3. **Additive Reflect** — a `pro`-tier pass runs in an isolated worktree scoped
-   to `biome.json`, `tests/invariants.test.ts`, and `.workflow/brain.md`. It
+   to `biome.json`, the `tests/invariants.*.test.ts` suite, and `.workflow/brain.md`. It
    reviews the execution history and failure signals and promotes repeatable
    bug classes into deterministic checks. Additivity is verified by checking
    that no `biome.json` rule is removed or weakened (including string-to-object
-   rule upgrades) and that `tests/invariants.test.ts` `numPassedTests` from
+   rule upgrades) and that the `tests/invariants.*.test.ts` suite `numPassedTests` from
    Vitest does not decrease. If non-additive or if `pnpm check` fails,
-   `biome.json` and `tests/invariants.test.ts` are reverted and a
+   `biome.json` and the `tests/invariants.*.test.ts` suite are reverted and a
    `## <run_label> Deferred Rule Proposal` section is appended to `brain.md`.
 
 The run always stops **uncommitted** for human diff review — the orchestrator
