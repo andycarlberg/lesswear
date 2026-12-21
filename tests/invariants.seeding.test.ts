@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
+  WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
 import { LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES } from "../src/data/garmentMaterials";
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentShoppability";
@@ -1986,6 +1987,16 @@ describe("capsule material & formal safety", () => {
       expect(violations, violations.join("\n")).toEqual([]);
     },
   );
+
+  it("pins the WHITE_CANVAS_OVERSHIRT_NAMES whitelist to production WHITE_SWATCH_NAMES (#132)", () => {
+    // Subset, not toEqual: the whitelist deliberately omits plain "White" —
+    // the pin catches a catalog rename stranding the whitelist silently.
+    expect(
+      [...WHITE_CANVAS_OVERSHIRT_NAMES].filter(
+        (name) => !WHITE_SWATCH_NAMES.has(name),
+      ),
+    ).toEqual([]);
+  });
 });
 
 describe("footwear finish & collision safety (#66)", () => {

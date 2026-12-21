@@ -1,5 +1,9 @@
 import type { GarmentType } from "../../src/types/wardrobe";
 
+// Issue #132: these curated-set mirrors are the frozen test oracles (brain.md
+// #59/#78), pinned to production by the parity block in
+// tests/invariants.domain.test.ts and the subset pin in tests/invariants.seeding.test.ts.
+
 export const COLD_MID_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "sweater",
   "quarter-zip",
@@ -34,6 +38,9 @@ export const SUNGLASSES_FRAME_NAMES: ReadonlySet<string> = new Set([
   "Tan",
 ]);
 
+// Issue #132: the Burgundy-inclusive mirror below pairs with production
+// STRICT_LEATHER_NAMES (garmentCoaching), NOT the five-tone
+// garmentMaterials.LEATHER_TONE_NAMES (which pins to its own literal).
 export const LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
   "Black",
   "Dark Brown",
