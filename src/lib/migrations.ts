@@ -314,6 +314,52 @@ export function migrateV7ToV8(
   };
 }
 
+/**
+ * Issue #125 sock taxonomy rename, applied as a SINGLE PASS over each
+ * item's ORIGINAL v8 garmentType: v8 `crew-socks` (the thin, trouser-
+ * matched stack) becomes `casual-dress-socks`, and v8 `lounge-socks`
+ * (the cushioned housewear stack) becomes `crew-socks` — never re-mapped
+ * twice. Titles, notes, and seasons stay untouched (stale-title precedent
+ * #103; routine sync re-seasons untouched groups). Items without a
+ * garmentType key or with a non-remapped type pass through unchanged.
+ */
+const SOCK_TYPE_RENAME_V8_TO_V9: Readonly<Record<string, string>> = {
+  "crew-socks": "casual-dress-socks",
+  "lounge-socks": "crew-socks",
+};
+
+export function migrateV8ToV9(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (Array.isArray(state.items)) {
+    let renamedAny = false;
+    const items = state.items.map((item) => {
+      if (
+        !isRecord(item) ||
+        !Object.hasOwn(item, "garmentType") ||
+        typeof item.garmentType !== "string" ||
+        !Object.hasOwn(SOCK_TYPE_RENAME_V8_TO_V9, item.garmentType)
+      ) {
+        return item;
+      }
+      // The hasOwn guard above is load-bearing: a hostile "toString"
+      // garmentType must never resolve to an inherited property.
+      const renamedType = SOCK_TYPE_RENAME_V8_TO_V9[item.garmentType];
+      if (renamedType === undefined) {
+        return item;
+      }
+      renamedAny = true;
+      return { ...item, garmentType: renamedType };
+    });
+
+    if (renamedAny) {
+      return { ok: true, state: { ...state, items, schemaVersion: 9 } };
+    }
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 9 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -322,6 +368,7 @@ export const MIGRATIONS: MigrationRegistry = {
   5: migrateV5ToV6,
   6: migrateV6ToV7,
   7: migrateV7ToV8,
+  8: migrateV8ToV9,
 };
 
 export function runMigrationPipeline(

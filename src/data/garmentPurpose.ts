@@ -75,10 +75,13 @@ export const BASE_GARMENT_DRESS_TIERS: Readonly<
   tie: ["formal"],
   "pocket-square": ["formal"],
   "dress-socks": ["business-casual", "formal"],
-  "crew-socks": ["lounge", "everyday", "smart-casual"],
-  "no-show-socks": ["everyday", "smart-casual"],
+  // Issue #125 taxonomy: casual-dress-socks are the thin-weave,
+  // bottom-matched stack serving everyday + smart-casual wear, while
+  // crew-socks are the cushioned, color-flexible housewear stack.
+  "casual-dress-socks": ["everyday", "smart-casual"],
+  "crew-socks": ["lounge", "everyday"],
+  "no-show-socks": ["lounge", "everyday", "smart-casual"],
   "boot-socks": ["everyday", "smart-casual", "business-casual"],
-  "lounge-socks": ["lounge"],
 };
 
 export const TRACK_GARMENT_DRESS_TIERS: Readonly<

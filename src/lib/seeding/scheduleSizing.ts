@@ -110,10 +110,10 @@ function createZeroCounts(): Record<GarmentType, number> {
     // totals and byCategory unaffected so consumable pair counts never skew
     // headline piece counts.
     "dress-socks": 0,
+    "casual-dress-socks": 0,
     "crew-socks": 0,
     "no-show-socks": 0,
     "boot-socks": 0,
-    "lounge-socks": 0,
   };
 }
 

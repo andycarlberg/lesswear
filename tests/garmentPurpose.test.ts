@@ -220,18 +220,22 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
     }
   });
 
-  it("pins the issue #109 sock groups' dress tiers across every track", () => {
+  it("pins the issue #109/#125 sock groups' dress tiers across every track", () => {
     for (const track of WARDROBE_TRACKS) {
       expect(getGarmentDressTiers("dress-socks", track)).toEqual([
         "business-casual",
         "formal",
       ]);
-      expect(getGarmentDressTiers("crew-socks", track)).toEqual([
-        "lounge",
+      expect(getGarmentDressTiers("casual-dress-socks", track)).toEqual([
         "everyday",
         "smart-casual",
       ]);
+      expect(getGarmentDressTiers("crew-socks", track)).toEqual([
+        "lounge",
+        "everyday",
+      ]);
       expect(getGarmentDressTiers("no-show-socks", track)).toEqual([
+        "lounge",
         "everyday",
         "smart-casual",
       ]);
@@ -240,7 +244,6 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
         "smart-casual",
         "business-casual",
       ]);
-      expect(getGarmentDressTiers("lounge-socks", track)).toEqual(["lounge"]);
     }
   });
 });

@@ -101,10 +101,10 @@ export const GARMENT_TYPES = [
   "tie",
   "pocket-square",
   "dress-socks",
+  "casual-dress-socks",
   "crew-socks",
   "no-show-socks",
   "boot-socks",
-  "lounge-socks",
 ] as const;
 
 export type GarmentType = (typeof GARMENT_TYPES)[number];
@@ -165,10 +165,10 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   tie: "Accessories",
   "pocket-square": "Accessories",
   "dress-socks": "Accessories",
+  "casual-dress-socks": "Accessories",
   "crew-socks": "Accessories",
   "no-show-socks": "Accessories",
   "boot-socks": "Accessories",
-  "lounge-socks": "Accessories",
 };
 
 export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
@@ -227,10 +227,10 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   tie: "Tie",
   "pocket-square": "Pocket Square",
   "dress-socks": "Dress Socks",
+  "casual-dress-socks": "Casual Dress Socks",
   "crew-socks": "Crew Socks",
   "no-show-socks": "No-Show Socks",
   "boot-socks": "Boot Socks",
-  "lounge-socks": "Lounge Socks",
 };
 
 const ALL_WARDROBE_TRACKS: readonly WardrobeTrack[] = [
@@ -308,18 +308,18 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   crossbody: WOMENSWEAR_ONLY_TRACKS,
   clutch: WOMENSWEAR_ONLY_TRACKS,
   "dress-socks": ALL_WARDROBE_TRACKS,
+  "casual-dress-socks": ALL_WARDROBE_TRACKS,
   "crew-socks": ALL_WARDROBE_TRACKS,
   "no-show-socks": ALL_WARDROBE_TRACKS,
   "boot-socks": ALL_WARDROBE_TRACKS,
-  "lounge-socks": ALL_WARDROBE_TRACKS,
 };
 
 export const SOCK_GARMENT_TYPES = [
   "dress-socks",
+  "casual-dress-socks",
   "crew-socks",
   "no-show-socks",
   "boot-socks",
-  "lounge-socks",
 ] as const;
 
 export type SockGarmentType = (typeof SOCK_GARMENT_TYPES)[number];
@@ -536,7 +536,7 @@ export interface ReferenceProfile {
   starterRoutine?: StarterRoutine | undefined;
 }
 
-export const SCHEMA_VERSION = 8 as const;
+export const SCHEMA_VERSION = 9 as const;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;

@@ -240,6 +240,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
+  type DressTier,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
@@ -253,6 +254,7 @@ import {
   type PaletteId,
   type PaletteMoodTuning,
   type ReferenceProfile,
+  type RoutineCoverage,
   SCHEMA_VERSION,
   SEARCH_ENGINES,
   SEASONS,
@@ -3720,45 +3722,47 @@ describe("sock quantity validator contract (#109)", () => {
           "balanced",
         );
       });
-      // Issue #109 follow-up: crew-socks now seeds per COLOR GROUP from the
-      // wardrobe's bottoms — the default mid-cool closet plans Charcoal(3) +
-      // Navy(2) + Stone(2), a largest-remainder split of computeSockDemand's
-      // 7-pair total (crew sizes strictly from everyday + smart now that
-      // lounge days seed their own stack) by bottom weights (earth neutrals
-      // qualified the Stone chinos; the Charcoal jeans keeps Charcoal under
-      // the name-first denim rule). The group pair total still closes to the
-      // demand total; the correction seam below pins the observed Charcoal
-      // primary group.
-      const crewDemandTarget = computeSockDemand(DEFAULT_STARTER_ROUTINE)[
-        "crew-socks"
+      // Issue #125 rename: casual-dress-socks seed per COLOR GROUP from
+      // the wardrobe's bottoms — the default mid-cool closet plans
+      // Charcoal(2) + Navy(2) + Stone(1), an even split of
+      // computeSockDemand's 5-pair total (5 < 2 x 3 drops to the even path;
+      // casual-dress sizes from everyday + smart) by bottom weights (earth
+      // neutrals qualified the Stone chinos; the Charcoal jeans keeps
+      // Charcoal under the name-first denim rule). The group pair total
+      // still closes to the demand total; the correction seam below pins
+      // the observed Charcoal primary group.
+      const casualDemandTarget = computeSockDemand(DEFAULT_STARTER_ROUTINE)[
+        "casual-dress-socks"
       ];
-      const crewGroups = result.current.state.items.filter(
-        (item) => item.garmentType === "crew-socks",
+      const casualGroups = result.current.state.items.filter(
+        (item) => item.garmentType === "casual-dress-socks",
       );
       expect(
-        crewGroups.reduce((sum, item) => sum + (item.targetCount ?? 0), 0),
-      ).toBe(crewDemandTarget);
-      const crewItem = crewGroups.find((item) => item.colorName === "Charcoal");
-      if (!crewItem) {
-        throw new Error("missing seeded Charcoal crew-socks group");
+        casualGroups.reduce((sum, item) => sum + (item.targetCount ?? 0), 0),
+      ).toBe(casualDemandTarget);
+      const casualItem = casualGroups.find(
+        (item) => item.colorName === "Charcoal",
+      );
+      if (!casualItem) {
+        throw new Error("missing seeded Charcoal casual-dress-socks group");
       }
-      const crewPrimaryTarget = 3;
-      expect(crewItem.targetCount).toBe(crewPrimaryTarget);
+      const casualPrimaryTarget = 2;
+      expect(casualItem.targetCount).toBe(casualPrimaryTarget);
 
       // Simulate drifted targets (e.g. restored from an older backup): a
       // bare target patch carries no targetEdited stamp, so the engine still
       // owns the correction.
       act(() => {
-        result.current.updateItem(crewItem.id, {
-          targetCount: crewPrimaryTarget + 3,
+        result.current.updateItem(casualItem.id, {
+          targetCount: casualPrimaryTarget + 3,
         });
       });
       // Precondition: the drift actually landed and the resulting plan is
       // target-only — otherwise a no-op syncRoutine would pass vacuously.
       expect(
-        result.current.state.items.find((item) => item.id === crewItem.id)
+        result.current.state.items.find((item) => item.id === casualItem.id)
           ?.targetCount,
-      ).toBe(crewPrimaryTarget + 3);
+      ).toBe(casualPrimaryTarget + 3);
       const driftedPlan = planRoutineSync(
         result.current.state.items,
         "mid-cool",
@@ -3768,8 +3772,8 @@ describe("sock quantity validator contract (#109)", () => {
       expect(driftedPlan.toRemoveIds).toHaveLength(0);
       expect(driftedPlan.sockTargetUpdates).toEqual([
         {
-          id: crewItem.id,
-          targetCount: crewPrimaryTarget,
+          id: casualItem.id,
+          targetCount: casualPrimaryTarget,
           season: "Year-Round",
         },
       ]);
@@ -3778,9 +3782,9 @@ describe("sock quantity validator contract (#109)", () => {
         result.current.syncRoutine(DEFAULT_STARTER_ROUTINE);
       });
       const corrected = result.current.state.items.find(
-        (item) => item.id === crewItem.id,
+        (item) => item.id === casualItem.id,
       );
-      expect(corrected?.targetCount).toBe(crewPrimaryTarget);
+      expect(corrected?.targetCount).toBe(casualPrimaryTarget);
       expect(corrected?.ownedCount).toBe(0);
       expect(corrected?.status).toBe("Need");
 
@@ -3791,18 +3795,18 @@ describe("sock quantity validator contract (#109)", () => {
       const storedAfterSync = loadAppState();
       expect(storedAfterSync.storageError).toBeNull();
       expect(
-        storedAfterSync.state?.items.find((item) => item.id === crewItem.id)
+        storedAfterSync.state?.items.find((item) => item.id === casualItem.id)
           ?.targetCount,
-      ).toBe(crewPrimaryTarget);
+      ).toBe(casualPrimaryTarget);
 
       // The correction survives a full save/reload round-trip.
       expect(saveAppState(result.current.state).ok).toBe(true);
       const reloaded = loadAppState();
       expect(reloaded.storageError).toBeNull();
       expect(
-        reloaded.state?.items.find((item) => item.id === crewItem.id)
+        reloaded.state?.items.find((item) => item.id === casualItem.id)
           ?.targetCount,
-      ).toBe(crewPrimaryTarget);
+      ).toBe(casualPrimaryTarget);
     } finally {
       unmount();
       window.localStorage.clear();
@@ -4188,27 +4192,27 @@ describe("sock seeding data invariants (#109)", () => {
       .filter((item) => isSockGarmentType(item.garmentType))
       .map((item) => item);
 
-    // Issue #109 follow-up: sock groups are planned per COLOR GROUP from the
+    // Issue #125 rename: sock groups are planned per COLOR GROUP from the
     // wardrobe's actual bottoms (planSockGroups), so the seeded count is
     // bottom-color-dependent — dress-socks seeds up to 2 trouser-derived
-    // groups (the narrowed trousers-only band), crew-socks up to 3, while
-    // no-show/boot/lounge stay singletons. The default mid-cool closet
-    // observes 7 groups: crew sizes strictly from everyday + smart (7 pairs,
-    // split Charcoal 3 / Navy 2 / Stone 2) since lounge days seed their own
-    // stack, and the 2 cold lounge days mint a color-flexible Lounge Socks
-    // group (3 pairs). Pinned as observed.
+    // groups (the narrowed trousers-only band), casual-dress-socks up to 3,
+    // while no-show/boot/crew stay singletons. The default mid-cool closet
+    // observes 7 groups: casual-dress sizes from everyday + smart (5 pairs,
+    // an even split Charcoal 2 / Navy 2 / Stone 1 since 5 < 2 x 3), while
+    // the 2 cold lounge days join everyday in the cushioned Crew Socks
+    // group (6 pairs). Pinned as observed.
     expect(
       socks.map(
         (item) => `${item.garmentType}:${item.colorName}:${item.targetCount}`,
       ),
     ).toEqual([
       "dress-socks:Charcoal:2",
-      "crew-socks:Charcoal:3",
-      "crew-socks:Navy:2",
-      "crew-socks:Stone:2",
+      "casual-dress-socks:Charcoal:2",
+      "casual-dress-socks:Navy:2",
+      "casual-dress-socks:Stone:1",
+      "crew-socks:Charcoal:6",
       "no-show-socks:Soft White:6",
       "boot-socks:Charcoal:3",
-      "lounge-socks:Charcoal:3",
     ]);
 
     // Per-type contiguity in SOCK_GARMENT_TYPES order.
@@ -4250,6 +4254,90 @@ describe("sock seeding data invariants (#109)", () => {
       }
     }
     expect(orderViolations, orderViolations.join("\n")).toEqual([]);
+  });
+
+  it("keeps every sock type's demand gate consistent with its published dress tiers (#125)", () => {
+    // Gate<->tier consistency sweep: BASE_GARMENT_DRESS_TIERS is the
+    // published contract for which routine tiers each sock stack serves —
+    // a routine activating ONLY out-of-tier tiers must seed zero pairs,
+    // while activating a single in-tier tier must seed pairs whenever the
+    // climate permits that tier's term (crew's lounge term is cold-only;
+    // no-show liners are warm-only; boot wool is cold-only).
+    const violations: string[] = [];
+    const isCold = (climate: Climate) => climate !== "mostly-warm";
+    const isWarm = (climate: Climate) => climate !== "mostly-cold";
+    const climatePermitsTier = (
+      sockType: (typeof SOCK_GARMENT_TYPES)[number],
+      tier: DressTier,
+      climate: Climate,
+    ): boolean => {
+      if (sockType === "crew-socks" && tier === "lounge") {
+        return isCold(climate);
+      }
+      if (sockType === "no-show-socks") {
+        return isWarm(climate);
+      }
+      if (sockType === "boot-socks") {
+        return isCold(climate);
+      }
+      return true;
+    };
+    const neverCoverage = (): RoutineCoverage => ({
+      lounge: "never",
+      everyday: "never",
+      "smart-casual": "never",
+      "business-casual": "never",
+      formal: "never",
+    });
+
+    for (const climate of CLIMATES) {
+      for (const sockType of SOCK_GARMENT_TYPES) {
+        const gateTiers = new Set<DressTier>(
+          getGarmentDressTiers(sockType, "menswear"),
+        );
+
+        // Out-of-tier-only load (every non-gate tier at maximum coverage)
+        // must yield zero demand in every climate.
+        const outOfTierCoverage = neverCoverage();
+        for (const tier of DRESS_TIERS) {
+          if (!gateTiers.has(tier)) {
+            outOfTierCoverage[tier] = "2-weeks";
+          }
+        }
+        const outOfTierDemand = computeSockDemand({
+          coverage: outOfTierCoverage,
+          climate,
+        })[sockType];
+        if (outOfTierDemand !== 0) {
+          violations.push(
+            `${sockType} on ${climate}: demand ${outOfTierDemand} under an out-of-tier-only routine`,
+          );
+        }
+
+        // Each in-tier tier alone must yield demand when the climate
+        // permits its term, and zero when the climate blocks it.
+        for (const tier of gateTiers) {
+          const inTierCoverage = neverCoverage();
+          inTierCoverage[tier] = "1-2-days";
+          const inTierDemand = computeSockDemand({
+            coverage: inTierCoverage,
+            climate,
+          })[sockType];
+          if (climatePermitsTier(sockType, tier, climate)) {
+            if (inTierDemand <= 0) {
+              violations.push(
+                `${sockType} on ${climate}: in-tier "${tier}" yields demand ${inTierDemand}`,
+              );
+            }
+          } else if (inTierDemand !== 0) {
+            violations.push(
+              `${sockType} on ${climate}: climate-blocked "${tier}" yields demand ${inTierDemand}`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 
   it("keeps every seeded sock item's title and notes free of hex tokens across all palettes", () => {
@@ -4330,15 +4418,16 @@ describe("sock seeding data invariants (#109)", () => {
 
     const violations: string[] = [];
     // Independent literal pin (issue #78 posture): the per-type cap map below
-    // assumes crew legitimately reaches three color groups while dress stays
-    // at two and no-show/boot remain singletons — a drift would let extra
-    // groups through while this sweep's demand-sum check still passes.
+    // assumes casual-dress legitimately reaches three color groups while
+    // dress stays at two and crew/no-show/boot remain singletons — a drift
+    // would let extra groups through while this sweep's demand-sum check
+    // still passes.
     const EXPECTED_MAX_GROUPS_BY_TYPE: Record<string, number> = {
       "dress-socks": 2,
-      "crew-socks": 3,
+      "casual-dress-socks": 3,
+      "crew-socks": 1,
       "no-show-socks": 1,
       "boot-socks": 1,
-      "lounge-socks": 1,
     };
     for (const sockType of SOCK_GARMENT_TYPES) {
       if (
@@ -4415,7 +4504,7 @@ describe("sock seeding data invariants (#109)", () => {
           const expectedGroupCount =
             sockType === "no-show-socks" ||
             sockType === "boot-socks" ||
-            sockType === "lounge-socks"
+            sockType === "crew-socks"
               ? 1
               : undefined;
           if (
@@ -4538,8 +4627,8 @@ describe("sock seeding data invariants (#109)", () => {
           );
         }
 
-        // Crew closure: group colors equal qualifying casual-band bottom
-        // colors — any casual-band bottom whose wash is a sock-neutral
+        // Casual-dress closure: group colors equal qualifying casual-band
+        // bottom colors — any casual-band bottom whose wash is a sock-neutral
         // family name, including Charcoal/Chocolate Brown/Espresso jeans
         // washes, which keep their own color under the name-first denim
         // rule — the denim mapping ("Navy" for non-family washes), a
@@ -4551,13 +4640,13 @@ describe("sock seeding data invariants (#109)", () => {
             .filter((item) => item.garmentType === "jeans")
             .map((item) => item.colorName),
         );
-        // The crew qualifying set is derived BOTTOM BY BOTTOM with the full
-        // denim rule — qualifying washes keep their own color; a non-family
-        // jeans wash maps to Navy only when Navy is resident, otherwise it
-        // keeps the wash; a non-family NON-jeans bottom (Burgundy chinos)
-        // never qualifies at all (its weight is absorbed). A blanket
-        // "any casual bottom ⇒ its own name" oracle would accept a Burgundy
-        // group displacing real neutrals.
+        // The casual-dress qualifying set is derived BOTTOM BY BOTTOM with
+        // the full denim rule — qualifying washes keep their own color; a
+        // non-family jeans wash maps to Navy only when Navy is resident,
+        // otherwise it keeps the wash; a non-family NON-jeans bottom
+        // (Burgundy chinos) never qualifies at all (its weight is
+        // absorbed). A blanket "any casual bottom ⇒ its own name" oracle
+        // would accept a Burgundy group displacing real neutrals.
         const casualQualifyingColors = new Set(
           capsule.flatMap((item) => {
             if (
@@ -4579,15 +4668,16 @@ describe("sock seeding data invariants (#109)", () => {
               : [];
           }),
         );
-        const crewPrefs = SOCK_COLOR_PREFERENCE_BY_TYPE["crew-socks"];
-        // Crew fallback order at zero qualifying bottoms: the first resident
-        // static preference leads, and the lightest swatch only applies when
-        // NO static preference is resident — membership alone would accept a
-        // planner that skips the preference list.
-        const firstResidentCrewPref = (crewPrefs as readonly string[]).find(
-          (name) => residentNames.has(name),
-        );
-        for (const group of groupsByType.get("crew-socks") ?? []) {
+        const casualDressPrefs =
+          SOCK_COLOR_PREFERENCE_BY_TYPE["casual-dress-socks"];
+        // Casual-dress fallback order at zero qualifying bottoms: the first
+        // resident static preference leads, and the lightest swatch only
+        // applies when NO static preference is resident — membership alone
+        // would accept a planner that skips the preference list.
+        const firstResidentCasualPref = (
+          casualDressPrefs as readonly string[]
+        ).find((name) => residentNames.has(name));
+        for (const group of groupsByType.get("casual-dress-socks") ?? []) {
           const colorName = group.colorName;
           // Bottom-derived first: qualifying colors (including denim-mapped
           // Navy when jeans exist and Navy is resident), and a non-family
@@ -4607,7 +4697,7 @@ describe("sock seeding data invariants (#109)", () => {
           // mapping exists to prevent.
           if (casualQualifyingColors.size > 0) {
             violations.push(
-              `${context}: crew-socks group color "${colorName}" is not bottom-derived despite ${casualQualifyingColors.size} qualifying casual colors`,
+              `${context}: casual-dress-socks group color "${colorName}" is not bottom-derived despite ${casualQualifyingColors.size} qualifying casual colors`,
             );
             continue;
           }
@@ -4615,16 +4705,16 @@ describe("sock seeding data invariants (#109)", () => {
             continue;
           }
           if (
-            firstResidentCrewPref !== undefined &&
-            colorName !== firstResidentCrewPref
+            firstResidentCasualPref !== undefined &&
+            colorName !== firstResidentCasualPref
           ) {
             violations.push(
-              `${context}: crew-socks fallback color "${colorName}" skips the resident static preference lead "${firstResidentCrewPref}"`,
+              `${context}: casual-dress-socks fallback color "${colorName}" skips the resident static preference lead "${firstResidentCasualPref}"`,
             );
             continue;
           }
           if (
-            (crewPrefs as readonly string[]).includes(colorName) &&
+            (casualDressPrefs as readonly string[]).includes(colorName) &&
             residentNames.has(colorName)
           ) {
             continue;
@@ -4639,12 +4729,12 @@ describe("sock seeding data invariants (#109)", () => {
             colorName !== SOCK_DENIM_SOCK_COLOR
           ) {
             violations.push(
-              `${context}: crew-socks group color "${colorName}" is a jeans wash despite a resident Navy swatch (denim mapping violated)`,
+              `${context}: casual-dress-socks group color "${colorName}" is a jeans wash despite a resident Navy swatch (denim mapping violated)`,
             );
             continue;
           }
           violations.push(
-            `${context}: crew-socks group color "${colorName}" derives from no casual-band neutral, denim mapping, static preference, or lightest fallback`,
+            `${context}: casual-dress-socks group color "${colorName}" derives from no casual-band neutral, denim mapping, static preference, or lightest fallback`,
           );
         }
       }
@@ -4758,22 +4848,22 @@ describe("sock seeding data invariants (#109)", () => {
     // preference would pass the sweep above — this literal case pins that
     // bottom-derived colors win while bottoms qualify.
     const routine = routineWith({ everyday: "3-5-days" }, "four-season");
-    const crewGroups = planSockGroups({
+    const casualDressGroups = planSockGroups({
       routine,
       items: [
         bottomSeedItem("chinos", "Taupe"),
         bottomSeedItem("jeans", "Navy"),
       ],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     // Bottom-derived colors (Taupe chinos + Navy jeans) win over the
     // resident static preference lead (Charcoal); ordering is targetCount
-    // desc (largest-remainder 5 -> Navy 3 / Taupe 2, name tie-break).
-    expect(crewGroups.map((group) => group.colorName)).toEqual([
+    // desc (even 2/2 split of the 4-pair demand, name tie-break).
+    expect(casualDressGroups.map((group) => group.colorName)).toEqual([
       "Navy",
       "Taupe",
     ]);
-    expect(crewGroups.map((group) => group.targetCount)).toEqual([3, 2]);
+    expect(casualDressGroups.map((group) => group.targetCount)).toEqual([2, 2]);
 
     // Zero qualifying bottoms: the static preference lead (Charcoal, resident
     // on mid-cool) is the accepted fallback.
@@ -4781,17 +4871,18 @@ describe("sock seeding data invariants (#109)", () => {
       routine,
       items: [bottomSeedItem("chinos", "Burgundy")],
       palette,
-    }).filter((group) => group.garmentType === "crew-socks");
+    }).filter((group) => group.garmentType === "casual-dress-socks");
     expect(fallbackGroups.map((group) => group.colorName)).toEqual([
       "Charcoal",
     ]);
+    expect(fallbackGroups.map((group) => group.targetCount)).toEqual([4]);
 
     // Dress band mirrors the same precedence and is TROUSERS-ONLY (narrowed
     // band): qualifying trousers (Taupe + Navy, no Charcoal) yield
     // bottom-derived groups, not the resident Charcoal preference or the
     // Dark Brown leather fallback; Taupe CHINOS never mint a dress group —
-    // they belong to the casual band's crew groups. Zero qualifying dress
-    // bottoms fall back to the leather tone.
+    // they belong to the casual band's casual-dress groups. Zero qualifying
+    // dress bottoms fall back to the leather tone.
     const dressRoutine = routineWith(
       { "business-casual": "1-2-days" },
       "four-season",
@@ -9515,16 +9606,19 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     // routine exactly, but one untouched zero-owned sock group drifted from
     // its demand target (e.g. restored from an older backup). The sync action
     // must stay available so the engine-side correction can land.
-    // Issue #109 follow-up: crew-socks seeds per color group on the default
-    // mid-cool closet; drift only the Navy group so a single untouched
-    // zero-owned group drifts and the plan's only delta is one correction —
-    // asserted against Navy's captured id and original target so a planner
-    // that corrected the wrong group cannot pass.
+    // Issue #125 rename: casual-dress-socks seed per color group on the
+    // default mid-cool closet; drift only the Navy group so a single
+    // untouched zero-owned group drifts and the plan's only delta is one
+    // correction — asserted against Navy's captured id and original target
+    // so a planner that corrected the wrong group cannot pass.
     const seededCloset = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
     const navyOriginal = seededCloset.find(
-      (item) => item.garmentType === "crew-socks" && item.colorName === "Navy",
+      (item) =>
+        item.garmentType === "casual-dress-socks" && item.colorName === "Navy",
     );
-    if (!navyOriginal) throw new Error("missing Navy crew-socks group");
+    if (!navyOriginal) {
+      throw new Error("missing Navy casual-dress-socks group");
+    }
     const driftedNavyId = navyOriginal.id;
     const driftedNavyOriginalTarget = navyOriginal.targetCount ?? 0;
     const onSyncRoutine = vi.fn();
@@ -11511,9 +11605,11 @@ describe("schema migration invariants", () => {
       }
       // Stray quantity fields on legacy non-sock items are stripped by the
       // tolerant v7→v8 step (a hand-edited v7 belt carrying targetCount must
-      // still pass the strict v8 non-sock contract). Current-version
-      // fixtures take no steps, so only check archives that actually
-      // migrated.
+      // still pass the strict v8 non-sock contract). Sock groups are the
+      // exception: their quantity keys are the contract itself and must
+      // survive every step — including the v8→v9 rename, which remaps v8
+      // sock garmentTypes to their v9 names. Current-version fixtures take
+      // no steps, so only check archives that actually migrated.
       const sourceItems = isRecord(parsed) ? parsed.items : undefined;
       if (migrated.migrated && Array.isArray(sourceItems)) {
         for (const [index, sourceItem] of sourceItems.entries()) {
@@ -11526,6 +11622,11 @@ describe("schema migration invariants", () => {
           if (!isRecord(migratedItem)) {
             continue;
           }
+          const migratedIsSockGroup =
+            typeof migratedItem.garmentType === "string" &&
+            SOCK_GARMENT_TYPES.includes(
+              migratedItem.garmentType as (typeof SOCK_GARMENT_TYPES)[number],
+            );
           for (const key of [
             "ownedCount",
             "targetCount",
@@ -11534,7 +11635,8 @@ describe("schema migration invariants", () => {
           ]) {
             if (
               Object.hasOwn(sourceItem, key) &&
-              Object.hasOwn(migratedItem, key)
+              Object.hasOwn(migratedItem, key) &&
+              !migratedIsSockGroup
             ) {
               violations.push(
                 `${file}: stray ${key} on a legacy item survived migration`,
