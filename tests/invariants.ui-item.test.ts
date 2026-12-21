@@ -1,0 +1,2652 @@
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
+import { createElement } from "react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { App } from "../src/App";
+import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
+import { OnboardingView } from "../src/components/OnboardingView";
+import { ReferenceView } from "../src/components/ReferenceView";
+import { VIVID_ELIGIBLE_GARMENT_TYPES } from "../src/data/garmentCoaching";
+import { DEFAULT_COLOR_APPETITE } from "../src/data/palettes";
+import {
+  DEFAULT_STARTER_ROUTINE,
+  DRESS_TIER_LABEL_BY_TIER,
+} from "../src/data/routineOptions";
+import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
+import { hexToOklch, type OklchColor } from "../src/lib/color";
+import {
+  formatGarmentDressTiers,
+  getGarmentDressTiers,
+} from "../src/lib/garmentPurpose";
+import {
+  getDefaultSeasonForGarment,
+  recommendNextColorForGarment,
+} from "../src/lib/itemDefaults";
+import { buildItemSearchUrl } from "../src/lib/itemSearch";
+import {
+  clearOnboardingDraft,
+  ONBOARDING_DRAFT_RESET_KEY,
+} from "../src/lib/onboardingDraft";
+import { DEFAULT_PALETTE_HARMONY } from "../src/lib/paletteTuning";
+import {
+  buildSeededCloset,
+  buildStarterCapsule,
+  computeStarterCounts,
+  createVividTracker,
+  evaluateShoppability,
+  explainSwatchScore,
+  getEligibleSwatchesForGarment,
+  getGarmentColorRotation,
+  getGarmentPools,
+  getStarterTemplateForGarment,
+  getStarterTemplates,
+  isSockGarmentType,
+  PALETTES,
+  type RackLedger,
+  resolvePalette,
+  summarizeStarterCapsule,
+} from "../src/lib/seeding";
+import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
+import {
+  createDefaultState,
+  loadAppState,
+  STORAGE_KEY,
+} from "../src/lib/storage";
+import {
+  type AppState,
+  type CategorySizes,
+  CLIMATES,
+  COLOR_APPETITES,
+  type ColorPalette,
+  DEFAULT_WARDROBE_TRACK,
+  DRESS_TIERS,
+  GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TRACKS_BY_TYPE,
+  GARMENT_TYPES,
+  type GarmentType,
+  PALETTE_HARMONIES,
+  PALETTE_IDS,
+  PALETTE_VIBRANCIES,
+  SEARCH_ENGINES,
+  SEASONS,
+  SIZABLE_CATEGORIES,
+  type StarterRoutine,
+  TIER_COVERAGES,
+  WARDROBE_TRACKS,
+  type WardrobeItem,
+} from "../src/types/wardrobe";
+
+afterEach(() => {
+  cleanup();
+  clearOnboardingDraft();
+  window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
+});
+
+describe("OnboardingView two-step schedule-driven sizing", () => {
+  it("renders the trust line, example wardrobe roadmap preview, and contentinfo footer links on both onboarding steps", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+
+      expect(
+        screen.getByText(
+          "100% offline in your browser · No account or closet photos · Free & open source",
+        ),
+      ).toBeTruthy();
+
+      const exampleRegion = screen.getByRole("region", {
+        name: "Example wardrobe roadmap",
+      });
+      expect(exampleRegion.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      for (const status of ["Owned", "Need", "Upgrade"] as const) {
+        expect(within(exampleRegion).getByText(status)).toBeTruthy();
+      }
+
+      const assertFooterLinks = () => {
+        const footer = screen.getByRole("contentinfo");
+        const links = within(footer).getAllByRole("link");
+        expect(links).toHaveLength(4);
+        for (const link of links) {
+          expect(link.classList.contains("min-h-11")).toBe(true);
+        }
+        const hrefs = new Set(links.map((link) => link.getAttribute("href")));
+        expect(hrefs).toEqual(
+          new Set([
+            "./about",
+            "./privacy",
+            "https://github.com/andycarlberg/lesswear",
+            "https://ko-fi.com/andycarlberg",
+          ]),
+        );
+      };
+
+      assertFooterLinks();
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+      assertFooterLinks();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("walks through palette -> routine steps, updates piece summary live, passes routine, and disables empty loading", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const onStartEmpty = vi.fn();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule,
+          onStartEmpty,
+        }),
+      );
+
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+      expect(screen.queryByText("Days to cover per dress level")).toBeNull();
+
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+
+      expect(screen.getByText(/Step 2 of 2/i)).toBeTruthy();
+      expect(screen.getByText("Days to cover per dress level")).toBeTruthy();
+      expect(screen.getByText("Climate")).toBeTruthy();
+
+      const defaultSummary = summarizeStarterCapsule(DEFAULT_STARTER_ROUTINE);
+      const summaryStatus = screen.getByRole("status");
+      expect(summaryStatus.getAttribute("aria-live")).toBe("polite");
+      expect(summaryStatus.textContent).toContain(
+        `${defaultSummary.total} starting pieces`,
+      );
+
+      fireEvent.click(
+        screen.getByRole("button", { name: "Lounge: 7–10 days" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Business Casual: Never" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /Mostly Warm/i }));
+
+      const updatedRoutine = {
+        coverage: {
+          ...DEFAULT_STARTER_ROUTINE.coverage,
+          lounge: "7-10-days",
+          "business-casual": "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      const updatedSummary = summarizeStarterCapsule(updatedRoutine);
+      expect(summaryStatus.textContent).toContain(
+        `${updatedSummary.total} starting pieces`,
+      );
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      scrollToSpy.mockClear();
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load Starter Capsule" }),
+      );
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onLoadStarterCapsule).toHaveBeenCalledTimes(1);
+      expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+        "mid-cool",
+        updatedRoutine,
+        "balanced",
+        undefined,
+        "muted",
+        "balanced",
+        DEFAULT_WARDROBE_TRACK,
+      );
+
+      // Setting all four tiers to Never disables Load Starter Capsule and updates the same live status region
+      fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+      fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Smart Casual: Never" }),
+      );
+      expect(summaryStatus.textContent).toContain(
+        "Select at least one style above",
+      );
+      const loadButton = screen.getByRole("button", {
+        name: "Load Starter Capsule",
+      }) as HTMLButtonElement;
+      expect(loadButton.disabled).toBe(true);
+
+      // Going Back to Step 1 and choosing Start Empty preserves the edited routine
+      const emptyRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "never",
+        },
+        climate: "mostly-warm",
+      } as const;
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Back" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(screen.getByText(/Step 1 of 2/i)).toBeTruthy();
+
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+        undefined,
+        "muted",
+        "balanced",
+        DEFAULT_WARDROBE_TRACK,
+      );
+
+      // Return to Step 2 and verify Start Empty also preserves the edited routine there
+      scrollToSpy.mockClear();
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+      expect(scrollToSpy).toHaveBeenCalledWith(0, 0);
+      fireEvent.click(screen.getByRole("button", { name: "Start Empty" }));
+      expect(onStartEmpty).toHaveBeenLastCalledWith(
+        "mid-cool",
+        emptyRoutine,
+        "balanced",
+        undefined,
+        "muted",
+        "balanced",
+        DEFAULT_WARDROBE_TRACK,
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+
+  it("renders all 5 dress tiers including Formal and enables Load Starter Capsule when Formal is the only active tier", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      const { container } = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule,
+          onStartEmpty: () => {},
+        }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Continue" }));
+
+      for (const tier of DRESS_TIERS) {
+        const group = screen.getByRole("group", {
+          name: `${DRESS_TIER_LABEL_BY_TIER[tier]} days to cover`,
+        });
+        for (const button of within(group).getAllByRole("button")) {
+          expect(button.className).toContain("min-h-11");
+        }
+      }
+
+      fireEvent.click(screen.getByRole("button", { name: "Lounge: Never" }));
+      fireEvent.click(screen.getByRole("button", { name: "Everyday: Never" }));
+      fireEvent.click(
+        screen.getByRole("button", { name: "Smart Casual: Never" }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Business Casual: Never" }),
+      );
+
+      const loadButton = screen.getByRole("button", {
+        name: "Load Starter Capsule",
+      }) as HTMLButtonElement;
+      expect(loadButton.disabled).toBe(true);
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Rarely" }));
+      const formalOnlyRoutine = {
+        coverage: {
+          lounge: "never",
+          everyday: "never",
+          "smart-casual": "never",
+          "business-casual": "never",
+          formal: "rarely",
+        },
+        climate: "four-season",
+      } as const;
+      expect(loadButton.disabled).toBe(false);
+      expect(screen.getByRole("status").textContent).toContain(
+        `${summarizeStarterCapsule(formalOnlyRoutine).total} starting pieces`,
+      );
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Never" }));
+      expect(loadButton.disabled).toBe(true);
+      expect(screen.getByRole("status").textContent).toContain(
+        "Select at least one style above",
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: "Formal: Rarely" }));
+      fireEvent.click(loadButton);
+      expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+        "mid-cool",
+        formalOnlyRoutine,
+        "balanced",
+        undefined,
+        "muted",
+        "balanced",
+        DEFAULT_WARDROBE_TRACK,
+      );
+    } finally {
+      scrollToSpy.mockRestore();
+    }
+  });
+});
+
+describe("expanded palette UI invariants", () => {
+  it("renders all 8 palettes in OnboardingView when switching to Pick directly, with min-h-11 buttons, live previews, and no exposed hexes", () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const pickDirectlyBtn = screen.getByRole("button", {
+      name: /^Pick directly$/i,
+    });
+    expect(pickDirectlyBtn.className).toContain("min-h-11");
+    fireEvent.click(pickDirectlyBtn);
+
+    const paletteGroup = screen.getByRole("group", { name: "Color palette" });
+    for (const palette of PALETTES) {
+      const button = within(paletteGroup).getByRole("button", {
+        name: new RegExp(palette.name, "i"),
+      });
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Light Warm/i }),
+    );
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+    expect(screen.getAllByText("Off-White").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Sand").length).toBeGreaterThan(0);
+
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    expect(within(previewRegion).getByText("Terracotta")).toBeTruthy();
+    expect(within(previewRegion).getByText("Burgundy")).toBeTruthy();
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
+    const terracottaBtn = within(previewRegion).getByRole("button", {
+      name: "Terracotta (Accent)",
+    });
+    expect(terracottaBtn.className).toContain("min-h-11");
+    expect(within(previewRegion).getAllByRole("button")).toHaveLength(
+      resolvePalette("light-warm", "balanced").swatches.length,
+    );
+    fireEvent.mouseEnter(terracottaBtn);
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.mouseLeave(terracottaBtn);
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(terracottaBtn);
+    expect(terracottaBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
+
+    const burgundyChipBtn = within(previewRegion).getByRole("button", {
+      name: "Burgundy (Accent)",
+    });
+    expect(burgundyChipBtn.className).toContain("min-h-11");
+    fireEvent.click(burgundyChipBtn);
+    expect(burgundyChipBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(within(previewRegion).getByText(/· Accent/)).toBeTruthy();
+    fireEvent.click(burgundyChipBtn);
+    expect(burgundyChipBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(previewRegion).getByText("Hover or tap any swatch to inspect"),
+    ).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("renders all 8 palettes and color appetite in ReferenceView, switches without mutating items, and hides hexes", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool");
+    const itemsSnapshot = structuredClone(items);
+    const initialState = {
+      ...baseState,
+      seeded: true,
+      items,
+    };
+
+    const { container, rerender } = render(
+      createElement(ReferenceView, {
+        state: initialState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: initialState }),
+      }),
+    );
+
+    const paletteGroup = screen.getByRole("group", { name: "Color palettes" });
+    for (const palette of PALETTES) {
+      const button = within(paletteGroup).getByRole("button", {
+        name: new RegExp(`^${palette.name}`, "i"),
+      });
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Deep Warm/i }),
+    );
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      activePaletteId: "deep-warm",
+    });
+
+    const switchedState = {
+      ...initialState,
+      profile: {
+        ...initialState.profile,
+        activePaletteId: "deep-warm" as const,
+        colorAppetite: "rich" as const,
+      },
+    };
+    rerender(
+      createElement(ReferenceView, {
+        state: switchedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: switchedState }),
+      }),
+    );
+
+    expect(switchedState.items).toEqual(itemsSnapshot);
+    expect(screen.getByText("Espresso")).toBeTruthy();
+    expect(screen.getByText("Rust")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("defaults OnboardingView to live 6-question biological recommendations, separates Best match and Also close cards, and lets users switch to Pick directly", () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const recommendModeBtn = screen.getByRole("button", {
+      name: /^Recommend a palette$/i,
+    });
+    const pickDirectlyBtn = screen.getByRole("button", {
+      name: /^Pick directly$/i,
+    });
+    expect(recommendModeBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(pickDirectlyBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(recommendModeBtn.className).toContain("min-h-11");
+    expect(pickDirectlyBtn.className).toContain("min-h-11");
+
+    expect(screen.getByText("1. Natural skin depth")).toBeTruthy();
+    expect(screen.getByText("2. Natural hair color")).toBeTruthy();
+    expect(screen.getByText("3. Eye color & brightness")).toBeTruthy();
+    expect(screen.getByText("4. Jewelry & flattering tones")).toBeTruthy();
+    expect(
+      screen.getByText("5. The jet-black & bright-white test"),
+    ).toBeTruthy();
+    expect(screen.getByText("6. How much color")).toBeTruthy();
+    expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+    expect(screen.queryByRole("group", { name: /Climate/i })).toBeNull();
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    for (const button of within(colorSection).getAllByRole("button")) {
+      expect(button.className).toContain("min-h-11");
+    }
+
+    fireEvent.click(
+      within(colorSection).getByRole("button", { name: /^Fair \/ Light/i }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Red \/ Auburn \/ Strawberry/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Bright \/ clear light/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^A few colors/i,
+      }),
+    );
+
+    const recommendedGroup = within(colorSection).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    const bestMatchCard = within(recommendedGroup).getByRole("button", {
+      name: /Best match.*Crisp Warm/i,
+    });
+    const alsoCloseCard = within(recommendedGroup).getByRole("button", {
+      name: /Also close.*Light Warm/i,
+    });
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("true");
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("false");
+    expect(bestMatchCard.querySelectorAll("span[style]")).toHaveLength(
+      resolvePalette("crisp-warm", "balanced").swatches.length,
+    );
+    expect(alsoCloseCard.querySelectorAll("span[style]")).toHaveLength(
+      resolvePalette("light-warm", "balanced").swatches.length,
+    );
+    expect(screen.getByText("Crisp Warm preview")).toBeTruthy();
+
+    fireEvent.click(alsoCloseCard);
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("true");
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    expect(
+      previewRegion.querySelector(".animate-palette-preview"),
+    ).not.toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    fireEvent.click(pickDirectlyBtn);
+    expect(pickDirectlyBtn.getAttribute("aria-pressed")).toBe("true");
+    const paletteGroup = screen.getByRole("group", { name: "Color palette" });
+    const lightWarmCard = within(paletteGroup).getByRole("button", {
+      name: /^Light Warm/i,
+    });
+    expect(lightWarmCard.getAttribute("aria-pressed")).toBe("true");
+
+    fireEvent.click(
+      within(paletteGroup).getByRole("button", { name: /^Classic Cool/i }),
+    );
+    expect(screen.getByText("Classic Cool preview")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    expect(screen.getByRole("group", { name: "Climate" })).toBeTruthy();
+  });
+
+  it("preserves guide answers across onboarding transitions, retains Also close when only appetite changes, and clears on Reset", () => {
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty: () => {},
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", { name: /^Fair \/ Light/i }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Red \/ Auburn \/ Strawberry/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Bright \/ clear light/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^A few colors/i,
+      }),
+    );
+
+    const recommendedGroup = within(colorSection).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    fireEvent.click(
+      within(recommendedGroup).getByRole("button", {
+        name: /Also close.*Light Warm/i,
+      }),
+    );
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    // Changing only Q6 appetite retains the selected Also close candidate (Light Warm)
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^More color/i,
+      }),
+    );
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Light Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+    expect(
+      within(colorSection)
+        .getByRole("button", {
+          name: /Also close.*Light Warm/i,
+        })
+        .querySelectorAll("span[style]"),
+    ).toHaveLength(resolvePalette("light-warm", "rich").swatches.length);
+
+    // Navigating to Pick directly -> Recommend a palette and Continue -> Back preserves answers & selection
+    fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Recommend a palette$/i }),
+    );
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      within(colorSection)
+        .getByRole("button", { name: /Also close.*Light Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Back$/i }));
+    expect(screen.queryByText(/0 of 6 answered/i)).toBeNull();
+    expect(
+      screen
+        .getByRole("button", { name: /Also close.*Light Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    // Changing a biological answer recomputes to the new primary match
+    fireEvent.click(screen.getByRole("button", { name: /^A bit harsh/i }));
+    expect(screen.getByText("Light Warm preview")).toBeTruthy();
+
+    // Explicit Reset still clears all draft answers
+    fireEvent.click(screen.getByRole("button", { name: /^Reset$/i }));
+    expect(screen.getByText(/0 of 6 answered/i)).toBeTruthy();
+  });
+
+  it("initializes onboarding color appetite from saved guide answers when no explicit initialColorAppetite is provided", () => {
+    const onLoadStarterCapsule = vi.fn();
+    const initialGuideAnswers = {
+      skinDepth: "fair" as const,
+      hairColor: "red-auburn" as const,
+      eyeColor: "bright-light" as const,
+      undertone: "warm" as const,
+      blackWhiteTest: "sharp" as const,
+      colorAppetite: "rich" as const,
+    };
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "light-warm",
+        initialGuideAnswers,
+        onLoadStarterCapsule,
+        onStartEmpty: () => {},
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+    );
+
+    expect(onLoadStarterCapsule).toHaveBeenCalledWith(
+      "light-warm",
+      expect.anything(),
+      "rich",
+      initialGuideAnswers,
+      "muted",
+      "balanced",
+      DEFAULT_WARDROBE_TRACK,
+    );
+  });
+
+  it("propagates Q6 appetite changes immediately in live mode even before all 6 questions are answered", () => {
+    const onStartEmpty = vi.fn();
+
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    const colorSection = screen.getByRole("region", { name: "Color palette" });
+    fireEvent.click(
+      within(colorSection).getByRole("button", {
+        name: /^More color/i,
+      }),
+    );
+
+    expect(screen.getByText(/1 of 6 answered/i)).toBeTruthy();
+    const richMidCool = resolvePalette("mid-cool", "rich");
+    const thirdAccent = richMidCool.accents[2];
+    expect(thirdAccent).toBeDefined();
+    const previewRegion = screen.getByRole("region", {
+      name: "Palette silhouette preview",
+    });
+    if (thirdAccent) {
+      expect(within(previewRegion).getByText(thirdAccent)).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "mid-cool",
+      DEFAULT_STARTER_ROUTINE,
+      "rich",
+      undefined,
+      "muted",
+      "balanced",
+      DEFAULT_WARDROBE_TRACK,
+    );
+  });
+
+  it("lets ReferenceView users preview Best match or Also close 6-question cards before confirming activePaletteId and colorAppetite without mutating items", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const items = buildStarterCapsule("mid-cool");
+    const itemsSnapshot = structuredClone(items);
+    const state = {
+      ...baseState,
+      seeded: true,
+      items,
+      profile: {
+        ...baseState.profile,
+        starterRoutine: {
+          ...DEFAULT_STARTER_ROUTINE,
+          climate: "mostly-cold" as const,
+        },
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /Not sure\? Find your palette/i,
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(trigger);
+
+    const guidePanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(guidePanel).not.toBeNull();
+    if (!guidePanel) {
+      return;
+    }
+
+    expect(within(guidePanel).getByText("1. Natural skin depth")).toBeTruthy();
+    expect(
+      within(guidePanel).queryByRole("group", { name: /Climate/i }),
+    ).toBeNull();
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Deep \/ Dark/i }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Dark brown \/ Black/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Medium to dark brown \/ black/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Gold & earthy tones/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Sharp & effortless/i,
+      }),
+    );
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Mostly neutrals/i }),
+    );
+
+    const recommendedGroup = within(guidePanel).getByRole("group", {
+      name: "Recommended palettes",
+    });
+    const bestMatchCard = within(recommendedGroup).getByRole("button", {
+      name: /Best match.*Deep Warm/i,
+    });
+    const alsoCloseCard = within(recommendedGroup).getByRole("button", {
+      name: /Also close.*Crisp Warm/i,
+    });
+    expect(bestMatchCard.getAttribute("aria-pressed")).toBe("true");
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    fireEvent.click(alsoCloseCard);
+    expect(alsoCloseCard.getAttribute("aria-pressed")).toBe("true");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    // Changing only Q6 appetite in collapsible mode keeps Crisp Warm selected
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^More color/i,
+      }),
+    );
+    expect(
+      within(recommendedGroup)
+        .getByRole("button", { name: /Also close.*Crisp Warm/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", {
+        name: /^Use Crisp Warm$/i,
+      }),
+    );
+
+    expect(onUpdateProfile).toHaveBeenCalledTimes(1);
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      activePaletteId: "crisp-warm",
+      colorAppetite: "rich",
+      paletteGuideAnswers: {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "rich",
+      },
+    });
+    expect(state.items).toEqual(itemsSnapshot);
+  });
+
+  it("persists completed guide answers from OnboardingView and surfaces saved answers and original matches in ReferenceView", () => {
+    const onStartEmpty = vi.fn();
+    const { unmount } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: () => {},
+        onStartEmpty,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: /^Deep \/ Dark/i }));
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Dark brown \/ Black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Medium to dark brown \/ black/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Gold & earthy tones/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^Sharp & effortless/i }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^Mostly neutrals/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+
+    expect(onStartEmpty).toHaveBeenCalledWith(
+      "deep-warm",
+      DEFAULT_STARTER_ROUTINE,
+      "minimal",
+      {
+        skinDepth: "deep",
+        hairColor: "dark-black",
+        eyeColor: "dark-brown",
+        undertone: "warm",
+        blackWhiteTest: "sharp",
+        colorAppetite: "minimal",
+      },
+      "muted",
+      "balanced",
+      DEFAULT_WARDROBE_TRACK,
+    );
+    unmount();
+
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const savedState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+      profile: {
+        ...baseState.profile,
+        activePaletteId: "mid-cool" as const,
+        colorAppetite: "balanced" as const,
+        paletteGuideAnswers: {
+          skinDepth: "deep" as const,
+          hairColor: "dark-black" as const,
+          eyeColor: "dark-brown" as const,
+          undertone: "warm" as const,
+          blackWhiteTest: "sharp" as const,
+          colorAppetite: "minimal" as const,
+        },
+      },
+    };
+
+    render(
+      createElement(ReferenceView, {
+        state: savedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: savedState }),
+      }),
+    );
+
+    const trigger = screen.getByRole("button", {
+      name: /Edit palette guide/i,
+    });
+    expect(trigger.getAttribute("aria-expanded")).toBe("false");
+    expect(
+      screen.queryByRole("button", { name: /Not sure\? Find your palette/i }),
+    ).toBeNull();
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Deep Warm",
+    );
+    expect(screen.getByText(/Guide match:/i).textContent).toContain(
+      "Crisp Warm",
+    );
+
+    const deepWarmOption = screen.getByRole("button", {
+      name: /^Deep Warm\b/i,
+    });
+    const crispWarmOption = screen.getByRole("button", {
+      name: /^Crisp Warm\b/i,
+    });
+    const classicCoolOption = screen.getByRole("button", {
+      name: /^Classic Cool\b/i,
+    });
+    expect(deepWarmOption.textContent).toContain("Best match");
+    expect(crispWarmOption.textContent).toContain("Also close");
+    expect(classicCoolOption.textContent).not.toContain("Best match");
+    expect(classicCoolOption.textContent).not.toContain("Also close");
+
+    fireEvent.click(trigger);
+    const guidePanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(guidePanel).not.toBeNull();
+    if (!guidePanel) {
+      return;
+    }
+
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel)
+        .getByRole("button", { name: /^A few colors/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+    expect(
+      within(guidePanel).getByRole("group", { name: "Recommended palettes" }),
+    ).toBeTruthy();
+
+    fireEvent.click(
+      within(guidePanel).getByRole("button", { name: /^Reset$/i }),
+    );
+    expect(within(guidePanel).getByText(/0 of 6 answered/i)).toBeTruthy();
+    expect(onUpdateProfile).not.toHaveBeenCalled();
+
+    // Closing and reopening restores saved answers cleanly
+    fireEvent.click(
+      screen.getByRole("button", { name: /Hide palette guide/i }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /Edit palette guide/i }),
+    );
+    const reopenedPanel = document.getElementById(
+      trigger.getAttribute("aria-controls") ?? "",
+    );
+    expect(reopenedPanel).not.toBeNull();
+    if (!reopenedPanel) {
+      return;
+    }
+    expect(
+      within(reopenedPanel)
+        .getByRole("button", { name: /^Deep \/ Dark/i })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+  });
+
+  it("preserves non-default vibrancy and harmony through App onboarding, routine sync, and re-seed", () => {
+    window.localStorage.clear();
+    try {
+      const { unmount } = render(createElement(App));
+
+      // Step 1: Select vivid vibrancy ("Bright pop") and tonal harmony ("Same color family")
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Fine-tune color boldness & mix \(optional\)/i,
+        }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Bright pop/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Same color family/i }),
+      );
+
+      // Continue to Step 2 and load starter capsule
+      fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Load Starter Capsule$/i }),
+      );
+
+      const seededLoad = loadAppState();
+      expect(seededLoad.state.profile.paletteVibrancy).toBe("vivid");
+      expect(seededLoad.state.profile.paletteHarmony).toBe("tonal");
+      expect(seededLoad.state.items).toEqual(
+        buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE, "balanced", {
+          vibrancy: "vivid",
+          harmony: "tonal",
+        }),
+      );
+
+      // Navigate to Profile tab and switch to Crisp Cool + expand Smart Casual to trigger sync deficit
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const paletteGroup = screen.getByRole("group", {
+        name: "Color palettes",
+      });
+      fireEvent.click(
+        within(paletteGroup).getByRole("button", { name: /^Crisp Cool/i }),
+      );
+
+      const smartCasualGroup = screen.getByRole("group", {
+        name: /Smart Casual/i,
+      });
+      fireEvent.click(
+        within(smartCasualGroup).getByRole("button", {
+          name: /Smart Casual: 7–10 days/i,
+        }),
+      );
+
+      const beforeSyncIds = new Set(
+        seededLoad.state.items.map((item) => item.id),
+      );
+      const syncButton = screen.getByRole("button", {
+        name: /Sync roadmap to routine/i,
+      }) as HTMLButtonElement;
+      expect(syncButton.disabled).toBe(false);
+      fireEvent.click(syncButton);
+
+      const afterSync = loadAppState();
+      expect(afterSync.state.profile.paletteVibrancy).toBe("vivid");
+      expect(afterSync.state.profile.paletteHarmony).toBe("tonal");
+      expect(
+        afterSync.state.items.some((item) => !beforeSyncIds.has(item.id)),
+      ).toBe(true);
+      // Confirm synced items use Crisp Cool + vivid + tonal swatches (not Easy mix)
+      const crispVividTonalSwatches = new Set(
+        resolvePalette("crisp-cool", "balanced", {
+          vibrancy: "vivid",
+          harmony: "tonal",
+        }).swatches.map((s) => s.name),
+      );
+      expect(crispVividTonalSwatches.has("Electric Blue")).toBe(true);
+      expect(
+        afterSync.state.items.some(
+          (item) => item.colorName === "Electric Blue",
+        ),
+      ).toBe(true);
+
+      // Re-seed in Crisp Cool and verify active vivid + tonal tuning is preserved in re-seeded items
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: /Re-seed starter capsule in Crisp Cool/i,
+        }),
+      );
+      const dialog = screen.getByRole("alertdialog");
+      fireEvent.click(
+        within(dialog).getByRole("button", {
+          name: /^Re-seed starter capsule$/i,
+        }),
+      );
+
+      const afterReseed = loadAppState();
+      expect(afterReseed.state.profile.activePaletteId).toBe("crisp-cool");
+      expect(afterReseed.state.profile.paletteVibrancy).toBe("vivid");
+      expect(afterReseed.state.profile.paletteHarmony).toBe("tonal");
+      expect(afterReseed.state.items).toEqual(
+        buildSeededCloset(
+          "crisp-cool",
+          afterSync.state.profile.starterRoutine,
+          "balanced",
+          { vibrancy: "vivid", harmony: "tonal" },
+        ),
+      );
+
+      unmount();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("retains Pick directly tuning through App Start Empty and propagates live Profile tuning changes into ItemDetailSheet swatches", () => {
+    window.localStorage.clear();
+    try {
+      const { container, unmount } = render(createElement(App));
+
+      fireEvent.click(screen.getByRole("button", { name: /^Pick directly$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Deep & rich/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Playful contrast/i }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Start Empty$/i }));
+
+      const emptyLoad = loadAppState();
+      expect(emptyLoad.state.seeded).toBe(true);
+      expect(emptyLoad.state.items).toEqual([]);
+      expect(emptyLoad.state.profile.paletteVibrancy).toBe("rich");
+      expect(emptyLoad.state.profile.paletteHarmony).toBe("contrast");
+
+      // Navigate to Profile, confirm persisted dials, and switch to Bright pop + Same color family
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      expect(
+        screen
+          .getByRole("button", { name: /^Deep & rich/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+      expect(
+        screen
+          .getByRole("button", { name: /^Playful contrast/i })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Bright pop/i }));
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Playful contrast/i }),
+      );
+
+      const updatedLoad = loadAppState();
+      expect(updatedLoad.state.profile.paletteVibrancy).toBe("vivid");
+      expect(updatedLoad.state.profile.paletteHarmony).toBe("contrast");
+
+      // Navigate to Wardrobe and verify ItemDetailSheet swatch picker uses updated vivid + contrast palette
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+
+      const dialog = screen.getByRole("dialog");
+      expect(
+        within(dialog).getByRole("button", { name: "Crimson" }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).getByRole("button", { name: "Electric Blue" }),
+      ).toBeTruthy();
+      expect(
+        within(dialog).queryByRole("button", { name: "Hyper Magenta" }),
+      ).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      unmount();
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+});
+
+describe("category sizing UI invariants (#13)", () => {
+  const sampleCategorySizes: CategorySizes = {
+    "Base Tops": "L",
+    Bottoms: "32×30",
+    "Dresses & One-Pieces": 'S, 4–6 · 38" length',
+    "Layers & Outerwear": "L, 44R",
+    Shoes: "10.5D",
+  };
+
+  it("renders all 5 category sizing inputs in ReferenceView, merges updates without clobbering, keeps Sizing Notes functional, and exposes no hex codes", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const state = {
+      ...baseState,
+      seeded: true,
+      profile: {
+        ...baseState.profile,
+        categorySizes: sampleCategorySizes,
+        sizingNotes: "Athletic thighs",
+      },
+    };
+
+    const { container } = render(
+      createElement(ReferenceView, {
+        state,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state }),
+      }),
+    );
+
+    for (const category of SIZABLE_CATEGORIES) {
+      const input = screen.getByRole("textbox", {
+        name: category,
+      }) as HTMLInputElement;
+      expect(input.tagName).toBe("INPUT");
+      expect(input.className).toContain("min-h-11");
+      expect(input.value).toBe(sampleCategorySizes[category]);
+    }
+
+    fireEvent.change(screen.getByRole("textbox", { name: "Bottoms" }), {
+      target: { value: '32×30, L · 11" rise' },
+    });
+    expect(onUpdateProfile).toHaveBeenCalledWith({
+      categorySizes: {
+        ...sampleCategorySizes,
+        Bottoms: '32×30, L · 11" rise',
+      },
+    });
+
+    const sizingNotesTextarea = screen.getByRole("textbox", {
+      name: "Sizing Notes",
+    }) as HTMLTextAreaElement;
+    expect(sizingNotesTextarea.tagName).toBe("TEXTAREA");
+    expect(sizingNotesTextarea.value).toBe("Athletic thighs");
+
+    fireEvent.change(sizingNotesTextarea, {
+      target: { value: "Prefer mid-rise" },
+    });
+    expect(onUpdateProfile).toHaveBeenLastCalledWith({
+      sizingNotes: "Prefer mid-rise",
+    });
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  const bottomsItem: WardrobeItem = {
+    id: "sizing-item-bottoms",
+    title: "Navy Chinos",
+    category: "Bottoms",
+    garmentType: "chinos",
+    colorName: "Navy",
+    colorHex: "#1E2A3A",
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+  };
+
+  it("shows read-only category size in ItemDetailSheet Edit mode and updates live on Category change", () => {
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: bottomsItem,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        categorySizes: {
+          Bottoms: '32×30, L · 11" rise',
+          "Base Tops": "L",
+        },
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const bottomsLine = screen.getByText(
+      (_content, element) =>
+        element?.tagName === "P" &&
+        element.textContent === 'Bottoms size: 32×30, L · 11" rise',
+    );
+    expect(bottomsLine).toBeTruthy();
+    expect(bottomsLine.querySelector("input, textarea, select")).toBeNull();
+    expect(screen.queryByRole("textbox", { name: /size/i })).toBeNull();
+
+    const categorySelect = screen.getByLabelText("Category");
+    fireEvent.change(categorySelect, { target: { value: "Base Tops" } });
+    expect(
+      screen.getByText(
+        (_content, element) =>
+          element?.tagName === "P" &&
+          element.textContent === "Base Tops size: L",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Bottoms size:/)).toBeNull();
+
+    fireEvent.change(categorySelect, { target: { value: "Accessories" } });
+    expect(screen.queryByText(/size:/i)).toBeNull();
+  });
+
+  it.each<{ label: string; categorySizes: CategorySizes | undefined }>([
+    { label: "omitted categorySizes", categorySizes: undefined },
+    { label: "missing matching category", categorySizes: { "Base Tops": "L" } },
+    { label: "empty string", categorySizes: { Bottoms: "" } },
+    { label: "whitespace only", categorySizes: { Bottoms: "   " } },
+  ])(
+    "omits the category size line in ItemDetailSheet when $label",
+    ({ categorySizes }) => {
+      render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: bottomsItem,
+          activePalette: resolvePalette("mid-cool", "balanced"),
+          categorySizes,
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onAdjustSockOwned: vi.fn(),
+          onSetSockTarget: vi.fn(),
+          onDeleteItem: () => {},
+        }),
+      );
+
+      expect(screen.queryByText(/size:/i)).toBeNull();
+    },
+  );
+
+  it("derives the saved sock status from the live item counts, not the stale draft (#109)", () => {
+    // The sheet's stepper dispatches to the store while open; by save time
+    // the live item may have reached its target (Owned). The sock save
+    // branch must derive status from the LIVE counts, so a title-only save
+    // cannot restore the stale draft "Need" on a 5/5 group.
+    const sockAtOpen: WardrobeItem = {
+      id: "starter-mid-cool-accessories-crew-socks",
+      title: "Charcoal Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ownedCount: 2,
+      targetCount: 5,
+    };
+    const sockAfterStepper: WardrobeItem = {
+      ...sockAtOpen,
+      ownedCount: 5,
+      status: "Owned",
+    };
+    const onUpdateItem = vi.fn();
+
+    const { rerender } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: sockAtOpen,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        categorySizes: undefined,
+        onSaveNew: () => {},
+        onUpdateItem,
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    // The user edits the title BEFORE the live item changes: the save must
+    // submit the EDITED title together with the live 5/5 counts and derived
+    // Owned status — a sheet that silently reset its draft whenever its item
+    // prop changed would pass count-only assertions.
+    const titleInput = screen.getByLabelText(/Title/i) as HTMLInputElement;
+    fireEvent.change(titleInput, { target: { value: "Everyday Crew Socks" } });
+
+    // Stepper commits land in the store while the sheet stays open.
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: sockAfterStepper,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        categorySizes: undefined,
+        onSaveNew: () => {},
+        onUpdateItem,
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const payload = onUpdateItem.mock.calls[0]?.[1] as Record<string, unknown>;
+    expect(payload.title).toBe("Everyday Crew Socks");
+    expect(payload.status).toBe("Owned");
+    expect(payload.ownedCount).toBe(5);
+    expect(payload.targetCount).toBe(5);
+  });
+
+  it("never displays saved categorySizes on WardrobeView grid cards", () => {
+    const detailedSizes: CategorySizes = {
+      "Base Tops": 'L · 22.5" pit-to-pit',
+      Bottoms: '32×30, L · 11" rise',
+      "Layers & Outerwear": "L, 44R",
+      Shoes: "10.5D",
+    };
+    const baseState = createDefaultState("mid-cool");
+    const seededItems = buildStarterCapsule("mid-cool");
+    const populatedState = {
+      ...baseState,
+      seeded: true,
+      items: seededItems,
+      profile: {
+        ...baseState.profile,
+        categorySizes: detailedSizes,
+        sizingNotes: "Prefer mid-rise",
+      },
+    };
+
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(populatedState));
+    try {
+      const { container } = render(createElement(App));
+      const cards = Array.from(container.querySelectorAll("article"));
+      expect(cards.length).toBe(seededItems.length);
+
+      const sizeValues = Object.values(detailedSizes).filter(
+        (value): value is string => typeof value === "string",
+      );
+      for (const card of cards) {
+        const text = card.textContent ?? "";
+        for (const sizeValue of sizeValues) {
+          expect(text).not.toContain(sizeValue);
+        }
+        expect(text).not.toMatch(/\bsize:/i);
+        expect(text).not.toContain("Prefer mid-rise");
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+});
+
+describe("item search UI & persistence invariants (#12)", () => {
+  it("propagates ReferenceView searchEngine choice through App persistence and ItemDetailSheet while keeping WardrobeView cards link-free", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const items: WardrobeItem[] = [
+        {
+          id: "search-need",
+          title: "Oxford Shirt",
+          category: "Base Tops",
+          garmentType: "ocbd",
+          colorName: "Soft White",
+          colorHex: "#EFEDE8",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+        },
+        {
+          id: "search-upgrade",
+          title: "Dark Brown Boots",
+          category: "Shoes",
+          garmentType: "boots",
+          colorName: "Dark Brown",
+          colorHex: "#4A372D",
+          season: "Cold",
+          status: "Upgrade",
+          notes: "",
+        },
+        {
+          id: "search-owned",
+          title: "Navy Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "",
+        },
+      ];
+      const initialState: AppState = {
+        ...baseState,
+        seeded: true,
+        items,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "menswear",
+        },
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initialState));
+
+      const firstRender = render(createElement(App));
+      expect(firstRender.container.querySelectorAll("article a")).toHaveLength(
+        0,
+      );
+      expect(screen.queryByText(/Search on/i)).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const searchRegion = screen.getByRole("region", { name: "Item Search" });
+      const googleButton = within(searchRegion).getByRole("button", {
+        name: "Google",
+      });
+      fireEvent.click(googleButton);
+      expect(googleButton.getAttribute("aria-pressed")).toBe("true");
+      expect(loadAppState().state.profile.searchEngine).toBe("google");
+      firstRender.unmount();
+
+      const reloadedRender = render(createElement(App));
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      expect(
+        within(screen.getByRole("region", { name: "Item Search" }))
+          .getByRole("button", { name: "Google" })
+          .getAttribute("aria-pressed"),
+      ).toBe("true");
+
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      expect(
+        reloadedRender.container.querySelectorAll("article a"),
+      ).toHaveLength(0);
+
+      const needCardButton = screen.getByText("Oxford Shirt").closest("button");
+      expect(needCardButton).not.toBeNull();
+      if (!needCardButton) {
+        return;
+      }
+      fireEvent.click(needCardButton);
+      const needDialog = screen.getByRole("dialog");
+      const needLink = within(needDialog).getByRole("link", {
+        name: /Search on Google/i,
+      }) as HTMLAnchorElement;
+      expect(needLink.getAttribute("target")).toBe("_blank");
+      expect(needLink.getAttribute("rel")).toBe("noopener noreferrer");
+      expect(needLink.classList.contains("min-h-11")).toBe(true);
+      expect(needLink.getAttribute("href")).toBe(
+        buildItemSearchUrl(
+          {
+            title: "Oxford Shirt",
+            colorName: "Soft White",
+            garmentType: "ocbd",
+            wardrobeTrack: "menswear",
+          },
+          "google",
+        ),
+      );
+      expect(needDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      fireEvent.click(
+        within(needDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      const upgradeCardButton = screen
+        .getByText("Dark Brown Boots")
+        .closest("button");
+      expect(upgradeCardButton).not.toBeNull();
+      if (!upgradeCardButton) {
+        return;
+      }
+      fireEvent.click(upgradeCardButton);
+      const upgradeDialog = screen.getByRole("dialog");
+      expect(
+        within(upgradeDialog)
+          .getByRole("link", { name: /Search on Google/i })
+          .getAttribute("href"),
+      ).toBe(
+        buildItemSearchUrl(
+          {
+            title: "Dark Brown Boots",
+            colorName: "Dark Brown",
+            garmentType: "boots",
+            wardrobeTrack: "menswear",
+          },
+          "google",
+        ),
+      );
+      fireEvent.click(
+        within(upgradeDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      const ownedCardButton = screen.getByText("Navy Chinos").closest("button");
+      expect(ownedCardButton).not.toBeNull();
+      if (!ownedCardButton) {
+        return;
+      }
+      fireEvent.click(ownedCardButton);
+      const ownedDialog = screen.getByRole("dialog");
+      expect(
+        within(ownedDialog).queryByRole("link", { name: /Search on/i }),
+      ).toBeNull();
+      expect(reloadedRender.container.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
+      reloadedRender.unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+
+  it("preserves searchEngine across useWardrobeStore startEmpty, loadStarterCapsule, resetAndReseed, and syncRoutine", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.updateProfile({ searchEngine: "amazon" });
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.startEmpty("mid-cool", DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.loadStarterCapsule("mid-cool", DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.syncRoutine(DEFAULT_STARTER_ROUTINE);
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+
+      act(() => {
+        result.current.resetAndReseed("mid-warm");
+      });
+      expect(result.current.state.profile.searchEngine).toBe("amazon");
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
+  it("never throws URIError on unpaired UTF-16 surrogates in title or colorName across all search engines", () => {
+    const malformedInputs = [
+      {
+        title: "\ud800",
+        colorName: "Navy",
+        garmentType: "jeans" as const,
+      },
+      {
+        title: "Jeans \udfff",
+        colorName: "\ud800",
+        garmentType: "jeans" as const,
+      },
+      {
+        title: "\udc00Oxford\ud800",
+        colorName: "Soft\udfff White",
+        garmentType: "ocbd" as const,
+      },
+    ];
+
+    for (const input of malformedInputs) {
+      for (const engine of SEARCH_ENGINES) {
+        const url = buildItemSearchUrl(
+          { ...input, wardrobeTrack: "menswear" },
+          engine,
+        );
+        expect(url.startsWith("https://")).toBe(true);
+        expect(decodeURIComponent(url)).toContain("\uFFFD");
+      }
+    }
+  });
+});
+
+describe("smart item defaults & color rotation invariants (#15)", () => {
+  it("resolves a valid starter template and default season for every garment type across all 3 wardrobe tracks", () => {
+    // Aggregate every violation before asserting once (brain.md #58 sweep rule).
+    const violations: string[] = [];
+    for (const track of WARDROBE_TRACKS) {
+      const trackTemplates = new Map(
+        getStarterTemplates(track).map((template) => [
+          template.garmentType,
+          template,
+        ]),
+      );
+
+      for (const garmentType of GARMENT_TYPES) {
+        // Issue #109: sock groups are deliberately template-free (they seed
+        // from computeSockDemand, not STARTER_TEMPLATES), so their smart
+        // default season is pinned Year-Round instead of template-derived.
+        if (isSockGarmentType(garmentType)) {
+          if (getDefaultSeasonForGarment(garmentType, track) !== "Year-Round") {
+            violations.push(
+              `sock default season for ${garmentType} (${track}) must be Year-Round`,
+            );
+          }
+          continue;
+        }
+        const template = getStarterTemplateForGarment(garmentType, track);
+        if (!template) {
+          violations.push(
+            `missing starter template for ${garmentType} (${track})`,
+          );
+          continue;
+        }
+
+        const trackTemplate = trackTemplates.get(garmentType);
+        if (trackTemplate) {
+          expect(template).toEqual(trackTemplate);
+        }
+
+        const defaultSeason = getDefaultSeasonForGarment(garmentType, track);
+        if (!SEASONS.includes(defaultSeason)) {
+          violations.push(
+            `default season for ${garmentType} (${track}) is not a valid Season: ${defaultSeason}`,
+          );
+        }
+        if (defaultSeason !== template.season) {
+          violations.push(
+            `default season for ${garmentType} (${track}) is ${defaultSeason} but the template says ${template.season}`,
+          );
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 59 garments, and 3 tracks", () => {
+    const archetypeMatrix: readonly GarmentType[] = [
+      "jeans",
+      "chinos",
+      "crewneck-tee",
+      "ocbd",
+      "hoodie",
+      "blazer",
+      "day-dress",
+      "suit",
+      "tote",
+      "belt",
+    ];
+
+    for (const id of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const mood = { vibrancy, harmony } as const;
+            const palette = resolvePalette(id, appetite, mood);
+            const swatchHexByName = new Map(
+              palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+            );
+
+            for (const garmentType of archetypeMatrix) {
+              const rotation = getGarmentColorRotation({
+                garmentType,
+                activePalette: palette,
+                wardrobeTrack: "menswear",
+                colorAppetite: appetite,
+                paletteMood: mood,
+              });
+              expect(rotation.length).toBeGreaterThan(0);
+              expect(new Set(rotation.map((swatch) => swatch.name)).size).toBe(
+                rotation.length,
+              );
+              expect(new Set(rotation.map((swatch) => swatch.hex)).size).toBe(
+                rotation.length,
+              );
+              for (const swatch of rotation) {
+                expect(swatchHexByName.get(swatch.name)).toBe(swatch.hex);
+              }
+
+              const allowVivid =
+                GARMENT_CATEGORY_BY_TYPE[garmentType] !== "Bottoms" &&
+                VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType);
+              if (!allowVivid) {
+                expect(
+                  rotation.some((swatch) => swatch.isStatement === true),
+                ).toBe(false);
+              }
+
+              for (const season of SEASONS) {
+                const picked = recommendNextColorForGarment({
+                  garmentType,
+                  season,
+                  activePalette: palette,
+                  wardrobeTrack: "menswear",
+                  colorAppetite: appetite,
+                  paletteMood: mood,
+                });
+                expect(swatchHexByName.get(picked.name)).toBe(picked.hex);
+                if (!allowVivid) {
+                  expect(picked.isStatement).not.toBe(true);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const id of PALETTE_IDS) {
+        for (const mood of [
+          { vibrancy: "muted", harmony: "balanced" },
+          { vibrancy: "vivid", harmony: "contrast" },
+        ] as const) {
+          const palette = resolvePalette(id, "rich", mood);
+          const swatchHexByName = new Map(
+            palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+          );
+
+          for (const garmentType of GARMENT_TYPES) {
+            const rotation = getGarmentColorRotation({
+              garmentType,
+              activePalette: palette,
+              wardrobeTrack: track,
+              colorAppetite: "rich",
+              paletteMood: mood,
+            });
+            expect(rotation.length).toBeGreaterThan(0);
+            for (const swatch of rotation) {
+              expect(swatchHexByName.get(swatch.name)).toBe(swatch.hex);
+            }
+
+            const picked = recommendNextColorForGarment({
+              garmentType,
+              season: getDefaultSeasonForGarment(garmentType, track),
+              activePalette: palette,
+              wardrobeTrack: track,
+              colorAppetite: "rich",
+              paletteMood: mood,
+            });
+            expect(swatchHexByName.get(picked.name)).toBe(picked.hex);
+
+            if (
+              GARMENT_CATEGORY_BY_TYPE[garmentType] === "Bottoms" ||
+              !VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)
+            ) {
+              expect(
+                rotation.some((swatch) => swatch.isStatement === true),
+              ).toBe(false);
+              expect(picked.isStatement).not.toBe(true);
+            }
+          }
+        }
+      }
+    }
+
+    // Renamed vivid items matched by hex must still enforce Base Tops <= 1 and MAX_VIVID_ITEMS caps.
+    const vividMood = { vibrancy: "vivid", harmony: "contrast" } as const;
+    const vividPalette = resolvePalette("mid-cool", "rich", vividMood);
+    const statements = vividPalette.swatches.filter(
+      (swatch) => swatch.isStatement === true,
+    );
+    expect(statements.length).toBeGreaterThanOrEqual(2);
+    const firstStatement = statements[0];
+    const secondStatement = statements[1];
+    if (!firstStatement || !secondStatement) {
+      return;
+    }
+
+    const oneRenamedBaseTopVivid: WardrobeItem[] = [
+      {
+        id: "renamed-base-vivid",
+        title: "Custom Bright Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Custom Bright",
+        colorHex: firstStatement.hex,
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      },
+    ];
+    const twoRenamedVivid: WardrobeItem[] = [
+      ...oneRenamedBaseTopVivid,
+      {
+        id: "renamed-layer-vivid",
+        title: "Custom Second Bright Hoodie",
+        category: "Layers & Outerwear",
+        garmentType: "hoodie",
+        colorName: "Custom Second Bright",
+        colorHex: secondStatement.hex,
+        season: "Cold",
+        status: "Need",
+        notes: "",
+      },
+    ];
+
+    for (const track of WARDROBE_TRACKS) {
+      const secondBaseTopPick = recommendNextColorForGarment({
+        garmentType: "long-sleeve-tee",
+        season: "Year-Round",
+        activePalette: vividPalette,
+        existingItems: oneRenamedBaseTopVivid,
+        wardrobeTrack: track,
+        colorAppetite: "rich",
+        paletteMood: vividMood,
+      });
+      expect(secondBaseTopPick.isStatement).not.toBe(true);
+
+      const atCapPick = recommendNextColorForGarment({
+        garmentType: "hoodie",
+        season: "Cold",
+        activePalette: vividPalette,
+        existingItems: twoRenamedVivid,
+        wardrobeTrack: track,
+        colorAppetite: "rich",
+        paletteMood: vividMood,
+      });
+      expect(atCapPick.isStatement).not.toBe(true);
+    }
+  });
+
+  it("pins the frozen seasonal lounge-bottom recommendations that seeding waves must not re-lead (#116 repair)", () => {
+    // tests/itemDefaults.test.ts sits outside every seeding wave's owned
+    // paths, yet its frozen seasonal contracts depend on the lounge-bottom
+    // rotation bucket order maintained in src/lib/seeding/. The #116 repair
+    // surfaced this coupling: promoting Stone into the knit-first joggers
+    // buckets broke the frozen mid-cool Warm joggers recommendation (Olive)
+    // while its lounge-shorts counterpart (Stone) stayed pinned. Mirror both
+    // frozen contracts here so a future re-lead fails at this owned-file
+    // gate instead of leaking into the unowned suite. A wave that
+    // deliberately re-leads these cells must update BOTH this pin and
+    // tests/itemDefaults.test.ts, with itemDefaults ownership granted
+    // explicitly in the order.
+    const midCool = resolvePalette("mid-cool", "balanced");
+    const warmJoggers = recommendNextColorForGarment({
+      garmentType: "joggers",
+      season: "Warm",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmJoggers.name).toBe("Olive");
+    const warmShorts = recommendNextColorForGarment({
+      garmentType: "lounge-shorts",
+      season: "Warm",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+    });
+    expect(warmShorts.name).toBe("Stone");
+  });
+
+  it("pins the unified per-garment subTier ladders from the relocated color-family hierarchy (#117)", () => {
+    // Issue #117 relocated styleCoach.ts's getSecondaryTierBucket switch into
+    // getSecondarySubTier in src/lib/seeding/shoppability.ts, attached to
+    // every evaluateShoppability return as ShoppabilityEvaluation.subTier.
+    // Each value must equal the former bucket for the same (garmentType,
+    // swatch) pair — a verbatim relocation, not a redesign. Name-driven and
+    // ordinal-independent: hex/role are inert for these ladder swatches.
+    const syntheticSwatch = (name: string) => ({
+      name,
+      hex: "#000000",
+      role: "anchor" as const,
+    });
+
+    const subTierLadders: Readonly<
+      Record<string, readonly (readonly [string, number])[]>
+    > = {
+      // #116 bucket order is intentionally monotonic: dark fabric, then knit
+      // staples, then dark-blue, then earth-green, then woven light-mid
+      // (Stone deferred to woven — the frozen mid-cool Warm joggers lead
+      // Olive stays ahead of it).
+      joggers: [
+        ["Charcoal", 0],
+        ["Light Gray", 1],
+        ["Navy", 2],
+        ["Olive", 3],
+        ["Stone", 4],
+      ],
+      // Knit staples AND warm-lounge Stone share subTier 0 on lounge-shorts.
+      "lounge-shorts": [
+        ["Light Gray", 0],
+        ["Stone", 0],
+        ["Oatmeal", 0],
+        ["Navy", 1],
+        ["Charcoal", 2],
+        ["Olive", 3],
+      ],
+      leggings: [
+        ["Charcoal", 0],
+        ["Navy", 1],
+        ["Olive", 2],
+        ["Light Gray", 3],
+      ],
+    };
+
+    const violations: string[] = [];
+    for (const [garmentType, ladder] of Object.entries(subTierLadders)) {
+      for (const [index, [name, expectedSubTier]] of ladder.entries()) {
+        const actual = evaluateShoppability(
+          garmentType as GarmentType,
+          syntheticSwatch(name),
+          0,
+        ).subTier;
+        if (actual !== expectedSubTier) {
+          violations.push(
+            `${garmentType} ${name}: subTier ${actual} != frozen ${expectedSubTier}`,
+          );
+        }
+        if (index > 0) {
+          const previous = ladder[index - 1];
+          if (previous === undefined) {
+            continue;
+          }
+          const previousSubTier = evaluateShoppability(
+            garmentType as GarmentType,
+            syntheticSwatch(previous[0]),
+            0,
+          ).subTier;
+          // Non-decreasing: the ladders deliberately tie at subTier 0
+          // (lounge-shorts knit + warm-lounge staples), so strict < would
+          // contradict the exact pins above.
+          if (previousSubTier > actual) {
+            violations.push(
+              `${garmentType} ladder not monotonic: ${previous[0]} (${previousSubTier}) > ${name} (${actual})`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations).toEqual([]);
+  });
+
+  it("pins the composer's veto precedence: statement feasibility fires before the forbidden-tier check (#118)", () => {
+    // A vivid statement swatch on a bottom trips BOTH -Infinity vetoes: no
+    // bottom is vivid-eligible (isStatementAllowed -> false) and the bottoms
+    // evaluator forbids every statement swatch outright. The composer checks
+    // feasibility first, so the explain output must name the slot-infeasible
+    // veto. Every #118 veto fixture in tests/styleCoach.test.ts trips a
+    // single veto and the fold-equality matrix compares two consumers of
+    // the same composer, so this both-tripping pair is the only pin that
+    // can catch a veto-order swap.
+    const BOTTOM_GARMENT_TYPES: readonly GarmentType[] = [
+      "jeans",
+      "chinos",
+      "shorts",
+      "trousers",
+      "midi-skirt",
+      "joggers",
+      "leggings",
+      "lounge-shorts",
+    ];
+
+    const buildLedger = (palette: ColorPalette): RackLedger => {
+      const swatchOklchByHex = new Map<string, OklchColor | null>();
+      for (const swatch of palette.swatches) {
+        swatchOklchByHex.set(
+          swatch.hex.trim().toUpperCase(),
+          hexToOklch(swatch.hex),
+        );
+      }
+      return {
+        palette,
+        routine: DEFAULT_STARTER_ROUTINE,
+        track: "menswear",
+        totalClothingCount: 12,
+        hasOvershirtInScope: false,
+        hasNonDeepAccent: true,
+        placed: [],
+        typeColorCounts: new Map(),
+        coreBottomClaims: new Set(),
+        vividTracker: createVividTracker(palette),
+        dressTiersByType: new Map(),
+        swatchOklchByHex,
+      };
+    };
+
+    const violations: string[] = [];
+    let sweptPairs = 0;
+    for (const paletteId of PALETTE_IDS) {
+      const palette = resolvePalette(paletteId, DEFAULT_COLOR_APPETITE, {
+        vibrancy: "vivid",
+        harmony: DEFAULT_PALETTE_HARMONY,
+      });
+      const ledger = buildLedger(palette);
+      const statementSwatches = palette.swatches.filter(
+        (swatch) => swatch.isStatement === true,
+      );
+      if (statementSwatches.length === 0) {
+        violations.push(
+          `${paletteId}: no statement swatches under vivid vibrancy`,
+        );
+        continue;
+      }
+      for (const swatch of statementSwatches) {
+        for (const garmentType of BOTTOM_GARMENT_TYPES) {
+          if (VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)) {
+            violations.push(
+              `${garmentType} became vivid-eligible; pick a non-eligible bottom`,
+            );
+            continue;
+          }
+          // Premise: the tier check on this pair would veto too, so the two
+          // -Infinity paths genuinely compete and precedence is observable.
+          if (
+            evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden"
+          ) {
+            violations.push(
+              `${paletteId} ${swatch.name} on ${garmentType}: bottoms no longer forbid statements, so the pair stops tripping both vetoes`,
+            );
+            continue;
+          }
+          sweptPairs += 1;
+          const contributions = explainSwatchScore(
+            ledger,
+            { garmentType, season: "Year-Round", ordinal: 0 },
+            swatch,
+            { allowAccents: true, swatchIndex: 0 },
+          );
+          const veto = contributions[0];
+          if (
+            contributions.length !== 1 ||
+            veto?.rule !== "slot-infeasible" ||
+            veto?.delta !== Number.NEGATIVE_INFINITY
+          ) {
+            violations.push(
+              `${paletteId} ${swatch.name} on ${garmentType}: expected slot-infeasible (feasibility precedes the tier-forbidden check), got [${contributions
+                .map(
+                  (contribution) =>
+                    `${contribution.rule}:${contribution.delta}`,
+                )
+                .join(", ")}]`,
+            );
+          }
+        }
+      }
+    }
+    expect(sweptPairs).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+  });
+
+  it("keeps off-palette replacement eligibility statement-free for garments outside VIVID_ELIGIBLE_GARMENT_TYPES (audit P1-2 / WI-2)", () => {
+    // The closest-match path (suggestOffPaletteReplacement Owned/Upgrade) must
+    // obey the same statement cap as seeding — bright pieces never land on
+    // heritage tailored/formal silhouettes (tie, sling, bag) via eligibility.
+    const violations: string[] = [];
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const mood = { vibrancy, harmony };
+            const palette = resolvePalette(paletteId, appetite, mood);
+            for (const garmentType of GARMENT_TYPES) {
+              if (VIVID_ELIGIBLE_GARMENT_TYPES.has(garmentType)) {
+                continue;
+              }
+              const eligible = getEligibleSwatchesForGarment(
+                garmentType,
+                palette,
+                {
+                  wardrobeTrack: "menswear",
+                  colorAppetite: appetite,
+                  tuning: mood,
+                },
+              );
+              for (const swatch of eligible) {
+                if (swatch.isStatement === true) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${vibrancy}/${harmony}): ${garmentType} eligibility includes statement ${swatch.name}`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(288);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("wires existingItems, colorAppetite, and paletteMood from App into ItemDetailSheet Create defaults without filtering silhouettes or exposing hex codes", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+
+    try {
+      window.localStorage.clear();
+      const baseState = createDefaultState("mid-cool");
+      const seededItems: WardrobeItem[] = [
+        {
+          id: "seed-tee-white",
+          title: "Soft White Crewneck Tee",
+          category: "Base Tops",
+          garmentType: "crewneck-tee",
+          colorName: "Soft White",
+          colorHex: "#EFEDE8",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "",
+        },
+        {
+          id: "seed-ls-vivid",
+          title: "Custom Electric Long-Sleeve Tee",
+          category: "Base Tops",
+          garmentType: "long-sleeve-tee",
+          colorName: "Custom Electric",
+          colorHex: "#1F5EFF",
+          season: "Cold",
+          status: "Owned",
+          notes: "",
+        },
+        {
+          id: "seed-hoodie-charcoal",
+          title: "Charcoal Hoodie",
+          category: "Layers & Outerwear",
+          garmentType: "hoodie",
+          colorName: "Charcoal",
+          colorHex: "#363B40",
+          season: "Cold",
+          status: "Owned",
+          notes: "",
+        },
+      ];
+      const initialState: AppState = {
+        ...baseState,
+        seeded: true,
+        items: seededItems,
+        profile: {
+          ...baseState.profile,
+          activePaletteId: "mid-cool",
+          colorAppetite: "rich",
+          paletteVibrancy: "vivid",
+          paletteHarmony: "contrast",
+          wardrobeTrack: "menswear",
+        },
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(initialState));
+
+      const { unmount } = render(createElement(App));
+
+      const findSwatchButton = (dialog: HTMLElement, swatchName: string) =>
+        within(dialog).getByRole("button", {
+          name: new RegExp(`^${swatchName}(?:\\s*Suggested)?$`),
+        });
+
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+      const firstDialog = screen.getByRole("dialog");
+
+      const categorySelect = within(firstDialog).getByLabelText("Category");
+      const silhouetteGroup = within(firstDialog).getByRole("group", {
+        name: "Silhouette",
+      });
+      const seasonSelect = within(firstDialog).getByLabelText(
+        "Season",
+      ) as HTMLSelectElement;
+      expect(
+        Boolean(
+          categorySelect.compareDocumentPosition(silhouetteGroup) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBe(true);
+      expect(
+        Boolean(
+          silhouetteGroup.compareDocumentPosition(seasonSelect) &
+            Node.DOCUMENT_POSITION_FOLLOWING,
+        ),
+      ).toBe(true);
+
+      // Base Tops -> Crewneck Tee skips owned Soft White and avoids vivid statement (Base Tops <= 1) -> Stone.
+      expect(seasonSelect.value).toBe("Year-Round");
+      const colorInput = within(firstDialog).getByLabelText(
+        "Color label",
+      ) as HTMLInputElement;
+      expect(colorInput.value).toBe("Stone");
+      expect(
+        within(findSwatchButton(firstDialog, "Stone")).getByText("Suggested"),
+      ).toBeTruthy();
+
+      // Changing Season keeps all Base Tops silhouettes visible.
+      fireEvent.change(seasonSelect, { target: { value: "Cold" } });
+      expect(
+        within(firstDialog).getByRole("button", { name: "Crewneck Tee" }),
+      ).toBeTruthy();
+      expect(
+        within(firstDialog).getByRole("button", { name: "OCBD Shirt" }),
+      ).toBeTruthy();
+
+      // Reopen Add cleanly so Season isn't touched, then switch to Layers & Outerwear -> Hoodie.
+      // Because totalCount === 1 < MAX_VIVID_ITEMS, Charcoal Hoodie is already owned,
+      // and Electric Blue (#1F5EFF) is already used on seed-ls-vivid, App passes
+      // existingItems/colorAppetite/paletteMood so Hoodie deduplicates to Hyper Magenta.
+      fireEvent.click(
+        within(firstDialog).getByRole("button", { name: "Cancel" }),
+      );
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+      const secondDialog = screen.getByRole("dialog");
+      fireEvent.change(within(secondDialog).getByLabelText("Category"), {
+        target: { value: "Layers & Outerwear" },
+      });
+      expect(
+        (within(secondDialog).getByLabelText("Season") as HTMLSelectElement)
+          .value,
+      ).toBe("Cold");
+      expect(
+        (within(secondDialog).getByLabelText("Color label") as HTMLInputElement)
+          .value,
+      ).toBe("Hyper Magenta");
+      expect(
+        within(findSwatchButton(secondDialog, "Hyper Magenta")).getByText(
+          "Suggested",
+        ),
+      ).toBeTruthy();
+
+      fireEvent.change(within(secondDialog).getByLabelText("Title"), {
+        target: { value: "Hyper Magenta Hoodie" },
+      });
+      fireEvent.click(
+        within(secondDialog).getByRole("button", { name: "Add item" }),
+      );
+
+      // Reopen Add once MAX_VIVID_ITEMS (2) is reached: Hoodie now drops statement suggestions -> Navy,
+      // while statement swatch buttons remain enabled and clickable.
+      fireEvent.click(screen.getByRole("button", { name: /^Add$/i }));
+      const thirdDialog = screen.getByRole("dialog");
+      fireEvent.change(within(thirdDialog).getByLabelText("Category"), {
+        target: { value: "Layers & Outerwear" },
+      });
+      expect(
+        (within(thirdDialog).getByLabelText("Color label") as HTMLInputElement)
+          .value,
+      ).toBe("Navy");
+      expect(
+        within(findSwatchButton(thirdDialog, "Navy")).getByText("Suggested"),
+      ).toBeTruthy();
+      const hyperMagentaBtn = findSwatchButton(
+        thirdDialog,
+        "Hyper Magenta",
+      ) as HTMLButtonElement;
+      expect(hyperMagentaBtn.disabled).toBe(false);
+      fireEvent.click(
+        within(thirdDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      // Edit mode never renders Suggested and keeps existing item fields intact.
+      const cardButton = screen
+        .getByText("Soft White Crewneck Tee")
+        .closest("button");
+      expect(cardButton).not.toBeNull();
+      if (!cardButton) {
+        return;
+      }
+      fireEvent.click(cardButton);
+      const editDialog = screen.getByRole("dialog");
+      fireEvent.click(
+        within(editDialog).getByRole("button", { name: "Change" }),
+      );
+      expect(within(editDialog).queryByText("Suggested")).toBeNull();
+      expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+      unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+});
+
+describe("garment dress-tier purpose invariants (#55)", () => {
+  it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
+    expect(GARMENT_TYPES).toHaveLength(59);
+    expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
+
+    const tierIndexByValue = new Map(
+      DRESS_TIERS.map((tier, index) => [tier, index]),
+    );
+    const activeCoverages = TIER_COVERAGES.filter(
+      (coverage) => coverage !== "never",
+    );
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const garmentType of GARMENT_TYPES) {
+        const tiers = getGarmentDressTiers(garmentType, track);
+        expect(tiers.length).toBeGreaterThan(0);
+        expect(new Set(tiers).size).toBe(tiers.length);
+
+        let previousIndex = -1;
+        for (const tier of tiers) {
+          const index = tierIndexByValue.get(tier);
+          expect(index).toBeDefined();
+          if (index !== undefined) {
+            expect(index).toBeGreaterThan(previousIndex);
+            previousIndex = index;
+          }
+        }
+
+        const expectedFormatted = tiers
+          .map((tier) => DRESS_TIER_LABEL_BY_TIER[tier])
+          .join(", ");
+        expect(formatGarmentDressTiers(garmentType, track)).toBe(
+          expectedFormatted,
+        );
+      }
+
+      for (const tier of DRESS_TIERS) {
+        for (const climate of CLIMATES) {
+          for (const coverage of activeCoverages) {
+            const routine: StarterRoutine = {
+              climate,
+              coverage: {
+                lounge: tier === "lounge" ? coverage : "never",
+                everyday: tier === "everyday" ? coverage : "never",
+                "smart-casual": tier === "smart-casual" ? coverage : "never",
+                "business-casual":
+                  tier === "business-casual" ? coverage : "never",
+                formal: tier === "formal" ? coverage : "never",
+              },
+            };
+            const counts = computeStarterCounts(routine, track);
+            for (const garmentType of GARMENT_TYPES) {
+              if (counts[garmentType] > 0) {
+                expect(
+                  getGarmentDressTiers(garmentType, track),
+                  `${track}/${climate}/${tier}/${coverage} seeded ${garmentType}`,
+                ).toContain(tier);
+              }
+            }
+          }
+        }
+
+        const fourSeasonMaxRoutine: StarterRoutine = {
+          climate: "four-season",
+          coverage: {
+            lounge: tier === "lounge" ? "2-weeks" : "never",
+            everyday: tier === "everyday" ? "2-weeks" : "never",
+            "smart-casual": tier === "smart-casual" ? "2-weeks" : "never",
+            "business-casual": tier === "business-casual" ? "2-weeks" : "never",
+            formal: tier === "formal" ? "2-weeks" : "never",
+          },
+        };
+        const maxCounts = computeStarterCounts(fourSeasonMaxRoutine, track);
+        const poolsByGarment = new Map<GarmentType, readonly GarmentType[]>();
+        for (const pool of getGarmentPools(track)) {
+          const first = pool.types[0];
+          if (first !== undefined) {
+            const firstTiers = getGarmentDressTiers(first, track);
+            for (const peer of pool.types) {
+              expect(
+                getGarmentDressTiers(peer, track),
+                `${track} pool ${pool.id} peer ${peer} must match dress tiers`,
+              ).toEqual(firstTiers);
+              poolsByGarment.set(peer, pool.types);
+            }
+          }
+        }
+
+        for (const garmentType of GARMENT_TYPES) {
+          const isInTrack = GARMENT_TRACKS_BY_TYPE[garmentType].includes(track);
+          const isManualOnlyMenswearCarry =
+            track === "menswear" &&
+            (garmentType === "bag" || garmentType === "sling");
+          if (!isInTrack || isManualOnlyMenswearCarry) {
+            continue;
+          }
+          // Issue #109: sock groups seed through computeSockDemand's
+          // dedicated sock pass, not computeStarterCounts, so the
+          // schedule-sizing bidirectional check does not apply to them.
+          if (isSockGarmentType(garmentType)) {
+            continue;
+          }
+          if (getGarmentDressTiers(garmentType, track).includes(tier)) {
+            const poolPeers = poolsByGarment.get(garmentType) ?? [garmentType];
+            const poolSeededCount = poolPeers.reduce(
+              (sum, peer) => sum + maxCounts[peer],
+              0,
+            );
+            expect(
+              poolSeededCount,
+              `${track} ${garmentType} lists ${tier} in garmentPurpose but never seeds in computeStarterCounts`,
+            ).toBeGreaterThan(0);
+          }
+        }
+      }
+    }
+  });
+
+  it("propagates profile.wardrobeTrack from App into ItemDetailSheet Wear for summary while keeping cards and Markdown export free of Wear for copy", () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    window.localStorage.clear();
+
+    try {
+      const onboardingRender = render(
+        createElement(OnboardingView, {
+          initialPaletteId: "mid-cool",
+          onLoadStarterCapsule: () => {},
+          onStartEmpty: () => {},
+        }),
+      );
+      expect(screen.queryByText(/Wear for:/i)).toBeNull();
+      onboardingRender.unmount();
+
+      const baseState = createDefaultState("mid-cool");
+      const seededState: AppState = {
+        ...baseState,
+        seeded: true,
+        profile: {
+          ...baseState.profile,
+          wardrobeTrack: "gender-neutral",
+        },
+        items: [
+          {
+            id: "trousers-track-test",
+            title: "Charcoal Trousers",
+            category: "Bottoms",
+            garmentType: "trousers",
+            colorName: "Charcoal",
+            colorHex: "#36383A",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          },
+        ],
+      };
+
+      expect(buildShoppingContextMarkdown(seededState)).not.toMatch(
+        /Wear for:/i,
+      );
+
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
+      const appRender = render(createElement(App));
+
+      const cards = Array.from(appRender.container.querySelectorAll("article"));
+      expect(cards).toHaveLength(1);
+      expect(cards[0]?.textContent ?? "").not.toMatch(/Wear for:/i);
+
+      const cardButton = screen
+        .getByText("Charcoal Trousers")
+        .closest("button");
+      expect(cardButton).not.toBeNull();
+      if (!cardButton) {
+        return;
+      }
+      fireEvent.click(cardButton);
+
+      const neutralDialog = screen.getByRole("dialog");
+      expect(
+        within(neutralDialog)
+          .getByText(/Wear for:/)
+          .closest("p")?.textContent,
+      ).toBe("Wear for: Everyday, Smart Casual, Business Casual");
+      expect(neutralDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      fireEvent.click(
+        within(neutralDialog).getByRole("button", { name: "Cancel" }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Profile$/i }));
+      const trackGroup = screen.getByRole("group", {
+        name: "Starting wardrobe",
+      });
+      fireEvent.click(
+        within(trackGroup).getByRole("button", { name: /^Menswear/i }),
+      );
+
+      fireEvent.click(screen.getByRole("button", { name: /^Wardrobe$/i }));
+      const updatedCardButton = screen
+        .getByText("Charcoal Trousers")
+        .closest("button");
+      expect(updatedCardButton).not.toBeNull();
+      if (!updatedCardButton) {
+        return;
+      }
+      fireEvent.click(updatedCardButton);
+
+      const menswearDialog = screen.getByRole("dialog");
+      expect(
+        within(menswearDialog)
+          .getByText(/Wear for:/)
+          .closest("p")?.textContent,
+      ).toBe("Wear for: Smart Casual, Business Casual");
+      expect(appRender.container.textContent ?? "").not.toMatch(
+        /#[0-9A-Fa-f]{6}/,
+      );
+      appRender.unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
+  });
+});

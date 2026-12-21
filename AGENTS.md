@@ -18,18 +18,18 @@ Repo-specific guide for coding agents working in Lesswear (offline-first capsule
 - `src/data/` — Static color cores (`palettes.ts`), swatch catalog (`swatchCatalog.ts`), starter capsule & routine sync (`starterCapsule.ts`).
 - `src/hooks/useWardrobeStore.ts` — `useReducer` store with `persistenceBlocked` safety on failed loads.
 - `src/components/` — Views and UI: `WardrobeView.tsx`, `ItemDetailSheet.tsx`, `ReferenceView.tsx` (UI tab label: **Profile**), `OnboardingView.tsx`, `PaletteRecommender.tsx`, `RoutineSelector.tsx`, `GarmentIllustration.tsx`, `garments/` (34 SVGs), `GarmentContactSheet.tsx` (`?preview=garments`), `ui/`.
-- `tests/` — `storage.test.ts`, `shoppingContext.test.ts`, `paletteRecommender.test.ts`, `starterCapsule.test.ts`, `invariants.test.ts`, and `fixtures/storage/`.
+- `tests/` — `storage.test.ts`, `shoppingContext.test.ts`, `paletteRecommender.test.ts`, `starterCapsule.test.ts`, `invariants.*.test.ts`, and `fixtures/storage/`.
 
 ## Verification Commands
 
 - `pnpm check` — Runs `pnpm typecheck` (`tsc --noEmit`), `pnpm lint` (`biome check .`), and `pnpm test` (`vitest run`).
-- `pnpm build && pnpm test` — Rebuilds `dist/` and exercises production relative-path and Workbox Service Worker precache invariants in `tests/invariants.test.ts`.
+- `pnpm build && pnpm test` — Rebuilds `dist/` and exercises production relative-path and Workbox Service Worker precache invariants in `tests/invariants.dist.test.ts`.
 
 ## Core Guardrails
 
-Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, SVGs, or persistence. Whenever a bug or convention is deterministically checkable, promote it into `biome.json` or `tests/invariants.test.ts` rather than adding prose.
+Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, SVGs, or persistence. Whenever a bug or convention is deterministically checkable, promote it into `biome.json` or the `tests/invariants.*.test.ts` suite rather than adding prose.
 
-- **Hard anti-goals:** Offline-first by default: wardrobe data lives in localStorage and the app is fully usable offline. The only permitted network is user-opt-in BYO storage providers, confined to `src/lib/storageProviders/` and reachable only through the `src/hooks/useStorageSync.ts` seam (statically enforced in `tests/invariants.test.ts`). Never add photo uploads/camera capture (`accept="image..."`, `getUserMedia`), `indexedDB`, outfit/weather pickers, or wear-count/laundry tracking.
+- **Hard anti-goals:** Offline-first by default: wardrobe data lives in localStorage and the app is fully usable offline. The only permitted network is user-opt-in BYO storage providers, confined to `src/lib/storageProviders/` and reachable only through the `src/hooks/useStorageSync.ts` seam (statically enforced in `tests/invariants.repo.test.ts`). Never add photo uploads/camera capture (`accept="image..."`, `getUserMedia`), `indexedDB`, outfit/weather pickers, or wear-count/laundry tracking.
 - **UI & domain:** Never expose `#RRGGBB` hex codes in user-facing UI or Markdown exports. Keep interactive touch targets `min-h-11` (`44px+`). Keep palette switches non-destructive (Option A+) and capsule sizing flexible (never anchor copy to "30 pieces").
 - **Storage & schema changes:** Keep `STORAGE_KEY = "lesswear:state"` versionless. Any `AppState` or `ReferenceProfile` schema change that affects backwards compatibility must bump `SCHEMA_VERSION`, add a pure sequential step in `src/lib/migrations.ts`, and add a frozen `v{N}-*.json` fixture under `tests/fixtures/storage/`. Keep `loadAppState()` read-only on migration and preserve `localStorage` (`persistenceBlocked`) on load/validation errors.
 - **BYO storage:** The Google Drive provider reads a per-deployment OAuth client ID from gitignored `.env.local` (`VITE_GOOGLE_DRIVE_CLIENT_ID` — never in the repo). No Terms of Service is published — privacy policy only; revisit if accounts, payments, or a sync server ever ship.
@@ -40,7 +40,7 @@ Read [`.workflow/brain.md`](.workflow/brain.md) before modifying UI, palettes, S
 The repo includes a lightweight DAG runner inspired by [Noodle](https://github.com/poteto/noodle):
 
 - `.workflow/orders.json` — Gitignored local runtime state holding the active issue's declarative task DAG (`id`, `issue`, `wave`, `title`, `deps`, `model`, `status`, `owned_paths`, `acceptance`, `details`). Replaced per issue rather than committed.
-- `.workflow/run.py` — Harness-agnostic orchestrator: `python3 .workflow/run.py --issue N` (or `--order ID`, `--wave N`, or `--dry-run` to preview the resolved DAG) from any harness or terminal. Executes the target slice, runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / `tests/invariants.test.ts` if `pnpm check` breaks), and stops uncommitted for human diff review. Each order, repair, and Reflect pass runs in an isolated git worktree under `.workflow/.worktrees/`, and only changes within that call's owned paths are applied back to the project root (CodeRabbit gate degrades to `skipped` on missing CLI, quota exhaustion, or timeouts — included reviews are capped per rolling hour). Agent spawning is backend-pluggable: CLI/OpenCode runs headless `opencode run` sessions (`--auto --archived`; tier→model mapping in `.workflow/backends.json`, overridable by gitignored `.workflow/backends.local.json`), while Antigravity keeps its native one-shot path via the `.workflow/antigravity.py` binding (same Script tool shape: `ScriptPath: "<repo-root>/.workflow/antigravity.py"` with `Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`; the binding needs the harness's top-level-await execution, so never run it with plain `python3`).
+- `.workflow/run.py` — Harness-agnostic orchestrator: `python3 .workflow/run.py --issue N` (or `--order ID`, `--wave N`, or `--dry-run` to preview the resolved DAG) from any harness or terminal. Executes the target slice, runs `pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, performs up to 2 bounded repairs, runs an additive-only `pro` Reflect pass (auto-reverting `biome.json` / the `tests/invariants.*.test.ts` suite if `pnpm check` breaks), and stops uncommitted for human diff review. Each order, repair, and Reflect pass runs in an isolated git worktree under `.workflow/.worktrees/`, and only changes within that call's owned paths are applied back to the project root (CodeRabbit gate degrades to `skipped` on missing CLI, quota exhaustion, or timeouts — included reviews are capped per rolling hour). Agent spawning is backend-pluggable: CLI/OpenCode runs headless `opencode run` sessions (`--auto --archived`; tier→model mapping in `.workflow/backends.json`, overridable by gitignored `.workflow/backends.local.json`), while Antigravity keeps its native one-shot path via the `.workflow/antigravity.py` binding (same Script tool shape: `ScriptPath: "<repo-root>/.workflow/antigravity.py"` with `Args: {"issue": N}`, `{"order": "ID"}`, or `{"wave": N}`; the binding needs the harness's top-level-await execution, so never run it with plain `python3`).
 - `.workflow/brain.md` — Injected into every worker prompt for non-automatable domain/aesthetic judgment.
 
 ### When to Use `.workflow/` vs. Direct Edits
@@ -52,9 +52,9 @@ The repo includes a lightweight DAG runner inspired by [Noodle](https://github.c
 
 - **Always execute `.workflow/` orders through `.workflow/run.py`** (`python3 .workflow/run.py …`, or the `.workflow/antigravity.py` binding under Antigravity). Never hand-implement orders from `.workflow/orders.json` or stop after `pnpm check` passes—doing so bypasses the CodeRabbit review gate and skips the mandatory `pro` Reflect pass.
 - **Three-phase lifecycle:** `.workflow/run.py` runs **Execute DAG → Quality & Bounded Repair** (`pnpm check` + `coderabbit review --uncommitted --include-untracked --agent --gate major`, up to 2 `flash` repair passes) **→ Additive Reflect** (`pro`).
-- **What Reflect does:** Reviews the run's execution history and failure signals, promotes repeatable bug classes or missed conventions into deterministic checks in `biome.json` or `tests/invariants.test.ts` (additive-only: never weakens or deletes existing rules or tests), and updates `.workflow/brain.md` only for genuinely non-automatable aesthetic/domain judgment.
-- **Auto-revert safety net & post-run review:** `.workflow/run.py` re-runs `pnpm check` after Reflect. If a newly added rule breaks passing code, it auto-reverts `biome.json` and `tests/invariants.test.ts` and appends a `## <run_label> Deferred Rule Proposal` section to `.workflow/brain.md`. Always review Reflect's summary and any deferred rule proposals before handing the diff to the human.
-- **Direct edits (1–2 files):** When bypassing `.workflow/run.py` for a small change, still promote any repeatable bug class or convention that surfaces into `biome.json` or `tests/invariants.test.ts` (or `.workflow/brain.md` if non-automatable) before finishing.
+- **What Reflect does:** Reviews the run's execution history and failure signals, promotes repeatable bug classes or missed conventions into deterministic checks in `biome.json` or the `tests/invariants.*.test.ts` suite (additive-only: never weakens or deletes existing rules or tests), and updates `.workflow/brain.md` only for genuinely non-automatable aesthetic/domain judgment.
+- **Auto-revert safety net & post-run review:** `.workflow/run.py` re-runs `pnpm check` after Reflect. If a newly added rule breaks passing code, it auto-reverts `biome.json` and the `tests/invariants.*.test.ts` suite and appends a `## <run_label> Deferred Rule Proposal` section to `.workflow/brain.md`. Always review Reflect's summary and any deferred rule proposals before handing the diff to the human.
+- **Direct edits (1–2 files):** When bypassing `.workflow/run.py` for a small change, still promote any repeatable bug class or convention that surfaces into `biome.json` or the `tests/invariants.*.test.ts` suite (or `.workflow/brain.md` if non-automatable) before finishing.
 
 ### Order Authoring Rules
 
@@ -76,7 +76,7 @@ Minimal `.workflow/orders.json` shape:
       "deps": [],
       "model": "flash",
       "status": "pending",
-      "owned_paths": ["tests/example.test.ts"],
+      "owned_paths": ["tests/invariants.domain.test.ts"],
       "acceptance": "Tests fail before fix and pass after.",
       "details": "..."
     }

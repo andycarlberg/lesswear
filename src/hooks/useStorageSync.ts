@@ -43,7 +43,7 @@ export interface UseStorageSyncInput {
 
 /**
  * Everything a view needs to drive remote storage. Views must not import
- * `src/lib/storageProviders/` directly (enforced in tests/invariants.test.ts) —
+ * `src/lib/storageProviders/` directly (enforced in tests/invariants.repo.test.ts) —
  * all provider data flows through this controller's return values.
  */
 export interface StorageSyncController {

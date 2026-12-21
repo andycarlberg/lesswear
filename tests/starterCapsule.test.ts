@@ -514,8 +514,12 @@ describe("schedule-driven starter sizing", () => {
     }
   });
 
-  it("generates valid, deterministic capsules across all palettes and diverse personas", () => {
-    for (const paletteId of PALETTE_IDS) {
+  it.each(PALETTE_IDS)(
+    // Per-palette split (issue #107) drops the old suite-wide 30s timeout:
+    // the slowest measured palette case is ~0.25s against Vitest's default
+    // 5s testTimeout, so no per-case timeout is needed.
+    "generates valid, deterministic capsules across diverse personas for palette %s",
+    (paletteId) => {
       const palette = getPalette(paletteId);
       const swatchHexByName = new Map(
         palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
@@ -616,10 +620,8 @@ describe("schedule-driven starter sizing", () => {
           !MANUAL_ONLY_GARMENT_TYPES.has(garmentType),
         );
       }
-    }
-    // Runs ~2.5s standalone but inflates past the 5s default under full-suite
-    // parallel workers; pin an explicit budget so the sweep is load-stable.
-  }, 30_000);
+    },
+  );
 
   it("cycles base neutrals first, then adds color, then repeats core neutrals cleanly", () => {
     const maxWarmRoutine: StarterRoutine = {

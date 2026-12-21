@@ -4,7 +4,7 @@ import type { StorageProvider, StorageProviderId } from "@/types/storage";
 /**
  * Registry of opt-in BYO remote storage providers. Providers are reachable
  * only through this module and the `useStorageSync` seam — never imported
- * directly by views or other lib modules (enforced in tests/invariants.test.ts).
+ * directly by views or other lib modules (enforced in tests/invariants.repo.test.ts).
  */
 export const STORAGE_PROVIDERS: readonly StorageProvider[] = [
   createGoogleDriveProvider(),

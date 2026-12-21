@@ -39,7 +39,8 @@ def _init_repo(root: Path) -> run.WorkflowPaths:
     )
     (root / "biome.json").write_text('{"linter": {"rules": {"recommended": true}}}\n', encoding="utf-8")
     (root / "tests").mkdir(parents=True, exist_ok=True)
-    (root / "tests" / "invariants.test.ts").write_text("// invariants\n", encoding="utf-8")
+    (root / "tests" / "invariants.domain.test.ts").write_text("// domain\n", encoding="utf-8")
+    (root / "tests" / "invariants.repo.test.ts").write_text("// repo\n", encoding="utf-8")
     (root / ".workflow").mkdir(parents=True, exist_ok=True)
     (root / ".workflow" / "brain.md").write_text("# Brain\n", encoding="utf-8")
     (root / "tracked.txt").write_text("initial\n", encoding="utf-8")
@@ -189,6 +190,74 @@ class CodeRabbitTests(unittest.TestCase):
             self.assertIn("quota exhausted", msg)
 
 
+class InvariantsSuiteTests(unittest.TestCase):
+    def test_invariants_files_matches_suite_glob_excluding_monolith(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tests = root / "tests"
+            tests.mkdir(parents=True, exist_ok=True)
+            (tests / "invariants.test.ts").write_text("// monolith\n", encoding="utf-8")
+            (tests / "invariants.repo.test.ts").write_text("// repo\n", encoding="utf-8")
+            (tests / "invariants.domain.test.ts").write_text("// domain\n", encoding="utf-8")
+            (tests / "helper.test.ts").write_text("// helper\n", encoding="utf-8")
+            self.assertEqual(
+                [path.name for path in run._invariants_files(root)],
+                ["invariants.domain.test.ts", "invariants.repo.test.ts"],
+            )
+
+    def test_restore_rule_files_reverts_edits_deletions_and_creations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            pre_biome = paths.biome.read_text(encoding="utf-8")
+            pre_invariants = {
+                str(path.relative_to(root)): path.read_text(encoding="utf-8")
+                for path in run._invariants_files(root)
+            }
+
+            (root / "biome.json").write_text('{"linter": {"enabled": false}}\n', encoding="utf-8")
+            (root / "tests" / "invariants.domain.test.ts").write_text(
+                "// reflect edit\n", encoding="utf-8"
+            )
+            (root / "tests" / "invariants.repo.test.ts").unlink()
+            (root / "tests" / "invariants.reflect.test.ts").write_text(
+                "// reflect created\n", encoding="utf-8"
+            )
+
+            run._restore_rule_files(paths, pre_biome, pre_invariants)
+
+            self.assertEqual(paths.biome.read_text(encoding="utf-8"), pre_biome)
+            self.assertEqual(
+                (root / "tests" / "invariants.domain.test.ts").read_text(encoding="utf-8"),
+                pre_invariants["tests/invariants.domain.test.ts"],
+            )
+            self.assertEqual(
+                (root / "tests" / "invariants.repo.test.ts").read_text(encoding="utf-8"),
+                pre_invariants["tests/invariants.repo.test.ts"],
+            )
+            self.assertFalse((root / "tests" / "invariants.reflect.test.ts").exists())
+
+    def test_invariant_passed_count_runs_the_suite_glob_filter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            def fake_run_cmd(cmd: list[str], cwd: Path) -> tuple[int, str]:
+                # _invariant_passed_count passes complete suite paths, so
+                # membership must be asserted per file, not on a glob prefix.
+                self.assertIn("tests/invariants.domain.test.ts", cmd)
+                self.assertIn("tests/invariants.repo.test.ts", cmd)
+                self.assertNotIn("tests/invariants.test.ts", cmd)
+                output_arg = next(arg for arg in cmd if arg.startswith("--outputFile="))
+                Path(output_arg[len("--outputFile=") :]).write_text(
+                    json.dumps({"success": True, "numPassedTests": 42}), encoding="utf-8"
+                )
+                return (0, "")
+
+            with mock.patch.object(run, "run_cmd", side_effect=fake_run_cmd):
+                self.assertEqual(run._invariant_passed_count(paths), 42)
+
+
 class WorktreeLifecycleTests(unittest.TestCase):
     def test_seeding_collection_and_application(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -235,6 +304,161 @@ class WorktreeLifecycleTests(unittest.TestCase):
                 run.remove_worktree(paths, wt)
 
             self.assertFalse(wt.path.exists())
+
+    def test_collect_worktree_changes_permits_new_invariant_suite_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            wt = run.create_worktree(paths, "reflect-new-suite")
+            try:
+                # Reflect-created suite file plus an unrelated new file:
+                # the glob admits the creation, blocks the unrelated path.
+                (wt.path / "tests" / "invariants.reflect.test.ts").write_text(
+                    "// reflect created\n", encoding="utf-8"
+                )
+                (wt.path / "src").mkdir(exist_ok=True)
+                (wt.path / "src" / "rogue.ts").write_text(
+                    "// unrelated new file\n", encoding="utf-8"
+                )
+
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt,
+                    set(),
+                    new_file_globs=("tests/invariants.*.test.ts",),
+                )
+                self.assertEqual(in_scope, ["tests/invariants.reflect.test.ts"])
+                self.assertEqual(out_of_scope, ["src/rogue.ts"])
+
+                run.apply_worktree_changes(wt.path, root, in_scope)
+                self.assertTrue((root / "tests" / "invariants.reflect.test.ts").exists())
+                self.assertFalse((root / "src" / "rogue.ts").exists())
+            finally:
+                run.remove_worktree(paths, wt)
+
+    def test_collect_worktree_changes_new_file_glob_blocks_modified_existing(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            existing = root / "tests" / "invariants.preexisting.test.ts"
+            existing.write_text("// pre-existing\n", encoding="utf-8")
+
+            wt = run.create_worktree(paths, "reflect-modify-existing")
+            try:
+                (wt.path / "tests" / "invariants.preexisting.test.ts").write_text(
+                    "// reflect edit\n", encoding="utf-8"
+                )
+
+                # Without the path in `allowed`, the glob must not admit an
+                # edit to a file that already existed pre-worktree — only
+                # creations matching the pattern are admitted.
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt,
+                    set(),
+                    new_file_globs=("tests/invariants.*.test.ts",),
+                )
+                self.assertEqual(in_scope, [])
+                self.assertEqual(
+                    out_of_scope, ["tests/invariants.preexisting.test.ts"]
+                )
+            finally:
+                run.remove_worktree(paths, wt)
+
+    def test_collect_worktree_changes_new_file_glob_blocks_committed_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+            committed = root / "tests" / "invariants.committed.test.ts"
+            committed.write_text("// committed\n", encoding="utf-8")
+            _git(root, "add", "tests/invariants.committed.test.ts")
+            _git(root, "commit", "-m", "add committed suite file")
+
+            wt = run.create_worktree(paths, "reflect-modify-committed")
+            try:
+                # A committed, unmodified file appears in neither status
+                # snapshot, so the HEAD check — not pre-status absence — is
+                # what keeps its edits and deletions out of scope.
+                (wt.path / "tests" / "invariants.committed.test.ts").write_text(
+                    "// reflect edit\n", encoding="utf-8"
+                )
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt,
+                    set(),
+                    new_file_globs=("tests/invariants.*.test.ts",),
+                )
+                self.assertEqual(in_scope, [])
+                self.assertEqual(
+                    out_of_scope, ["tests/invariants.committed.test.ts"]
+                )
+
+                (wt.path / "tests" / "invariants.committed.test.ts").unlink()
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt,
+                    set(),
+                    new_file_globs=("tests/invariants.*.test.ts",),
+                )
+                self.assertEqual(in_scope, [])
+                self.assertEqual(
+                    out_of_scope, ["tests/invariants.committed.test.ts"]
+                )
+            finally:
+                run.remove_worktree(paths, wt)
+
+    def test_collect_worktree_changes_new_file_glob_blocks_nested_creations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            wt = run.create_worktree(paths, "reflect-nested-suite")
+            try:
+                # fnmatch's * crosses "/", but the rollback globs do not, so
+                # a nested creation must not be admitted: _restore_rule_files
+                # could never delete it once applied.
+                nested = wt.path / "tests" / "invariants.nested"
+                nested.mkdir(parents=True)
+                (nested / "extra.test.ts").write_text(
+                    "// nested reflect creation\n", encoding="utf-8"
+                )
+                (wt.path / "tests" / "invariants.flat.test.ts").write_text(
+                    "// flat reflect creation\n", encoding="utf-8"
+                )
+
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt,
+                    set(),
+                    new_file_globs=("tests/invariants.*.test.ts",),
+                )
+                self.assertEqual(in_scope, ["tests/invariants.flat.test.ts"])
+                self.assertEqual(
+                    out_of_scope, ["tests/invariants.nested/extra.test.ts"]
+                )
+            finally:
+                run.remove_worktree(paths, wt)
+
+    def test_collect_worktree_changes_default_blocks_new_suite_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = _init_repo(root)
+
+            wt = run.create_worktree(paths, "repair-new-file")
+            try:
+                (wt.path / "tests" / "invariants.new.test.ts").write_text(
+                    "// no globs passed\n", encoding="utf-8"
+                )
+
+                # Order/repair call sites pass no globs: a new suite file is
+                # out of scope there, exactly as before this parameter existed.
+                in_scope, out_of_scope = run.collect_worktree_changes(
+                    wt, {"tests/invariants.new.test.ts"}
+                )
+                self.assertEqual(in_scope, ["tests/invariants.new.test.ts"])
+                self.assertEqual(out_of_scope, [])
+
+                in_scope, out_of_scope = run.collect_worktree_changes(wt, set())
+                self.assertEqual(in_scope, [])
+                self.assertEqual(out_of_scope, ["tests/invariants.new.test.ts"])
+            finally:
+                run.remove_worktree(paths, wt)
 
     def test_clean_tracked_deletion_and_head_restoration(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -444,6 +668,9 @@ class OrchestrateTests(unittest.TestCase):
                 if isinstance(item, tuple) and item[0] == "one":
                     cwd = item[4]
                     (cwd / "biome.json").write_text("null\n", encoding="utf-8")
+                    (cwd / "tests" / "invariants.domain.test.ts").write_text(
+                        "// reflect edit\n", encoding="utf-8"
+                    )
                     return "wrote null"
                 (item.cwd / "f.txt").write_text("ok\n", encoding="utf-8")
                 return run.OrderResult(order_id="ord-reflect", summary="done")
@@ -465,6 +692,10 @@ class OrchestrateTests(unittest.TestCase):
                 )
 
             self.assertEqual(paths.biome.read_text(encoding="utf-8"), orig_biome)
+            self.assertEqual(
+                (root / "tests" / "invariants.domain.test.ts").read_text(encoding="utf-8"),
+                "// domain\n",
+            )
             self.assertIn("Deferred Rule Proposal", paths.brain.read_text(encoding="utf-8"))
 
     def test_direct_root_write_reverted_and_fails(self) -> None:

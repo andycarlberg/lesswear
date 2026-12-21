@@ -1,0 +1,889 @@
+import { cleanup } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  MAX_VIVID_ITEMS,
+  VIVID_ELIGIBLE_GARMENT_TYPES,
+} from "../src/data/garmentCoaching";
+import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import {
+  clearOnboardingDraft,
+  ONBOARDING_DRAFT_RESET_KEY,
+} from "../src/lib/onboardingDraft";
+import { findOffPaletteItems } from "../src/lib/paletteCohesion";
+import {
+  buildStarterCapsule,
+  computeStarterCounts,
+  evaluateShoppability,
+  getGarmentPools,
+  getStarterTemplates,
+  PALETTES,
+  planRoutineSync,
+  resolvePalette,
+} from "../src/lib/seeding";
+import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
+import {
+  CLIMATES,
+  type Climate,
+  COLOR_APPETITES,
+  DRESS_TIERS,
+  GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_TRACKS_BY_TYPE,
+  GARMENT_TYPES,
+  type GarmentType,
+  PALETTE_HARMONIES,
+  PALETTE_IDS,
+  PALETTE_VIBRANCIES,
+  SCHEMA_VERSION,
+  type Season,
+  type StarterRoutine,
+  TIER_COVERAGES,
+  WARDROBE_TRACKS,
+} from "../src/types/wardrobe";
+import { ciede2000, deltaE76, HEX_SWATCH_PATTERN } from "./helpers/colorMath";
+
+afterEach(() => {
+  cleanup();
+  clearOnboardingDraft();
+  window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
+});
+
+describe("palette & starter-capsule integrity", () => {
+  it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
+    expect(PALETTES).toHaveLength(8);
+    expect(PALETTES).toHaveLength(PALETTE_IDS.length);
+
+    const validGarmentTypes = new Set<string>(GARMENT_TYPES);
+
+    for (const palette of PALETTES) {
+      expect(palette.swatches.length).toBeGreaterThan(0);
+      for (const swatch of palette.swatches) {
+        expect(swatch.hex).toMatch(HEX_SWATCH_PATTERN);
+      }
+
+      const items = buildStarterCapsule(palette.id);
+      expect(items.length).toBeGreaterThan(0);
+
+      const ids = new Set<string>();
+      for (const item of items) {
+        expect(item.id.trim().length).toBeGreaterThan(0);
+        expect(ids.has(item.id)).toBe(false);
+        ids.add(item.id);
+
+        expect(item.title.trim().length).toBeGreaterThan(0);
+        expect(validGarmentTypes.has(item.garmentType)).toBe(true);
+        expect(item.category).toBe(GARMENT_CATEGORY_BY_TYPE[item.garmentType]);
+        expect(item.colorHex).toMatch(HEX_SWATCH_PATTERN);
+        expect(item.status).toBe("Need");
+      }
+    }
+  });
+
+  it("satisfies deterministic palette & capsule invariants across all 288 (8 palettes x 3 appetites x 4 vibrancies x 3 harmonies) combinations", () => {
+    let combinations = 0;
+
+    for (const id of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        const baseline = resolvePalette(id, appetite);
+
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const tuning = { vibrancy, harmony };
+            const palette = resolvePalette(id, appetite, tuning);
+            expect(palette).toEqual(resolvePalette(id, appetite, tuning));
+
+            const swatchNames = palette.swatches.map((swatch) => swatch.name);
+            expect(swatchNames.length).toBeGreaterThan(0);
+            expect(new Set(swatchNames).size).toBe(swatchNames.length);
+
+            const swatchHexes = palette.swatches.map((swatch) => swatch.hex);
+            expect(new Set(swatchHexes).size).toBe(swatchHexes.length);
+
+            for (const swatch of palette.swatches) {
+              expect(swatch.hex).toMatch(HEX_SWATCH_PATTERN);
+            }
+
+            // Enforce both CIELAB deltaE76 and perceptual CIEDE2000 separation so
+            // near-duplicate dark blues/grays cannot hide behind high-chroma Euclidean distance.
+            for (let i = 0; i < palette.swatches.length; i += 1) {
+              for (let j = i + 1; j < palette.swatches.length; j += 1) {
+                const swatchA = palette.swatches[i];
+                const swatchB = palette.swatches[j];
+                if (!swatchA || !swatchB) {
+                  continue;
+                }
+                const pairLabel = `${id} (${appetite}, ${vibrancy}, ${harmony}): ${swatchA.name} (${swatchA.hex}) vs ${swatchB.name} (${swatchB.hex})`;
+                expect(
+                  deltaE76(swatchA.hex, swatchB.hex),
+                  `${pairLabel} deltaE76`,
+                ).toBeGreaterThanOrEqual(10);
+                expect(
+                  ciede2000(swatchA.hex, swatchB.hex),
+                  `${pairLabel} CIEDE2000`,
+                ).toBeGreaterThanOrEqual(6);
+              }
+            }
+
+            if (vibrancy === "muted" && harmony === "balanced") {
+              expect(palette).toEqual(baseline);
+            }
+
+            const swatchHexByName = new Map(
+              palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+            );
+            const items = buildStarterCapsule(
+              id,
+              DEFAULT_STARTER_ROUTINE,
+              appetite,
+              tuning,
+            );
+            expect(items.length).toBeGreaterThan(0);
+            for (const item of items) {
+              expect(item.status).toBe("Need");
+              expect(item.category).toBe(
+                GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+              );
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
+              expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
+            }
+            expect(findOffPaletteItems(items, palette)).toEqual([]);
+
+            const shoppingMarkdown = buildShoppingContextMarkdown({
+              schemaVersion: SCHEMA_VERSION,
+              seeded: true,
+              items,
+              profile: {
+                activePaletteId: id,
+                colorAppetite: appetite,
+                paletteVibrancy: vibrancy,
+                paletteHarmony: harmony,
+                sizingNotes: "",
+                customRules: "",
+              },
+            });
+            expect(shoppingMarkdown).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+            const statementSwatches = palette.swatches.filter(
+              (swatch) => swatch.isStatement === true,
+            );
+            if (vibrancy === "vivid") {
+              expect(
+                palette.avoid.some((entry) => /\bneons\b/i.test(entry.label)),
+              ).toBe(false);
+
+              expect(statementSwatches.length).toBeGreaterThanOrEqual(1);
+              expect(statementSwatches.length).toBeLessThanOrEqual(2);
+
+              const statementNames = new Set(
+                statementSwatches.map((swatch) => swatch.name),
+              );
+              const statementItems = items.filter((item) =>
+                statementNames.has(item.colorName),
+              );
+              expect(statementItems.length).toBeLessThanOrEqual(2);
+              expect(
+                statementItems.filter((item) => item.category === "Bottoms"),
+              ).toHaveLength(0);
+              expect(
+                statementItems.filter((item) => item.category === "Base Tops")
+                  .length,
+              ).toBeLessThanOrEqual(1);
+              for (const item of statementItems) {
+                expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(
+                  true,
+                );
+              }
+            } else {
+              expect(statementSwatches).toHaveLength(0);
+              if (vibrancy === "pastel") {
+                expect(
+                  palette.avoid.some((entry) => /pastel/i.test(entry.label)),
+                ).toBe(false);
+              }
+            }
+
+            if (vibrancy !== "vivid" && harmony === "contrast") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(new Set(palette.accents)).not.toEqual(
+                new Set(balancedCounterpart.accents),
+              );
+            }
+
+            if (harmony === "tonal") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
+
+            if (vibrancy === "vivid" && harmony === "contrast") {
+              const balancedCounterpart = resolvePalette(id, appetite, {
+                vibrancy,
+                harmony: "balanced",
+              });
+              expect(palette.swatches).not.toEqual(
+                balancedCounterpart.swatches,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(288);
+  });
+
+  it("enforces vivid sync regressions: hex-matched renamed Owned items, single-vivid-swatch deduplication, and tiny-routine Bright pop guarantee", () => {
+    // 1. Renamed Owned statement item (colorName edited, colorHex kept) still counts toward caps
+    const twoWeeksEveryday = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        everyday: "2-weeks" as const,
+      },
+    };
+    const renamedOwnedTee = {
+      id: "owned-renamed-vivid-tee",
+      title: "Bright blue Crewneck Tee",
+      category: "Base Tops" as const,
+      garmentType: "crewneck-tee" as const,
+      colorName: "Bright blue",
+      colorHex: "#1F5EFF",
+      season: "Year-Round" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const ownedVividSweater = {
+      id: "owned-vivid-sweater",
+      title: "Hyper Magenta Sweater",
+      category: "Layers & Outerwear" as const,
+      garmentType: "sweater" as const,
+      colorName: "Hyper Magenta",
+      colorHex: "#D91E75",
+      season: "Cold" as const,
+      status: "Owned" as const,
+      notes: "",
+    };
+    const syncedAfterRename = planRoutineSync(
+      [renamedOwnedTee, ownedVividSweater],
+      "mid-cool",
+      twoWeeksEveryday,
+      "minimal",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const syncedStatementItems = syncedAfterRename.nextItems.filter(
+      (item) =>
+        item.colorHex.toUpperCase() === "#1F5EFF" ||
+        item.colorHex.toUpperCase() === "#D91E75",
+    );
+    expect(syncedStatementItems).toHaveLength(2);
+    expect(
+      syncedStatementItems.filter((item) => item.category === "Base Tops"),
+    ).toHaveLength(1);
+
+    // 2. Single-vivid-swatch palette (balanced + vivid + contrast) never repeats the same vivid swatch
+    const singleVividRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        lounge: "7-10-days" as const,
+        everyday: "3-5-days" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+        formal: "never" as const,
+      },
+    };
+    const singleVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      singleVividRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "contrast" },
+    );
+    const electricBlueCount = singleVividCapsule.filter(
+      (item) => item.colorName === "Electric Blue",
+    ).length;
+    expect(electricBlueCount).toBe(1);
+
+    // 3. Tiny routine under Bright pop guarantees 1 statement piece on an eligible garment
+    const tinyRoutine = {
+      coverage: {
+        lounge: "rarely" as const,
+        everyday: "never" as const,
+        "smart-casual": "never" as const,
+        "business-casual": "never" as const,
+        formal: "never" as const,
+      },
+      climate: "mostly-warm" as const,
+    };
+    const tinyVividCapsule = buildStarterCapsule(
+      "mid-cool",
+      tinyRoutine,
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+    );
+    const tinyVividItems = tinyVividCapsule.filter(
+      (item) =>
+        item.colorName === "Electric Blue" ||
+        item.colorName === "Hyper Magenta",
+    );
+    expect(tinyVividItems).toHaveLength(1);
+    expect(
+      tinyVividItems[0] &&
+        VIVID_ELIGIBLE_GARMENT_TYPES.has(tinyVividItems[0].garmentType),
+    ).toBe(true);
+  });
+
+  it("satisfies palette, swatch, status, vivid, and no-hex invariants across all 3 wardrobe tracks", () => {
+    const formalRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        "business-casual": "3-5-days" as const,
+        formal: "rarely" as const,
+      },
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const paletteId of PALETTE_IDS) {
+        for (const vibrancy of ["muted", "vivid"] as const) {
+          const tuning = { vibrancy, harmony: "balanced" as const };
+          const palette = resolvePalette(paletteId, "balanced", tuning);
+          const swatchHexByName = new Map(
+            palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
+          );
+          const statementNames = new Set(
+            palette.swatches
+              .filter((swatch) => swatch.isStatement === true)
+              .map((swatch) => swatch.name),
+          );
+
+          for (const routine of [DEFAULT_STARTER_ROUTINE, formalRoutine]) {
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              "balanced",
+              tuning,
+              track,
+            );
+            expect(items.length).toBeGreaterThan(0);
+
+            const ids = new Set<string>();
+            for (const item of items) {
+              expect(item.id.trim().length).toBeGreaterThan(0);
+              expect(ids.has(item.id)).toBe(false);
+              ids.add(item.id);
+              expect(item.status).toBe("Need");
+              expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(track);
+              expect(item.category).toBe(
+                GARMENT_CATEGORY_BY_TYPE[item.garmentType],
+              );
+              expect(item.colorHex).toMatch(HEX_SWATCH_PATTERN);
+              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
+              expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
+            }
+            expect(findOffPaletteItems(items, palette)).toEqual([]);
+
+            const shoppingMarkdown = buildShoppingContextMarkdown({
+              schemaVersion: SCHEMA_VERSION,
+              seeded: true,
+              items,
+              profile: {
+                activePaletteId: paletteId,
+                wardrobeTrack: track,
+                colorAppetite: "balanced",
+                paletteVibrancy: vibrancy,
+                paletteHarmony: "balanced",
+                sizingNotes: "",
+                customRules: "",
+              },
+            });
+            expect(shoppingMarkdown).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+            const statementItems = items.filter((item) =>
+              statementNames.has(item.colorName),
+            );
+            if (vibrancy === "vivid") {
+              expect(statementItems.length).toBeLessThanOrEqual(
+                MAX_VIVID_ITEMS,
+              );
+              expect(
+                statementItems.filter((item) => item.category === "Bottoms"),
+              ).toHaveLength(0);
+              expect(
+                statementItems.filter((item) => item.category === "Base Tops")
+                  .length,
+              ).toBeLessThanOrEqual(1);
+              for (const item of statementItems) {
+                expect(VIVID_ELIGIBLE_GARMENT_TYPES.has(item.garmentType)).toBe(
+                  true,
+                );
+              }
+            } else {
+              expect(statementItems).toHaveLength(0);
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps climate-ineligible Need garments out of interchangeable pools across all tracks and climate transitions while preserving Owned/Upgrade pieces", () => {
+    const isSeasonCompatible = (season: Season, climate: Climate): boolean => {
+      if (climate === "mostly-warm") return season !== "Cold";
+      if (climate === "mostly-cold") return season !== "Warm";
+      return true;
+    };
+
+    const classifyPoolByClimate = (
+      poolTypes: readonly GarmentType[],
+      climate: Climate,
+      targetCounts: Readonly<Record<GarmentType, number>>,
+      templateByType: ReadonlyMap<GarmentType, { season: Season }>,
+    ) => {
+      let poolTarget = 0;
+      let hasCompatibleType = false;
+      for (const type of poolTypes) {
+        poolTarget += targetCounts[type];
+        const template = templateByType.get(type);
+        if (template && isSeasonCompatible(template.season, climate)) {
+          hasCompatibleType = true;
+        }
+      }
+
+      const eligibleTypes = new Set<GarmentType>();
+      const ineligibleTypes = new Set<GarmentType>();
+      for (const type of poolTypes) {
+        const template = templateByType.get(type);
+        const isIneligible =
+          poolTarget === 0 ||
+          (hasCompatibleType &&
+            (!template || !isSeasonCompatible(template.season, climate)));
+        if (isIneligible) {
+          ineligibleTypes.add(type);
+        } else {
+          eligibleTypes.add(type);
+        }
+      }
+
+      return { poolTarget, hasCompatibleType, eligibleTypes, ineligibleTypes };
+    };
+
+    const activePoolRoutineBase: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      const templates = getStarterTemplates(track);
+      const templateByType = new Map(
+        templates.map((template) => [template.garmentType, template]),
+      );
+      const pools = getGarmentPools(track);
+
+      for (const routineTemplate of [
+        DEFAULT_STARTER_ROUTINE,
+        activePoolRoutineBase,
+      ]) {
+        for (const sourceClimate of CLIMATES) {
+          const sourceRoutine: StarterRoutine = {
+            ...routineTemplate,
+            climate: sourceClimate,
+          };
+          const seededItems = buildStarterCapsule(
+            "mid-cool",
+            sourceRoutine,
+            "balanced",
+            undefined,
+            track,
+          );
+
+          for (const targetClimate of CLIMATES) {
+            const targetRoutine: StarterRoutine = {
+              ...routineTemplate,
+              climate: targetClimate,
+            };
+            const synced = planRoutineSync(
+              seededItems,
+              "mid-cool",
+              targetRoutine,
+              "balanced",
+              undefined,
+              track,
+            );
+            const targetCounts = computeStarterCounts(targetRoutine, track);
+
+            for (const item of synced.nextItems) {
+              expect(GARMENT_TRACKS_BY_TYPE[item.garmentType]).toContain(track);
+            }
+
+            for (const pool of pools) {
+              const { poolTarget, eligibleTypes, ineligibleTypes } =
+                classifyPoolByClimate(
+                  pool.types,
+                  targetClimate,
+                  targetCounts,
+                  templateByType,
+                );
+
+              expect(
+                synced.nextItems.filter(
+                  (item) =>
+                    item.status === "Need" &&
+                    ineligibleTypes.has(item.garmentType),
+                ),
+                `${track} ${sourceClimate}->${targetClimate} pool=${pool.id} retained climate-ineligible Need items`,
+              ).toHaveLength(0);
+
+              expect(
+                synced.nextItems.filter((item) =>
+                  eligibleTypes.has(item.garmentType),
+                ),
+                `${track} ${sourceClimate}->${targetClimate} pool=${pool.id} eligible count`,
+              ).toHaveLength(poolTarget);
+            }
+          }
+        }
+      }
+
+      // Mixed-season pool protection: Owned/Upgrade climate-ineligible items never block eligible pool replacements
+      const fourSeasonItems = buildStarterCapsule(
+        "mid-cool",
+        activePoolRoutineBase,
+        "balanced",
+        undefined,
+        track,
+      );
+      for (const targetClimate of ["mostly-warm", "mostly-cold"] as const) {
+        const targetRoutine: StarterRoutine = {
+          ...activePoolRoutineBase,
+          climate: targetClimate,
+        };
+        const targetCounts = computeStarterCounts(targetRoutine, track);
+
+        for (const pool of pools) {
+          const {
+            poolTarget,
+            hasCompatibleType,
+            eligibleTypes: eligibleInPool,
+            ineligibleTypes: ineligibleInPool,
+          } = classifyPoolByClimate(
+            pool.types,
+            targetClimate,
+            targetCounts,
+            templateByType,
+          );
+          if (
+            poolTarget === 0 ||
+            !hasCompatibleType ||
+            ineligibleInPool.size === 0
+          ) {
+            continue;
+          }
+
+          for (const protectedStatus of ["Owned", "Upgrade"] as const) {
+            const seedWithProtectedIneligible = fourSeasonItems
+              .filter((item) => !eligibleInPool.has(item.garmentType))
+              .map((item) =>
+                ineligibleInPool.has(item.garmentType)
+                  ? { ...item, status: protectedStatus }
+                  : item,
+              );
+
+            const synced = planRoutineSync(
+              seedWithProtectedIneligible,
+              "mid-cool",
+              targetRoutine,
+              "balanced",
+              undefined,
+              track,
+            );
+
+            expect(
+              synced.nextItems.some(
+                (item) =>
+                  ineligibleInPool.has(item.garmentType) &&
+                  item.status === protectedStatus,
+              ),
+              `${track} ${targetClimate} pool=${pool.id} dropped ${protectedStatus} ineligible item`,
+            ).toBe(true);
+            expect(
+              synced.nextItems.filter((item) =>
+                eligibleInPool.has(item.garmentType),
+              ),
+              `${track} ${targetClimate} pool=${pool.id} masked eligible deficit`,
+            ).toHaveLength(poolTarget);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the cold two-knit floor synced across menswear and gender-neutral and pins the overshirt everyday cliff (#72)", () => {
+    const knitSum = (counts: Record<GarmentType, number>): number =>
+      counts.sweater + counts["quarter-zip"] + counts.cardigan;
+
+    // The one-knit floor survives only for all-rarely cold routines; any
+    // regular smart-casual (1-2-days+) seeds two knits minimum. The
+    // gender-neutral half of that floor is pinned here because its knit pool
+    // (sweater + cardigan) differs from menswear's while the totals stay
+    // deliberately in sync.
+    const oneKnitRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "never",
+        everyday: "never",
+        "smart-casual": "rarely",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+    const genderNeutralOneKnit = computeStarterCounts(
+      oneKnitRoutine,
+      "gender-neutral",
+    );
+    expect([
+      genderNeutralOneKnit.sweater,
+      genderNeutralOneKnit["quarter-zip"],
+      genderNeutralOneKnit.cardigan,
+    ]).toEqual([1, 0, 0]);
+
+    const twoKnitRoutine: StarterRoutine = {
+      ...oneKnitRoutine,
+      coverage: {
+        ...oneKnitRoutine.coverage,
+        "smart-casual": "1-2-days",
+      },
+    };
+    const genderNeutralTwoKnit = computeStarterCounts(
+      twoKnitRoutine,
+      "gender-neutral",
+    );
+    expect([
+      genderNeutralTwoKnit.sweater,
+      genderNeutralTwoKnit["quarter-zip"],
+      genderNeutralTwoKnit.cardigan,
+    ]).toEqual([1, 0, 1]);
+
+    // Overshirt cliff: 3-5-days everyday seeds one overshirt; the second
+    // waits for near-daily everyday wear (7-10-days and up).
+    for (const [everyday, expectedOvershirt] of [
+      ["3-5-days", 1],
+      ["7-10-days", 2],
+      ["2-weeks", 2],
+    ] as const) {
+      const counts = computeStarterCounts(
+        {
+          coverage: {
+            lounge: "never",
+            everyday,
+            "smart-casual": "never",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+        "menswear",
+      );
+      expect(counts.overshirt, `everyday=${everyday}`).toBe(expectedOvershirt);
+    }
+
+    // The identical knit-floor formula is maintained in
+    // computeMenswearCounts and computeGenderNeutralCounts; this aggregate
+    // sweep (collect-all, per the #58 sweep convention) makes the deliberate
+    // sync deterministic so a future one-track edit cannot drift silently.
+    const knitSyncViolations: string[] = [];
+    for (const climate of CLIMATES) {
+      for (const baseCoverage of [
+        DEFAULT_STARTER_ROUTINE.coverage,
+        {
+          lounge: "rarely" as const,
+          everyday: "rarely" as const,
+          "smart-casual": "rarely" as const,
+          "business-casual": "rarely" as const,
+          formal: "never" as const,
+        },
+      ]) {
+        for (const tier of DRESS_TIERS) {
+          for (const coverage of TIER_COVERAGES) {
+            const routine: StarterRoutine = {
+              coverage: { ...baseCoverage, [tier]: coverage },
+              climate,
+            };
+            const menswearKnits = knitSum(
+              computeStarterCounts(routine, "menswear"),
+            );
+            const genderNeutralKnits = knitSum(
+              computeStarterCounts(routine, "gender-neutral"),
+            );
+            if (menswearKnits !== genderNeutralKnits) {
+              knitSyncViolations.push(
+                `${climate} ${tier}=${coverage}: menswear ${menswearKnits} vs gender-neutral ${genderNeutralKnits}`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(knitSyncViolations, knitSyncViolations.join("\n")).toEqual([]);
+  });
+
+  it("keeps planRoutineSync live RackLedger expansions shoppable, non-destructive, and vivid-capped across palettes, appetites, and tracks (#80 reflect)", () => {
+    const violations: string[] = [];
+    const mood = { vibrancy: "vivid", harmony: "balanced" } as const;
+    const officeFormal: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "3-5-days",
+      },
+      climate: "four-season",
+    };
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        const palette = resolvePalette(paletteId, appetite, mood);
+        const swatchByHex = new Map(
+          palette.swatches.map((swatch) => [
+            swatch.hex.trim().toUpperCase(),
+            swatch,
+          ]),
+        );
+        const firstStatement = palette.swatches.find(
+          (swatch) => swatch.isStatement === true,
+        );
+
+        for (const track of WARDROBE_TRACKS) {
+          const initial = buildStarterCapsule(
+            paletteId,
+            DEFAULT_STARTER_ROUTINE,
+            appetite,
+            mood,
+            track,
+          );
+          const locked = initial
+            .filter(
+              (item) =>
+                item.category === "Bottoms" ||
+                item.garmentType === "crewneck-tee" ||
+                item.garmentType === "sweater",
+            )
+            .slice(0, 6)
+            .map((item, idx) =>
+              idx === 0
+                ? { ...item, status: "Owned" as const }
+                : item.garmentType === "crewneck-tee" &&
+                    firstStatement !== undefined
+                  ? {
+                      ...item,
+                      status: "Upgrade" as const,
+                      colorName: "Custom Pop",
+                      colorHex: firstStatement.hex,
+                    }
+                  : { ...item, status: "Owned" as const },
+            );
+          const lockedIds = new Set(locked.map((item) => item.id));
+
+          const synced = planRoutineSync(
+            locked,
+            paletteId,
+            officeFormal,
+            appetite,
+            mood,
+            track,
+          );
+
+          for (const item of locked) {
+            const kept = synced.nextItems.find(
+              (candidate) => candidate.id === item.id,
+            );
+            if (
+              !kept ||
+              kept.colorHex !== item.colorHex ||
+              kept.status !== item.status
+            ) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}): locked item ${item.id} was dropped or mutated`,
+              );
+            }
+          }
+
+          const vividItems = synced.nextItems.filter(
+            (item) =>
+              swatchByHex.get(item.colorHex.trim().toUpperCase())
+                ?.isStatement === true,
+          );
+          if (vividItems.length > MAX_VIVID_ITEMS) {
+            violations.push(
+              `${paletteId} (${appetite}, ${track}): vivid count ${vividItems.length} > ${MAX_VIVID_ITEMS}`,
+            );
+          }
+          if (vividItems.some((item) => item.category === "Bottoms")) {
+            violations.push(
+              `${paletteId} (${appetite}, ${track}): vivid item landed on Bottoms`,
+            );
+          }
+          if (
+            vividItems.filter((item) => item.category === "Base Tops").length >
+            1
+          ) {
+            violations.push(
+              `${paletteId} (${appetite}, ${track}): >1 vivid Base Tops`,
+            );
+          }
+
+          const ordinalByType = new Map<GarmentType, number>();
+          for (const item of synced.nextItems) {
+            const ordinal = ordinalByType.get(item.garmentType) ?? 0;
+            ordinalByType.set(item.garmentType, ordinal + 1);
+            if (lockedIds.has(item.id)) {
+              continue;
+            }
+            const swatch = swatchByHex.get(item.colorHex.trim().toUpperCase());
+            if (!swatch) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}): added ${item.garmentType} missing palette swatch`,
+              );
+              continue;
+            }
+            if (
+              evaluateShoppability(item.garmentType, swatch, ordinal).tier ===
+              "forbidden"
+            ) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}): added Forbidden ${item.garmentType} #${ordinal + 1} = ${item.colorName}`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});
+
+// biome-ignore lint/suspicious/noExportsInTest: exported per the audit §5 #1/#6 spec so sibling test files can reuse the canonical leather-tone set
+export const LEATHER_SLOT_NAMES: ReadonlySet<string> = new Set([
+  "Black",
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Tan",
+  "Burgundy",
+  "Taupe",
+]);

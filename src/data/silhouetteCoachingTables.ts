@@ -137,7 +137,8 @@ export const FOCAL_MULTIPLIER_BY_GARMENT_TYPE: Readonly<
 
 /**
  * Focal garment types whose same-type seeded colors must stay perceptually
- * distinct (mirrors the sweep scope in tests/invariants.test.ts): focal
+ * distinct (scope mirror validated in tests/invariants.domain.test.ts; the
+ * near-duplicate guard runs in tests/invariants.seeding.test.ts): focal
  * plaids, camp shirts, knits, dresses, blouses, knit-tops, and overshirts.
  * Near-duplicate focal garments read as an accidental repeat; base tees,
  * lounge bottoms, jeans, and footwear are deliberately outside — tonal sets

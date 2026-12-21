@@ -1,0 +1,1832 @@
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { cleanup } from "@testing-library/react";
+import { parseSync } from "vite";
+import { afterEach, describe, expect, it } from "vitest";
+import { getRelativeLuminance } from "../src/lib/color";
+import {
+  clearOnboardingDraft,
+  ONBOARDING_DRAFT_RESET_KEY,
+} from "../src/lib/onboardingDraft";
+import {
+  getStorageProvider,
+  STORAGE_PROVIDERS,
+} from "../src/lib/storageProviders";
+import {
+  STORAGE_PROVIDER_IDS,
+  type StorageProviderId,
+} from "../src/types/storage";
+import {
+  collectSeedingBoundaryViolations,
+  collectStorageProviderBoundaryViolations,
+  getRelativePathWithin,
+  normalizeTsSubpath,
+} from "./helpers/boundaryAst";
+import { collectSourceFiles } from "./helpers/sourceScan";
+
+afterEach(() => {
+  cleanup();
+  clearOnboardingDraft();
+  window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
+});
+
+const ROOT_DIR = resolve(".");
+const SRC_DIR = join(ROOT_DIR, "src");
+describe("anti-goal static guards", () => {
+  const sourceFiles = collectSourceFiles(SRC_DIR);
+  const PROVIDER_DIR = join(SRC_DIR, "lib", "storageProviders");
+  const SYNC_SEAM_FILES = [
+    join(SRC_DIR, "lib", "storageProviders", "index.ts"),
+    join(SRC_DIR, "hooks", "useStorageSync.ts"),
+  ];
+
+  // Trailing separator: only descendants of storageProviders/ are exempt —
+  // a sibling like storageProvidersExtra.ts stays in the scanned set.
+  const isProviderFile = (file: string): boolean =>
+    file.startsWith(`${PROVIDER_DIR}/`) || file.startsWith(`${PROVIDER_DIR}\\`);
+
+  it("never uses IndexedDB, image capture/upload, or camera capture", () => {
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(content, `indexedDB found in ${file}`).not.toMatch(
+        /\b(indexedDB|IDBDatabase)\b/,
+      );
+      expect(content, `image input found in ${file}`).not.toMatch(
+        /accept\s*=\s*["']image/i,
+      );
+      expect(content, `camera capture found in ${file}`).not.toMatch(
+        /\bgetUserMedia\b/,
+      );
+    }
+  });
+
+  it("never uses external network APIs outside storageProviders", () => {
+    for (const file of sourceFiles) {
+      if (isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      // Any fetch reference (not just a call) may only appear inside the
+      // provider dir — passing fetch around is as much a network escape
+      // hatch as calling it.
+      expect(content, `external fetch found in ${file}`).not.toMatch(
+        /\bfetch\b/,
+      );
+      expect(
+        content,
+        `XMLHttpRequest, WebSocket, EventSource, or sendBeacon found in ${file}`,
+      ).not.toMatch(/\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/);
+      // OAuth-style script injection (GIS) is a network channel too; only
+      // providers may create script/iframe elements.
+      expect(
+        content,
+        `script/iframe element injection found in ${file}`,
+      ).not.toMatch(/\bcreateElement\(\s*["'](?:script|iframe)["']/);
+    }
+  });
+
+  it("restricts storageProviders imports to the sync seam", () => {
+    expect(
+      collectStorageProviderBoundaryViolations(
+        join(SRC_DIR, "hooks", "useStorageSync.ts"),
+        'import { STORAGE_PROVIDERS } from "@/lib/storageProviders";',
+        PROVIDER_DIR,
+        SYNC_SEAM_FILES,
+      ),
+    ).toEqual([]);
+    expect(
+      collectStorageProviderBoundaryViolations(
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'export const HINT = "from @/lib/storageProviders";',
+          'import { cn } from "@/lib/utils"; import { getStorageProvider } from "@/lib/storageProviders";',
+          'import "@/lib/storageProviders";',
+          "const load = () => import(`@/lib/storageProviders/googleDrive`);",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing Vite dynamic import templates
+          "const loadDyn = (id: string) => import(`@/lib/storageProviders/${id}`);",
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing permitted non-provider template
+          "const loadOther = (id: string) => import(`@/lib/utils/${id}`);",
+          'const loadGlob = () => import.meta.glob("@/lib/storageProviders/*.ts");',
+          'const loadPartialGlob = () => import.meta.glob("../lib/storage*/googleDrive.ts");',
+          'const loadOtherGlob = () => import.meta.glob("@/lib/utils/*.ts");',
+        ].join("\n"),
+        PROVIDER_DIR,
+        SYNC_SEAM_FILES,
+      ),
+    ).toEqual([
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/googleDrive`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: @/lib/storageProviders/*.ts`,
+      `storageProviders import found in ${join(SRC_DIR, "components", "Probe.tsx")}; only storageProviders/index.ts and useStorageSync.ts may import it: ../lib/storage*/googleDrive.ts`,
+    ]);
+
+    const violations: string[] = [];
+    for (const file of sourceFiles) {
+      violations.push(
+        ...collectStorageProviderBoundaryViolations(
+          file,
+          readFileSync(file, "utf8"),
+          PROVIDER_DIR,
+          SYNC_SEAM_FILES,
+        ),
+      );
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("restricts VITE_ env reads to provider modules", () => {
+    for (const file of sourceFiles) {
+      if (isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `import.meta.env.VITE_ read found in ${file}`,
+      ).not.toMatch(/import\.meta\.env(?:\.\s*VITE_|\[\s*["']VITE_)/);
+    }
+  });
+
+  it("keeps provider tokens in memory: storageProviders never touch browser storage or cookies", () => {
+    for (const file of sourceFiles) {
+      if (!isProviderFile(file)) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `browser storage or cookie access found in ${file}; provider tokens must stay in memory only`,
+      ).not.toMatch(/\b(localStorage|sessionStorage)\b|\bdocument\.cookie\b/);
+    }
+  });
+
+  it("scopes storage deletion to explicit Lesswear keys and never calls localStorage.clear() or sessionStorage.clear()", () => {
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `unscoped storage.clear() found in ${file}; remove explicit STORAGE_KEY / SYNC_STORAGE_KEY keys instead`,
+      ).not.toMatch(/\b(?:localStorage|sessionStorage|storage)\.clear\s*\(/);
+    }
+  });
+});
+
+describe("provider registry integrity", () => {
+  it("registers every StorageProviderId exactly once and resolves them via getStorageProvider", () => {
+    const registeredIds = STORAGE_PROVIDERS.map((provider) => provider.id);
+    expect(new Set(registeredIds).size).toBe(registeredIds.length);
+    expect([...registeredIds].sort()).toEqual([...STORAGE_PROVIDER_IDS].sort());
+
+    for (const id of STORAGE_PROVIDER_IDS) {
+      expect(getStorageProvider(id)?.id).toBe(id);
+    }
+    expect(getStorageProvider("no-such-provider" as StorageProviderId)).toBe(
+      null,
+    );
+  });
+});
+
+describe("repo hygiene guards", () => {
+  function buildIgnoreMatcher(gitignoreLines: readonly string[]) {
+    return (target: string): boolean => {
+      let ignored = false;
+      for (const rawPattern of gitignoreLines) {
+        const negated = rawPattern.startsWith("!");
+        const pattern = negated ? rawPattern.slice(1) : rawPattern;
+        const matches =
+          pattern === target ||
+          // `*.local` — any dotfile/file ending .local
+          (pattern.startsWith("*") && target.endsWith(pattern.slice(1))) ||
+          // `.env*` — any dotfile starting .env
+          (pattern.endsWith("*") && target.startsWith(pattern.slice(0, -1)));
+        if (matches) {
+          ignored = !negated;
+        }
+      }
+      return ignored;
+    };
+  }
+
+  // Static-only check: TypeScript 7's builtin node subset (fs/path only, no
+  // child_process) can't run `git ls-files`, so this guards the .gitignore
+  // convention rather than the actual index. Secret files that are already
+  // tracked still need a manual `git ls-files` audit when touching env files.
+  // Skipped outside a git checkout: Vercel CLI file uploads omit .gitignore,
+  // so upload-based builds have no checkout for the guard to run against
+  // (git-integration builds clone the full repo and still exercise it).
+  it.skipIf(!existsSync(join(ROOT_DIR, ".gitignore")))(
+    "keeps local env secret files (.env, .env.local) ignored by git",
+    () => {
+      const gitignoreLines = readFileSync(join(ROOT_DIR, ".gitignore"), "utf8")
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0 && !line.startsWith("#"));
+
+      // Git last-match-wins semantics: later patterns (including `!`
+      // negation exceptions) override earlier ones, so a re-include such as
+      // `!.env.local` after `.env*` unignores that file.
+      const isIgnored = buildIgnoreMatcher(gitignoreLines);
+
+      expect(
+        isIgnored(".env") && isIgnored(".env.local"),
+        `.gitignore must ignore bare .env and .env.local secret files; saw: ${gitignoreLines.join(", ")}`,
+      ).toBe(true);
+
+      // A later negation exception must actually unignore the file.
+      const withException = buildIgnoreMatcher([
+        ...gitignoreLines,
+        "!.env.local",
+      ]);
+      expect(withException(".env")).toBe(true);
+      expect(withException(".env.local")).toBe(false);
+    },
+  );
+});
+
+describe("a11y browser gate integrity (#123)", () => {
+  // Issue #123 backstop: jsdom is layout-blind, so scripts/a11y-browser-check.mjs
+  // is the only home of the overflow contract — pin its wiring: every axe site
+  // keeps a paired overflow check, and the 320px mobile flow survives edits.
+  // Skipped when the script is absent, mirroring the .gitignore hygiene guard.
+  const A11Y_BROWSER_SCRIPT = join(
+    ROOT_DIR,
+    "scripts",
+    "a11y-browser-check.mjs",
+  );
+
+  // The pairing window is per-flow, not whole-file: an overflow call only
+  // pairs an axe site when it lands after that site and before the next one.
+  function collectUnpairedAxeOverflowSites(source: string): string[] {
+    const axeSiteIndexes = Array.from(
+      source.matchAll(/await assertNoAxeViolations\(/g),
+      (match) => match.index ?? 0,
+    );
+    const overflowSiteIndexes = Array.from(
+      source.matchAll(/await assertNoHorizontalOverflow\(/g),
+      (match) => match.index ?? 0,
+    );
+    const unpaired: string[] = [];
+    axeSiteIndexes.forEach((axeIndex, siteNumber) => {
+      const nextAxeIndex =
+        axeSiteIndexes[siteNumber + 1] ?? Number.POSITIVE_INFINITY;
+      const paired = overflowSiteIndexes.some(
+        (overflowIndex) =>
+          overflowIndex > axeIndex && overflowIndex < nextAxeIndex,
+      );
+      if (!paired) {
+        const line = source.slice(0, axeIndex).split("\n").length;
+        unpaired.push(`axe site at line ${line}`);
+      }
+    });
+    return unpaired;
+  }
+
+  it.skipIf(!existsSync(A11Y_BROWSER_SCRIPT))(
+    "pairs every axe audit site with a horizontal-overflow check and keeps a 320px mobile flow",
+    () => {
+      // Positive control: proves the per-flow pairing window isn't vacuous.
+      const controlSource = [
+        "await assertNoAxeViolations(",
+        "  await assertNoAxeViolations(",
+        "  await assertNoHorizontalOverflow(",
+      ].join("\n");
+      expect(collectUnpairedAxeOverflowSites(controlSource)).toEqual([
+        "axe site at line 1",
+      ]);
+
+      const source = readFileSync(A11Y_BROWSER_SCRIPT, "utf8");
+      // Non-vacuity: a restyled call site must fail loudly, not empty this.
+      expect(
+        source.match(/await assertNoAxeViolations\(/g)?.length ?? 0,
+      ).toBeGreaterThan(0);
+
+      const unpairedSites = collectUnpairedAxeOverflowSites(source);
+      expect(
+        unpairedSites,
+        `axe audit sites missing a paired assertNoHorizontalOverflow call (Issue #123): ${unpairedSites.join(", ")}`,
+      ).toEqual([]);
+
+      // The 320px flow must stay mobile so axe, overflow, and touch
+      // targets all sweep the narrowest viewport.
+      expect(
+        source,
+        "browser gate must keep a 320px-wide mobile flow (Issue #123: narrowest audited viewport)",
+      ).toMatch(
+        /runFlowForViewport\(\s*browser,\s*baseUrl,\s*\{\s*width:\s*320,\s*height:\s*\d+\s*\},\s*true\s*\)/,
+      );
+    },
+  );
+});
+
+function parseCssToken(css: string, tokenName: string): string {
+  const escaped = tokenName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = css.match(new RegExp(`${escaped}:\\s*(#[0-9a-fA-F]{6})\\b`));
+  if (!match?.[1]) {
+    throw new Error(`Missing CSS token ${tokenName} in src/index.css`);
+  }
+  return match[1];
+}
+
+function getContrastRatio(hexA: string, hexB: string): number {
+  const lumA = getRelativeLuminance(hexA);
+  const lumB = getRelativeLuminance(hexB);
+  const lighter = Math.max(lumA, lumB);
+  const darker = Math.min(lumA, lumB);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+describe("accessibility token and motion invariants", () => {
+  const indexCss = readFileSync(join(SRC_DIR, "index.css"), "utf8");
+
+  it("enforces WCAG 2.1 AA contrast ratios across design tokens", () => {
+    const canvas = parseCssToken(indexCss, "--color-canvas");
+    const surface = parseCssToken(indexCss, "--color-surface");
+    const surfaceMuted = parseCssToken(indexCss, "--color-surface-muted");
+    const ink = parseCssToken(indexCss, "--color-ink");
+    const inkMuted = parseCssToken(indexCss, "--color-ink-muted");
+    const accent = parseCssToken(indexCss, "--color-accent");
+    const danger = parseCssToken(indexCss, "--color-danger");
+    const borderControl = parseCssToken(indexCss, "--color-border-control");
+
+    for (const [fgName, fg] of [
+      ["--color-ink", ink],
+      ["--color-ink-muted", inkMuted],
+      ["--color-danger", danger],
+    ] as const) {
+      for (const [bgName, bg] of [
+        ["--color-surface", surface],
+        ["--color-canvas", canvas],
+        ["--color-surface-muted", surfaceMuted],
+      ] as const) {
+        expect(
+          getContrastRatio(fg, bg),
+          `${fgName} on ${bgName}`,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+
+    for (const [bgName, bg] of [
+      ["--color-ink", ink],
+      ["--color-accent", accent],
+      ["--color-danger", danger],
+    ] as const) {
+      expect(
+        getContrastRatio(surface, bg),
+        `--color-surface on ${bgName}`,
+      ).toBeGreaterThanOrEqual(4.5);
+    }
+
+    for (const [bgName, bg] of [
+      ["--color-surface", surface],
+      ["--color-canvas", canvas],
+    ] as const) {
+      expect(
+        getContrastRatio(borderControl, bg),
+        `--color-border-control on ${bgName}`,
+      ).toBeGreaterThanOrEqual(3.0);
+    }
+  });
+
+  it("defines global prefers-reduced-motion CSS and avoids diluted placeholder opacity", () => {
+    expect(indexCss).toContain("@media (prefers-reduced-motion: reduce)");
+
+    const sourceFiles = collectSourceFiles(SRC_DIR);
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `diluted placeholder opacity found in ${file}`,
+      ).not.toContain("placeholder:text-ink-muted/");
+      expect(
+        content,
+        `diluted ink-muted text opacity found in ${file}`,
+      ).not.toMatch(/(?:^|[\s"'`:])text-ink-muted\/\d+/);
+      expect(
+        content,
+        `diluted placeholder ink opacity found in ${file}`,
+      ).not.toMatch(/(?:^|[\s"'`:])placeholder:text-ink\/\d+/);
+      expect(
+        content,
+        `unconditional smooth scroll without prefers-reduced-motion check in ${file}`,
+      ).not.toMatch(/\bbehavior\s*:\s*["']smooth["']/);
+    }
+  });
+
+  it("pairs Tailwind v4 outline suppression with focus-visible/focus outline-solid when styling focus outlines", () => {
+    expect(
+      validateTailwindOutlineTokens([
+        "outline-none",
+        "focus-visible:outline-2",
+        "focus-visible:outline-accent",
+      ]),
+    ).not.toBeNull();
+    expect(
+      validateTailwindOutlineTokens([
+        "outline-none",
+        "focus-visible:outline-2",
+        "focus-visible:outline-solid",
+      ]),
+    ).toBeNull();
+    expect(validateTailwindOutlineTokens(["focus:outline-none"])).toBeNull();
+
+    // Conditional class expressions must not merge mutually exclusive
+    // branches into one valid result: with `enabled` false the rendered
+    // branch pairs outline suppression with focus-visible:outline-2 and no
+    // outline-solid restore.
+    const conditionalBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", "focus-visible:outline-2", enabled && "focus-visible:outline-solid")} />`,
+    );
+    expect(conditionalBranches).toHaveLength(2);
+    const [suppressedBranch, restoredBranch] = conditionalBranches;
+    expect(
+      validateTailwindOutlineTokens(suppressedBranch?.tokens ?? []),
+    ).not.toBeNull();
+    expect(
+      validateTailwindOutlineTokens(restoredBranch?.tokens ?? []),
+    ).toBeNull();
+
+    // The unconditional prefix renders together with the conditional arm:
+    // when `enabled` is true the rendered combination is suppression + focus
+    // ring width with no style restore, so the arm branch must carry the
+    // prefix tokens to be caught.
+    const conditionalWidthBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", enabled && "focus-visible:outline-2")} />`,
+    );
+    expect(conditionalWidthBranches).toHaveLength(2);
+    expect(
+      validateTailwindOutlineTokens(conditionalWidthBranches[0]?.tokens ?? []),
+    ).toBeNull();
+    expect(
+      validateTailwindOutlineTokens(conditionalWidthBranches[1]?.tokens ?? []),
+    ).not.toBeNull();
+
+    // A ternary whose branches each carry a complete suppression/restore
+    // pair stays valid per branch.
+    const ternaryBranches = collectClassNameTokenLists(
+      `<button className={active ? "outline-none focus-visible:outline-2 focus-visible:outline-solid" : "focus:outline-none"} />`,
+    );
+    expect(ternaryBranches).toHaveLength(2);
+    for (const { tokens } of ternaryBranches) {
+      expect(validateTailwindOutlineTokens(tokens)).toBeNull();
+    }
+
+    // (Issue #130 review) An unconditional restore AFTER a merge arm renders
+    // in every branch: the arm branch must not be validated without it.
+    const suffixRestoreBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", "focus-visible:outline-2", active && "opacity-50", "focus-visible:outline-solid")} />`,
+    );
+    expect(suffixRestoreBranches).toHaveLength(2);
+    for (const { tokens } of suffixRestoreBranches) {
+      expect(validateTailwindOutlineTokens(tokens)).toBeNull();
+    }
+
+    // (Issue #130 review) An unconditional suppression prefix renders with
+    // each ternary arm: the true arm pairs suppression with width and no
+    // restore, which the arm-in-isolation model missed.
+    const ternaryPrefixBranches = collectClassNameTokenLists(
+      `<button className={cn("outline-none", active ? "focus-visible:outline-2" : "focus:outline-none")} />`,
+    );
+    expect(ternaryPrefixBranches).toHaveLength(2);
+    expect(
+      validateTailwindOutlineTokens(ternaryPrefixBranches[0]?.tokens ?? []),
+    ).not.toBeNull();
+    expect(
+      validateTailwindOutlineTokens(ternaryPrefixBranches[1]?.tokens ?? []),
+    ).toBeNull();
+
+    const sourceFiles = collectSourceFiles(SRC_DIR);
+    for (const file of sourceFiles) {
+      const content = readFileSync(file, "utf8");
+
+      for (const { line, tokens } of collectClassNameTokenLists(content)) {
+        const failure = validateTailwindOutlineTokens(tokens);
+        expect(failure, `${file}:${line}: ${failure}`).toBeNull();
+      }
+
+      for (const match of content.matchAll(/"([^"\n]*)"/g)) {
+        const raw = match[1];
+        if (!raw?.includes("outline-")) {
+          continue;
+        }
+        const tokens = raw.trim().split(/\s+/).filter(Boolean);
+        const failure = validateTailwindOutlineTokens(tokens);
+        const line = content.slice(0, match.index ?? 0).split("\n").length;
+        expect(failure, `${file}:${line}: ${failure}`).toBeNull();
+      }
+    }
+  });
+
+  it("avoids low-contrast border-hairline on visible text inputs, selects, and textareas", () => {
+    const tsxFiles = collectSourceFiles(SRC_DIR).filter((file) =>
+      file.endsWith(".tsx"),
+    );
+    for (const file of tsxFiles) {
+      const content = readFileSync(file, "utf8");
+      for (const { tag, line, attributes } of collectOpeningTags(content, [
+        "input",
+        "select",
+        "textarea",
+      ])) {
+        if (
+          tag === "input" &&
+          /\btype\s*=\s*["'](?:checkbox|radio|file|hidden)["']/.test(attributes)
+        ) {
+          continue;
+        }
+        const tokenLists = collectClassNameTokenLists(attributes);
+        const allTokens = tokenLists.flatMap((entry) => entry.tokens);
+        if (allTokens.includes("sr-only")) {
+          continue;
+        }
+        expect(
+          allTokens,
+          `${file}:${line} <${tag}> uses low-contrast border-hairline instead of border-border-control`,
+        ).not.toContain("border-hairline");
+      }
+    }
+  });
+});
+
+describe("repository portability invariants", () => {
+  it("contains no hardcoded user home directory paths in source, scripts, CI, or docs", () => {
+    const files = [
+      ...collectFilesRecursive(SRC_DIR),
+      ...collectFilesRecursive(join(ROOT_DIR, "scripts")),
+      ...collectFilesRecursive(join(ROOT_DIR, ".github")),
+      join(ROOT_DIR, "index.html"),
+      join(ROOT_DIR, "package.json"),
+      join(ROOT_DIR, "AGENTS.md"),
+      join(ROOT_DIR, "README.md"),
+      join(ROOT_DIR, ".workflow", "brain.md"),
+    ].filter((file) => existsSync(file));
+
+    for (const file of files) {
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `hardcoded machine home path found in ${file}`,
+      ).not.toMatch(/\/(?:home|Users)\/[A-Za-z0-9._-]+\//);
+    }
+  });
+});
+
+function collectFilesRecursive(dir: string): string[] {
+  if (!existsSync(dir)) {
+    return [];
+  }
+  const entries = readdirSync(dir);
+  const files: string[] = [];
+  for (const entry of entries) {
+    const fullPath = join(dir, entry);
+    if (statSync(fullPath).isDirectory()) {
+      files.push(...collectFilesRecursive(fullPath));
+    } else {
+      files.push(fullPath);
+    }
+  }
+  return files;
+}
+
+function skipCommentEnd(code: string, startIndex: number): number | null {
+  const ch = code[startIndex];
+  const next = code[startIndex + 1];
+
+  if (ch === "/" && next === "/") {
+    let i = startIndex + 2;
+    while (i < code.length && code[i] !== "\n") {
+      i += 1;
+    }
+    return i;
+  }
+
+  if (ch === "/" && next === "*") {
+    let i = startIndex + 2;
+    while (i < code.length && !(code[i] === "*" && code[i + 1] === "/")) {
+      i += 1;
+    }
+    return i + 2;
+  }
+
+  return null;
+}
+
+function findQuotedStringEnd(code: string, quoteIndex: number): number {
+  const quote = code[quoteIndex];
+  let i = quoteIndex + 1;
+  while (i < code.length && code[i] !== quote) {
+    i += code[i] === "\\" ? 2 : 1;
+  }
+  return i;
+}
+
+function findMatchingBrace(code: string, startIndex: number): number {
+  let depth = 1;
+  let i = startIndex;
+
+  while (i < code.length) {
+    const commentEnd = skipCommentEnd(code, i);
+    if (commentEnd !== null) {
+      i = commentEnd;
+      continue;
+    }
+
+    const ch = code[i];
+    if (ch === '"' || ch === "'") {
+      i = findQuotedStringEnd(code, i) + 1;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      while (i < code.length) {
+        const tch = code[i];
+        if (tch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (tch === "`") {
+          i += 1;
+          break;
+        }
+        if (tch === "$" && code[i + 1] === "{") {
+          i = findMatchingBrace(code, i + 2) + 1;
+          continue;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "{") {
+      depth += 1;
+    } else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return i;
+      }
+    }
+
+    i += 1;
+  }
+
+  return code.length;
+}
+
+type SegmentBoundary = "merge" | "split-true" | "split-false" | "arg-end";
+
+type StringSegment = {
+  text: string;
+  // Operator state around each segment: `&&`/`||` arms are independent
+  // booleans, a ternary `?` opens the true arm and `:` the false arm, and a
+  // top-level comma closes the current argument. `boundaryBefore` carries an
+  // operator that fires before the first segment of its arm, so
+  // `cn(cond && "x")` classifies "x" as a conditional arm.
+  boundaryBefore: SegmentBoundary | null;
+  boundaryAfter: SegmentBoundary | null;
+};
+
+// Extracts string-literal contents in order with the operator that enters
+// and follows each one, so rendered branches can be modeled completely:
+// tokens must never merge across a ternary boundary — e.g.
+// `cn("outline-none", "focus-visible:outline-2", enabled &&
+// "focus-visible:outline-solid")` renders suppression + width with no
+// style restore when `enabled` is false.
+function extractStringSegments(code: string): StringSegment[] {
+  const segments: StringSegment[] = [];
+  let i = 0;
+  let pending: SegmentBoundary | null = null;
+  let depth = 0;
+
+  const markLast = (kind: SegmentBoundary): void => {
+    const last = segments.at(-1);
+    if (last) {
+      last.boundaryAfter = kind;
+    } else {
+      pending = kind;
+    }
+  };
+
+  const push = (text: string): void => {
+    segments.push({
+      text,
+      boundaryBefore: pending,
+      boundaryAfter: null,
+    });
+    pending = null;
+  };
+
+  while (i < code.length) {
+    const commentEnd = skipCommentEnd(code, i);
+    if (commentEnd !== null) {
+      i = commentEnd;
+      continue;
+    }
+
+    const ch = code[i];
+    if (ch === '"' || ch === "'") {
+      const end = findQuotedStringEnd(code, i);
+      push(code.slice(i + 1, end));
+      i = end + 1;
+      continue;
+    }
+
+    if (ch === "`") {
+      i += 1;
+      let chunkStart = i;
+      while (i < code.length) {
+        const tch = code[i];
+        if (tch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (tch === "`") {
+          push(code.slice(chunkStart, i));
+          i += 1;
+          break;
+        }
+        if (tch === "$" && code[i + 1] === "{") {
+          push(code.slice(chunkStart, i));
+          i += 2;
+          const exprEnd = findMatchingBrace(code, i);
+          segments.push(...extractStringSegments(code.slice(i, exprEnd)));
+          i = exprEnd + 1;
+          chunkStart = i;
+          continue;
+        }
+        i += 1;
+      }
+      continue;
+    }
+
+    if (ch === "(" || ch === "[" || ch === "{") {
+      depth += 1;
+      i += 1;
+      continue;
+    }
+    if (ch === ")" || ch === "]" || ch === "}") {
+      depth = Math.max(0, depth - 1);
+      i += 1;
+      continue;
+    }
+    if (ch === "," && depth === 0) {
+      markLast("arg-end");
+      i += 1;
+      continue;
+    }
+
+    if (ch === "&" && code[i + 1] === "&") {
+      markLast("merge");
+      i += 2;
+      continue;
+    }
+    if (ch === "|" && code[i + 1] === "|") {
+      markLast("merge");
+      i += 2;
+      continue;
+    }
+    // `??` and `?.` are not conditional branches; a bare `?` opens a ternary
+    // and a `:` closes one (or separates a clsx object key).
+    if (ch === "?") {
+      if (code[i + 1] === "?" || code[i + 1] === ".") {
+        i += 2;
+        continue;
+      }
+      markLast("split-true");
+      i += 1;
+      continue;
+    }
+    if (ch === ":") {
+      markLast("split-false");
+      i += 1;
+      continue;
+    }
+
+    i += 1;
+  }
+
+  return segments;
+}
+
+function collectClassNameTokenLists(
+  source: string,
+): Array<{ line: number; tokens: string[] }> {
+  const results: Array<{ line: number; tokens: string[] }> = [];
+
+  for (const match of source.matchAll(/\bclassName\s*=\s*/g)) {
+    if (match.index === undefined) {
+      continue;
+    }
+    const start = match.index + match[0].length;
+    const ch = source[start];
+    const line = source.slice(0, match.index).split("\n").length;
+
+    if (ch === '"' || ch === "'") {
+      const end = findQuotedStringEnd(source, start);
+      const tokens = source
+        .slice(start + 1, end)
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
+      if (tokens.length > 0) {
+        results.push({ line, tokens });
+      }
+    } else if (ch === "{") {
+      const end = findMatchingBrace(source, start + 1);
+      const expr = source.slice(start + 1, end);
+      // `cn(...)`-style wrappers are not part of the class expression: strip
+      // the outer call so its parens don't hide top-level argument commas.
+      const callMatch = /^\s*[\w$]+(?:\.\w+)*\s*\(/.exec(expr);
+      const innerExpr =
+        callMatch && expr.endsWith(")")
+          ? expr.slice(callMatch[0].length, -1)
+          : expr;
+      for (const tokens of renderBranchTokenLists(innerExpr)) {
+        results.push({ line, tokens });
+      }
+    }
+  }
+
+  return results;
+}
+
+// Renders one token list per reachable branch of a className expression:
+// unconditional arguments render in every branch, `&&`/`||` arms are
+// independent booleans, and each ternary contributes a true/false choice —
+// so a suppression/width pair is always judged with the full token set it
+// renders with (Issue #130 review: suffix arguments after a merge arm were
+// dropped, and ternary arms were validated in isolation).
+const MAX_RENDERED_BRANCHES = 32;
+
+function renderBranchTokenLists(expr: string): string[][] {
+  const unconditional: string[] = [];
+  const mergeArms: string[][] = [];
+  const choiceGroups: string[][][] = [];
+  let openChoice: string[][] | null = null;
+  let container: "top" | "merge" | "arm" = "top";
+  let armTokens: string[] = [];
+
+  const closeArm = (): void => {
+    if (container === "merge") {
+      if (armTokens.length > 0) {
+        mergeArms.push(armTokens);
+      }
+    } else if (container === "arm" && openChoice) {
+      openChoice[openChoice.length - 1] = armTokens;
+    }
+    armTokens = [];
+  };
+
+  const closeChoice = (): void => {
+    if (openChoice) {
+      choiceGroups.push(openChoice);
+      openChoice = null;
+    }
+    container = "top";
+  };
+
+  const segments = extractStringSegments(expr);
+  segments.forEach((segment, index) => {
+    const entry =
+      segment.boundaryBefore ?? segments[index - 1]?.boundaryAfter ?? null;
+    if (entry === "split-true" || entry === "split-false") {
+      // Each `?`/`:` opens one more mutually exclusive alternative of the
+      // current ternary chain (`c ? "a" : d ? "b" : "c"` yields three arms).
+      closeArm();
+      if (!openChoice) {
+        openChoice = [];
+      }
+      openChoice.push([]);
+      container = "arm";
+    } else if (entry === "merge") {
+      if (openChoice) {
+        throw new Error("unmodeled conditional inside a ternary arm");
+      }
+      closeArm();
+      container = "merge";
+    } else if (entry === "arg-end") {
+      closeArm();
+      closeChoice();
+    }
+
+    const tokens = segment.text.trim().split(/\s+/).filter(Boolean);
+    if (container === "top") {
+      unconditional.push(...tokens);
+    } else {
+      armTokens.push(...tokens);
+    }
+  });
+  closeArm();
+  closeChoice();
+
+  let branches: string[][] = [unconditional];
+  for (const arm of mergeArms) {
+    branches = branches.flatMap((branch) => [branch, [...branch, ...arm]]);
+  }
+  for (const choice of choiceGroups) {
+    branches = branches.flatMap((branch) =>
+      choice
+        .filter((alternative) => alternative.length > 0)
+        .map((alternative) => [...branch, ...alternative]),
+    );
+  }
+  if (branches.length > MAX_RENDERED_BRANCHES) {
+    throw new Error(
+      `unmodeled className conditional complexity (${branches.length} branches); extend renderBranchTokenLists`,
+    );
+  }
+  return branches.filter((tokens) => tokens.length > 0);
+}
+
+function collectOpeningTags(
+  tsx: string,
+  tagNames: readonly string[],
+): Array<{ tag: string; line: number; attributes: string }> {
+  const results: Array<{ tag: string; line: number; attributes: string }> = [];
+  const tagPattern = new RegExp(`<(${tagNames.join("|")})(?=[\\s/>])`, "g");
+
+  for (const match of tsx.matchAll(tagPattern)) {
+    const tag = match[1];
+    if (!tag || match.index === undefined) {
+      continue;
+    }
+    let i = match.index + match[0].length;
+    const attrStart = i;
+
+    while (i < tsx.length) {
+      const ch = tsx[i];
+      if (ch === '"' || ch === "'") {
+        i = findQuotedStringEnd(tsx, i) + 1;
+        continue;
+      }
+      if (ch === "{") {
+        i = findMatchingBrace(tsx, i + 1) + 1;
+        continue;
+      }
+      if (ch === ">") {
+        const attributes = tsx.slice(attrStart, i);
+        const line = tsx.slice(0, match.index).split("\n").length;
+        results.push({ tag, line, attributes });
+        break;
+      }
+      i += 1;
+    }
+  }
+
+  return results;
+}
+
+function validateTailwindOutlineTokens(
+  tokens: readonly string[],
+): string | null {
+  const hasOutlineSuppression = tokens.some((token) =>
+    /^(?:focus:|focus-visible:)?outline-(?:none|hidden)$/.test(token),
+  );
+  if (!hasOutlineSuppression) {
+    return null;
+  }
+
+  for (const variant of ["focus-visible", "focus"] as const) {
+    const prefix = `${variant}:outline`;
+    const hasFocusRingUtility = tokens.some((token) => {
+      if (token === prefix) {
+        return true;
+      }
+      if (!token.startsWith(`${prefix}-`)) {
+        return false;
+      }
+      const suffix = token.slice(`${prefix}-`.length);
+      return !(
+        suffix === "none" ||
+        suffix === "hidden" ||
+        suffix === "0" ||
+        suffix === "solid" ||
+        suffix === "dashed" ||
+        suffix === "dotted" ||
+        suffix === "double"
+      );
+    });
+
+    if (hasFocusRingUtility) {
+      const hasOutlineStyleRestore = tokens.some((token) =>
+        new RegExp(`^${variant}:outline-(?:solid|dashed|dotted|double)$`).test(
+          token,
+        ),
+      );
+      if (!hasOutlineStyleRestore) {
+        return `Tailwind v4 outline suppression paired with ${variant}:outline-* without ${variant}:outline-solid`;
+      }
+    }
+  }
+
+  return null;
+}
+
+describe("seeding pipeline & façade isolation boundaries (#78)", () => {
+  const DATA_DIR = join(SRC_DIR, "data");
+  const SEEDING_DIR = join(SRC_DIR, "lib", "seeding");
+
+  it("keeps deleted legacy seeding entrypoints removed (no compatibility shims)", () => {
+    expect(existsSync(join(SRC_DIR, "lib", "paletteRecommender.ts"))).toBe(
+      false,
+    );
+    expect(existsSync(join(SRC_DIR, "lib", "scheduleSizing.ts"))).toBe(false);
+    expect(existsSync(join(SRC_DIR, "lib", "styleCoach.ts"))).toBe(false);
+  });
+
+  it("restricts src/lib/seeding internal imports to the seeding façade and keeps seeding dependencies downward-only", () => {
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'import { recommendPalette } from "@/lib/seeding";',
+          'import type { PaletteRecommendation } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        [
+          'import { recommendPalette } from "@/lib/seeding/paletteRecommender";',
+          'export { deriveColorProfile } from "../lib/seeding/paletteRecommender";',
+          'const loadPartialGlob = () => import.meta.glob("../lib/seed*/pipeline.ts");',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module @/lib/seeding/paletteRecommender",
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seeding/paletteRecommender",
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of internal module ../lib/seed*/pipeline.ts",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/probe.ts",
+        join(SEEDING_DIR, "probe.ts"),
+        [
+          'import { ReferenceView } from "@/components/ReferenceView";',
+          'export { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/probe.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
+      "lib/seeding/probe.ts: seeding modules must not runtime-re-export from data/ or types/: @/data/paletteRecommenderOptions",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        'import { selectCoachSilhouettes } from "@/data/garmentCoaching";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables"; import { selectCoachSilhouettes } from "@/data/garmentCoaching";',
+          "const loadCoaching = () => import(`@/data/garmentCoaching`);",
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2 garmentCoaching: @/data/garmentCoaching",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { computeStarterCounts } from "@/lib/seeding";',
+          'import { computeStarterCounts as fromPipeline } from "./pipeline";',
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { allocateWardrobeColors } from "@/lib/styleCoach";',
+          'import { computeStarterCounts as fromBareDot } from ".";',
+          "const loadDynamic = (path: string) => import(path);",
+          'const loadGlob = () => import.meta.glob("./*.ts");',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: ./pipeline",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: @/data/starterCapsule",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: @/lib/styleCoach",
+      "lib/seeding/scheduleSizing.ts: internal seeding modules must not import or re-export the seeding façade: .",
+      "lib/seeding/scheduleSizing.ts: seeding modules must not use non-static dynamic import(): import(path)",
+      'lib/seeding/scheduleSizing.ts: seeding modules must not use import.meta.glob(): import.meta.glob("./*.ts")',
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";',
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { GARMENT_ZONE_BY_TYPE } from "@/data/silhouetteCoachingTables";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./scheduleSizing",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: @/data/scheduleSizingTables",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./silhouetteCoaching",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: @/data/silhouetteCoachingTables",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { GARMENT_ZONE_BY_TYPE } from "@/data/silhouetteCoachingTables";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: ./silhouetteCoaching",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export from Stage 2/3: @/data/silhouetteCoachingTables",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { PALETTES } from "@/data/palettes";',
+          'import { evaluateShoppability } from "@/data/garmentCoaching";',
+          'import { allocateWardrobeColors } from "@/lib/styleCoach";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { computeStarterCounts } from "./pipeline";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/data/palettes",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/data/garmentCoaching",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/lib/styleCoach",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/lib/color",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./pipeline",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing Vite dynamic seeding imports
+        "const loadDyn = (mod: string) => import(`@/lib/seeding/${mod}`);",
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "components/Probe.tsx: must import from the seeding façade (@/lib/seeding) instead of dynamic internal module @/lib/seeding/",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/index.ts",
+        join(SEEDING_DIR, "index.ts"),
+        [
+          'export { allocateWardrobeColors } from "@/lib/styleCoach";',
+          'import { resolvePalette } from "@/data/palettes";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/index.ts: seeding façade index.ts must only export from internal seeding modules: @/lib/styleCoach",
+      "lib/seeding/index.ts: seeding façade index.ts must only export from internal seeding modules: @/data/palettes",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { PALETTES } from "@/data/palettes";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { recommendPalette } from "./paletteRecommender";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/data/palettes",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/lib/color",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./paletteRecommender",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";',
+          'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { recommendPalette } from "./paletteRecommender";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/lib/paletteTuning",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/lib/paletteCohesion",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/data/paletteRecommenderOptions",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./paletteRecommender",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./shoppability",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./shoppability",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./shoppability",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { computeStarterCounts } from "./pipeline";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+          'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
+          'import { recommendNextColorForGarment } from "@/lib/itemDefaults";',
+          'import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";',
+          'import { computeStarterCounts as fromFacade } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/data/starterCapsule",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./pipeline",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/data/paletteRecommenderOptions",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/seedDrift",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/paletteCohesion",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/itemDefaults",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: @/lib/wardrobeOrder",
+      "lib/seeding/styleCoach.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "@/data/starterCapsule";',
+          'import { computeStarterCounts } from "./pipeline";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: @/data/starterCapsule",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: ./pipeline",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { PALETTES } from "@/data/palettes";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";',
+          'import { areZonesCoWearable } from "./silhouetteCoaching";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { hexToOklch } from "@/lib/color";',
+          'import { saveAppState } from "@/lib/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/palettes",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/swatchCatalog",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/scheduleSizingTables",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./silhouetteCoaching",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/color",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "@/data/garmentShoppability";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { saveAppState } from "@/lib/storage";',
+          'import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/garmentShoppability",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/routineOptions",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/paletteTuning",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { PALETTES, resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/options.ts",
+        join(SEEDING_DIR, "options.ts"),
+        [
+          'import type { OptionCopy } from "@/data/routineOptions";',
+          'import { PALETTES } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: ./palettes",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: ./paletteRecommender",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/data/paletteRecommenderOptions",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/palettes.ts",
+        join(SEEDING_DIR, "palettes.ts"),
+        [
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG } from "@/data/swatchCatalog";',
+          'import { DEFAULT_PALETTE_HARMONY } from "@/lib/paletteTuning";',
+          'import type { PaletteId } from "@/types/wardrobe";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/data/routineOptions",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/lib/color",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: ./paletteRecommender",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: ./capsuleAssembly",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/types/storage",
+      "lib/seeding/palettes.ts: palettes must only import from its color-core allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/pipeline.ts",
+        join(SEEDING_DIR, "pipeline.ts"),
+        [
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import type { GarmentType } from "@/types/wardrobe";',
+          'import { PALETTES } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./palettes",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./paletteRecommender",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./shoppability",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./styleCoach",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: ./capsuleAssembly",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/data/palettes",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/lib/color",
+      "lib/seeding/pipeline.ts: pipeline must remain color-blind and only import from Stage 1/2 allowlist: @/lib/seedDrift",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/capsuleAssembly.ts",
+        join(SEEDING_DIR, "capsuleAssembly.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { computeStarterCounts } from "./pipeline";',
+          'import { computeScheduleDemand } from "./scheduleSizing";',
+          'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
+          'import { getSwatchFinishAffinities } from "./shoppability";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
+          'import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { STARTER_TEMPLATES_BY_TRACK } from "@/data/starterCapsule";',
+          'import type { WardrobeItem } from "@/types/wardrobe";',
+          'import { toOptionList } from "./options";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { planSeedDrift } from "@/lib/seedDrift";',
+          'import { findOffPaletteItems } from "@/lib/paletteCohesion";',
+          'import { recommendNextColorForGarment } from "@/lib/itemDefaults";',
+          'import { sortWardrobeItemsByCapsulePriority } from "@/lib/wardrobeOrder";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+          'import { ReferenceView } from "@/components/ReferenceView";',
+          'import { getStorageProvider } from "@/lib/storageProviders";',
+          'import { buildStarterCapsule as fromFacade } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./options",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./paletteRecommender",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/data/paletteRecommenderOptions",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/seedDrift",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/paletteCohesion",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/itemDefaults",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/wardrobeOrder",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
+      "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from storageProviders/: @/lib/storageProviders",
+      "lib/seeding/capsuleAssembly.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./palettes",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./palettes",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/shoppability.ts",
+        join(SEEDING_DIR, "shoppability.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/styleCoach.ts",
+        join(SEEDING_DIR, "styleCoach.ts"),
+        [
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/paletteRecommender.ts",
+        join(SEEDING_DIR, "paletteRecommender.ts"),
+        [
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG } from "@/data/swatchCatalog";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/data/palettes",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/data/swatchCatalog",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/lib/color",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/types/storage",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export outside Stage 0 allowlist: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/options.ts",
+        join(SEEDING_DIR, "options.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/types/storage",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/scheduleSizing.ts",
+        join(SEEDING_DIR, "scheduleSizing.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/types/storage",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/App",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/silhouetteCoaching.ts",
+        join(SEEDING_DIR, "silhouetteCoaching.ts"),
+        [
+          'import type { SyncMetadata } from "@/types/storage";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/types/storage",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/App",
+    ]);
+
+    const REGISTERED_SEEDING_MODULES = new Set([
+      "idAllocation",
+      "index",
+      "options",
+      "paletteRecommender",
+      "palettes",
+      "pipeline",
+      "scheduleSizing",
+      "silhouetteCoaching",
+      "shoppability",
+      "sockItems",
+      "styleCoach",
+      "capsuleAssembly",
+    ]);
+    for (const file of collectSourceFiles(SEEDING_DIR)) {
+      const subpath = normalizeTsSubpath(file, SEEDING_DIR);
+      expect(
+        REGISTERED_SEEDING_MODULES.has(subpath),
+        `unregistered seeding module without stage boundary rule: src/lib/seeding/${subpath}`,
+      ).toBe(true);
+    }
+
+    // idAllocation is a LEAF module (the whole point of extracting it was a
+    // downward-only graph): it may import only types. Any runtime import
+    // from idAllocation (e.g. back into capsuleAssembly) would recreate the
+    // cycle the extraction removed.
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/idAllocation.ts",
+        join(SEEDING_DIR, "idAllocation.ts"),
+        [
+          'import type { PaletteId } from "@/types/wardrobe";',
+          'import { buildSeededCloset } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/idAllocation.ts: Stage 1 idAllocation must import only types from @/types/wardrobe: ./capsuleAssembly",
+    ]);
+
+    const indexSource = readFileSync(join(SEEDING_DIR, "index.ts"), "utf8");
+    const indexAst = parseSync("index.ts", indexSource);
+    expect(indexAst.errors).toEqual([]);
+    for (const stmt of indexAst.program.body) {
+      const isPureReExport =
+        (stmt.type === "ExportNamedDeclaration" ||
+          stmt.type === "ExportAllDeclaration") &&
+        stmt.source !== null;
+      expect(
+        isPureReExport,
+        "src/lib/seeding/index.ts must remain a pure re-export façade",
+      ).toBe(true);
+    }
+
+    expect(
+      collectSeedingBoundaryViolations(
+        "components/Probe.tsx",
+        join(SRC_DIR, "components", "Probe.tsx"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/palettes.ts",
+        join(SEEDING_DIR, "palettes.ts"),
+        'import { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/palettes.ts: seeding modules must not import or re-export external packages: react",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/index.ts",
+        join(SEEDING_DIR, "index.ts"),
+        'export { createElement } from "react";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/index.ts: seeding façade index.ts must only export from internal seeding modules: react",
+    ]);
+
+    const TESTS_DIR = join(ROOT_DIR, "tests");
+    const discoveredMts = collectSourceFiles(TESTS_DIR, {
+      readdirSync: () => ["seeding.test.mts", "notes.md"],
+      statSync: () => ({ isDirectory: () => false }),
+    });
+    expect(discoveredMts).toEqual([join(TESTS_DIR, "seeding.test.mts")]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "tests/seeding.test.mts",
+        discoveredMts[0] ?? join(TESTS_DIR, "seeding.test.mts"),
+        'import { resolvePalette } from "../src/lib/seeding/palettes";',
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "tests/seeding.test.mts: must import from the seeding façade (@/lib/seeding) instead of internal module ../src/lib/seeding/palettes",
+    ]);
+    const violations: string[] = [];
+    for (const file of [
+      ...collectSourceFiles(SRC_DIR),
+      ...collectSourceFiles(TESTS_DIR),
+    ]) {
+      const relFile = getRelativePathWithin(file, ROOT_DIR) ?? file;
+      violations.push(
+        ...collectSeedingBoundaryViolations(
+          relFile,
+          file,
+          readFileSync(file, "utf8"),
+          SEEDING_DIR,
+          DATA_DIR,
+        ),
+      );
+    }
+
+    expect(violations, "seeding boundary invariant violations").toEqual([]);
+  });
+});
+
+describe("dangling test-path reference guard (#107 reflect)", () => {
+  // Non-wildcard tests-prefixed .test.ts(x) path literals. The backslash in
+  // this scanner's own regex keeps the file immune to self-scanning.
+  const danglingTestPathPattern = /tests\/[A-Za-z0-9._-]+\.test\.tsx?/g;
+
+  it("never cites a tracked non-wildcard tests/*.test.ts path literal that is absent on disk (#107 reflect)", () => {
+    // Positive control, split across fragments so this file's own source
+    // cannot match the scanner: an absent literal must be detected, keeping
+    // the sweep from going vacuously green on a pattern edit.
+    const controlLiteral = ["tests/", "ghost", ".test", ".ts"].join("");
+    expect(
+      [...controlLiteral.matchAll(danglingTestPathPattern)].map(
+        (match) => match[0],
+      ),
+    ).toEqual([controlLiteral]);
+
+    function collectTextSurfaces(dir: string): string[] {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir)) {
+        const fullPath = join(dir, entry);
+        if (statSync(fullPath).isDirectory()) {
+          files.push(...collectTextSurfaces(fullPath));
+        } else if (/\.(?:[cm]?[jt]sx?|md)$/.test(entry)) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    }
+
+    const surfaces = [
+      ...collectTextSurfaces(SRC_DIR),
+      ...collectTextSurfaces(join(ROOT_DIR, "tests")),
+      ...collectTextSurfaces(join(ROOT_DIR, "scripts")),
+      ...collectTextSurfaces(join(ROOT_DIR, "docs")),
+      join(ROOT_DIR, "README.md"),
+      join(ROOT_DIR, "AGENTS.md"),
+      join(ROOT_DIR, ".workflow", "brain.md"),
+    ];
+
+    const violations: string[] = [];
+    for (const file of surfaces) {
+      const content = readFileSync(file, "utf8");
+      for (const match of content.matchAll(danglingTestPathPattern)) {
+        if (!existsSync(join(ROOT_DIR, match[0]))) {
+          const rel = file.startsWith(ROOT_DIR)
+            ? file.slice(ROOT_DIR.length + 1)
+            : file;
+          violations.push(`${rel}: dangling test-path literal ${match[0]}`);
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});

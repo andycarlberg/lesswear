@@ -12,3 +12,7 @@ declare module "node:path" {
   export function join(...paths: string[]): string;
   export function resolve(...paths: string[]): string;
 }
+
+declare const process: {
+  env: Record<string, string | undefined>;
+};

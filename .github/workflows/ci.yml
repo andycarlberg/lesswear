@@ -13,8 +13,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  ci:
-    name: ci
+  lint-typecheck:
+    name: lint-typecheck
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -34,14 +34,68 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Lint
-        run: pnpm lint
+      - name: Lint and typecheck
+        run: pnpm lint && pnpm typecheck
+
+  test:
+    name: test (shard ${{ matrix.shard }}/3)
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.15.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # No dist/ in these jobs: the built-dist suites self-skip and run in
+      # build-and-a11y after pnpm build (base mode) and pnpm build:site
+      # (site mode) instead.
+      - name: Run unit, a11y, and persistence tests (shard ${{ matrix.shard }})
+        run: pnpm exec vitest run --shard=${{ matrix.shard }}/3
+
+  build-and-a11y:
+    name: build-and-a11y
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.33.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26.15.0"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
 
       - name: Typecheck and build production bundle
         run: pnpm build
 
-      - name: Run unit, a11y, and built dist tests
-        run: pnpm test
+      - name: Run built-dist invariants (base mode)
+        run: pnpm exec vitest run tests/invariants.dist.test.ts
+        env:
+          LESSWEAR_EXPECTED_BUILD_MODE: default
 
       - name: Read Playwright version
         id: playwright-version
@@ -63,3 +117,24 @@ jobs:
 
       - name: Run browser accessibility audit
         run: pnpm a11y:browser
+
+      # Site-mode smoke: build:site no longer chains pnpm test, so the dist
+      # suite re-runs here to verify .build-mode, privacy.html shipping, and
+      # the SW navigation allowlist for the deployable artifact.
+      - name: Build site-mode bundle
+        run: pnpm build:site
+
+      - name: Verify site-mode dist output
+        run: pnpm exec vitest run tests/invariants.dist.test.ts
+        env:
+          LESSWEAR_EXPECTED_BUILD_MODE: site
+
+  ci:
+    name: ci
+    needs: [lint-typecheck, test, build-and-a11y]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: All CI jobs must pass
+        if: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: exit 1

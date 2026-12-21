@@ -34,7 +34,7 @@ Every stage in the seeding pipeline is pure and deterministic with no instance l
 
 For reference data, Lesswear's tables are relational (`PaletteDefinition` → `SwatchId`, templates → `GarmentType` & `Season`, material affinities → `MaterialFinish`). Data-only TypeScript preserves compile-time foreign-key checking via `tsc` (`strict`, `exactOptionalPropertyTypes`, `noUncheckedIndexedAccess`), keeps inline domain rationale comments (such as ACI/Whirlpool wash-rate citations and shoppability rulings), and requires zero additional build plugins or duplicate schema layers. If user-editable runtime config is added later, it belongs at a runtime validation boundary (like `validateAppState` in `src/lib/storage.ts`) that layers overrides on top of these serializable built-in defaults.
 
-This decision establishes three architectural invariants, enforced progressively via a ratcheting test in `tests/invariants.test.ts`:
+This decision establishes three architectural invariants, enforced progressively via a ratcheting test in `tests/invariants.repo.test.ts`:
 
 1. **One-way dependency direction (`src/types/` ← `src/data/` ← seeding/logic ← UI):**
    - Purified `src/data/` modules may import types (from `src/types/` or sibling `src/data/` modules) and pure `const` reference data from sibling purified `src/data/` modules, and must never import from legacy impure `src/data/` modules, `src/lib/`, `src/hooks/`, or `src/components/`.
@@ -47,7 +47,7 @@ This decision establishes three architectural invariants, enforced progressively
 
 - Good, because `tsc` catches broken `GarmentType`, `SwatchId`, `Season`, and `MaterialFinish` references immediately at edit/typecheck time without maintaining parallel JSON Schemas.
 - Good, because inline comments explaining textile-care sources and styling audit rulings stay co-located with the data values they justify.
-- Good, because the ratcheting invariant in `tests/invariants.test.ts` lets us migrate one stage at a time while preventing regressions in already-cleaned modules.
+- Good, because the ratcheting invariant in `tests/invariants.repo.test.ts` lets us migrate one stage at a time while preventing regressions in already-cleaned modules.
 - Good, because keeping `src/data/` plain and serializable leaves the door open to exporting or overriding defaults with user-supplied JSON later.
 - Bad (accepted trade-off), because TypeScript files are less approachable for non-developer contributors than YAML; if non-technical editing ever becomes a requirement, migrating already-pure data modules to YAML + schema validation will be mechanical.
 - Bad (accepted trade-off), because some tuning constants tightly coupled to scoring formulas (such as `paletteRecommender` feature weights) remain in process code rather than `src/data/` to avoid making formulas harder to read.
