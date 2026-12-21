@@ -36,6 +36,7 @@ import {
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
+import { SOCK_QUANTITY_KEYS } from "../src/lib/sockContract";
 import {
   createDefaultState,
   loadAppState,
@@ -148,6 +149,19 @@ describe("sock quantity validator contract (#109)", () => {
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
+  it("freezes SOCK_QUANTITY_KEYS membership so new sock-scoped keys must be triaged into the matrices below (#136)", () => {
+    // Issue #136: notesEdited joined as the fourth sock-scoped key without
+    // the frozen matrices following, so a wave-1 spec pinned its stamp on a
+    // non-sock fixture. Changing the set means extending every sweep here
+    // that enumerates the keys.
+    expect(SOCK_QUANTITY_KEYS).toEqual([
+      "ownedCount",
+      "targetCount",
+      "targetEdited",
+      "notesEdited",
+    ]);
+  });
+
   it("rejects quantity fields on non-sock items", () => {
     const regular: WardrobeItem = {
       id: "chinos-contract",
@@ -165,6 +179,7 @@ describe("sock quantity validator contract (#109)", () => {
       { ownedCount: 2 },
       { targetCount: 5 },
       { targetEdited: true },
+      { notesEdited: true },
     ] as const) {
       const baseState = createDefaultState("mid-cool");
       const result = validateAppState({
@@ -483,6 +498,129 @@ describe("sock quantity validator contract (#109)", () => {
         result.current.state.items.find((item) => item.id === sockId)
           ?.notesEdited,
       ).toBe(true);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
+  it("a genuine notes change on a non-sock item persists the notes but never a sock-scoped key (#136)", () => {
+    // Issue #136: notesEdited stamps on every genuine notes change but is
+    // sock-scoped — the normalizer strips it from non-sock items, so a
+    // wave-1 pin on a clothing fixture was unsatisfiable.
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+        );
+      });
+      act(() => {
+        result.current.addItem({
+          title: "Navy Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+        });
+      });
+      const chinosId = result.current.state.items[0]?.id ?? "";
+      act(() => {
+        result.current.updateItem(chinosId, { notes: "Hemmed for 30in" });
+      });
+      const updated = result.current.state.items.find(
+        (item) => item.id === chinosId,
+      );
+      expect(updated).toMatchObject({
+        garmentType: "chinos",
+        notes: "Hemmed for 30in",
+      });
+      const leakedKeys: string[] = [];
+      for (const key of SOCK_QUANTITY_KEYS) {
+        if (Object.hasOwn(updated ?? {}, key)) {
+          leakedKeys.push(key);
+        }
+      }
+      expect(
+        leakedKeys,
+        `sock keys persisted on a non-sock item: ${leakedKeys.join(", ")}`,
+      ).toEqual([]);
+      expect(validateAppState(result.current.state).ok).toBe(true);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
+  it("converting a sock that carries notesEdited strips the provenance key with the counts (#136)", () => {
+    // Issue #136: notesEdited is the fourth SOCK_QUANTITY_KEYS member the
+    // conversion strip above never swept — user notes survive a sock to
+    // non-sock conversion, the provenance key does not.
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "mid-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+        );
+      });
+      act(() => {
+        result.current.addItem({
+          title: "Charcoal Crew Socks",
+          category: "Accessories",
+          garmentType: "crew-socks",
+          colorName: "Charcoal",
+          colorHex: "#363B40",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+          ownedCount: 0,
+          targetCount: 3,
+        });
+      });
+      const sockId = result.current.state.items[0]?.id ?? "";
+      act(() => {
+        result.current.updateItem(sockId, { notes: "Merino only, size L" });
+      });
+      // Premise pin: the stamp must exist before the strip proves anything.
+      expect(
+        result.current.state.items.find((item) => item.id === sockId)
+          ?.notesEdited,
+      ).toBe(true);
+      act(() => {
+        result.current.updateItem(sockId, {
+          garmentType: "jeans",
+          category: "Bottoms",
+          title: "Charcoal Jeans",
+          status: "Need",
+        });
+      });
+      const converted = result.current.state.items.find(
+        (item) => item.id === sockId,
+      );
+      expect(converted).toMatchObject({
+        garmentType: "jeans",
+        notes: "Merino only, size L",
+      });
+      const leakedKeys: string[] = [];
+      for (const key of SOCK_QUANTITY_KEYS) {
+        if (Object.hasOwn(converted ?? {}, key)) {
+          leakedKeys.push(key);
+        }
+      }
+      expect(
+        leakedKeys,
+        `sock keys survived a sock to non-sock conversion: ${leakedKeys.join(", ")}`,
+      ).toEqual([]);
+      expect(validateAppState(result.current.state).ok).toBe(true);
     } finally {
       unmount();
       window.localStorage.clear();
@@ -1147,7 +1285,7 @@ describe("sock quantity validator contract (#109)", () => {
         }
       }
 
-      // A non-sock create carrying quantity keys strips all three at the
+      // A non-sock create carrying quantity keys strips all four at the
       // mutation boundary (key absence, not undefined).
       act(() => {
         result.current.addItem({
@@ -1162,6 +1300,7 @@ describe("sock quantity validator contract (#109)", () => {
           ownedCount: 2,
           targetCount: 9,
           targetEdited: true,
+          notesEdited: true,
         });
       });
       expectValidatorClean("create: non-sock with quantity keys");
@@ -1171,7 +1310,12 @@ describe("sock quantity validator contract (#109)", () => {
       if (chinos === undefined) {
         throw new Error("missing chinos after add");
       }
-      for (const key of ["ownedCount", "targetCount", "targetEdited"]) {
+      for (const key of [
+        "ownedCount",
+        "targetCount",
+        "targetEdited",
+        "notesEdited",
+      ]) {
         if (key in chinos) {
           violations.push(`create: non-sock kept the ${key} key`);
         }
