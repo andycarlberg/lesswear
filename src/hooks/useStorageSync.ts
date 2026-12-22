@@ -138,6 +138,7 @@ export function useStorageSync(
       .then((result) => {
         if (result.ok && sessionEpochRef.current === epoch) {
           setConnection("connected");
+          setError((previous) => (previous?.kind === "auth" ? null : previous));
         }
       })
       .catch(() => {

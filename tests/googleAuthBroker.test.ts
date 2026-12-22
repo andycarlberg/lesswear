@@ -478,15 +478,18 @@ describe("googleAuthBroker", () => {
       });
     });
 
-    it("rejects with 403 when Google returns a scope string missing GOOGLE_DRIVE_SCOPE", async () => {
-      const { deps } = makeFetch(() =>
-        makeJsonResponse({
-          access_token: "ya29.wrong-scope",
-          expires_in: 3600,
-          refresh_token: "1//should-not-cookie",
-          scope: "https://www.googleapis.com/auth/userinfo.email",
-        }),
-      );
+    it("rejects with 403 and revokes the issued token when Google returns a scope string missing GOOGLE_DRIVE_SCOPE", async () => {
+      const { calls, deps } = makeFetch((call) => {
+        if (call.url === GOOGLE_TOKEN_ENDPOINT) {
+          return makeJsonResponse({
+            access_token: "ya29.wrong-scope",
+            expires_in: 3600,
+            refresh_token: "1//should-not-cookie",
+            scope: "https://www.googleapis.com/auth/userinfo.email",
+          });
+        }
+        return new Response(null, { status: 200 });
+      });
 
       const response = await handleGoogleAuthRequest(
         makeRequest("/api/auth/google/exchange", {
@@ -498,9 +501,43 @@ describe("googleAuthBroker", () => {
 
       expect(response.status).toBe(403);
       expect(response.headers.get("set-cookie")).toBeNull();
+      expect(calls).toHaveLength(2);
+      expect(calls[1]?.url).toBe(GOOGLE_REVOKE_ENDPOINT);
+      expect(new URLSearchParams(calls[1]?.bodyText ?? "").get("token")).toBe(
+        "1//should-not-cookie",
+      );
       const rawBody = await response.text();
       expect(rawBody).not.toContain("ya29.wrong-scope");
       expect(rawBody).not.toContain("1//should-not-cookie");
+    });
+
+    it("falls back to revoking access_token on scope mismatch when refresh_token is omitted and still returns 403 if revoke fails", async () => {
+      const { calls, deps } = makeFetch((call) => {
+        if (call.url === GOOGLE_TOKEN_ENDPOINT) {
+          return makeJsonResponse({
+            access_token: "ya29.only-access-wrong-scope",
+            expires_in: 3600,
+            scope: "https://www.googleapis.com/auth/userinfo.email",
+          });
+        }
+        return Promise.reject(new Error("revoke network error"));
+      });
+
+      const response = await handleGoogleAuthRequest(
+        makeRequest("/api/auth/google/exchange", {
+          body: JSON.stringify({ code: "auth-code-123" }),
+        }),
+        DEFAULT_ENV,
+        deps,
+      );
+
+      expect(response.status).toBe(403);
+      expect(response.headers.get("set-cookie")).toBeNull();
+      expect(calls).toHaveLength(2);
+      expect(calls[1]?.url).toBe(GOOGLE_REVOKE_ENDPOINT);
+      expect(new URLSearchParams(calls[1]?.bodyText ?? "").get("token")).toBe(
+        "ya29.only-access-wrong-scope",
+      );
     });
 
     it("clears any prior refresh cookie when Google omits refresh_token on exchange", async () => {

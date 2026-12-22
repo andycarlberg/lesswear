@@ -518,6 +518,13 @@ async function handleExchange(
 
   const grantedScopes = result.data.scope.split(/\s+/).filter(Boolean);
   if (!grantedScopes.includes(GOOGLE_DRIVE_SCOPE)) {
+    // Google keeps partial-consent grants live after exchange; revoke the
+    // issued token before rejecting so no orphaned grant lingers upstream.
+    await revokeUpstreamToken(
+      result.data.refreshToken ?? result.data.accessToken,
+      fetchFn,
+      request.signal,
+    );
     return createJsonResponse(
       { error: "Required Google Drive scope was not granted." },
       403,
@@ -605,6 +612,29 @@ async function handleRefresh(
   });
 }
 
+async function revokeUpstreamToken(
+  token: string,
+  fetchFn: typeof fetch,
+  callerSignal?: AbortSignal,
+): Promise<void> {
+  try {
+    await runWithUpstreamTimeout(
+      (signal) =>
+        fetchFn(GOOGLE_REVOKE_ENDPOINT, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/x-www-form-urlencoded",
+          },
+          body: new URLSearchParams({ token }).toString(),
+          signal,
+        }),
+      callerSignal !== undefined ? { callerSignal } : {},
+    );
+  } catch {
+    // Best-effort upstream revocation: callers still clear/return as expected.
+  }
+}
+
 async function handleRevoke(
   request: Request,
   env: GoogleAuthBrokerEnv,
@@ -625,22 +655,11 @@ async function handleRevoke(
   }
 
   if (refreshCookie !== null) {
-    try {
-      await runWithUpstreamTimeout((signal) =>
-        fetchFn(GOOGLE_REVOKE_ENDPOINT, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/x-www-form-urlencoded",
-          },
-          body: new URLSearchParams({
-            token: refreshCookie.refreshToken,
-          }).toString(),
-          signal,
-        }),
-      );
-    } catch {
-      // Best-effort upstream revocation: always clear the browser cookie below.
-    }
+    await revokeUpstreamToken(
+      refreshCookie.refreshToken,
+      fetchFn,
+      request.signal,
+    );
   }
 
   return createJsonResponse({ revoked: true }, 200, {

@@ -779,4 +779,63 @@ describe("useStorageSync + StorageSyncSection", () => {
       expect(handles.getSync()?.connection).toBe("connected"),
     );
   });
+
+  it("clears obsolete auth errors on successful silent restore while preserving non-auth errors", async () => {
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    const restoreSession = vi
+      .fn<() => Promise<StorageResult<null>>>()
+      .mockResolvedValueOnce({
+        ok: false,
+        error: { kind: "auth", message: "Refresh expired." },
+      })
+      .mockResolvedValueOnce({ ok: true, value: null });
+    const connect = vi.fn(async () => ({
+      ok: false as const,
+      error: { kind: "auth" as const, message: "Sign-in cancelled." },
+    }));
+    const provider: StorageProvider = {
+      ...createFakeProvider({ restoreSession }),
+      connect,
+    };
+    const handles = renderHarness({ provider, importOutcome: "ok" });
+
+    await waitFor(() => expect(restoreSession).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      await handles.getSync()?.connect();
+    });
+    expect(handles.getSync()?.error?.kind).toBe("auth");
+
+    // Transition offline -> online so silent restore retries and succeeds.
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+    act(() => {
+      window.dispatchEvent(new Event("offline"));
+    });
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    await waitFor(() =>
+      expect(handles.getSync()?.connection).toBe("connected"),
+    );
+    expect(handles.getSync()?.error).toBeNull();
+  });
 });
