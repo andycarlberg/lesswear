@@ -587,7 +587,7 @@ describe("public positioning and deployment invariants", () => {
     expect(supportLink.classList.contains("min-h-11")).toBe(true);
   });
 
-  it("persists OnboardingView draft to sessionStorage across remounts and clears it on completion or hard reset", () => {
+  it("persists OnboardingView draft to sessionStorage across remounts and clears it on completion", () => {
     const scrollToSpy = vi
       .spyOn(window, "scrollTo")
       .mockImplementation(() => {});
@@ -637,14 +637,6 @@ describe("public positioning and deployment invariants", () => {
       // 7th positional arg is wardrobeTrack (palette, routine, appetite,
       // guide answers, vibrancy, harmony, track).
       expect(onLoadStarterCapsule.mock.calls[0]?.[6]).toBe("womenswear");
-
-      saveAppState(createDefaultState("mid-cool"));
-      window.sessionStorage.setItem(
-        ONBOARDING_DRAFT_KEY,
-        JSON.stringify(saved),
-      );
-      clearSavedAppState();
-      expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
 
       // Cross-tab reset: a draft saved in another tab before reset must be
       // rejected even if that tab's sessionStorage was never directly cleared,

@@ -13,6 +13,10 @@ import {
   migrateV8ToV9,
   runMigrationPipeline,
 } from "@/lib/migrations";
+import {
+  ONBOARDING_DRAFT_KEY,
+  ONBOARDING_DRAFT_RESET_KEY,
+} from "@/lib/onboardingDraft";
 import { buildSeededCloset, planRoutineSync } from "@/lib/seeding";
 import {
   clearSavedAppState,
@@ -1590,6 +1594,13 @@ describe("useWardrobeStore", () => {
       LEGACY_STORAGE_KEY,
       exportStateJson(makeSampleState()),
     );
+    window.sessionStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ step: "routine" }),
+    );
+    const draftEpochBefore = window.localStorage.getItem(
+      ONBOARDING_DRAFT_RESET_KEY,
+    );
 
     const { result } = renderHook(() => useWardrobeStore());
     expect(result.current.state.seeded).toBe(true);
@@ -1604,6 +1615,10 @@ describe("useWardrobeStore", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
     expect(window.localStorage.getItem(RESET_GENERATION_KEY)).not.toBeNull();
+    expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ONBOARDING_DRAFT_RESET_KEY)).not.toBe(
+      draftEpochBefore,
+    );
 
     const expectedDefault = createDefaultState();
     expect(result.current.state).toEqual(expectedDefault);
@@ -1663,6 +1678,13 @@ describe("useWardrobeStore", () => {
   it("resetAllData fails fast with storageError and preserves state and persistenceBlocked when localStorage.removeItem throws", () => {
     const initialState = makeSampleState();
     window.localStorage.setItem(STORAGE_KEY, exportStateJson(initialState));
+    window.sessionStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ step: "routine" }),
+    );
+    const draftEpochBefore = window.localStorage.getItem(
+      ONBOARDING_DRAFT_RESET_KEY,
+    );
 
     const cleanHook = renderHook(() => useWardrobeStore());
     const removeSpy = vi
@@ -1685,6 +1707,11 @@ describe("useWardrobeStore", () => {
     expect(cleanHook.result.current.storageError).toContain("SecurityError");
     expect(cleanHook.result.current.state).toEqual(initialState);
     expect(cleanHook.result.current.persistenceBlocked).toBe(false);
+    // A failed reset must leave the pre-reset draft exactly as it was.
+    expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).not.toBeNull();
+    expect(window.localStorage.getItem(ONBOARDING_DRAFT_RESET_KEY)).toBe(
+      draftEpochBefore,
+    );
 
     removeSpy.mockRestore();
 
@@ -2099,6 +2126,13 @@ describe("storage fixtures", () => {
     expect(result.current.persistenceBlocked).toBe(true);
     expect(result.current.storageError).toContain("corrupted");
     expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBe(corruptLegacy);
+    window.sessionStorage.setItem(
+      ONBOARDING_DRAFT_KEY,
+      JSON.stringify({ step: "routine" }),
+    );
+    const draftEpochBefore = window.localStorage.getItem(
+      ONBOARDING_DRAFT_RESET_KEY,
+    );
 
     act(() => {
       result.current.discardPreservedStorage();
@@ -2106,6 +2140,10 @@ describe("storage fixtures", () => {
     expect(result.current.persistenceBlocked).toBe(false);
     expect(result.current.storageError).toBeNull();
     expect(window.localStorage.getItem(LEGACY_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(ONBOARDING_DRAFT_KEY)).toBeNull();
+    expect(window.localStorage.getItem(ONBOARDING_DRAFT_RESET_KEY)).not.toBe(
+      draftEpochBefore,
+    );
   });
 
   it("migrates and loads v1-legacy-monochrome.json to crisp-cool with minimal colorAppetite", () => {

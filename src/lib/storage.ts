@@ -4,10 +4,6 @@ import {
   migrateAppState,
 } from "@/lib/migrations";
 import {
-  clearOnboardingDraft,
-  markOnboardingDraftReset,
-} from "@/lib/onboardingDraft";
-import {
   isSockGarmentType,
   SOCK_OWNED_COUNT_MAX,
   SOCK_OWNED_COUNT_MIN,
@@ -776,8 +772,6 @@ export function clearSavedAppState(): SaveResult {
     // active saved copy intact.
     storage.removeItem(LEGACY_STORAGE_KEY);
     storage.removeItem(STORAGE_KEY);
-    clearOnboardingDraft();
-    markOnboardingDraftReset();
     return { ok: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
