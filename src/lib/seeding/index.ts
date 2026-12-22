@@ -33,6 +33,15 @@ export {
 } from "./palettes";
 export { computeStarterCounts } from "./pipeline";
 export {
+  type CoachSlotRequest,
+  createVividTracker,
+  isStatementAllowed,
+  type PlacedRackEntry,
+  type RackLedger,
+  resolveStatementCanonicalName,
+  type VividTracker,
+} from "./rackLedger";
+export {
   computeScheduleDemand,
   type FunctionalPoolId,
   type FunctionalScheduleDemand,
@@ -68,20 +77,13 @@ export {
 export {
   type AllocateWardrobeColorsParams,
   allocateWardrobeColors,
-  type CoachSlotRequest,
-  createVividTracker,
   explainSwatchScore,
   type GetCoachGarmentRotationParams,
   getCoachGarmentRotation,
-  isStatementAllowed,
-  type PlacedRackEntry,
   type PlanCoachNeedColorAssignment,
   type PlanCoachNeedColorsOptions,
   planCoachNeedColors,
-  type RackLedger,
-  resolveStatementCanonicalName,
   type ScoreSlotOptions,
   type SwatchScoreContribution,
   scoreSwatchForSlot,
-  type VividTracker,
 } from "./styleCoach";

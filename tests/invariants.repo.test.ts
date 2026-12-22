@@ -1666,6 +1666,26 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ]);
     expect(
       collectSeedingBoundaryViolations(
+        "lib/seeding/rackLedger.ts",
+        join(SEEDING_DIR, "rackLedger.ts"),
+        [
+          'import { oklabDistance } from "@/lib/color";',
+          'import { resolvePalette } from "./palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { recommendPalette } from "./paletteRecommender";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
         "lib/seeding/paletteRecommender.ts",
         join(SEEDING_DIR, "paletteRecommender.ts"),
         [
@@ -1738,6 +1758,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "paletteRecommender",
       "palettes",
       "pipeline",
+      "rackLedger",
       "scheduleSizing",
       "silhouetteCoaching",
       "shoppability",
@@ -2466,5 +2487,64 @@ describe("onboarding draft decoupling (#144)", () => {
       hookSource,
       "issue #144: destructive resets must invalidate the onboarding draft at the store seam",
     ).toContain("markOnboardingDraftReset()");
+  });
+});
+
+describe("rack ledger seam single-homing (#145)", () => {
+  it("keeps rackLedger a leaf — it must not import or re-export styleCoach (#145)", () => {
+    const rackLedgerSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "rackLedger.ts"),
+      "utf8",
+    );
+    expect(
+      rackLedgerSource,
+      "issue #145: rackLedger is a leaf module — it must not import or re-export styleCoach",
+    ).not.toMatch(/from "\.\/styleCoach"/);
+  });
+
+  it("keeps the RackLedger + vivid subsystem single-homed in rackLedger.ts (#145)", () => {
+    // A restored private copy in styleCoach compiles fine and would drift:
+    // the moved definitions are rejected at the extraction seam, not by tsc.
+    // Issue #145 reflect: the list is exhaustive over rackLedger's moved
+    // declarations — extend it whenever a member relocates into the seam.
+    const styleCoachSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "styleCoach.ts"),
+      "utf8",
+    );
+    expect(
+      styleCoachSource,
+      "issue #145: the RackLedger + vivid subsystem is single-homed in rackLedger.ts — a restored private copy in styleCoach compiles fine and would drift",
+    ).not.toMatch(
+      /interface RackLedger\b|interface PlacedRackEntry\b|interface VividTracker\b|interface CoachSlotRequest\b|function createRackLedger\b|function createVividTracker\b|function isStatementAllowed\b|function resolveStatementCanonicalName\b|function recordSwatchInVividTracker\b|function isClothingCategory\b|function seasonsOverlap\b|function getTanBeltBoost\b|function isSamePlacedColor\b|function computeCoWearContrastScore\b|function computeSandwichScore\b|function getSharedTierWeight\b|function shareCommonDressTier\b|function isCanonicalNavyTriadPair\b|function isChinosLoafersLeadPair\b|const VIVID_CATALOG_NAMES\b|const VIVID_CATALOG_HEX_TO_NAME\b/,
+    );
+  });
+
+  it("keeps the seeding façade re-sourcing the moved rackLedger symbols (#145)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    // `[^}]*` anchors the match to one export block, so a symbol dropped from
+    // the ./rackLedger block cannot pass by lingering in another block.
+    const rackLedgerFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/rackLedger"/)?.[0] ?? "";
+    expect(
+      rackLedgerFacadeExport,
+      "issue #145: the façade must re-source the moved symbols via a ./rackLedger export block",
+    ).not.toBe("");
+    for (const symbol of [
+      "CoachSlotRequest",
+      "createVividTracker",
+      "isStatementAllowed",
+      "PlacedRackEntry",
+      "RackLedger",
+      "resolveStatementCanonicalName",
+      "VividTracker",
+    ]) {
+      expect(
+        rackLedgerFacadeExport,
+        `issue #145: the façade must re-source ${symbol} from ./rackLedger`,
+      ).toContain(symbol);
+    }
   });
 });

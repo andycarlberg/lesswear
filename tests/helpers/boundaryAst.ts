@@ -1060,20 +1060,30 @@ export function collectSeedingBoundaryViolations(
       }
     }
 
-    if (sourceSubpath === "shoppability" || sourceSubpath === "styleCoach") {
+    if (
+      sourceSubpath === "shoppability" ||
+      sourceSubpath === "styleCoach" ||
+      sourceSubpath === "rackLedger"
+    ) {
       const allowedDataSubpath =
         sourceSubpath === "shoppability"
           ? dataSubpath === "garmentCoaching" ||
             dataSubpath === "garmentMaterials" ||
             dataSubpath === "garmentShoppability"
-          : dataSubpath === "garmentCoaching" ||
-            dataSubpath === "garmentMaterials" ||
-            dataSubpath === "palettes" ||
-            dataSubpath === "scheduleSizingTables" ||
-            dataSubpath === "silhouetteCoachingTables" ||
-            dataSubpath === "swatchCatalog";
+          : sourceSubpath === "styleCoach"
+            ? dataSubpath === "garmentCoaching" ||
+              dataSubpath === "garmentMaterials" ||
+              dataSubpath === "palettes" ||
+              dataSubpath === "scheduleSizingTables" ||
+              dataSubpath === "silhouetteCoachingTables" ||
+              dataSubpath === "swatchCatalog"
+            : dataSubpath === "garmentCoaching" ||
+              dataSubpath === "garmentMaterials" ||
+              dataSubpath === "scheduleSizingTables" ||
+              dataSubpath === "silhouetteCoachingTables" ||
+              dataSubpath === "swatchCatalog";
       const allowedLibSubpath =
-        sourceSubpath === "styleCoach" &&
+        (sourceSubpath === "styleCoach" || sourceSubpath === "rackLedger") &&
         (libSubpath === "color" || libSubpath === "garmentPurpose");
       const allowedSeedingSubpath =
         seedingSubpath === "" ||
@@ -1081,7 +1091,10 @@ export function collectSeedingBoundaryViolations(
         seedingSubpath === "shoppability" ||
         (sourceSubpath === "styleCoach" &&
           (seedingSubpath === "silhouetteCoaching" ||
-            seedingSubpath === "styleCoach"));
+            seedingSubpath === "styleCoach" ||
+            seedingSubpath === "rackLedger")) ||
+        (sourceSubpath === "rackLedger" &&
+          seedingSubpath === "silhouetteCoaching");
 
       if (
         dataSubpath === "starterCapsule" ||
@@ -1106,6 +1119,13 @@ export function collectSeedingBoundaryViolations(
           `${relFile}: Stage 3 shoppability must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
+        sourceSubpath === "rackLedger" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 rackLedger must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
         (inData && !allowedDataSubpath) ||
         (inLib && !inSeeding && !allowedLibSubpath) ||
         (inSeeding && !allowedSeedingSubpath) ||
@@ -1127,6 +1147,8 @@ export function collectSeedingBoundaryViolations(
         seedingSubpath === "idAllocation" ||
         seedingSubpath === "palettes" ||
         seedingSubpath === "pipeline" ||
+        // Issue #145: the CoachSlotRequest slot type is single-homed in the RackLedger seam.
+        seedingSubpath === "rackLedger" ||
         seedingSubpath === "scheduleSizing" ||
         seedingSubpath === "silhouetteCoaching" ||
         seedingSubpath === "shoppability" ||

@@ -30,6 +30,7 @@ import {
 import { allocateUniqueId } from "./idAllocation";
 import { resolvePalette } from "./palettes";
 import { computeStarterCounts } from "./pipeline";
+import type { CoachSlotRequest } from "./rackLedger";
 import {
   computeScheduleDemand,
   type FunctionalPoolId,
@@ -45,7 +46,6 @@ import { isSockGarmentType, mintSockItem, planSockGroups } from "./sockItems";
 import { planSockReconciliation, type SockTargetUpdate } from "./sockSync";
 import {
   allocateWardrobeColors,
-  type CoachSlotRequest,
   getCoachGarmentRotation,
   planCoachNeedColors,
 } from "./styleCoach";
