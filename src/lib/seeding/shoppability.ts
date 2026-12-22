@@ -104,8 +104,6 @@ function hasTrait(
       return swatch.isStatement === true;
     case "accent":
       return role === "accent";
-    case "nonAccent":
-      return role !== "accent";
     case "pastel":
       return PASTEL_SWATCH_NAMES.has(name);
     case "casualEarth":
