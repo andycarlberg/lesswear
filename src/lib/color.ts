@@ -14,6 +14,11 @@ export function isValidHex(hex: string): boolean {
   return HEX_COLOR_PATTERN.test(hex);
 }
 
+/** Normalize a `#RRGGBB` string into the canonical key for exact hex comparisons: trims surrounding whitespace and uppercases. Performs no validation — validity is the caller's concern (`isValidHex`). */
+export function normalizeHex(hex: string): string {
+  return hex.trim().toUpperCase();
+}
+
 function linearizeChannel(channel255: number): number {
   const normalized = channel255 / 255;
   return normalized <= 0.04045

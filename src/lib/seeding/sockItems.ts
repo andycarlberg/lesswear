@@ -463,10 +463,6 @@ function orderedGroups(
   );
 }
 
-function normalizeSwatchHex(hex: string): string {
-  return hex.trim().toUpperCase();
-}
-
 /**
  * Plans the sock color groups for a routine against the wardrobe's actual
  * bottoms (the BUILT capsule on the mint path, survivingItems on the sync
@@ -581,14 +577,14 @@ export function planSockGroups(params: {
       if (paletteSwatch) {
         if (
           fromDenimMapping ||
-          normalizeSwatchHex(bottom.colorHex) ===
-            normalizeSwatchHex(paletteSwatch.hex)
+          bottom.colorHex.trim().toUpperCase() ===
+            paletteSwatch.hex.trim().toUpperCase()
         ) {
           resolvedColorName = paletteSwatch.name;
           resolvedColorHex = paletteSwatch.hex;
         }
       }
-      const bucketKey = normalizeSwatchHex(resolvedColorHex);
+      const bucketKey = resolvedColorHex.trim().toUpperCase();
       const bucket = shadeBuckets.get(bucketKey);
       if (bucket === undefined) {
         shadeBuckets.set(bucketKey, {

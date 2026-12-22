@@ -3,6 +3,7 @@ import {
   getSmokedLensHex,
   hexToOklab,
   hexToOklch,
+  normalizeHex,
   oklabDistance,
   squaredOklabDistance,
 } from "@/lib/color";
@@ -146,5 +147,18 @@ describe("oklabDistance and squaredOklabDistance", () => {
     expect(oklabDistance(espresso, darkBrown)).toBeLessThan(
       oklabDistance(espresso, navy),
     );
+  });
+});
+
+describe("normalizeHex", () => {
+  it("trims surrounding whitespace and uppercases — the exact contract the five former local copies shared", () => {
+    expect(normalizeHex("  #a1b2c3\t")).toBe("#A1B2C3");
+    expect(normalizeHex("#1F2428")).toBe("#1F2428");
+  });
+
+  it("performs no validation — malformed strings pass through uppercased, unlike isValidHex", () => {
+    // Validity is the caller's concern (isValidHex); a future guard/throw here
+    // would break every consumer's tolerance of passthrough normalization.
+    expect(normalizeHex("not-a-color")).toBe("NOT-A-COLOR");
   });
 });
