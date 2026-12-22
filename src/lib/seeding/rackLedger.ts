@@ -14,7 +14,6 @@ import {
   GARMENT_ZONE_BY_TYPE,
   type OutfitZone,
 } from "@/data/silhouetteCoachingTables";
-import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   hexToOklch,
   isValidHex,
@@ -37,18 +36,7 @@ import {
   type WardrobeTrack,
 } from "@/types/wardrobe";
 import { areZonesCoWearable, getGarmentPoolId } from "./silhouetteCoaching";
-
-const VIVID_CATALOG_NAMES: ReadonlySet<string> = new Set(
-  SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(
-    (entry) => entry.name,
-  ),
-);
-
-const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
-  SWATCH_CATALOG_LIST.filter((entry) => entry.chroma === "vivid").map(
-    (entry) => [entry.hex.toUpperCase(), entry.name],
-  ),
-);
+import { VIVID_CATALOG_HEX_TO_NAME, VIVID_CATALOG_NAMES } from "./swatchIndex";
 
 export function isClothingCategory(category: Category): boolean {
   return category !== "Shoes" && category !== "Accessories";

@@ -1,33 +1,25 @@
-import { SWATCH_CATALOG_LIST } from "../data/swatchCatalog";
+import {
+  CATALOG_VALUE_BY_HEX,
+  CATALOG_VALUE_BY_LOWER_NAME,
+  getGarmentColorRotation,
+  getStarterTemplateForGarment,
+} from "@/lib/seeding";
 import type {
   ColorAppetite,
   ColorPalette,
   ColorSwatch,
-  ColorValue,
   GarmentType,
   PaletteMoodTuning,
   Season,
   WardrobeItem,
   WardrobeTrack,
 } from "../types/wardrobe";
-import {
-  getGarmentColorRotation,
-  getStarterTemplateForGarment,
-} from "./seeding";
 
 const FALLBACK_SWATCH: ColorSwatch = {
   name: "Navy",
   hex: "#1E2A3A",
   role: "anchor",
 };
-
-const VALUE_BY_HEX: ReadonlyMap<string, ColorValue> = new Map(
-  SWATCH_CATALOG_LIST.map((entry) => [entry.hex.toUpperCase(), entry.value]),
-);
-
-const VALUE_BY_NAME: ReadonlyMap<string, ColorValue> = new Map(
-  SWATCH_CATALOG_LIST.map((entry) => [entry.name.toLowerCase(), entry.value]),
-);
 
 /** Returns the default season from the garment's starter template, or Year-Round. */
 export function getDefaultSeasonForGarment(
@@ -50,10 +42,10 @@ export interface RecommendItemColorParams {
   paletteMood?: PaletteMoodTuning | undefined;
 }
 
-function getSwatchValue(swatch: ColorSwatch): ColorValue | undefined {
+function getSwatchValue(swatch: ColorSwatch) {
   return (
-    VALUE_BY_HEX.get(swatch.hex.toUpperCase()) ??
-    VALUE_BY_NAME.get(swatch.name.toLowerCase())
+    CATALOG_VALUE_BY_HEX.get(swatch.hex.toUpperCase()) ??
+    CATALOG_VALUE_BY_LOWER_NAME.get(swatch.name.toLowerCase())
   );
 }
 

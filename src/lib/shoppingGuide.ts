@@ -1,8 +1,10 @@
 import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
-import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import { normalizeHex } from "@/lib/color";
 import {
+  CATALOG_RACK_CUE_BY_HEX,
+  CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_NAMES,
   getStarterTemplateForGarment,
   getSwatchFinishAffinities,
   isSockGarmentType,
@@ -20,20 +22,6 @@ type ResolvedTemplate = NonNullable<
   ReturnType<typeof getStarterTemplateForGarment>
 >;
 
-const RACK_CUE_BY_HEX = new Map<string, string>();
-const RACK_CUE_BY_LOWER_NAME = new Map<string, string>();
-
-for (const entry of SWATCH_CATALOG_LIST) {
-  const hexKey = normalizeHex(entry.hex);
-  if (!RACK_CUE_BY_HEX.has(hexKey)) {
-    RACK_CUE_BY_HEX.set(hexKey, entry.rackCue);
-  }
-  const nameKey = entry.name.trim().toLowerCase();
-  if (!RACK_CUE_BY_LOWER_NAME.has(nameKey)) {
-    RACK_CUE_BY_LOWER_NAME.set(nameKey, entry.rackCue);
-  }
-}
-
 const SOCK_SEEDED_NOTES_BY_TYPE = new Map<
   SockGarmentType,
   ReadonlySet<string>
@@ -45,8 +33,8 @@ for (const sockType of Object.keys(SOCK_NOTE_BY_TYPE) as SockGarmentType[]) {
     SOCK_SEEDED_NOTES_BY_TYPE.set(
       sockType,
       new Set(
-        SWATCH_CATALOG_LIST.map((swatch) =>
-          template.replaceAll("{color}", swatch.name),
+        CATALOG_SWATCH_NAMES.map((name) =>
+          template.replaceAll("{color}", name),
         ),
       ),
     );
@@ -96,11 +84,13 @@ export function resolveColorRackCue(
   colorHex: string,
   colorName: string,
 ): string | null {
-  const hexCue = RACK_CUE_BY_HEX.get(normalizeHex(colorHex));
+  const hexCue = CATALOG_RACK_CUE_BY_HEX.get(normalizeHex(colorHex));
   if (hexCue !== undefined) {
     return hexCue;
   }
-  const nameCue = RACK_CUE_BY_LOWER_NAME.get(colorName.trim().toLowerCase());
+  const nameCue = CATALOG_RACK_CUE_BY_LOWER_NAME.get(
+    colorName.trim().toLowerCase(),
+  );
   return nameCue ?? null;
 }
 

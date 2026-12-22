@@ -64,6 +64,12 @@ export {
   selectCoachSilhouettes,
 } from "./silhouetteCoaching";
 export {
+  explainSwatchScore,
+  type ScoreSlotOptions,
+  type SwatchScoreContribution,
+  scoreSwatchForSlot,
+} from "./slotScoring";
+export {
   computeSockDemand,
   isSockGarmentType,
   mintSockItem,
@@ -76,13 +82,18 @@ export {
 export {
   type AllocateWardrobeColorsParams,
   allocateWardrobeColors,
-  explainSwatchScore,
   type GetCoachGarmentRotationParams,
   getCoachGarmentRotation,
   type PlanCoachNeedColorAssignment,
   type PlanCoachNeedColorsOptions,
   planCoachNeedColors,
-  type ScoreSlotOptions,
-  type SwatchScoreContribution,
-  scoreSwatchForSlot,
 } from "./styleCoach";
+export {
+  CATALOG_RACK_CUE_BY_HEX,
+  CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_NAMES,
+  CATALOG_VALUE_BY_HEX,
+  CATALOG_VALUE_BY_LOWER_NAME,
+  VIVID_CATALOG_HEX_TO_NAME,
+  VIVID_CATALOG_NAMES,
+} from "./swatchIndex";

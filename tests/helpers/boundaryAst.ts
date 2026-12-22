@@ -1060,10 +1060,24 @@ export function collectSeedingBoundaryViolations(
       }
     }
 
+    if (sourceSubpath === "swatchIndex") {
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inData && dataSubpath === "swatchCatalog") ||
+        (inTypes && typesSubpath === "wardrobe");
+      if (!allowed) {
+        violations.push(
+          `${relFile}: swatchIndex must only import from @/data/swatchCatalog and @/types/wardrobe: ${specifier}`,
+        );
+      }
+    }
+
     if (
       sourceSubpath === "shoppability" ||
       sourceSubpath === "styleCoach" ||
-      sourceSubpath === "rackLedger"
+      sourceSubpath === "rackLedger" ||
+      sourceSubpath === "slotScoring"
     ) {
       const allowedDataSubpath =
         sourceSubpath === "shoppability"
@@ -1080,21 +1094,30 @@ export function collectSeedingBoundaryViolations(
             : dataSubpath === "garmentCoaching" ||
               dataSubpath === "garmentMaterials" ||
               dataSubpath === "scheduleSizingTables" ||
-              dataSubpath === "silhouetteCoachingTables" ||
-              dataSubpath === "swatchCatalog";
+              dataSubpath === "silhouetteCoachingTables";
       const allowedLibSubpath =
-        (sourceSubpath === "styleCoach" || sourceSubpath === "rackLedger") &&
-        (libSubpath === "color" || libSubpath === "garmentPurpose");
+        sourceSubpath === "slotScoring"
+          ? libSubpath === "color"
+          : (sourceSubpath === "styleCoach" ||
+              sourceSubpath === "rackLedger") &&
+            (libSubpath === "color" || libSubpath === "garmentPurpose");
       const allowedSeedingSubpath =
         seedingSubpath === "" ||
         seedingSubpath === "index" ||
         seedingSubpath === "shoppability" ||
+        (sourceSubpath === "shoppability" &&
+          seedingSubpath === "swatchIndex") ||
         (sourceSubpath === "styleCoach" &&
           (seedingSubpath === "silhouetteCoaching" ||
             seedingSubpath === "styleCoach" ||
-            seedingSubpath === "rackLedger")) ||
+            seedingSubpath === "rackLedger" ||
+            seedingSubpath === "slotScoring")) ||
         (sourceSubpath === "rackLedger" &&
-          seedingSubpath === "silhouetteCoaching");
+          (seedingSubpath === "silhouetteCoaching" ||
+            seedingSubpath === "swatchIndex")) ||
+        (sourceSubpath === "slotScoring" &&
+          (seedingSubpath === "rackLedger" ||
+            seedingSubpath === "silhouetteCoaching"));
 
       if (
         dataSubpath === "starterCapsule" ||
@@ -1124,6 +1147,13 @@ export function collectSeedingBoundaryViolations(
       ) {
         violations.push(
           `${relFile}: Stage 3 rackLedger must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
+        sourceSubpath === "slotScoring" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 slotScoring must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
         (inData && !allowedDataSubpath) ||
@@ -1172,18 +1202,18 @@ export function collectSeedingBoundaryViolations(
     }
 
     if (sourceSubpath === "sockItems") {
-      // Issue #109: sockItems may read the schedule sizing coverage table,
-      // its own data-only sock tables, the swatch catalog (light-value
-      // fallback), wardrobe types, and capsuleAssembly's id allocator only.
+      // Issue #109/#157: sockItems may read the schedule sizing coverage
+      // table, its own data-only sock tables, the derived swatchIndex
+      // lookups, wardrobe types, and capsuleAssembly's id allocator only.
       const allowedDataSubpath =
         dataSubpath === "scheduleSizingTables" ||
-        dataSubpath === "sockSeedingTables" ||
-        dataSubpath === "swatchCatalog";
+        dataSubpath === "sockSeedingTables";
       // Issue #109: sockItems must NOT import capsuleAssembly — the id
       // allocator lives in the lower-level idAllocation module so the
       // seeding dependency graph stays downward-only (no cycle through
       // capsuleAssembly's sock pass).
-      const allowedSeedingSubpath = seedingSubpath === "idAllocation";
+      const allowedSeedingSubpath =
+        seedingSubpath === "idAllocation" || seedingSubpath === "swatchIndex";
       const allowed =
         isFacadeImport ||
         isRestrictedDir ||

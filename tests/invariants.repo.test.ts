@@ -1674,6 +1674,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { buildStarterCapsule } from "./capsuleAssembly";',
           'import { allocateWardrobeColors } from "./styleCoach";',
           'import { recommendPalette } from "./paletteRecommender";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import { VIVID_CATALOG_NAMES } from "./swatchIndex";',
         ].join("\n"),
         SEEDING_DIR,
         DATA_DIR,
@@ -1683,6 +1685,80 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
       "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export styleCoach: ./styleCoach",
       "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export module outside Stage 3 allowlist: @/data/swatchCatalog",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/slotScoring.ts",
+        join(SEEDING_DIR, "slotScoring.ts"),
+        [
+          'import { createRackLedger } from "./rackLedger";',
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { getGarmentPoolId } from "./silhouetteCoaching";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { resolvePalette } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { getGarmentColorRotation } from "@/lib/seeding";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+      "lib/seeding/slotScoring.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+      "lib/seeding/slotScoring.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/hooks/useWardrobeStore",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/sockItems.ts",
+        join(SEEDING_DIR, "sockItems.ts"),
+        [
+          'import { CATALOG_VALUE_BY_LOWER_NAME } from "./swatchIndex";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/sockItems.ts: Stage 4 sockItems must not import or re-export module outside the sock seeding allowlist: @/data/swatchCatalog",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/swatchIndex.ts",
+        join(SEEDING_DIR, "swatchIndex.ts"),
+        [
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import type { ColorValue } from "@/types/wardrobe";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/swatchIndex.ts",
+        join(SEEDING_DIR, "swatchIndex.ts"),
+        [
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { VIVID_ELIGIBLE_GARMENT_TYPES } from "@/data/garmentCoaching";',
+          'import { getGarmentColorRotation } from "@/lib/seeding";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/swatchIndex.ts: swatchIndex must only import from @/data/swatchCatalog and @/types/wardrobe: ./styleCoach",
+      "lib/seeding/swatchIndex.ts: swatchIndex must only import from @/data/swatchCatalog and @/types/wardrobe: @/data/garmentCoaching",
+      "lib/seeding/swatchIndex.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+      "lib/seeding/swatchIndex.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -1762,9 +1838,11 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "scheduleSizing",
       "silhouetteCoaching",
       "shoppability",
+      "slotScoring",
       "sockItems",
       "sockSync",
       "styleCoach",
+      "swatchIndex",
       "capsuleAssembly",
     ]);
     for (const file of collectSourceFiles(SEEDING_DIR)) {
@@ -2545,6 +2623,206 @@ describe("rack ledger seam single-homing (#145)", () => {
         rackLedgerFacadeExport,
         `issue #145: the façade must re-source ${symbol} from ./rackLedger`,
       ).toContain(symbol);
+    }
+  });
+});
+
+describe("slot-scoring kernel single-homing (#151)", () => {
+  it("keeps slotScoring below styleCoach — it must not import or re-export styleCoach (#151)", () => {
+    const slotScoringSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "slotScoring.ts"),
+      "utf8",
+    );
+    expect(
+      slotScoringSource,
+      "issue #151: slotScoring is a Stage 3 module below styleCoach — it must not import or re-export styleCoach",
+    ).not.toMatch(/from "\.\/styleCoach"/);
+  });
+
+  it("keeps the slot-scoring kernel single-homed in slotScoring.ts (#151)", () => {
+    const styleCoachSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "styleCoach.ts"),
+      "utf8",
+    );
+    expect(
+      styleCoachSource,
+      "issue #151: the slot-scoring kernel is single-homed in slotScoring.ts — a restored private copy in styleCoach compiles fine and would drift",
+    ).not.toMatch(
+      /interface ScoreSlotOptions\b|interface SwatchScoreContribution\b|function isFocalSiblingType\b|function getFocalSiblingKey\b|function countSameFocalPoolColor\b|function hasNearDuplicateFocalSibling\b|function isDeepAccentSwatch\b|function isSwatchFeasibleForSlot\b|function scoreShoppabilityAndRepeat\b|function scoreWarmSeasonDepth\b|function scoreSiblingDistinctness\b|function scoreCoWearContrast\b|function scoreOuterLayerDiversity\b|function scoreSandwich\b|function scoreBottomPolarity\b|function scoreConcentrationBudget\b|function scoreSoftShoeDiversity\b|function scoreTanBeltBoost\b|function scoreAccessoryContrast\b|function scoreAccentUsage\b|function scoreIndexTieBreak\b|function composeSwatchScoreRules\b|function scoreSwatchForSlot\b|function explainSwatchScore\b/,
+    );
+  });
+
+  it("keeps the seeding façade re-sourcing the moved slotScoring symbols (#151)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const slotScoringFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/slotScoring"/)?.[0] ?? "";
+    expect(
+      slotScoringFacadeExport,
+      "issue #151: the façade must re-source the moved symbols via a ./slotScoring export block",
+    ).not.toBe("");
+    for (const symbol of [
+      "ScoreSlotOptions",
+      "SwatchScoreContribution",
+      "scoreSwatchForSlot",
+      "explainSwatchScore",
+    ]) {
+      expect(
+        slotScoringFacadeExport,
+        `issue #151: the façade must re-source ${symbol} from ./slotScoring`,
+      ).toContain(symbol);
+    }
+  });
+
+  it("enforces slotScoring's narrowed allowlist and forbids rackLedger/capsuleAssembly imports of slotScoring (#151)", () => {
+    const dataDir = join(SRC_DIR, "data");
+    const seedingDir = join(SRC_DIR, "lib", "seeding");
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/slotScoring.ts",
+        join(seedingDir, "slotScoring.ts"),
+        [
+          'import { getGarmentDressTiers } from "@/lib/garmentPurpose";',
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import { VIVID_CATALOG_NAMES } from "./swatchIndex";',
+        ].join("\n"),
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/lib/garmentPurpose",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/data/palettes",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/data/swatchCatalog",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: ./swatchIndex",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/rackLedger.ts",
+        join(seedingDir, "rackLedger.ts"),
+        'import { scoreSwatchForSlot } from "./slotScoring";',
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export module outside Stage 3 allowlist: ./slotScoring",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/capsuleAssembly.ts",
+        join(seedingDir, "capsuleAssembly.ts"),
+        'import { scoreSwatchForSlot } from "./slotScoring";',
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./slotScoring",
+    ]);
+  });
+});
+
+describe("swatch catalog index single-homing (#157, #153)", () => {
+  it("keeps derived SWATCH_CATALOG_LIST lookup maps single-homed in swatchIndex.ts and removes swatchCatalog imports from consumers", () => {
+    const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
+    expect(existsSync(SWATCH_INDEX_PATH)).toBe(true);
+
+    const swatchIndexSource = readFileSync(SWATCH_INDEX_PATH, "utf8");
+    for (const symbol of [
+      "RETAIL_FAMILY_BY_SWATCH_NAME",
+      "CATALOG_VALUE_BY_HEX",
+      "CATALOG_VALUE_BY_LOWER_NAME",
+      "VIVID_CATALOG_NAMES",
+      "VIVID_CATALOG_HEX_TO_NAME",
+    ]) {
+      expect(swatchIndexSource).toContain(`export const ${symbol}`);
+    }
+
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const swatchIndexFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/swatchIndex"/)?.[0] ?? "";
+    expect(swatchIndexFacadeExport).not.toBe("");
+    for (const symbol of [
+      "CATALOG_VALUE_BY_HEX",
+      "CATALOG_VALUE_BY_LOWER_NAME",
+      "VIVID_CATALOG_HEX_TO_NAME",
+      "VIVID_CATALOG_NAMES",
+    ]) {
+      expect(swatchIndexFacadeExport).toContain(symbol);
+    }
+
+    const itemDefaultsSource = readFileSync(
+      join(SRC_DIR, "lib", "itemDefaults.ts"),
+      "utf8",
+    );
+    expect(itemDefaultsSource).toContain('from "@/lib/seeding"');
+    expect(itemDefaultsSource).not.toContain('from "./seeding"');
+
+    for (const relPath of [
+      "lib/itemDefaults.ts",
+      "lib/seeding/sockItems.ts",
+      "lib/seeding/rackLedger.ts",
+    ]) {
+      const source = readFileSync(join(SRC_DIR, relPath), "utf8");
+      expect(
+        source,
+        `${relPath} must not import swatchCatalog directly`,
+      ).not.toMatch(/swatchCatalog/);
+      expect(
+        source,
+        `${relPath} must not rebuild SWATCH_CATALOG_LIST lookup maps`,
+      ).not.toMatch(/SWATCH_CATALOG_LIST/);
+      expect(
+        source,
+        `${relPath} must not re-declare local catalog lookup maps`,
+      ).not.toMatch(
+        /\bconst (?:VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_LOWER_NAME|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/,
+      );
+    }
+  });
+
+  it("forbids SWATCH_CATALOG_LIST and derived catalog lookup-map re-declarations across all of src/ outside their single homes (#157 reflect)", () => {
+    const SWATCH_CATALOG_PATH = join(SRC_DIR, "data", "swatchCatalog.ts");
+    const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
+    const DERIVED_LOOKUP_DECL =
+      /\b(?:const|let|var)\s+(?:RETAIL_FAMILY_BY_SWATCH_NAME|VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_HEX|CATALOG_VALUE_BY_LOWER_NAME|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/;
+
+    // Positive/negative controls (#134/#140 mold): keep the detector non-vacuous.
+    expect(
+      DERIVED_LOOKUP_DECL.test(
+        "const RETAIL_FAMILY_BY_SWATCH_NAME = new Map()",
+      ),
+    ).toBe(true);
+    expect(
+      DERIVED_LOOKUP_DECL.test("const CATALOG_VALUE_BY_HEX = new Map()"),
+    ).toBe(true);
+    expect(DERIVED_LOOKUP_DECL.test("let VALUE_BY_NAME = new Map()")).toBe(
+      true,
+    );
+    expect(DERIVED_LOOKUP_DECL.test("const OTHER_LOOKUP = new Map()")).toBe(
+      false,
+    );
+
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === SWATCH_INDEX_PATH) {
+        continue;
+      }
+      const source = readFileSync(file, "utf8");
+      const rel = getRelativePathWithin(file, SRC_DIR) ?? file;
+      if (file !== SWATCH_CATALOG_PATH) {
+        expect(
+          source,
+          `${rel} must not reference SWATCH_CATALOG_LIST directly — consume derived lookups from src/lib/seeding/swatchIndex.ts (via @/lib/seeding outside seeding/) instead (#157)`,
+        ).not.toMatch(/\bSWATCH_CATALOG_LIST\b/);
+      }
+      expect(
+        source,
+        `${rel} must not re-declare a swatch-catalog lookup map/set — single-homed in src/lib/seeding/swatchIndex.ts (#157)`,
+      ).not.toMatch(DERIVED_LOOKUP_DECL);
     }
   });
 });
