@@ -200,7 +200,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   "button-down": "Button-Down Shirt",
   blouse: "Blouse",
   flannel: "Flannel Shirt",
-  "short-sleeve-shirt": "Short-Sleeve Shirt",
+  "short-sleeve-shirt": "Short-Sleeve Button-Up",
   polo: "Polo",
   "dress-shirt": "Dress Shirt",
   turtleneck: "Turtleneck",

@@ -155,7 +155,7 @@ const DRIFT_ROWS: readonly {
   },
   {
     id: "starter-light-cool-base-tops-short-sleeve-shirt",
-    title: "Dusty Blue Short-Sleeve Shirt",
+    title: "Dusty Blue Short-Sleeve Button-Up",
     from: "Dusty Blue",
     to: "Dusty Teal",
   },
@@ -926,7 +926,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     for (const mapping of [
       ["Dusty Teal Crewneck Tee", "Dusty Teal", "Charcoal"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
-      ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
+      ["Dusty Blue Short-Sleeve Button-Up", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
       // #116: with the knit-native lounge pool, the Charcoal edit on
       // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
@@ -976,7 +976,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       [
         "starter-light-cool-base-tops-short-sleeve-shirt",
         "Dusty Teal",
-        "Dusty Teal Short-Sleeve Shirt",
+        "Dusty Teal Short-Sleeve Button-Up",
       ],
       ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
       // #116: observed suggested swatch for the recolored lounge shorts is

@@ -160,7 +160,7 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotKey: "base-tops-short-sleeve-shirt",
     garmentType: "short-sleeve-shirt",
     season: "Warm",
-    titleSuffix: "Short-Sleeve Shirt",
+    titleSuffix: "Short-Sleeve Button-Up",
     notes:
       "Breathable linen-cotton slub weave with a relaxed drape and straight hem.",
   },
