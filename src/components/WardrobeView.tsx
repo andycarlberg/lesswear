@@ -1,6 +1,7 @@
 import { Check, Plus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
+import { PairStepper } from "@/components/ui/pair-stepper";
 import { summarizeSockPairs } from "@/lib/seeding";
 import { clampSockOwned, sockStatusFromCounts } from "@/lib/sockContract";
 import { cn } from "@/lib/utils";
@@ -283,52 +284,18 @@ export function WardrobeView({
         </button>
 
         {isSockItem ? (
-          <div
-            className={cn(
-              "flex w-full items-center border-t text-ink-muted transition-colors",
+          <PairStepper
+            variant="footer"
+            label={item.title}
+            ownedCount={item.ownedCount ?? 0}
+            targetCount={item.targetCount ?? 0}
+            onChange={(delta) => handleAdjustSockCount(item, delta)}
+            wrapperClassName={cn(
               item.status === "Need"
                 ? "border-dashed border-ink/20 bg-surface/60"
                 : "border-hairline bg-surface",
             )}
-          >
-            <button
-              type="button"
-              aria-disabled={(item.ownedCount ?? 0) <= 0}
-              aria-label={`Remove a pair of ${item.title}`}
-              onClick={() => {
-                // aria-disabled keeps the button focusable at the limit
-                // (keyboard focus survives), so the handler guards the
-                // bound instead of relying on disabled.
-                if ((item.ownedCount ?? 0) <= 0) {
-                  return;
-                }
-                handleAdjustSockCount(item, -1);
-              }}
-              className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center text-base font-medium transition-colors focus-visible:-outline-offset-2 enabled:hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
-            >
-              −
-            </button>
-            <span className="text-xs font-medium">
-              {item.ownedCount ?? 0} / {item.targetCount ?? 0}
-              <span className="sr-only">
-                {` — ${item.title}: ${item.ownedCount ?? 0} of ${item.targetCount ?? 0} pairs owned`}
-              </span>
-            </span>
-            <button
-              type="button"
-              aria-disabled={(item.ownedCount ?? 0) >= (item.targetCount ?? 0)}
-              aria-label={`Add a pair of ${item.title}`}
-              onClick={() => {
-                if ((item.ownedCount ?? 0) >= (item.targetCount ?? 0)) {
-                  return;
-                }
-                handleAdjustSockCount(item, 1);
-              }}
-              className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center text-base font-medium transition-colors focus-visible:-outline-offset-2 enabled:hover:text-ink aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
-            >
-              +
-            </button>
-          </div>
+          />
         ) : (
           <button
             ref={(node) => {
