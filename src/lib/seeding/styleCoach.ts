@@ -72,6 +72,8 @@ import {
 
 const COLD_FOCAL_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "sweater",
+  "cardigan",
+  "turtleneck",
   "flannel",
   "quarter-zip",
   "overshirt",
