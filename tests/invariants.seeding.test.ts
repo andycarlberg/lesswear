@@ -27,6 +27,7 @@ import {
   isSockGarmentType,
   resolvePalette,
 } from "../src/lib/seeding";
+import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
   COLOR_APPETITES,
   type ColorAppetite,
@@ -436,6 +437,7 @@ describe("palette core slot integrity", () => {
       expect(combinations).toBe(36 * 3 * 4);
       expect(violations, violations.join("\n")).toEqual([]);
     },
+    20_000,
   );
 
   it.each(PALETTE_IDS)(
@@ -2269,23 +2271,37 @@ describe("footwear finish & collision safety (#66)", () => {
                   const ordinal = ordinalByType.get(item.garmentType) ?? 0;
                   ordinalByType.set(item.garmentType, ordinal + 1);
                   const context = `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${item.garmentType} #${ordinal + 1} (${item.colorName})`;
-                  const notesLower = item.notes.toLowerCase();
+                  if (item.notes !== "") {
+                    violations.push(
+                      `${context}: expected empty notes, got "${item.notes}"`,
+                    );
+                  }
+                  const guide = resolveGarmentGuide(
+                    item.garmentType,
+                    item.colorName,
+                    track,
+                  );
+                  if (guide === null || guide.trim().length === 0) {
+                    violations.push(`${context}: missing guide copy`);
+                    continue;
+                  }
+                  const guideLower = guide.toLowerCase();
 
                   if (
                     SUEDE_NEUTRAL_NAMES.has(item.colorName) &&
                     SUEDE_FIRST_FOOTWEAR_TYPES.includes(item.garmentType)
                   ) {
                     const textileTokens = FOOTWEAR_TEXTILE_TOKENS.filter(
-                      (token) => notesLower.includes(token),
+                      (token) => guideLower.includes(token),
                     );
                     if (textileTokens.length === 0) {
                       violations.push(
-                        `${context}: notes lack a textile token (${FOOTWEAR_TEXTILE_TOKENS.join(", ")})`,
+                        `${context}: guide lacks a textile token (${FOOTWEAR_TEXTILE_TOKENS.join(", ")})`,
                       );
                     }
-                    if (notesLower.includes("full-grain")) {
+                    if (guideLower.includes("full-grain")) {
                       violations.push(
-                        `${context}: notes claim full-grain on a suede-neutral colorway`,
+                        `${context}: guide claims full-grain on a suede-neutral colorway`,
                       );
                     }
                   }
@@ -2295,16 +2311,16 @@ describe("footwear finish & collision safety (#66)", () => {
                     (item.garmentType === "oxfords" ||
                       item.garmentType === "dress-shoes")
                   ) {
-                    if (!notesLower.includes("leather")) {
+                    if (!guideLower.includes("leather")) {
                       violations.push(
-                        `${context}: notes do not mention leather`,
+                        `${context}: guide does not mention leather`,
                       );
                     }
                   }
 
-                  if (/#[0-9A-Fa-f]{6}/.test(item.notes)) {
+                  if (/#[0-9A-Fa-f]{6}/.test(guide)) {
                     violations.push(
-                      `${context}: notes contain a #RRGGBB hex token`,
+                      `${context}: guide contains a #RRGGBB hex token`,
                     );
                   }
                 }

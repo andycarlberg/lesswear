@@ -1,9 +1,6 @@
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import {
-  buildSeededCloset,
-  planRoutineSync,
-  resolveGeneratedNotes,
-} from "@/lib/seeding";
+import { buildSeededCloset, planRoutineSync } from "@/lib/seeding";
+import { isLegacySeededNote } from "@/lib/shoppingGuide";
 import {
   clampSockOwned,
   clampSockTargetCount,
@@ -236,11 +233,22 @@ export function storeReducer(
       const targetItem = current.state.items.find(
         (candidate) => candidate.id === action.id,
       );
+      const clearingLegacyNote =
+        restUpdates.notes === "" &&
+        targetItem !== undefined &&
+        targetItem.notesEdited !== true &&
+        isLegacySeededNote(
+          targetItem.garmentType,
+          targetItem.notes,
+          undefined,
+          targetItem.colorName,
+        );
       const shouldStampNotesEdited =
         restUpdates.notesEdited === true ||
         (restUpdates.notes !== undefined &&
           targetItem !== undefined &&
-          restUpdates.notes !== targetItem.notes);
+          restUpdates.notes !== targetItem.notes &&
+          !clearingLegacyNote);
       if (shouldStampNotesEdited && restUpdates.notesEdited === undefined) {
         restUpdates.notesEdited = true;
       }
@@ -297,22 +305,22 @@ export function storeReducer(
           return item;
         }
         hasMatch = true;
-        // Issue #66: a recolor recommendation (seed drift or off-palette
-        // remediation) that changes the resolved finish must carry the
-        // generated notes with it; user-authored notes are preserved inside
-        // resolveGeneratedNotes (undefined means leave untouched).
-        const nextNotes = resolveGeneratedNotes(
-          item.garmentType,
-          current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
-          update.colorName,
-          item.notes,
-        );
+        // Issue #168: clear legacy seeded template notes on recolor while
+        // leaving user-authored notes untouched.
+        const clearLegacyNote =
+          item.notesEdited !== true &&
+          isLegacySeededNote(
+            item.garmentType,
+            item.notes,
+            current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+            item.colorName,
+          );
         return {
           ...item,
           colorName: update.colorName,
           colorHex: update.colorHex,
           ...(update.title !== undefined ? { title: update.title } : {}),
-          ...(nextNotes !== undefined ? { notes: nextNotes } : {}),
+          ...(clearLegacyNote ? { notes: "" } : {}),
         };
       });
       if (!hasMatch) {

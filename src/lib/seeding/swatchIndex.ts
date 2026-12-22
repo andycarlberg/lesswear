@@ -33,3 +33,26 @@ export const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
     (entry) => [entry.hex.toUpperCase(), entry.name],
   ),
 );
+
+export const CATALOG_SWATCH_NAMES: readonly string[] = SWATCH_CATALOG_LIST.map(
+  (entry) => entry.name,
+);
+
+const _rackCueByHex = new Map<string, string>();
+const _rackCueByLowerName = new Map<string, string>();
+for (const entry of SWATCH_CATALOG_LIST) {
+  const hexKey = entry.hex.toUpperCase();
+  if (!_rackCueByHex.has(hexKey)) {
+    _rackCueByHex.set(hexKey, entry.rackCue);
+  }
+  const nameKey = entry.name.trim().toLowerCase();
+  if (!_rackCueByLowerName.has(nameKey)) {
+    _rackCueByLowerName.set(nameKey, entry.rackCue);
+  }
+}
+
+export const CATALOG_RACK_CUE_BY_HEX: ReadonlyMap<string, string> =
+  _rackCueByHex;
+
+export const CATALOG_RACK_CUE_BY_LOWER_NAME: ReadonlyMap<string, string> =
+  _rackCueByLowerName;

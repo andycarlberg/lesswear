@@ -5,6 +5,7 @@
  * wave-2 extraction lands; every expectation traces to the oracle lines.
  */
 import { describe, expect, it } from "vitest";
+import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
 import {
   getDefaultSeasonForGarment,
   recommendNextColorForGarment,
@@ -18,7 +19,11 @@ import {
   getVisibleSilhouettes,
   type ItemDraft,
 } from "../src/lib/itemPayload";
-import { resolvePalette } from "../src/lib/seeding";
+import {
+  getStarterTemplateForGarment,
+  resolvePalette,
+} from "../src/lib/seeding";
+import { isLegacySeededNote } from "../src/lib/shoppingGuide";
 import {
   type Category,
   GARMENT_CATEGORIES,
@@ -375,6 +380,218 @@ describe("createDraft", () => {
   // hardcodes GARMENT_CATEGORIES[0] ("Base Tops"), whose first silhouette per
   // track is never a sock type (socks live in Accessories). Skipped rather
   // than faking data; getSockDraftCounts pins the count contract directly.
+
+  it("clears legacy seeded clothing notes (template and finish variants) to empty string", () => {
+    const jeansTemplate = getStarterTemplateForGarment("jeans", "menswear");
+    const womensJeansTemplate = getStarterTemplateForGarment(
+      "jeans",
+      "womenswear",
+    );
+    const sneakersTemplate = getStarterTemplateForGarment(
+      "sneakers",
+      "menswear",
+    );
+    expect(jeansTemplate?.notes).toBeTruthy();
+    expect(womensJeansTemplate?.notes).toBeTruthy();
+    expect(sneakersTemplate?.notesByFinish?.suede).toBeTruthy();
+
+    const jeansDraft = createDraft(
+      makeItem({
+        category: "Bottoms",
+        garmentType: "jeans",
+        notes: jeansTemplate?.notes ?? "",
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(jeansDraft.notes).toBe("");
+
+    // Without an isLegacyNote predicate, createDraft keeps item.notes verbatim
+    // so itemPayload stays decoupled from shoppingGuide (#137 / #168).
+    const uninjectedDraft = createDraft(
+      makeItem({
+        category: "Bottoms",
+        garmentType: "jeans",
+        notes: jeansTemplate?.notes ?? "",
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+    );
+    expect(uninjectedDraft.notes).toBe(jeansTemplate?.notes ?? "");
+
+    const crossTrackJeansDraft = createDraft(
+      makeItem({
+        category: "Bottoms",
+        garmentType: "jeans",
+        notes: womensJeansTemplate?.notes ?? "",
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(crossTrackJeansDraft.notes).toBe("");
+
+    const suedeSneakersDraft = createDraft(
+      makeItem({
+        category: "Shoes",
+        garmentType: "sneakers",
+        notes: sneakersTemplate?.notesByFinish?.suede ?? "",
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(suedeSneakersDraft.notes).toBe("");
+  });
+
+  it("clears legacy seeded sock notes (static and catalog-color templates) to empty string", () => {
+    const dressSockSeededNote = SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll(
+      "{color}",
+      "Charcoal",
+    );
+    const dressSockDraft = createDraft(
+      makeItem({
+        category: "Accessories",
+        garmentType: "dress-socks",
+        notes: dressSockSeededNote,
+        ownedCount: 1,
+        targetCount: 4,
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(dressSockDraft.notes).toBe("");
+
+    const noShowDraft = createDraft(
+      makeItem({
+        category: "Accessories",
+        garmentType: "no-show-socks",
+        notes: SOCK_NOTE_BY_TYPE["no-show-socks"],
+        ownedCount: 0,
+        targetCount: 3,
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(noShowDraft.notes).toBe("");
+
+    const customColorSockDraft = createDraft(
+      makeItem({
+        category: "Accessories",
+        garmentType: "casual-dress-socks",
+        colorName: "Washed Indigo",
+        colorHex: "#2B3648",
+        notes: SOCK_NOTE_BY_TYPE["casual-dress-socks"].replaceAll(
+          "{color}",
+          "Washed Indigo",
+        ),
+        ownedCount: 0,
+        targetCount: 3,
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(customColorSockDraft.notes).toBe("");
+  });
+
+  it("preserves user-edited notes untouched, including 1-character edits on clothing and socks", () => {
+    const jeansNote = getStarterTemplateForGarment("jeans", "menswear")?.notes;
+    expect(jeansNote).toBeDefined();
+    if (jeansNote !== undefined) {
+      for (const editedNote of [
+        `${jeansNote} `,
+        `${jeansNote}!`,
+        jeansNote.slice(0, -1),
+      ]) {
+        const draft = createDraft(
+          makeItem({
+            category: "Bottoms",
+            garmentType: "jeans",
+            notes: editedNote,
+          }),
+          activePalette,
+          "menswear",
+          [],
+          undefined,
+          undefined,
+          isLegacySeededNote,
+        );
+        expect(draft.notes).toBe(editedNote);
+      }
+    }
+
+    const dressSockNote = SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll(
+      "{color}",
+      "Charcoal",
+    );
+    for (const editedSockNote of [
+      `${dressSockNote}!`,
+      dressSockNote.slice(0, -1),
+      "  warm wool  ",
+    ]) {
+      const draft = createDraft(
+        makeItem({
+          category: "Accessories",
+          garmentType: "dress-socks",
+          notes: editedSockNote,
+          ownedCount: 2,
+          targetCount: 5,
+        }),
+        activePalette,
+        "menswear",
+        [],
+        undefined,
+        undefined,
+        isLegacySeededNote,
+      );
+      expect(draft.notes).toBe(editedSockNote);
+    }
+
+    // Even if a sock's user-owned note happens to match legacy seeded text
+    // verbatim, notesEdited: true provenance must keep it intact.
+    const provenanceSockDraft = createDraft(
+      makeItem({
+        category: "Accessories",
+        garmentType: "dress-socks",
+        notes: dressSockNote,
+        notesEdited: true,
+        ownedCount: 2,
+        targetCount: 5,
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(provenanceSockDraft.notes).toBe(dressSockNote);
+  });
 });
 
 describe("buildItemPayload validation", () => {

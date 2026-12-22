@@ -1,4 +1,3 @@
-import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import {
@@ -36,7 +35,6 @@ import {
   type FunctionalPoolId,
   type GarmentPool,
 } from "./scheduleSizing";
-import { getSwatchFinishAffinities } from "./shoppability";
 import {
   getActiveCoachPools,
   getGarmentPoolId,
@@ -102,63 +100,6 @@ export function getGarmentColorRotation(params: {
   return getCoachGarmentRotation(params);
 }
 
-export { allocateUniqueId } from "./idAllocation";
-
-/**
- * Issue #66: resolve the seeded note from the (garmentType, material/finish)
- * pair. The chosen color's affinity list is iterated dominant-finish-first
- * and the FIRST entry that also appears in the garment type's eligible finishes
- * wins (load-bearing direction: Soft White Sneakers keep the white
- * court-leather copy while Light Gray Sneakers resolve suede); the template
- * note stays the fallback for smooth-leather ordinals and non-footwear.
- */
-function resolveTemplateNotes(
-  template: StarterTemplate,
-  colorName: string,
-): string {
-  const eligibleFinishes =
-    ELIGIBLE_FINISHES_BY_GARMENT_TYPE[template.garmentType];
-  if (template.notesByFinish === undefined || eligibleFinishes === undefined) {
-    return template.notes;
-  }
-  const dominantFinish = getSwatchFinishAffinities(colorName).find((finish) =>
-    eligibleFinishes.has(finish),
-  );
-  if (dominantFinish === undefined) {
-    return template.notes;
-  }
-  return template.notesByFinish[dominantFinish] ?? template.notes;
-}
-
-/**
- * Issue #66: re-resolves generated notes when a color recommendation (seed
- * drift or off-palette recoloring) changes an item's color. Returns the new
- * notes only when the stored notes are still a template-generated note for
- * the garment type — user-authored notes are always preserved — and only
- * when the resolved note actually differs, so reducers rewrite on real
- * drift. Undefined means "leave the notes untouched".
- */
-export function resolveGeneratedNotes(
-  garmentType: GarmentType,
-  track: WardrobeTrack,
-  colorName: string,
-  currentNotes: string,
-): string | undefined {
-  const template = getStarterTemplateForGarment(garmentType, track);
-  if (template === undefined) {
-    return undefined;
-  }
-  const generatedNotes = new Set<string>([
-    template.notes,
-    ...Object.values(template.notesByFinish ?? {}),
-  ]);
-  if (!generatedNotes.has(currentNotes)) {
-    return undefined;
-  }
-  const nextNotes = resolveTemplateNotes(template, colorName);
-  return nextNotes === currentNotes ? undefined : nextNotes;
-}
-
 function buildTemplateItem(
   template: StarterTemplate,
   paletteId: PaletteId,
@@ -174,7 +115,7 @@ function buildTemplateItem(
     colorHex: swatch.hex,
     season: template.season,
     status: "Need",
-    notes: resolveTemplateNotes(template, swatch.name),
+    notes: "",
   };
 }
 
