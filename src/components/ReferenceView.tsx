@@ -1,5 +1,4 @@
 import {
-  AlertTriangle,
   ArrowRight,
   Check,
   ChevronDown,
@@ -38,6 +37,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
+import { DestructiveConfirmDialog } from "@/components/ui/destructive-confirm-dialog";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
@@ -461,41 +461,6 @@ export function ReferenceView({
   const [importFeedback, setImportFeedback] = useState<FeedbackMessage | null>(
     null,
   );
-  const [reseedDialogOpen, setReseedDialogOpen] = useState(false);
-  const [reseedConfirmed, setReseedConfirmed] = useState(false);
-  const [reseedBackupRequested, setReseedBackupRequested] = useState(false);
-  // Issue #109: an acknowledgment describes the blast radius the user saw.
-  // If the wardrobe changes while the dialog is open — e.g. an in-flight
-  // backup import committing — the stale acknowledgment must not stay valid
-  // for a closet it never described, and a backup downloaded before the
-  // change no longer reflects what a re-seed would destroy, so its
-  // "requested" feedback resets too.
-  const lastSeenReseedItemsRef = useRef(state.items);
-  useEffect(() => {
-    if (lastSeenReseedItemsRef.current !== state.items) {
-      lastSeenReseedItemsRef.current = state.items;
-      setReseedConfirmed(false);
-      setReseedBackupRequested(false);
-    }
-  }, [state.items]);
-  const [resetDialogOpen, setResetDialogOpen] = useState(false);
-  const [resetConfirmed, setResetConfirmed] = useState(false);
-  const [resetBackupRequested, setResetBackupRequested] = useState(false);
-  const resetDialogStateRef = useRef<AppState | null>(null);
-  useEffect(() => {
-    if (!resetDialogOpen) {
-      resetDialogStateRef.current = null;
-      return;
-    }
-    if (
-      resetDialogStateRef.current !== null &&
-      resetDialogStateRef.current !== state
-    ) {
-      setResetConfirmed(false);
-      setResetBackupRequested(false);
-    }
-    resetDialogStateRef.current = state;
-  }, [resetDialogOpen, state]);
   const [offPaletteOpen, setOffPaletteOpen] = useState(false);
   const [recolorDialogOpen, setRecolorDialogOpen] = useState(false);
   const [seedDriftOpen, setSeedDriftOpen] = useState(false);
@@ -528,7 +493,6 @@ export function ReferenceView({
   const investedItemCount =
     ownedItemCount + upgradeItemCount + investedSockGroupCount;
   const requiresReseedAck = investedItemCount > 0;
-  const canConfirmReseed = !requiresReseedAck || reseedConfirmed;
   const investedBreakdown = [
     ...(ownedItemCount > 0 ? [`${ownedItemCount} Owned`] : []),
     ...(upgradeItemCount > 0 ? [`${upgradeItemCount} Upgrade`] : []),
@@ -923,28 +887,6 @@ export function ReferenceView({
     });
   }
 
-  function handleReseedOpenChange(open: boolean) {
-    setReseedDialogOpen(open);
-    setReseedConfirmed(false);
-    setReseedBackupRequested(false);
-  }
-
-  function handleReseedBackup() {
-    handleExportJson();
-    setReseedBackupRequested(true);
-  }
-
-  function handleResetOpenChange(open: boolean) {
-    setResetDialogOpen(open);
-    setResetConfirmed(false);
-    setResetBackupRequested(false);
-  }
-
-  function handleResetBackup() {
-    handleExportJson();
-    setResetBackupRequested(true);
-  }
-
   function handleImportClick() {
     fileInputRef.current?.click();
   }
@@ -1036,11 +978,8 @@ export function ReferenceView({
               : "Select at least one active style in Wardrobe Routine below before re-seeding."}
           </p>
 
-          <AlertDialog
-            open={reseedDialogOpen}
-            onOpenChange={handleReseedOpenChange}
-          >
-            <AlertDialogTrigger asChild>
+          <DestructiveConfirmDialog
+            trigger={
               <button
                 type="button"
                 disabled={!canSyncRoutine}
@@ -1049,118 +988,57 @@ export function ReferenceView({
                 <RotateCcw className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Re-seed starter capsule in {activePalette.name}</span>
               </button>
-            </AlertDialogTrigger>
-
-            <AlertDialogContent className="sm:max-w-lg">
-              <AlertDialogHeader>
-                <AlertDialogTitle className="flex items-center gap-2">
-                  <AlertTriangle
-                    className="h-5 w-5 shrink-0 text-danger"
-                    aria-hidden="true"
-                  />
-                  <span>Re-seed starter capsule in {activePalette.name}?</span>
-                </AlertDialogTitle>
-                <AlertDialogDescription>
-                  Replaces all {totalItemCount}{" "}
-                  {totalItemCount === 1 ? "item" : "items"} with a fresh starter
-                  capsule in {activePalette.name}, starting every piece at Need.
-                  Your saved sizes, sizing notes, socks &amp; hosiery rules,
-                  personal style rules, and Palette Guide answers stay intact.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-
-              <div className="mt-4 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-3 text-xs leading-relaxed text-ink">
-                {requiresReseedAck ? (
-                  <p>
-                    <strong className="font-semibold text-danger">
-                      This cannot be undone.
-                    </strong>{" "}
-                    Your {investedBreakdown}{" "}
-                    {investedItemCount === 1 ? "piece" : "pieces"} (along with
-                    any custom colors or per-item notes) will be permanently
-                    removed.
-                  </p>
-                ) : (
-                  <p>
-                    <strong className="font-semibold text-danger">
-                      This replaces your current list.
-                    </strong>{" "}
-                    All {totalItemCount} unbought Need{" "}
-                    {totalItemCount === 1 ? "item" : "items"} (including any
-                    custom edits) will be replaced.
-                  </p>
-                )}
-              </div>
-
-              {totalItemCount > 0 ? (
-                <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p aria-live="polite" className="text-xs text-ink-muted">
-                    {reseedBackupRequested
-                      ? "Backup download requested—verify the saved file before re-seeding."
-                      : "Save a copy before replacing your wardrobe?"}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleReseedBackup}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
-                  >
-                    {reseedBackupRequested ? (
-                      <Check
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Download
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>
-                      {reseedBackupRequested
-                        ? "Backup download requested"
-                        : "Download backup JSON"}
-                    </span>
-                  </button>
-                </div>
-              ) : null}
-
-              {requiresReseedAck ? (
-                <label
-                  htmlFor={`${fieldIdPrefix}-reseed-ack`}
-                  className="mt-3 flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-xs leading-relaxed text-ink"
-                >
-                  <input
-                    id={`${fieldIdPrefix}-reseed-ack`}
-                    type="checkbox"
-                    checked={reseedConfirmed}
-                    onChange={(event) =>
-                      setReseedConfirmed(event.target.checked)
-                    }
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-danger"
-                  />
-                  <span>
-                    I understand this permanently replaces my{" "}
-                    {investedBreakdown}{" "}
-                    {investedItemCount === 1 ? "piece" : "pieces"}.
-                  </span>
-                </label>
-              ) : null}
-
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancel</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={!canConfirmReseed}
-                  onClick={() => {
-                    importEpochRef.current += 1;
-                    onResetAndReseed(activePalette.id);
-                  }}
-                  className="bg-danger text-surface disabled:cursor-not-allowed disabled:opacity-45"
-                >
-                  Re-seed starter capsule
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+            }
+            title={`Re-seed starter capsule in ${activePalette.name}?`}
+            description={
+              <>
+                Replaces all {totalItemCount}{" "}
+                {totalItemCount === 1 ? "item" : "items"} with a fresh starter
+                capsule in {activePalette.name}, starting every piece at Need.
+                Your saved sizes, sizing notes, socks &amp; hosiery rules,
+                personal style rules, and Palette Guide answers stay intact.
+              </>
+            }
+            dangerNotice={
+              requiresReseedAck ? (
+                <p>
+                  <strong className="font-semibold text-danger">
+                    This cannot be undone.
+                  </strong>{" "}
+                  Your {investedBreakdown}{" "}
+                  {investedItemCount === 1 ? "piece" : "pieces"} (along with any
+                  custom colors or per-item notes) will be permanently removed.
+                </p>
+              ) : (
+                <p>
+                  <strong className="font-semibold text-danger">
+                    This replaces your current list.
+                  </strong>{" "}
+                  All {totalItemCount} unbought Need{" "}
+                  {totalItemCount === 1 ? "item" : "items"} (including any
+                  custom edits) will be replaced.
+                </p>
+              )
+            }
+            showBackupRow={totalItemCount > 0}
+            backupPromptLabel="Save a copy before replacing your wardrobe?"
+            backupRequestedLabel="Backup download requested—verify the saved file before re-seeding."
+            onBackupRequested={handleExportJson}
+            requiresAck={requiresReseedAck}
+            ackLabel={
+              <>
+                I understand this permanently replaces my {investedBreakdown}{" "}
+                {investedItemCount === 1 ? "piece" : "pieces"}.
+              </>
+            }
+            actionLabel="Re-seed starter capsule"
+            onConfirm={() => {
+              importEpochRef.current += 1;
+              onResetAndReseed(activePalette.id);
+            }}
+            isSyncBusy={false}
+            watchKey={state.items}
+          />
         </div>
 
         {offPaletteItems.length > 0 ? (
@@ -2359,11 +2237,8 @@ export function ReferenceView({
               ) : null}
             </div>
 
-            <AlertDialog
-              open={resetDialogOpen}
-              onOpenChange={handleResetOpenChange}
-            >
-              <AlertDialogTrigger asChild>
+            <DestructiveConfirmDialog
+              trigger={
                 <button
                   type="button"
                   disabled={isSyncBusy}
@@ -2372,26 +2247,18 @@ export function ReferenceView({
                   <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>Reset all data</span>
                 </button>
-              </AlertDialogTrigger>
-
-              <AlertDialogContent className="sm:max-w-lg">
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="flex items-center gap-2">
-                    <AlertTriangle
-                      className="h-5 w-5 shrink-0 text-danger"
-                      aria-hidden="true"
-                    />
-                    <span>Reset all local data and start over?</span>
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Clears only your local Lesswear data in this browser and
-                    returns you to the initial onboarding flow. Remote backups
-                    in Google Drive, downloaded JSON files, and unrelated
-                    browser data are not affected.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-
-                <div className="mt-4 rounded-lg border border-danger/30 bg-danger/5 px-3.5 py-3 text-xs leading-relaxed text-ink">
+              }
+              title="Reset all local data and start over?"
+              description={
+                <>
+                  Clears only your local Lesswear data in this browser and
+                  returns you to the initial onboarding flow. Remote backups in
+                  Google Drive, downloaded JSON files, and unrelated browser
+                  data are not affected.
+                </>
+              }
+              dangerNotice={
+                <>
                   <p>
                     <strong className="font-semibold text-danger">
                       This cannot be undone.
@@ -2420,69 +2287,19 @@ export function ReferenceView({
                       Drive stay intact)
                     </li>
                   </ul>
-                </div>
-
-                <div className="mt-3 flex flex-col gap-2 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between">
-                  <p aria-live="polite" className="text-xs text-ink-muted">
-                    {resetBackupRequested
-                      ? "Backup download requested—verify the saved file before resetting."
-                      : "Save a copy before clearing this device?"}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={handleResetBackup}
-                    className="inline-flex min-h-11 shrink-0 items-center justify-center gap-2 rounded-md border border-hairline bg-surface px-3.5 py-2 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
-                  >
-                    {resetBackupRequested ? (
-                      <Check
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    ) : (
-                      <Download
-                        className="h-3.5 w-3.5 shrink-0"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span>
-                      {resetBackupRequested
-                        ? "Backup download requested"
-                        : "Download backup JSON"}
-                    </span>
-                  </button>
-                </div>
-
-                <label
-                  htmlFor={`${fieldIdPrefix}-reset-ack`}
-                  className="mt-3 flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border border-hairline bg-canvas px-3.5 py-2.5 text-xs leading-relaxed text-ink"
-                >
-                  <input
-                    id={`${fieldIdPrefix}-reset-ack`}
-                    type="checkbox"
-                    checked={resetConfirmed}
-                    onChange={(event) =>
-                      setResetConfirmed(event.target.checked)
-                    }
-                    className="mt-0.5 h-4 w-4 shrink-0 accent-danger"
-                  />
-                  <span>
-                    I understand this permanently clears all local Lesswear data
-                    on this device.
-                  </span>
-                </label>
-
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    disabled={!resetConfirmed || isSyncBusy}
-                    onClick={handleResetConfirm}
-                    className="bg-danger text-surface disabled:cursor-not-allowed disabled:opacity-45"
-                  >
-                    Reset all data
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+                </>
+              }
+              showBackupRow={true}
+              backupPromptLabel="Save a copy before clearing this device?"
+              backupRequestedLabel="Backup download requested—verify the saved file before resetting."
+              onBackupRequested={handleExportJson}
+              requiresAck={true}
+              ackLabel="I understand this permanently clears all local Lesswear data on this device."
+              actionLabel="Reset all data"
+              onConfirm={handleResetConfirm}
+              isSyncBusy={isSyncBusy}
+              watchKey={state}
+            />
           </div>
         </section>
       ) : null}
