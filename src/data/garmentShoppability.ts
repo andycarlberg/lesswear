@@ -108,7 +108,6 @@ export const CANONICAL_LEADS_BY_GARMENT_TYPE: Readonly<
 export type SwatchTrait =
   | "statement"
   | "accent"
-  | "nonAccent"
   | "pastel"
   | "casualEarth"
   | "casualEarthSuede"
@@ -902,6 +901,7 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
       { families: ["shirting-blues"] },
       { traits: ["accent"] },
       { families: TWILL_NEUTRAL_FAMILIES },
+      // Shadowed by bucket 2; kept to preserve numeric index parity (5/6) with the former switch.
       { traits: ["accent"] },
       { families: ["earth-greens"] },
       { families: ["dark-blues"] },
