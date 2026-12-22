@@ -104,6 +104,8 @@ export function useStorageSync(
   const snapshotPendingRef = useRef(false);
   const metadataRef = useRef<SyncMetadata | null>(null);
   metadataRef.current = metadata;
+  const sessionEpochRef = useRef(0);
+  const restoreAttemptedOnlineRef = useRef(false);
 
   useEffect(() => {
     const loaded = loadSyncMetadata();
@@ -111,7 +113,38 @@ export function useStorageSync(
     if (loaded.error !== null) {
       setError({ kind: "provider", message: loaded.error });
     }
+    return () => {
+      sessionEpochRef.current += 1;
+    };
   }, []);
+
+  useEffect(() => {
+    if (!online) {
+      restoreAttemptedOnlineRef.current = false;
+      return;
+    }
+    if (
+      metadata?.fileRef === undefined ||
+      connection !== "idle" ||
+      provider?.restoreSession === undefined ||
+      restoreAttemptedOnlineRef.current
+    ) {
+      return;
+    }
+    restoreAttemptedOnlineRef.current = true;
+    const epoch = sessionEpochRef.current;
+    void provider
+      .restoreSession()
+      .then((result) => {
+        if (result.ok && sessionEpochRef.current === epoch) {
+          setConnection("connected");
+          setError((previous) => (previous?.kind === "auth" ? null : previous));
+        }
+      })
+      .catch(() => {
+        // Silent restore: stay idle without surfacing an error banner.
+      });
+  }, [connection, metadata?.fileRef, online, provider]);
 
   useEffect(() => {
     const syncOnline = () => setOnline(navigator.onLine);
@@ -345,6 +378,7 @@ export function useStorageSync(
   );
 
   const disconnect = useCallback((): SaveResult => {
+    sessionEpochRef.current += 1;
     provider?.disconnect();
     const cleared = clearSyncMetadata();
     if (!cleared.ok) {

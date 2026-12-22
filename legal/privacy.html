@@ -354,7 +354,7 @@
             requires no account.
           </p>
           <p class="effective">
-            <strong>Effective date:</strong> December 7, 2026
+            <strong>Effective date:</strong> December 22, 2026
           </p>
         </div>
 
@@ -384,9 +384,19 @@
               <strong>Bring-your-own storage (Google Drive):</strong> If you
               choose to connect Google Drive, Lesswear communicates directly
               from your browser to Google's APIs to read and write a single
-              wardrobe data file. Your data is stored solely in your own Google
-              Drive account and is never transmitted to, stored on, or
-              accessible by any server operated by the lesswear.app team.
+              wardrobe data file. Your wardrobe JSON is stored solely in your
+              own Google Drive account and flows directly between your browser
+              and Google without ever touching Lesswear servers.
+            </li>
+            <li>
+              <strong>Stateless Google Drive session cookie:</strong> On
+              <code>lesswear.app</code>, an optional stateless OAuth
+              token-exchange endpoint at <code>/api/auth/google</code> keeps a
+              connected Google Drive session signed in across page reloads. It
+              has no database or user accounts, never sees or stores your
+              wardrobe JSON, and stores only your Google OAuth refresh token in
+              an <code>HttpOnly; Secure; SameSite=Strict</code> cookie scoped to
+              <code>/api/auth/google</code>.
             </li>
           </ul>
         </section>
@@ -410,7 +420,10 @@
             </li>
             <li>
               <strong>Revoking access:</strong> You can disconnect Google Drive
-              inside the app at any time, or revoke access directly from your
+              inside the app at any time (which requests removal of the
+              <code>/api/auth/google</code> refresh-token cookie if set, though
+              clearing it requires a successful response from the broker), or
+              revoke access directly from your
               <a href="https://myaccount.google.com/permissions"
                 >Google Account permissions</a
               >. To delete your data, delete every Lesswear wardrobe copy you

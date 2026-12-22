@@ -155,7 +155,7 @@ const DRIFT_ROWS: readonly {
   },
   {
     id: "starter-light-cool-base-tops-short-sleeve-shirt",
-    title: "Dusty Blue Short-Sleeve Shirt",
+    title: "Dusty Blue Short-Sleeve Button-Up",
     from: "Dusty Blue",
     to: "Dusty Teal",
   },
@@ -173,7 +173,7 @@ const DRIFT_ROWS: readonly {
   },
   {
     id: "starter-light-cool-base-tops-crewneck-tee-4",
-    title: "Dusty Teal Crewneck Tee",
+    title: "Dusty Teal T-Shirt",
     from: "Dusty Teal",
     to: "Charcoal",
   },
@@ -482,7 +482,7 @@ describe("ReferenceView seed-drift disclosure", () => {
             item.id === tee4.id
               ? {
                   ...item,
-                  title: "Dusty Teal Crewneck Tee",
+                  title: "Dusty Teal T-Shirt",
                   colorName: "Dusty Teal",
                   colorHex: hexFor("Dusty Teal"),
                 }
@@ -512,7 +512,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     ).toBeNull();
     expect(
       within(singlePanel).getByRole("button", {
-        name: "Update color: Dusty Teal Crewneck Tee to Charcoal",
+        name: "Update color: Dusty Teal T-Shirt to Charcoal",
       }),
     ).toBeTruthy();
     expect(within(singlePanel).queryByText(/not your wardrobe/i)).toBeNull();
@@ -529,9 +529,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
+    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
     const updateButton = within(row).getByRole("button", {
-      name: "Update color: Dusty Teal Crewneck Tee to Charcoal",
+      name: "Update color: Dusty Teal T-Shirt to Charcoal",
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
 
@@ -543,10 +543,10 @@ describe("ReferenceView seed-drift disclosure", () => {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
         colorName: "Charcoal",
         colorHex: hexFor("Charcoal"),
-        title: "Charcoal Crewneck Tee",
+        title: "Charcoal T-Shirt",
       },
     ]);
-    expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
+    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
     // The old per-row provenance prose is replaced by the panel intro (#110).
     expect(
       within(panel).queryByText(
@@ -568,10 +568,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
+    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
     fireEvent.click(
       within(row).getByRole("button", {
-        name: "Keep Dusty Teal Crewneck Tee as-is",
+        name: "Keep Dusty Teal T-Shirt as-is",
       }),
     );
 
@@ -580,7 +580,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       "starter-light-cool-base-tops-crewneck-tee-4",
     );
     expect(recolorSpy).not.toHaveBeenCalled();
-    expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
+    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
   });
 
   it("renders Owned rows as informational with Keep only and never recolors them", () => {
@@ -639,24 +639,24 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
+    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
     // The Update and Keep affordances exist, so the main-button query below
     // is a genuine disambiguation: rowTitlePattern anchors at the title and
     // matches neither "Update ..." nor "Keep ... as-is".
     expect(
       within(row).getByRole("button", {
-        name: "Update color: Dusty Teal Crewneck Tee to Charcoal",
+        name: "Update color: Dusty Teal T-Shirt to Charcoal",
       }),
     ).toBeTruthy();
     expect(
       within(row).getByRole("button", {
-        name: "Keep Dusty Teal Crewneck Tee as-is",
+        name: "Keep Dusty Teal T-Shirt as-is",
       }),
     ).toBeTruthy();
 
     fireEvent.click(
       within(row).getByRole("button", {
-        name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+        name: rowTitlePattern("Dusty Teal T-Shirt"),
       }),
     );
 
@@ -713,7 +713,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
     ).toHaveLength(6);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
+    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
 
     // The visible-only queue: the Owned informational row's main button.
     fireEvent.click(
@@ -924,9 +924,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Charcoal"],
+      ["Dusty Teal T-Shirt", "Dusty Teal", "Charcoal"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
-      ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
+      ["Dusty Blue Short-Sleeve Button-Up", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
       // #116: with the knit-native lounge pool, the Charcoal edit on
       // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
@@ -976,7 +976,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       [
         "starter-light-cool-base-tops-short-sleeve-shirt",
         "Dusty Teal",
-        "Dusty Teal Short-Sleeve Shirt",
+        "Dusty Teal Short-Sleeve Button-Up",
       ],
       ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
       // #116: observed suggested swatch for the recolored lounge shorts is
@@ -989,7 +989,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       [
         "starter-light-cool-base-tops-crewneck-tee-4",
         "Charcoal",
-        "Charcoal Crewneck Tee",
+        "Charcoal T-Shirt",
       ],
       ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [
@@ -1086,7 +1086,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       ),
       {
         id: "manual-burgundy-1",
-        title: "Burgundy Crewneck Tee",
+        title: "Burgundy T-Shirt",
         category: "Base Tops",
         garmentType: "crewneck-tee",
         colorName: "Burgundy",
@@ -1134,7 +1134,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       // Default tab is Wardrobe; open the drifted starter card.
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+          name: rowTitlePattern("Dusty Teal T-Shirt"),
         }),
       );
 
@@ -1209,7 +1209,7 @@ describe("ReferenceView seed-drift disclosure", () => {
         item.id === "starter-light-cool-base-tops-crewneck-tee"
           ? {
               ...item,
-              title: "Rust Crewneck Tee",
+              title: "Rust T-Shirt",
               colorName: "Rust",
               colorHex: rust.hex,
             }
@@ -1230,7 +1230,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Rust Crewneck Tee"),
+          name: rowTitlePattern("Rust T-Shirt"),
         }),
       );
 
@@ -1259,7 +1259,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+          name: rowTitlePattern("Dusty Teal T-Shirt"),
         }),
       );
 
@@ -1300,7 +1300,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal Crewneck Tee"),
+          name: rowTitlePattern("Dusty Teal T-Shirt"),
         }),
       );
 

@@ -307,4 +307,12 @@ describe("isLegacySeededNote", () => {
       ),
     ).toBe(false);
   });
+
+  it("includes crewneck layering default and V-neck/scoop-neck allowance in crewneck-tee Shopping Guide copy across tracks", () => {
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      const guide = resolveGarmentGuide("crewneck-tee", "Soft White", track);
+      expect(guide, track).toContain("Crewneck is the most versatile default");
+      expect(guide, track).toContain("V-neck or scoop-neck");
+    }
+  });
 });

@@ -59,6 +59,7 @@ export interface StorageProvider {
   readonly label: string;
   readonly isConfigured: boolean;
   connect(): Promise<StorageResult<null>>;
+  restoreSession?(): Promise<StorageResult<null>>;
   disconnect(): void;
   listFiles(): Promise<StorageResult<readonly RemoteFileRef[]>>;
   createFile(name: string, json: string): Promise<StorageResult<RemoteFileRef>>;
@@ -72,5 +73,6 @@ export interface StorageProvider {
 declare global {
   interface ImportMetaEnv {
     readonly VITE_GOOGLE_DRIVE_CLIENT_ID?: string;
+    readonly VITE_GOOGLE_DRIVE_AUTH_BROKER_PATH?: string;
   }
 }
