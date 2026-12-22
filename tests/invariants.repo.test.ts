@@ -2025,3 +2025,145 @@ describe("item payload extraction boundaries (#137)", () => {
     ).toContain("GARMENT_TYPES_BY_CATEGORY");
   });
 });
+
+describe("destructive confirm dialog extraction boundaries (#138)", () => {
+  const DIALOG_PATH = join(
+    SRC_DIR,
+    "components",
+    "ui",
+    "destructive-confirm-dialog.tsx",
+  );
+  const REFERENCE_PATH = join(SRC_DIR, "components", "ReferenceView.tsx");
+
+  it("the shared seam exists and stays copy-agnostic and parent-owned", () => {
+    expect(
+      existsSync(DIALOG_PATH),
+      "src/components/ui/destructive-confirm-dialog.tsx must exist (issue #138)",
+    ).toBe(true);
+    const source = readFileSync(DIALOG_PATH, "utf8");
+    // Per-dialog copy lives at the call sites (issue #138): the shared
+    // dialog must stay generic so it can serve both destructive twins.
+    for (const copyToken of [
+      "Re-seed",
+      "Reset all data",
+      "permanently clears",
+      "Save a copy",
+    ]) {
+      expect(
+        source.includes(copyToken),
+        `per-dialog copy must live at the call sites; found "${copyToken}" in the shared dialog`,
+      ).toBe(false);
+    }
+    expect(
+      /onOpenAutoFocus|onCloseAutoFocus/.test(source),
+      "focus handling stays parent-owned; the shared dialog must not customize Radix focus",
+    ).toBe(false);
+    expect(
+      /\blocalStorage\b|\bwindow\.|\bdocument\./.test(source),
+      "no direct state/persistence reach; backups are caller callbacks",
+    ).toBe(false);
+    const importSpecifiers = [
+      ...source.matchAll(/from\s+["']([^"']+)["']/g),
+    ].map((match) => match[1] ?? "");
+    expect(
+      importSpecifiers.length > 0,
+      "the shared dialog must declare its imports explicitly",
+    ).toBe(true);
+    const importAllowlist = new Set([
+      "react",
+      "lucide-react",
+      "@/components/ui/alert-dialog",
+    ]);
+    for (const specifier of importSpecifiers) {
+      expect(
+        importAllowlist.has(specifier),
+        `unexpected import "${specifier}" in the shared dialog`,
+      ).toBe(true);
+    }
+  });
+
+  it("both ReferenceView destructive dialogs consume the seam with identity-keyed invalidation", () => {
+    const refSource = readFileSync(REFERENCE_PATH, "utf8");
+    expect(refSource).toContain(
+      'from "@/components/ui/destructive-confirm-dialog"',
+    );
+    expect(
+      (refSource.match(/<DestructiveConfirmDialog/g) ?? []).length,
+      "exactly the re-seed and hard-reset dialogs consume the shared seam",
+    ).toBe(2);
+    // Identity-keyed watchKey pins (the #109/#110 invariant made structural):
+    // the re-seed instance keys ack invalidation on state.items identity
+    // (count-growth and same-count-replacement both invalidate; never weaken
+    // to open/close-only).
+    expect(
+      (refSource.match(/watchKey=\{state\.items\}/g) ?? []).length,
+      "the re-seed dialog must key ack invalidation on state.items identity",
+    ).toBe(1);
+    // The hard-reset instance keys on WHOLE state (it wipes profile data
+    // too); never unify both onto state.items. This regex cannot match
+    // "watchKey={state.items}" because of the closing brace.
+    expect(
+      (refSource.match(/watchKey=\{state\}/g) ?? []).length,
+      "the hard-reset dialog must key ack invalidation on whole state",
+    ).toBe(1);
+    // The duplicated scaffolding is gone from the view. The exact-quoted
+    // button labels are pinned as complete quoted strings because the
+    // required call-site aria-live copy legitimately contains
+    // "Backup download requested—verify…" as a prefix.
+    for (const scaffoldingToken of [
+      "reseedConfirmed",
+      "resetConfirmed",
+      "reseedBackupRequested",
+      "resetBackupRequested",
+      '"Download backup JSON"',
+      '"Backup download requested"',
+    ]) {
+      expect(
+        refSource.includes(scaffoldingToken),
+        `duplicated scaffolding must live in the shared dialog; found ${scaffoldingToken} in ReferenceView`,
+      ).toBe(false);
+    }
+  });
+
+  it("the scaffolding-token pins the call-site test forbids stay non-vacuous", () => {
+    // #78 oracle-independence mold: the call-site test pins the dialog's
+    // constant button labels as forbidden-in-ReferenceView tokens; if the
+    // dialog's copy is renamed without updating that list, the pins
+    // silently guard dead tokens and re-duplicated scaffolding is missed.
+    const source = readFileSync(DIALOG_PATH, "utf8");
+    for (const label of [
+      '"Download backup JSON"',
+      '"Backup download requested"',
+    ]) {
+      expect(
+        source.includes(label),
+        `the shared dialog must still render ${label}; the call-site test forbids it in ReferenceView — update both together`,
+      ).toBe(true);
+    }
+  });
+
+  it("an AlertDialog acknowledgment checkbox lives only in the shared seam", () => {
+    // #48/#109 convention made structural: a hand-rolled destructive
+    // AlertDialog ack would skip the seam's identity-keyed watchKey
+    // invalidation — the exact duplication drift #138 removed.
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === DIALOG_PATH) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      let opening = content.indexOf("<AlertDialogContent");
+      while (opening !== -1) {
+        const closing = content.indexOf("</AlertDialogContent>", opening);
+        if (closing === -1) {
+          break;
+        }
+        const block = content.slice(opening, closing);
+        expect(
+          block.includes('type="checkbox"'),
+          `${file} hand-rolls an AlertDialog acknowledgment checkbox; destructive confirms must consume the shared DestructiveConfirmDialog seam`,
+        ).toBe(false);
+        opening = content.indexOf("<AlertDialogContent", closing);
+      }
+    }
+  });
+});
