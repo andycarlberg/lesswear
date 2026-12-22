@@ -20,6 +20,7 @@ import {
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import {
+  type GarmentRepeatableConfig,
   type GarmentShoppabilityProfile,
   SHOPPABILITY_PROFILES_BY_GARMENT_TYPE,
   type ShoppabilityMatcher,
@@ -73,6 +74,13 @@ export function isFootwearLeadAllowed(
     colorName === "Light Gray" &&
     (ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType]?.has("textile") ?? false)
   );
+}
+
+/** Returns the repeat configuration for a garment type, if canonical copies may repeat. */
+export function getGarmentRepeatConfig(
+  type: GarmentType,
+): GarmentRepeatableConfig | undefined {
+  return SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[type].repeatable;
 }
 
 /**

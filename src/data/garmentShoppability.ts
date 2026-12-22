@@ -368,36 +368,82 @@ const DEFAULT_KNIT_AND_TEE_PROFILE: GarmentShoppabilityProfile = {
   defaultEvaluation: { tier: "canonical", score: 2.1 },
 };
 
-const TEE_SUB_TIER_TAIL: readonly SubTierMatcher[] = [
-  { swatches: ["Pewter"] },
-  { families: ["dark-neutrals"] },
+const BASE_TEE_COMMON_FAMILIES: readonly RetailColorFamily[] = [
+  "woven-light-neutrals",
+  "purple",
+  "teal",
+  "pink-rose",
+  "earth-accents",
+  "citrus",
+  "accent-greens",
+  "bright-blues",
 ];
 
-const LONG_TEE_AND_TANK_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
-  { families: ["whites"] },
-  { families: TWILL_NEUTRAL_FAMILIES, excludeSwatches: ["Pewter"] },
-  { traits: ["statement"] },
-  { families: ["shirting-blues"] },
-  { families: ["dark-blues"], excludeTraits: ["accent"] },
-  { families: ["earth-greens"] },
-  { traits: ["accent"] },
-  ...TEE_SUB_TIER_TAIL,
+const BASE_TEE_CANONICAL_NON_WHITE_FAMILIES: readonly RetailColorFamily[] = [
+  "knit-light-grays",
+  "dark-blues",
+  "dark-neutrals",
+  "earth-greens",
+  "shirting-blues",
+  "wine",
 ];
 
 const BASE_TEE_RULES: readonly ShoppabilityRule[] = [
-  { when: { swatches: ["Dark Brown"] }, tier: "niche", score: -1.0 },
+  { when: { families: ["leather-browns"] }, tier: "niche", score: -1.0 },
   {
     when: { families: ["whites"] },
     tier: "canonical",
     score: 2.1,
     ordinal0Score: 3.4,
   },
+  {
+    when: { families: BASE_TEE_CANONICAL_NON_WHITE_FAMILIES },
+    tier: "canonical",
+    score: 2.1,
+  },
+  {
+    when: { families: BASE_TEE_COMMON_FAMILIES },
+    tier: "common",
+    score: 1.1,
+  },
+];
+
+const BASE_TEE_REPEATABLE: GarmentRepeatableConfig = {
+  maxCopiesPerSwatch: 2,
+};
+
+const CREWNECK_TEE_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
+  { families: ["whites"] },
+  { families: ["knit-light-grays"] },
+  { families: ["dark-blues"] },
+  { families: ["dark-neutrals"] },
+  { families: ["earth-greens"] },
+  { families: ["shirting-blues"] },
+  { families: ["wine"] },
+  { traits: ["statement"] },
+  { families: ["woven-light-neutrals"] },
+  { traits: ["accent"], excludeTraits: ["statement"] },
+];
+
+const LONG_TEE_AND_TANK_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
+  { families: ["whites"] },
+  { families: ["knit-light-grays"], excludeSwatches: ["Pewter"] },
+  { traits: ["statement"] },
+  { swatches: ["Pewter"] },
+  { families: ["dark-blues"] },
+  { families: ["dark-neutrals"] },
+  { families: ["earth-greens"] },
+  { families: ["shirting-blues"] },
+  { families: ["wine"] },
+  { families: ["woven-light-neutrals"] },
+  { traits: ["accent"], excludeTraits: ["statement"] },
 ];
 
 const LONG_TEE_AND_TANK_PROFILE: GarmentShoppabilityProfile = {
   rules: BASE_TEE_RULES,
-  defaultEvaluation: { tier: "canonical", score: 2.1 },
+  defaultEvaluation: { tier: "common", score: 1.1 },
   subTierBuckets: LONG_TEE_AND_TANK_SUB_TIER_BUCKETS,
+  repeatable: BASE_TEE_REPEATABLE,
 };
 
 const HOODIE_AND_SWEATSHIRT_PROFILE: GarmentShoppabilityProfile = {
@@ -788,17 +834,9 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
   },
   "crewneck-tee": {
     rules: BASE_TEE_RULES,
-    defaultEvaluation: { tier: "canonical", score: 2.1 },
-    subTierBuckets: [
-      { families: ["whites"] },
-      { families: TWILL_NEUTRAL_FAMILIES, excludeSwatches: ["Pewter"] },
-      { families: ["dark-blues"], excludeTraits: ["accent"] },
-      { families: ["earth-greens"] },
-      { families: ["shirting-blues"] },
-      { traits: ["accent"], excludeTraits: ["statement"] },
-      { traits: ["statement"] },
-      ...TEE_SUB_TIER_TAIL,
-    ],
+    defaultEvaluation: { tier: "common", score: 1.1 },
+    subTierBuckets: CREWNECK_TEE_SUB_TIER_BUCKETS,
+    repeatable: BASE_TEE_REPEATABLE,
   },
   "long-sleeve-tee": LONG_TEE_AND_TANK_PROFILE,
   "tank-top": LONG_TEE_AND_TANK_PROFILE,

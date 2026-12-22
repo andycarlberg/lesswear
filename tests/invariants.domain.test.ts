@@ -1254,6 +1254,48 @@ describe("domain invariants", () => {
             `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.maxCopiesPerSwatch: must be a positive integer, got ${max}`,
           );
         }
+        // #173 reflect: keep repeatable profiles strictly off focal siblings,
+        // prevent untriaged defaults from entering the canonical repeat pool,
+        // and require explicit disjoint classification across all retail families.
+        if (SIBLING_DISTINCTNESS_FOCAL_TYPES.has(garmentType)) {
+          violations.push(
+            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable: focal sibling types must keep strict -2000 non-duplication`,
+          );
+        }
+        if (profile.defaultEvaluation.tier === "canonical") {
+          violations.push(
+            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].defaultEvaluation.tier: repeatable profiles must not default untriaged families to "canonical"`,
+          );
+        }
+        const classifiedFamilyCounts = new Map<string, number>();
+        for (const rule of profile.rules) {
+          const { when } = rule;
+          const isUnconditionalFamilyRule =
+            when.families !== undefined &&
+            when.swatches === undefined &&
+            when.traits === undefined &&
+            when.excludeTraits === undefined &&
+            when.excludeSwatches === undefined &&
+            when.minOrdinal === undefined &&
+            when.maxOrdinal === undefined;
+          if (!isUnconditionalFamilyRule) {
+            continue;
+          }
+          for (const family of when.families) {
+            classifiedFamilyCounts.set(
+              family,
+              (classifiedFamilyCounts.get(family) ?? 0) + 1,
+            );
+          }
+        }
+        for (const family of RETAIL_COLOR_FAMILIES) {
+          const count = classifiedFamilyCounts.get(family) ?? 0;
+          if (count !== 1) {
+            violations.push(
+              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules: repeatable profiles must classify retailFamily "${family}" exactly once via unconditional family rules, got ${count}`,
+            );
+          }
+        }
       }
     }
 

@@ -2334,14 +2334,14 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
         ),
       ).toBe(true);
 
-      // Base Tops -> Crewneck Tee skips owned Soft White and avoids vivid statement (Base Tops <= 1) -> Stone.
+      // Base Tops -> Crewneck Tee skips owned Soft White and avoids vivid statement (Base Tops <= 1) -> Pewter (#173 canonical knit-light-gray ahead of common Stone).
       expect(seasonSelect.value).toBe("Year-Round");
       const colorInput = within(firstDialog).getByLabelText(
         "Color label",
       ) as HTMLInputElement;
-      expect(colorInput.value).toBe("Stone");
+      expect(colorInput.value).toBe("Pewter");
       expect(
-        within(findSwatchButton(firstDialog, "Stone")).getByText("Suggested"),
+        within(findSwatchButton(firstDialog, "Pewter")).getByText("Suggested"),
       ).toBeTruthy();
 
       // Changing Season keeps all Base Tops silhouettes visible.

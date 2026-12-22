@@ -640,26 +640,26 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
-    // Frame-First RackLedger fills utility neutrals first, assigns both ROI
-    // accents, and exhausts all 10 unique palette swatches before repeating.
+    // #173: tiered base-top shoppability skips common "Stone" on crewneck tees
+    // and repeats canonical swatches cleanly before reaching common shades.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
       "Soft White",
       "Light Blue",
       "Slate Blue",
       "Burgundy",
       "Olive",
-      "Stone",
       "Pine Green",
       "Charcoal",
       "Navy",
       "Light Blue",
+      "Olive",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      9,
+      8,
     );
-    expect(tees[10]?.colorName).toBe("Olive");
-    expect(tees[11]?.colorName).toBe("Soft White");
-    expect(tees[11]?.title).toBe("Soft White Crewneck Tee");
+    expect(tees[10]?.colorName).toBe("Soft White");
+    expect(tees[11]?.colorName).toBe("Pine Green");
+    expect(tees[11]?.title).toBe("Pine Green Crewneck Tee");
     expect(tees[11]?.id).not.toBe(tees[0]?.id);
   });
 
@@ -1701,7 +1701,9 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(softWhiteTees.length).toBeLessThanOrEqual(2);
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
-    expect(teeColors.has("Plum")).toBe(true);
+    // #173: Plum is common on crewneck tees, so tees repeat canonical shades
+    // while Plum lands on Cold layers/base-tops instead.
+    expect(teeColors.has("Plum")).toBe(false);
 
     for (const accentName of ["Burgundy", "Dusty Teal"]) {
       const count = items.filter(
@@ -1711,6 +1713,9 @@ describe("schedule-driven starter sizing", () => {
     }
     const plumCount = items.filter((item) => item.colorName === "Plum").length;
     expect(plumCount).toBeGreaterThanOrEqual(1);
+    expect(
+      items.some((item) => item.colorName === "Plum" && item.season === "Cold"),
+    ).toBe(true);
 
     const loungeShorts = items.filter(
       (item) => item.garmentType === "lounge-shorts",
@@ -1834,9 +1839,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
       .map((entry) => entry.colorName);
-    expect(new Set(crispWarmFirstNineTees).size).toBe(
-      crispWarmFirstNineTees.length,
-    );
+    expect(new Set(crispWarmFirstNineTees).size).toBe(6);
 
     const lightWarmFirstEightTees = buildStarterCapsule(
       "light-warm",
@@ -1846,9 +1849,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 8)
       .map((entry) => entry.colorName);
-    expect(new Set(lightWarmFirstEightTees).size).toBe(
-      lightWarmFirstEightTees.length,
-    );
+    expect(new Set(lightWarmFirstEightTees).size).toBe(6);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
@@ -1948,7 +1949,7 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(tees.length).toBe(8);
     expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
-      7,
+      5,
     );
 
     const bottoms = vividRichItems.filter(

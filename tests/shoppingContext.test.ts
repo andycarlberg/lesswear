@@ -507,6 +507,46 @@ describe("buildShoppingContextMarkdown", () => {
     );
   });
 
+  it("collapses repeated canonical tees into ×2 bullets while keeping distinct tee colors separate (#173)", () => {
+    const repeatedTee = (id: string, overrides: Partial<WardrobeItem> = {}) =>
+      makeItem({
+        id,
+        title: "Slate Blue Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Slate Blue",
+        colorHex: "#43607B",
+        season: "Year-Round",
+        status: "Need",
+        notes: "Heavyweight combed cotton",
+        ...overrides,
+      });
+
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          repeatedTee("tee-1"),
+          repeatedTee("tee-2", {
+            title: "Soft White Crewneck Tee",
+            colorName: "Soft White",
+            colorHex: "#EFEDE8",
+          }),
+          repeatedTee("tee-3"),
+        ],
+      }),
+    );
+
+    expect(md).toContain("### Need (3)");
+    expect(md).toContain(
+      "- **Slate Blue Crewneck Tee ×2** (Base Tops) — Slate Blue · Year-Round — ",
+    );
+    expect(md).toContain("· Notes: Heavyweight combed cotton");
+    expect(md).toContain(
+      "- **Soft White Crewneck Tee** (Base Tops) — Soft White · Year-Round — ",
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
   it("renders formalwear items cleanly under Need and Upgrade with zero #RRGGBB hex codes", () => {
     const md = buildShoppingContextMarkdown(
       makeState({

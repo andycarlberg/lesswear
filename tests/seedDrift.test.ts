@@ -132,7 +132,7 @@ function suggestionTuples(plan: {
 }
 
 const CANONICAL_EXPECTED: [string, string, string][] = [
-  ["starter-light-cool-base-tops-crewneck-tee-3", "Dusty Teal", "Plum"],
+  ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Burgundy"],
   ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
   // #116: with the knit-native pool reseeding these slots, both lounge
   // recolors are real substitutions — the Light Gray edit on -2 leaves
@@ -177,7 +177,7 @@ describe("planSeedDrift", () => {
         `${row.toSwatch.name} ${row.item.title.slice(row.fromName.length + 1)}`,
       );
     }
-    expect(plan.suggestions[0]?.nextTitle).toBe("Plum Crewneck Tee");
+    expect(plan.suggestions[0]?.nextTitle).toBe("Burgundy Crewneck Tee");
 
     // #116: the lounge recolors are no longer a silent rotation — the
     // knit-native pool reseeded these slots, so the canonical plan carries
@@ -297,10 +297,10 @@ describe("planSeedDrift", () => {
   });
 
   it("never assigns the same absorber to two deficit colors", () => {
-    // Target tees hold Plum and Slate Blue alongside the wardrobe's other
-    // tee colors; collapsing two tee holders onto Dusty Blue creates two
-    // deficits against one surplus color with two units — each unit must
-    // pair with a distinct absorber so RECOLOR_ITEMS' by-id map stays
+    // Target tees hold Burgundy, Slate Blue, and Charcoal alongside the
+    // wardrobe's other tee colors; collapsing two tee holders onto Dusty Blue
+    // creates additional deficits across three tee absorbers — each deficit
+    // must pair with a distinct absorber so RECOLOR_ITEMS' by-id map stays
     // consistent with the preview.
     const wardrobe = withOverrides(buildCanonicalWardrobe(), {
       "starter-light-cool-base-tops-crewneck-tee-3": {
@@ -323,11 +323,11 @@ describe("planSeedDrift", () => {
     const teeRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "crewneck-tee",
     );
-    expect(teeRows).toHaveLength(2);
+    expect(teeRows).toHaveLength(3);
     const teeIds = teeRows.map((row) => row.item.id);
     expect(new Set(teeIds).size).toBe(teeIds.length);
     expect(new Set(teeRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Plum", "Slate Blue"]),
+      new Set(["Burgundy", "Slate Blue", "Charcoal"]),
     );
   });
 
