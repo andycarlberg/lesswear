@@ -140,6 +140,7 @@ export function createDraft(
         garmentType: GarmentType,
         note: string,
         track: WardrobeTrack,
+        colorName?: string,
       ) => boolean)
     | undefined,
 ): ItemDraft {
@@ -154,7 +155,12 @@ export function createDraft(
       status: item.status,
       notes:
         item.notesEdited !== true &&
-        isLegacyNote?.(item.garmentType, item.notes, wardrobeTrack)
+        isLegacyNote?.(
+          item.garmentType,
+          item.notes,
+          wardrobeTrack,
+          item.colorName,
+        )
           ? ""
           : item.notes,
     };

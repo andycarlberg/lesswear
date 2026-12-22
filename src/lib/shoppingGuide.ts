@@ -140,12 +140,13 @@ export function resolveGarmentGuide(
 
 /**
  * Returns true when `note` matches any unmodified seeded template note (or
- * finish/catalog-color variant across all tracks) for `garmentType`.
+ * finish/catalog-color/custom-color variant across all tracks) for `garmentType`.
  */
 export function isLegacySeededNote(
   garmentType: GarmentType,
   note: string,
   _track?: WardrobeTrack,
+  colorName?: string,
 ): boolean {
   if (note.trim().length === 0) {
     return false;
@@ -156,7 +157,14 @@ export function isLegacySeededNote(
     if (!template.includes("{color}")) {
       return note === template;
     }
-    return SOCK_SEEDED_NOTES_BY_TYPE.get(garmentType)?.has(note) ?? false;
+    if (SOCK_SEEDED_NOTES_BY_TYPE.get(garmentType)?.has(note) ?? false) {
+      return true;
+    }
+    const trimmedColor = colorName?.trim();
+    if (trimmedColor && note === template.replaceAll("{color}", trimmedColor)) {
+      return true;
+    }
+    return false;
   }
 
   return CLOTHING_LEGACY_NOTES_BY_TYPE.get(garmentType)?.has(note) ?? false;

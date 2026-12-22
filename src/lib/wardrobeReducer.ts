@@ -237,7 +237,12 @@ export function storeReducer(
         restUpdates.notes === "" &&
         targetItem !== undefined &&
         targetItem.notesEdited !== true &&
-        isLegacySeededNote(targetItem.garmentType, targetItem.notes);
+        isLegacySeededNote(
+          targetItem.garmentType,
+          targetItem.notes,
+          undefined,
+          targetItem.colorName,
+        );
       const shouldStampNotesEdited =
         restUpdates.notesEdited === true ||
         (restUpdates.notes !== undefined &&
@@ -308,6 +313,7 @@ export function storeReducer(
             item.garmentType,
             item.notes,
             current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+            item.colorName,
           );
         return {
           ...item,

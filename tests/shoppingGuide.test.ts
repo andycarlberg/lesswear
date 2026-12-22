@@ -274,4 +274,37 @@ describe("isLegacySeededNote", () => {
       ),
     ).toBe(false);
   });
+
+  it("recognizes legacy sock notes interpolated with an item's custom colorName when provided", () => {
+    const customSockNote = SOCK_NOTE_BY_TYPE["casual-dress-socks"].replaceAll(
+      "{color}",
+      "Washed Indigo",
+    );
+    // Exact match with the item's saved custom colorName is recognized as legacy.
+    expect(
+      isLegacySeededNote(
+        "casual-dress-socks",
+        customSockNote,
+        undefined,
+        "Washed Indigo",
+      ),
+    ).toBe(true);
+    // Unrelated colorName or 1-character edit stays false (no wildcard).
+    expect(
+      isLegacySeededNote(
+        "casual-dress-socks",
+        customSockNote,
+        undefined,
+        "Steel Blue",
+      ),
+    ).toBe(false);
+    expect(
+      isLegacySeededNote(
+        "casual-dress-socks",
+        `${customSockNote}!`,
+        undefined,
+        "Washed Indigo",
+      ),
+    ).toBe(false);
+  });
 });

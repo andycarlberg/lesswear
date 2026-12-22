@@ -659,17 +659,11 @@ export function ItemDetailSheet({
           rows={3}
           value={draft.notes}
           onChange={(event) => {
-            // Issue #109 review: user-typed notes mark the saved sock
-            // group as user content (notesEdited). In add mode ANY
-            // typing counts — the notes may precede the silhouette
-            // switch to a sock (typing on the default non-sock
-            // silhouette, then converting). Edit-mode saves get the
-            // same stamp from the UPDATE_ITEM reducer on any notes
-            // change, plus the payload's conversion case below for
-            // carried notes on a non-sock→sock switch.
-            if (!isEditMode) {
-              setNotesTouched(true);
-            }
+            // Issue #109 / #168: any user typing in Notes (in both Add and
+            // Edit modes) marks the saved sock group as user content
+            // (notesEdited), even if the user explicitly re-enters text
+            // matching previously cleared legacy guidance.
+            setNotesTouched(true);
             setDraft((prev) => ({
               ...prev,
               notes: event.target.value,

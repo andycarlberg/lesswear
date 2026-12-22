@@ -87,7 +87,7 @@ function formatShoppingItem(
   );
   const trimmedNotes =
     item.notesEdited !== true &&
-    isLegacySeededNote(item.garmentType, item.notes, track)
+    isLegacySeededNote(item.garmentType, item.notes, track, item.colorName)
       ? ""
       : item.notes.trim();
 

@@ -2914,4 +2914,61 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
     ).toBeTruthy();
     expect(sockDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
+
+  it("stamps notesEdited: true in Edit mode when the user explicitly types text matching legacy sock guidance", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const legacySockNote = SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll(
+      "{color}",
+      "Charcoal",
+    );
+    const legacySockItem: WardrobeItem = {
+      id: "legacy-sock-edit",
+      title: "Charcoal Dress Socks",
+      category: "Accessories",
+      garmentType: "dress-socks",
+      colorName: "Charcoal",
+      colorHex: SWATCH_CATALOG.charcoal.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: legacySockNote,
+      ownedCount: 1,
+      targetCount: 4,
+    };
+
+    const onUpdateItem = vi.fn();
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: legacySockItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem,
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const notesTextarea = within(dialog).getByLabelText(
+      "Notes",
+    ) as HTMLTextAreaElement;
+    expect(notesTextarea.value).toBe("");
+
+    fireEvent.change(notesTextarea, { target: { value: legacySockNote } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const [, payload] = onUpdateItem.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(payload.notes).toBe(legacySockNote);
+    expect(payload.notesEdited).toBe(true);
+  });
 });

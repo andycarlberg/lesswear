@@ -495,6 +495,28 @@ describe("createDraft", () => {
       isLegacySeededNote,
     );
     expect(noShowDraft.notes).toBe("");
+
+    const customColorSockDraft = createDraft(
+      makeItem({
+        category: "Accessories",
+        garmentType: "casual-dress-socks",
+        colorName: "Washed Indigo",
+        colorHex: "#2B3648",
+        notes: SOCK_NOTE_BY_TYPE["casual-dress-socks"].replaceAll(
+          "{color}",
+          "Washed Indigo",
+        ),
+        ownedCount: 0,
+        targetCount: 3,
+      }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+      isLegacySeededNote,
+    );
+    expect(customColorSockDraft.notes).toBe("");
   });
 
   it("preserves user-edited notes untouched, including 1-character edits on clothing and socks", () => {
