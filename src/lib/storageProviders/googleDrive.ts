@@ -1,3 +1,4 @@
+import { isRecord } from "@/lib/migrations";
 import type {
   RemoteFileRef,
   StorageProvider,
@@ -96,10 +97,6 @@ function defaultLoadGisScript(): Promise<void> {
     document.head.appendChild(script);
   });
   return gisScriptLoad;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 /** Extracts the Drive error `reason` (rate limit, quota, …) from a body. */

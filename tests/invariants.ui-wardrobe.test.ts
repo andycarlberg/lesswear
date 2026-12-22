@@ -1377,29 +1377,23 @@ describe("3-track UI & silhouette filtering invariants", () => {
     const { result, unmount } = renderHook(() => useWardrobeStore());
     try {
       act(() => {
-        result.current.startEmpty(
-          "mid-cool",
-          DEFAULT_STARTER_ROUTINE,
-          "balanced",
-          undefined,
-          undefined,
-          undefined,
-          "womenswear",
-        );
+        result.current.startEmpty({
+          paletteId: "mid-cool",
+          routine: DEFAULT_STARTER_ROUTINE,
+          colorAppetite: "balanced",
+          track: "womenswear",
+        });
       });
       expect(result.current.state.profile.wardrobeTrack).toBe("womenswear");
       expect(result.current.state.items).toHaveLength(0);
 
       act(() => {
-        result.current.loadStarterCapsule(
-          "mid-cool",
-          DEFAULT_STARTER_ROUTINE,
-          "balanced",
-          undefined,
-          undefined,
-          undefined,
-          "womenswear",
-        );
+        result.current.loadStarterCapsule({
+          paletteId: "mid-cool",
+          routine: DEFAULT_STARTER_ROUTINE,
+          colorAppetite: "balanced",
+          track: "womenswear",
+        });
       });
       expect(result.current.state.profile.wardrobeTrack).toBe("womenswear");
       expect(

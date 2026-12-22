@@ -1077,14 +1077,15 @@ export function collectSeedingBoundaryViolations(
       sourceSubpath === "shoppability" ||
       sourceSubpath === "styleCoach" ||
       sourceSubpath === "rackLedger" ||
-      sourceSubpath === "slotScoring"
+      sourceSubpath === "slotScoring" ||
+      sourceSubpath === "needColors"
     ) {
       const allowedDataSubpath =
         sourceSubpath === "shoppability"
           ? dataSubpath === "garmentCoaching" ||
             dataSubpath === "garmentMaterials" ||
             dataSubpath === "garmentShoppability"
-          : sourceSubpath === "styleCoach"
+          : sourceSubpath === "styleCoach" || sourceSubpath === "needColors"
             ? dataSubpath === "garmentCoaching" ||
               dataSubpath === "garmentMaterials" ||
               dataSubpath === "palettes" ||
@@ -1096,7 +1097,7 @@ export function collectSeedingBoundaryViolations(
               dataSubpath === "scheduleSizingTables" ||
               dataSubpath === "silhouetteCoachingTables";
       const allowedLibSubpath =
-        sourceSubpath === "slotScoring"
+        sourceSubpath === "slotScoring" || sourceSubpath === "needColors"
           ? libSubpath === "color"
           : (sourceSubpath === "styleCoach" ||
               sourceSubpath === "rackLedger") &&
@@ -1111,13 +1112,21 @@ export function collectSeedingBoundaryViolations(
           (seedingSubpath === "silhouetteCoaching" ||
             seedingSubpath === "styleCoach" ||
             seedingSubpath === "rackLedger" ||
-            seedingSubpath === "slotScoring")) ||
+            seedingSubpath === "slotScoring" ||
+            seedingSubpath === "needColors")) ||
         (sourceSubpath === "rackLedger" &&
           (seedingSubpath === "silhouetteCoaching" ||
             seedingSubpath === "swatchIndex")) ||
         (sourceSubpath === "slotScoring" &&
           (seedingSubpath === "rackLedger" ||
-            seedingSubpath === "silhouetteCoaching"));
+            seedingSubpath === "silhouetteCoaching")) ||
+        // Issue #155: need-color planning + rotation sits between styleCoach
+        // and the rackLedger/slotScoring seams — never upward (no styleCoach,
+        // no capsuleAssembly) and styleCoach imports it, never the reverse.
+        (sourceSubpath === "needColors" &&
+          (seedingSubpath === "rackLedger" ||
+            seedingSubpath === "slotScoring" ||
+            seedingSubpath === "swatchIndex"));
 
       if (
         dataSubpath === "starterCapsule" ||
@@ -1154,6 +1163,13 @@ export function collectSeedingBoundaryViolations(
       ) {
         violations.push(
           `${relFile}: Stage 3 slotScoring must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
+        sourceSubpath === "needColors" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 needColors must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
         (inData && !allowedDataSubpath) ||

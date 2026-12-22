@@ -12,6 +12,7 @@ import {
   SOCK_TARGET_COUNT_MIN,
   sockStatusFromCounts,
 } from "@/lib/sockContract";
+import { getStorage } from "@/lib/utils";
 import {
   type AppState,
   BLACK_WHITE_RESULTS,
@@ -576,17 +577,6 @@ function validateProfile(
     ok: true,
     profile,
   };
-}
-
-function getStorage(): Storage | null {
-  try {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function createDefaultState(

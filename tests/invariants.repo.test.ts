@@ -1830,6 +1830,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     const REGISTERED_SEEDING_MODULES = new Set([
       "idAllocation",
       "index",
+      "needColors",
       "options",
       "paletteRecommender",
       "palettes",
@@ -2723,6 +2724,87 @@ describe("slot-scoring kernel single-homing (#151)", () => {
   });
 });
 
+describe("need-color kernel single-homing (#155)", () => {
+  it("keeps needColors below styleCoach — it must not import or re-export styleCoach (#155)", () => {
+    const needColorsSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "needColors.ts"),
+      "utf8",
+    );
+    expect(
+      needColorsSource,
+      "issue #155: needColors is a Stage 3 module below styleCoach — it must not import or re-export styleCoach",
+    ).not.toMatch(/from "\.\/styleCoach"/);
+  });
+
+  it("keeps the need-color kernel single-homed in needColors.ts (#155)", () => {
+    // A restored private copy in styleCoach compiles fine and would drift:
+    // the moved definitions are rejected at the extraction seam, not by tsc.
+    // The styleCoach re-export of the two public functions is an alias, not
+    // a re-declaration, so the declaration-shaped regex leaves it alone.
+    const styleCoachSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "styleCoach.ts"),
+      "utf8",
+    );
+    expect(
+      styleCoachSource,
+      "issue #155: the need-color planning + rotation kernel is single-homed in needColors.ts — a restored private copy in styleCoach compiles fine and would drift",
+    ).not.toMatch(
+      /function getLeadShoppabilityRank\b|function getMaxOrdinalShoppability\b|function isPermittedAtOrd0\b|interface GetCoachGarmentRotationParams\b|function getCoachGarmentRotation\b|interface PlanCoachNeedColorsOptions\b|interface PlanCoachNeedColorAssignment\b|function isSneakerFinishEligible\b|function isSwatchStatementSelectable\b|function planCoachNeedColors\b/,
+    );
+  });
+
+  it("keeps the seeding façade re-sourcing the moved needColors symbols (#155)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const needColorsFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/needColors"/)?.[0] ?? "";
+    expect(
+      needColorsFacadeExport,
+      "issue #155: the façade must re-source the moved symbols via a ./needColors export block",
+    ).not.toBe("");
+    for (const symbol of [
+      "GetCoachGarmentRotationParams",
+      "getCoachGarmentRotation",
+      "PlanCoachNeedColorAssignment",
+      "PlanCoachNeedColorsOptions",
+      "planCoachNeedColors",
+    ]) {
+      expect(
+        needColorsFacadeExport,
+        `issue #155: the façade must re-source ${symbol} from ./needColors`,
+      ).toContain(symbol);
+    }
+  });
+
+  it("enforces needColors' styleCoach-mirrored allowlist and rejects upward imports (#155)", () => {
+    const dataDir = join(SRC_DIR, "data");
+    const seedingDir = join(SRC_DIR, "lib", "seeding");
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/needColors.ts",
+        join(seedingDir, "needColors.ts"),
+        [
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { App } from "@/App";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
+          'import { getGarmentDressTiers } from "@/lib/garmentPurpose";',
+        ].join("\n"),
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+      "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export module outside Stage 3 allowlist: @/App",
+      "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export module outside Stage 3 allowlist: @/data/routineOptions",
+      "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export module outside Stage 3 allowlist: @/lib/garmentPurpose",
+    ]);
+  });
+});
+
 describe("swatch catalog index single-homing (#157, #153)", () => {
   it("keeps derived SWATCH_CATALOG_LIST lookup maps single-homed in swatchIndex.ts and removes swatchCatalog imports from consumers", () => {
     const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
@@ -2823,6 +2905,103 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
         source,
         `${rel} must not re-declare a swatch-catalog lookup map/set — single-homed in src/lib/seeding/swatchIndex.ts (#157)`,
       ).not.toMatch(DERIVED_LOOKUP_DECL);
+    }
+  });
+});
+
+describe("storage guard single-homing (#148, #146)", () => {
+  it("keeps getStorage/isRecord declarations single-homed in utils.ts and migrations.ts (#148 reflect)", () => {
+    // #148 deduped the accreted named clones (getStorage in storage.ts +
+    // syncSettings.ts, isRecord in googleDrive.ts) but shipped without the
+    // #141/#145/#151/#155 backstop: a restored named copy compiles fine
+    // and would drift.
+    const STORAGE_HELPER_DECL =
+      /\b(?:function|const|let|var)\s+(?:getStorage|isRecord)\b/;
+    // Positive/negative controls (#134 mold): declarations are caught while
+    // imports, usages, and longer symbol names stay legal.
+    expect(
+      STORAGE_HELPER_DECL.test(
+        "export function getStorage(): Storage | null {",
+      ),
+    ).toBe(true);
+    expect(
+      STORAGE_HELPER_DECL.test(
+        "function isRecord(value: unknown): value is Record<string, unknown> {",
+      ),
+    ).toBe(true);
+    expect(
+      STORAGE_HELPER_DECL.test("export function getStorageProvider("),
+    ).toBe(false);
+    expect(
+      STORAGE_HELPER_DECL.test('import { getStorage } from "@/lib/utils";'),
+    ).toBe(false);
+    expect(
+      STORAGE_HELPER_DECL.test('import { isRecord } from "@/lib/migrations";'),
+    ).toBe(false);
+    expect(
+      STORAGE_HELPER_DECL.test(
+        "const getLocalStorage = () => window.localStorage;",
+      ),
+      "differently-named guards belong to the raw-access inventory below, not this declaration sweep",
+    ).toBe(false);
+
+    const UTILS_PATH = join(SRC_DIR, "lib", "utils.ts");
+    const MIGRATIONS_PATH = join(SRC_DIR, "lib", "migrations.ts");
+    expect(
+      readFileSync(UTILS_PATH, "utf8"),
+      "issue #148: getStorage must stay single-homed in src/lib/utils.ts",
+    ).toContain("export function getStorage()");
+    expect(
+      readFileSync(MIGRATIONS_PATH, "utf8"),
+      "issue #148: isRecord must stay single-homed in src/lib/migrations.ts",
+    ).toContain("export function isRecord(");
+
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === UTILS_PATH || file === MIGRATIONS_PATH) {
+        continue;
+      }
+      expect(
+        readFileSync(file, "utf8"),
+        `issue #148: getStorage/isRecord are single-homed in utils.ts and migrations.ts — a named copy in ${getRelativePathWithin(file, SRC_DIR) ?? file} compiles fine and would drift; consume the shared export instead`,
+      ).not.toMatch(STORAGE_HELPER_DECL);
+    }
+  });
+
+  it("confines raw window.localStorage access to the frozen resident inventory (#146/#148 reflect)", () => {
+    // Inline guard re-rolling is how every former clone began, and it
+    // recurred inside this very wave: #146 minted resetGeneration.ts with
+    // verbatim-moved inline window.localStorage guards on owned paths
+    // disjoint from #148's, in the same wave #148 single-homed that exact
+    // guard shape into getStorage() (src/lib/utils.ts). Frozen residents:
+    // utils.ts (the seam itself), onboardingDraft.ts (pre-#148 locked
+    // scope, private getLocalStorage), useWardrobeStore.ts
+    // (hasSavedStorageKey — locked #146 decision, injected into
+    // useWardrobePersistence), and resetGeneration.ts (#146 verbatim-move
+    // residual; consolidating it onto getStorage() is the recorded
+    // hand-off in brain.md #146/#148). The contract is subset, not
+    // equality: the inventory shrinks via seam migration silently and
+    // grows only by deliberate triage.
+    const FROZEN_RAW_LOCALSTORAGE_INVENTORY = new Set([
+      "lib/utils.ts",
+      "lib/onboardingDraft.ts",
+      "hooks/useWardrobeStore.ts",
+      "lib/resetGeneration.ts",
+    ]);
+    // Non-vacuity control: the scanner must enumerate the seam's own file,
+    // otherwise the subset contract would pass on an empty scan.
+    expect(collectSourceFiles(SRC_DIR)).toContain(
+      join(SRC_DIR, "lib", "utils.ts"),
+    );
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      const source = readFileSync(file, "utf8");
+      if (!source.includes("window.localStorage")) {
+        continue;
+      }
+      const rel = getRelativePathWithin(file, SRC_DIR);
+      expect(
+        rel !== null && FROZEN_RAW_LOCALSTORAGE_INVENTORY.has(rel),
+        `raw window.localStorage access in ${rel ?? file} — consume the guarded getStorage() seam from "@/lib/utils" instead (issue #148); new residency requires deliberate triage, never accretion (brain.md #146/#148)`,
+      ).toBe(true);
     }
   });
 });
