@@ -392,11 +392,6 @@ function partitionPoolByClimate(
   return { eligibleTypes, ineligibleTypes, poolTarget };
 }
 
-/** Shared hex normalization for color comparisons (see paletteCohesion). */
-function normalizeHexToken(hex: string): string {
-  return hex.trim().toUpperCase();
-}
-
 /**
  * Computes a non-destructive diff to align an existing wardrobe to a target
  * routine: adds missing `Need` items and trims surplus unbought `Need` items,
@@ -663,8 +658,8 @@ export function planRoutineSync(
       return !matchedSockIds.has(item.id);
     }
     return (
-      normalizeHexToken(item.colorHex) === normalizeHexToken(group.colorHex) &&
-      !matchedSockIds.has(item.id)
+      item.colorHex.trim().toUpperCase() ===
+        group.colorHex.trim().toUpperCase() && !matchedSockIds.has(item.id)
     );
   };
   for (const group of plannedSockGroups) {

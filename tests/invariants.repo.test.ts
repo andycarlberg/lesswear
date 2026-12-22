@@ -2167,3 +2167,176 @@ describe("destructive confirm dialog extraction boundaries (#138)", () => {
     }
   });
 });
+
+describe("hex normalization single-home boundaries (#139)", () => {
+  const COLOR_PATH = join(SRC_DIR, "lib", "color.ts");
+  const CONSUMER_PATHS = [
+    join(SRC_DIR, "lib", "paletteCohesion.ts"),
+    join(SRC_DIR, "lib", "seedDrift.ts"),
+    join(SRC_DIR, "lib", "seeding", "styleCoach.ts"),
+    join(SRC_DIR, "lib", "seeding", "capsuleAssembly.ts"),
+    join(SRC_DIR, "lib", "seeding", "sockItems.ts"),
+  ];
+  // Frozen contract (issue #139, brain.md #20): trim + uppercase ONLY —
+  // no lowercase, no #-prefix handling, no validation. Both helper shapes
+  // count: a deleted local helper naturally recurs as an arrow const, and
+  // an arrow copy inside a frozen-inventory file (e.g. itemDefaults) would
+  // otherwise slip past BOTH this sweep and the inline inventory below.
+  const HELPER_DETECTOR =
+    /function\s+\w+\s*\(\s*\w+\s*:\s*string\s*\)\s*:\s*string\s*\{\s*return\s+\w+\.trim\(\)\.toUpperCase\(\)\s*;?\s*\}/;
+  const ARROW_HELPER_DETECTOR =
+    /const\s+\w+\s*=\s*\(\s*\w+\s*(?::\s*string)?\s*\)\s*(?::\s*string)?\s*=>\s*\w+\.trim\(\)\.toUpperCase\(\)/;
+
+  it("color.ts owns the shared normalizeHex with the frozen contract", () => {
+    expect(
+      existsSync(COLOR_PATH),
+      "src/lib/color.ts must exist (issue #139)",
+    ).toBe(true);
+    const colorSource = readFileSync(COLOR_PATH, "utf8");
+    expect(colorSource).toContain(
+      "export function normalizeHex(hex: string): string",
+    );
+    expect(
+      colorSource,
+      "normalizeHex semantics are frozen (issue #139, brain.md #20): trim + uppercase only — no lowercase, no #-prefix handling, no validation",
+    ).toContain("return hex.trim().toUpperCase();");
+  });
+
+  it("the helper shape is re-implemented nowhere else in src/", () => {
+    // Positive controls first (#134 mold): prove the detector is non-vacuous.
+    expect(
+      HELPER_DETECTOR.test(
+        "function normalizeHex(hex: string): string {\n  return hex.trim().toUpperCase();\n}",
+      ),
+    ).toBe(true);
+    expect(
+      HELPER_DETECTOR.test(
+        "function normalizeCaseKey(value: string): string { return value.trim().toUpperCase(); }",
+      ),
+    ).toBe(true);
+    expect(
+      ARROW_HELPER_DETECTOR.test(
+        "const normHex = (hex: string): string => hex.trim().toUpperCase();",
+      ),
+    ).toBe(true);
+    expect(
+      ARROW_HELPER_DETECTOR.test(
+        "const normHex = (hex: string) => hex.trim().toUpperCase();",
+      ),
+    ).toBe(true);
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === COLOR_PATH) {
+        continue;
+      }
+      const source = readFileSync(file, "utf8");
+      expect(
+        HELPER_DETECTOR.test(source) || ARROW_HELPER_DETECTOR.test(source),
+        `hex key normalization must import normalizeHex from "@/lib/color" (issue #139) — function-declaration or arrow re-implementations drift from the shared contract: ${getRelativePathWithin(file, SRC_DIR) ?? file}`,
+      ).toBe(false);
+    }
+  });
+
+  it("the importable consumers consume the seam and the aliases are gone", () => {
+    // The #78 Stage-4 seeding-isolation allowlist (tests/helpers/
+    // boundaryAst.ts) deliberately keeps capsuleAssembly and sockItems off
+    // @/lib/color, so their former helper sites stay inline
+    // trim+uppercase (byte-identical to the deleted helpers) — only these
+    // three unblocked files import the single home.
+    const IMPORTABLE_CONSUMER_PATHS = CONSUMER_PATHS.slice(0, 3);
+    // The named symbol is the contract (CodeRabbit #169): importing anything
+    // else from @/lib/color does not satisfy "consume the seam".
+    const SEAM_IMPORT =
+      /import\s*\{[^}]*\bnormalizeHex\b[^}]*\}\s*from\s*"@\/lib\/color"/;
+    // Positive controls first (#134 mold): a multi-line import (styleCoach's
+    // shape) matches; a symbol-less import from the same module does not.
+    expect(
+      SEAM_IMPORT.test(
+        'import {\n  hexToOklch,\n  normalizeHex,\n} from "@/lib/color";',
+      ),
+    ).toBe(true);
+    expect(SEAM_IMPORT.test('import { hexToOklch } from "@/lib/color";')).toBe(
+      false,
+    );
+    for (const path of IMPORTABLE_CONSUMER_PATHS) {
+      expect(
+        readFileSync(path, "utf8"),
+        `must import normalizeHex by name from "@/lib/color" (issue #139): ${getRelativePathWithin(path, SRC_DIR) ?? path}`,
+      ).toMatch(SEAM_IMPORT);
+    }
+    const ALIAS_TOKENS = [
+      "normalizeHexToken",
+      "normalizeSwatchHex",
+      "normalizeHexKey",
+    ];
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      const source = readFileSync(file, "utf8");
+      for (const token of ALIAS_TOKENS) {
+        expect(
+          source.includes(token),
+          `alias token "${token}" must be renamed to normalizeHex (issue #139): ${getRelativePathWithin(file, SRC_DIR) ?? file}`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("inline hex-keyed normalization stays within the frozen inventory — new sites consume the seam", () => {
+    // The helper detector above is shape-keyed: it catches function-shaped
+    // copies, not inline comparisons — and inline accretion is how every
+    // former local copy began. The frozen inventory holds two kinds of
+    // resident: the Stage-4 pair (capsuleAssembly, sockItems — the #78
+    // allowlist in tests/helpers/boundaryAst.ts forbids their @/lib/color
+    // import, so inline trim+uppercase is the sanctioned residual, never a
+    // debt to re-extract) and the incidental trio (wardrobeReducer,
+    // itemDefaults, ReferenceView — pre-existing sites outside #139's
+    // five-file scope; a wave that owns one may consolidate it onto the
+    // seam). The contract is subset, not equality: the inventory may shrink
+    // via seam migration, never grow.
+    // Receiver forms covered (CodeRabbit #169): plain `hex.trim()`,
+    // optional-chained `hex?.trim()`, non-null `hex!.trim()`, a
+    // `String(hex).trim()` cast, and any hex-bearing identifier casing
+    // (`colorHEX`) — every form a new inline site could accrete with.
+    const INLINE_HEX_NORMALIZATION =
+      /\b\w*hex\w*\s*[?!]?\s*\.\s*trim\(\)\s*\.\s*toUpperCase\(\)|String\(\s*\w*hex\w*\s*\)\s*\.\s*trim\(\)\s*\.\s*toUpperCase\(\)/i;
+    // Positive controls first (#134 mold): prove the detector is non-vacuous.
+    expect(
+      INLINE_HEX_NORMALIZATION.test("item.colorHex.trim().toUpperCase()"),
+    ).toBe(true);
+    expect(
+      INLINE_HEX_NORMALIZATION.test("row.toSwatch.hex.trim().toUpperCase()"),
+    ).toBe(true);
+    expect(
+      INLINE_HEX_NORMALIZATION.test("String(hex).trim().toUpperCase()"),
+    ).toBe(true);
+    expect(INLINE_HEX_NORMALIZATION.test("hex?.trim().toUpperCase()")).toBe(
+      true,
+    );
+    expect(
+      INLINE_HEX_NORMALIZATION.test("item.colorHEX.trim().toUpperCase()"),
+    ).toBe(true);
+    expect(
+      INLINE_HEX_NORMALIZATION.test("item.colorName.trim().toUpperCase()"),
+      "name-keyed normalization is out of scope — only hex-keyed operands count",
+    ).toBe(false);
+    const FROZEN_INLINE_INVENTORY = new Set([
+      "lib/seeding/capsuleAssembly.ts",
+      "lib/seeding/sockItems.ts",
+      "lib/wardrobeReducer.ts",
+      "lib/itemDefaults.ts",
+      "components/ReferenceView.tsx",
+    ]);
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === COLOR_PATH) {
+        continue;
+      }
+      const source = readFileSync(file, "utf8");
+      if (!INLINE_HEX_NORMALIZATION.test(source)) {
+        continue;
+      }
+      const rel = getRelativePathWithin(file, SRC_DIR);
+      expect(
+        rel !== null && FROZEN_INLINE_INVENTORY.has(rel),
+        `new inline hex-keyed normalization in ${rel ?? file} — consume the normalizeHex seam from "@/lib/color" instead (issue #139); the Stage-4 seeding files are the only sanctioned inline exception because the #78 allowlist forbids their color-seam import`,
+      ).toBe(true);
+    }
+  });
+});

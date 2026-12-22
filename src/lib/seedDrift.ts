@@ -1,3 +1,4 @@
+import { normalizeHex } from "@/lib/color";
 import {
   buildStarterCapsule,
   computeStarterCounts,
@@ -68,10 +69,6 @@ export interface PlanSeedDriftParams {
 
 const STARTER_ID_PREFIX = "starter-";
 
-function normalizeHexKey(hex: string): string {
-  return hex.trim().toUpperCase();
-}
-
 function bumpCount(map: Map<string, number>, hex: string): void {
   map.set(hex, (map.get(hex) ?? 0) + 1);
 }
@@ -116,7 +113,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
 
   const swatchByHex = new Map(
     palette.swatches.map(
-      (swatch) => [normalizeHexKey(swatch.hex), swatch] as const,
+      (swatch) => [normalizeHex(swatch.hex), swatch] as const,
     ),
   );
 
@@ -161,7 +158,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   for (const [garmentType, items] of targetItemsByType) {
     const counts = new Map<string, number>();
     for (const item of items) {
-      bumpCount(counts, normalizeHexKey(item.colorHex));
+      bumpCount(counts, normalizeHex(item.colorHex));
     }
     genCountsByType.set(garmentType, counts);
   }
@@ -170,7 +167,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   for (const [garmentType, items] of baselineByType) {
     const counts = new Map<string, number>();
     for (const item of items) {
-      bumpCount(counts, normalizeHexKey(item.colorHex));
+      bumpCount(counts, normalizeHex(item.colorHex));
     }
     baselineCountsByType.set(garmentType, counts);
   }
@@ -219,7 +216,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   const deficitEntries: DeficitEntry[] = [];
   let targetIndex = 0;
   for (const targetItem of target) {
-    const hex = normalizeHexKey(targetItem.colorHex);
+    const hex = normalizeHex(targetItem.colorHex);
     const typeHexKey = `${targetItem.garmentType}|${hex}`;
     if (
       (deficitCountsByType.get(targetItem.garmentType)?.get(hex) ?? 0) > 0 &&
@@ -290,7 +287,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
     const baseline = baselineByType.get(garmentType) ?? [];
     const templateItem = targetItemsByType
       .get(garmentType)
-      ?.find((item) => normalizeHexKey(item.colorHex) === deficitHex);
+      ?.find((item) => normalizeHex(item.colorHex) === deficitHex);
     const toSwatch = resolveDeficitSwatch(deficitHex, templateItem);
 
     // Pair each deficit unit with the first eligible Need absorber holding
@@ -307,7 +304,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
       ) {
         continue;
       }
-      const absorberHex = normalizeHexKey(absorber.colorHex);
+      const absorberHex = normalizeHex(absorber.colorHex);
       const available = remainingSurplus?.get(absorberHex) ?? 0;
       if (available <= 0) {
         continue;
@@ -344,7 +341,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
         (item) =>
           (item.status === "Owned" || item.status === "Upgrade") &&
           item.colorEdited !== true &&
-          (remainingSurplus?.get(normalizeHexKey(item.colorHex)) ?? 0) > 0,
+          (remainingSurplus?.get(normalizeHex(item.colorHex)) ?? 0) > 0,
       );
       if (protectedRow !== undefined) {
         suggestions.push({
@@ -361,10 +358,10 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   // FULL items list — an owned or manually added piece represents its color
   // regardless of routine alignment.
   const presentHexes = new Set(
-    params.items.map((item) => normalizeHexKey(item.colorHex)),
+    params.items.map((item) => normalizeHex(item.colorHex)),
   );
   const coverageGaps = palette.swatches.filter(
-    (swatch) => !presentHexes.has(normalizeHexKey(swatch.hex)),
+    (swatch) => !presentHexes.has(normalizeHex(swatch.hex)),
   );
 
   return { suggestions, coverageGaps };

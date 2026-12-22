@@ -1,4 +1,4 @@
-import { hexToOklab, squaredOklabDistance } from "@/lib/color";
+import { hexToOklab, normalizeHex, squaredOklabDistance } from "@/lib/color";
 import {
   type CuratedNeedColorOptions,
   getEligibleSwatchesForGarment,
@@ -12,10 +12,6 @@ import {
   SOCK_GARMENT_TYPES,
   type WardrobeItem,
 } from "@/types/wardrobe";
-
-function normalizeHex(hex: string): string {
-  return hex.trim().toUpperCase();
-}
 
 /** Return whether an item's hex color matches any swatch in `palette`. */
 export function isItemInPalette(

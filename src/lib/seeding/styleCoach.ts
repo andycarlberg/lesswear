@@ -46,6 +46,7 @@ import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   hexToOklch,
   isValidHex,
+  normalizeHex,
   type OklchColor,
   oklabDistance,
 } from "@/lib/color";
@@ -120,10 +121,6 @@ const CARRY_AND_EVENING_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
   "bag",
   "sling",
 ]);
-
-function normalizeHex(hex: string): string {
-  return hex.trim().toUpperCase();
-}
 
 function isClothingCategory(category: Category): boolean {
   return category !== "Shoes" && category !== "Accessories";
