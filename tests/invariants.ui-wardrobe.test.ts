@@ -1418,6 +1418,36 @@ describe("3-track UI & silhouette filtering invariants", () => {
     }
   });
 
+  // resolveSeedOptions regression: a legacy positional caller may pass
+  // undefined for paletteId while still supplying later args — the positionals
+  // must survive (Issue #152).
+  it("preserves legacy positional seed args when paletteId is undefined", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+    try {
+      act(() => {
+        result.current.startEmpty(
+          undefined,
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          undefined,
+          undefined,
+          "womenswear",
+        );
+      });
+      expect(result.current.state.profile.starterRoutine).toBe(
+        DEFAULT_STARTER_ROUTINE,
+      );
+      expect(result.current.state.profile.colorAppetite).toBe("balanced");
+      expect(result.current.state.profile.wardrobeTrack).toBe("womenswear");
+      expect(result.current.state.items).toHaveLength(0);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
+
   it("preserves existing gender-neutral crossbody items through reload, track filtering, ItemDetailSheet editing, and routine reconciliation", () => {
     const scrollToSpy = vi
       .spyOn(window, "scrollTo")

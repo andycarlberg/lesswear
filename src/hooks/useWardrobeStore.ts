@@ -65,10 +65,10 @@ function resolveSeedOptions(
   options: SeedOptions | PaletteId | undefined,
   legacy: LegacySeedPositionals,
 ): SeedOptions {
-  if (options === undefined) {
-    return {};
-  }
-  if (typeof options === "string") {
+  // Legacy positional callers may legitimately pass undefined for paletteId
+  // while still supplying later args (e.g. startEmpty(undefined, routine, ...)),
+  // so both the string and the undefined branch must map the legacy positionals.
+  if (options === undefined || typeof options === "string") {
     return {
       paletteId: options,
       routine: legacy[0],
