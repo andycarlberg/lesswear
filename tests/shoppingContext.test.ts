@@ -538,10 +538,11 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("### Need (3)");
     expect(md).toContain(
-      "- **Slate Blue Crewneck Tee ×2** (Base Tops) — Slate Blue · Year-Round — Heavyweight combed cotton",
+      "- **Slate Blue Crewneck Tee ×2** (Base Tops) — Slate Blue · Year-Round — ",
     );
+    expect(md).toContain("· Notes: Heavyweight combed cotton");
     expect(md).toContain(
-      "- **Soft White Crewneck Tee** (Base Tops) — Soft White · Year-Round — Heavyweight combed cotton",
+      "- **Soft White Crewneck Tee** (Base Tops) — Soft White · Year-Round — ",
     );
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
