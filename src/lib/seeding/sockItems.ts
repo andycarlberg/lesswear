@@ -16,7 +16,6 @@ import {
   SOCK_MAX_GROUPS_BY_TYPE,
   SOCK_MIN_PAIRS_PER_GROUP,
   SOCK_NEUTRAL_FAMILY_NAMES,
-  SOCK_NOTE_BY_TYPE,
   SOCK_SECOND_STATIC_GROUP_MIN_TOTAL,
   SOCK_TARGET_BUFFER,
   type SockBottomBand,
@@ -272,7 +271,7 @@ export function mintSockItem(params: {
     colorHex,
     season,
     status: "Need",
-    notes: SOCK_NOTE_BY_TYPE[garmentType].replaceAll("{color}", colorName),
+    notes: "",
     ownedCount: 0,
     targetCount,
   };

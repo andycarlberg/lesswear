@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { getCategorySize, isSizableCategory } from "@/lib/categorySizing";
+import { buildSeededCloset, resolvePalette } from "@/lib/seeding";
 import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
+import * as shoppingGuide from "@/lib/shoppingGuide";
+import { exportStateJson } from "@/lib/storage";
 import {
   type AppState,
   SCHEMA_VERSION,
@@ -97,15 +101,15 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("### Need (1)");
     expect(md).toContain(
-      "**Soft White OCBD** (Base Tops) — Soft White · Year-Round — Heavyweight oxford cloth",
+      "**Soft White OCBD** (Base Tops) — Soft White · Year-Round — Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked. · Notes: Heavyweight oxford cloth",
     );
 
     expect(md).toContain("### Upgrade (1)");
     expect(md).toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
     );
     expect(md).not.toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold —",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. · Notes:",
     );
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
 
@@ -425,6 +429,11 @@ describe("buildShoppingContextMarkdown", () => {
         notes: "38mm steel case",
       });
 
+    const dressShirtGuide =
+      "Crisp two-ply cotton poplin or fine twill with a spread collar, clean pocketless front, and tailored cuffs.";
+    const watchGuide =
+      "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.";
+
     const mergedMd = buildShoppingContextMarkdown(
       makeState({
         items: [
@@ -438,10 +447,10 @@ describe("buildShoppingContextMarkdown", () => {
     );
     expect(mergedMd).toContain("### Need (5)");
     expect(mergedMd).toContain(
-      "- **Soft White Dress Shirt ×3** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+      `- **Soft White Dress Shirt ×3** (Base Tops) — Soft White · Year-Round — ${dressShirtGuide} · Notes: Spread collar poplin`,
     );
     expect(mergedMd).toContain(
-      "- **Black Watch ×2** (Accessories) — Black · Year-Round — 38mm steel case",
+      `- **Black Watch ×2** (Accessories) — Black · Year-Round — ${watchGuide} · Notes: 38mm steel case`,
     );
     expect(
       mergedMd
@@ -469,10 +478,10 @@ describe("buildShoppingContextMarkdown", () => {
     ).toHaveLength(2);
     expect(differingSeasonMd).not.toContain("×2");
     expect(differingSeasonMd).toContain(
-      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+      `- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — ${dressShirtGuide} · Notes: Spread collar poplin`,
     );
     expect(differingSeasonMd).toContain(
-      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Cold — Spread collar poplin",
+      `- **Soft White Dress Shirt** (Base Tops) — Soft White · Cold — ${dressShirtGuide} · Notes: Spread collar poplin`,
     );
 
     const differingNotesMd = buildShoppingContextMarkdown(
@@ -491,10 +500,10 @@ describe("buildShoppingContextMarkdown", () => {
     ).toHaveLength(2);
     expect(differingNotesMd).not.toContain("×2");
     expect(differingNotesMd).toContain(
-      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+      `- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — ${dressShirtGuide} · Notes: Spread collar poplin`,
     );
     expect(differingNotesMd).toContain(
-      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Non-iron twill",
+      `- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — ${dressShirtGuide} · Notes: Non-iron twill`,
     );
   });
 
@@ -579,24 +588,24 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("### Need (3)");
     expect(md).toContain(
-      "- **Charcoal Suit** (Layers & Outerwear) — Charcoal · Year-Round — Two-piece worsted wool",
+      "- **Charcoal Suit** (Layers & Outerwear) — Charcoal · Year-Round — Two-piece worsted wool suit with structured shoulders, notch lapels, and matching tailored trousers. · Notes: Two-piece worsted wool",
     );
     expect(md).toContain(
-      "- **Dark Brown Oxfords** (Shoes) — Dark Brown · Year-Round — Cap-toe calfskin",
+      "- **Dark Brown Oxfords** (Shoes) — Dark Brown · Year-Round — Closed-lacing cap-toe calfskin oxfords with a sleek leather sole for suits and formal events. · Notes: Cap-toe calfskin",
     );
     expect(md).toContain(
-      "- **Soft White Pocket Square** (Accessories) — Soft White · Year-Round",
+      "- **Soft White Pocket Square** (Accessories) — Soft White · Year-Round — Hand-rolled linen or silk pocket square folded cleanly for suit breast pockets.",
     );
     expect(md).not.toContain(
-      "**Soft White Pocket Square** (Accessories) — Soft White · Year-Round —",
+      "**Soft White Pocket Square** (Accessories) — Soft White · Year-Round — Hand-rolled linen or silk pocket square folded cleanly for suit breast pockets. · Notes:",
     );
 
     expect(md).toContain("### Upgrade (2)");
     expect(md).toContain(
-      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Spread collar poplin",
+      "- **Soft White Dress Shirt** (Base Tops) — Soft White · Year-Round — Crisp two-ply cotton poplin or fine twill with a spread collar, clean pocketless front, and tailored cuffs. · Notes: Spread collar poplin",
     );
     expect(md).toContain(
-      "- **Burgundy Tie** (Accessories) — Burgundy · Year-Round — 3-inch silk grenadine",
+      "- **Burgundy Tie** (Accessories) — Burgundy · Year-Round — Classic 3-inch silk grenadine or woven twill necktie in a versatile solid tone. · Notes: 3-inch silk grenadine",
     );
 
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -743,6 +752,338 @@ describe("buildShoppingContextMarkdown", () => {
     expect(occurrences).toBe(2);
     expect(md).not.toContain("**Work Socks ×2**");
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("includes ### Rack-Match Guide under ## Active Palette with undertone-accurate cues and zero hex codes", () => {
+    const coolMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+
+    const activePaletteIdx = coolMd.indexOf("## Active Palette:");
+    const rackMatchIdx = coolMd.indexOf("### Rack-Match Guide");
+    const shoppingListIdx = coolMd.indexOf("## Shopping List");
+    expect(activePaletteIdx).toBeGreaterThan(-1);
+    expect(rackMatchIdx).toBeGreaterThan(activePaletteIdx);
+    expect(shoppingListIdx).toBeGreaterThan(rackMatchIdx);
+
+    const coolPalette = resolvePalette("mid-cool");
+    for (const swatch of coolPalette.swatches) {
+      expect(coolMd).toContain(`- **${swatch.name}:** `);
+    }
+    expect(coolMd).toContain(`- **Navy:** ${SWATCH_CATALOG.navy.rackCue}`);
+    expect(coolMd).toContain(
+      `- **Olive:** ${SWATCH_CATALOG["cool-olive"].rackCue}`,
+    );
+    expect(coolMd).not.toContain(SWATCH_CATALOG["warm-olive"].rackCue);
+    expect(coolMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const warmMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-warm",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(warmMd).toContain(
+      `- **Olive:** ${SWATCH_CATALOG["warm-olive"].rackCue}`,
+    );
+    expect(warmMd).not.toContain(SWATCH_CATALOG["cool-olive"].rackCue);
+    expect(warmMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("filters legacy seeded notes, preserves user notes, threads wardrobeTrack, and handles null garmentGuide fallback", () => {
+    const menswearSweaterGuide = shoppingGuide.resolveGarmentGuide(
+      "sweater",
+      "Charcoal",
+      "menswear",
+    );
+    const womenswearSweaterGuide = shoppingGuide.resolveGarmentGuide(
+      "sweater",
+      "Charcoal",
+      "womenswear",
+    );
+    const blouseGuide = shoppingGuide.resolveGarmentGuide(
+      "blouse",
+      "Soft White",
+      "menswear",
+    );
+    const midiSkirtGuide = shoppingGuide.resolveGarmentGuide(
+      "midi-skirt",
+      "Navy",
+      "menswear",
+    );
+    expect(menswearSweaterGuide).not.toBeNull();
+    expect(womenswearSweaterGuide).not.toBeNull();
+    expect(menswearSweaterGuide).not.toBe(womenswearSweaterGuide);
+    expect(blouseGuide).not.toBeNull();
+    expect(midiSkirtGuide).not.toBeNull();
+
+    const legacySweaterNote = menswearSweaterGuide ?? "";
+    const editedSweaterNote = `${legacySweaterNote} Look for ribbed collar.`;
+
+    const menswearMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [
+          makeItem({
+            id: "legacy-note-sweater",
+            title: "Legacy Charcoal Sweater",
+            category: "Layers & Outerwear",
+            garmentType: "sweater",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Cold",
+            status: "Need",
+            notes: legacySweaterNote,
+          }),
+          makeItem({
+            id: "user-note-sweater",
+            title: "Custom Charcoal Sweater",
+            category: "Layers & Outerwear",
+            garmentType: "sweater",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Cold",
+            status: "Upgrade",
+            notes: editedSweaterNote,
+          }),
+          makeItem({
+            id: "off-track-with-notes",
+            title: "Soft White Blouse",
+            category: "Base Tops",
+            garmentType: "blouse",
+            colorName: "Soft White",
+            colorHex: "#F4F3EE",
+            season: "Year-Round",
+            status: "Need",
+            notes: "Relaxed silk drape",
+          }),
+          makeItem({
+            id: "off-track-no-notes",
+            title: "Navy Midi Skirt",
+            category: "Bottoms",
+            garmentType: "midi-skirt",
+            colorName: "Navy",
+            colorHex: "#1E2A3A",
+            season: "Warm",
+            status: "Need",
+            notes: "",
+          }),
+        ],
+      }),
+    );
+
+    expect(menswearMd).toContain(
+      `- **Legacy Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — ${menswearSweaterGuide}\n`,
+    );
+    expect(menswearMd).not.toContain(
+      `**Legacy Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — ${menswearSweaterGuide} · Notes:`,
+    );
+    expect(menswearMd).toContain(
+      `- **Custom Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — ${menswearSweaterGuide} · Notes: ${editedSweaterNote}`,
+    );
+    expect(menswearMd).toContain(
+      `- **Soft White Blouse** (Base Tops) — Soft White · Year-Round — ${blouseGuide} · Notes: Relaxed silk drape`,
+    );
+    expect(menswearMd).toContain(
+      `- **Navy Midi Skirt** (Bottoms) — Navy · Warm — ${midiSkirtGuide}\n`,
+    );
+
+    // Track switch recognizes old menswear seeded note as legacy while
+    // rendering the active womenswear guide.
+    const womenswearMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "womenswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [
+          makeItem({
+            id: "migrated-track-sweater",
+            title: "Charcoal Sweater",
+            category: "Layers & Outerwear",
+            garmentType: "sweater",
+            colorName: "Charcoal",
+            colorHex: "#363B40",
+            season: "Cold",
+            status: "Need",
+            notes: legacySweaterNote,
+          }),
+        ],
+      }),
+    );
+    expect(womenswearMd).toContain(
+      `- **Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — ${womenswearSweaterGuide}`,
+    );
+    expect(womenswearMd).not.toContain("· Notes:");
+
+    // When resolveGarmentGuide returns null, user notes render without `Notes:`
+    // and blank/legacy notes omit the trailing em-dash.
+    const guideSpy = vi
+      .spyOn(shoppingGuide, "resolveGarmentGuide")
+      .mockReturnValue(null);
+    try {
+      const noGuideMd = buildShoppingContextMarkdown(
+        makeState({
+          items: [
+            makeItem({
+              id: "no-guide-user-notes",
+              title: "Soft White Blouse",
+              category: "Base Tops",
+              garmentType: "blouse",
+              colorName: "Soft White",
+              colorHex: "#F4F3EE",
+              season: "Year-Round",
+              status: "Need",
+              notes: "Relaxed silk drape",
+            }),
+            makeItem({
+              id: "no-guide-no-notes",
+              title: "Navy Midi Skirt",
+              category: "Bottoms",
+              garmentType: "midi-skirt",
+              colorName: "Navy",
+              colorHex: "#1E2A3A",
+              season: "Warm",
+              status: "Need",
+              notes: "",
+            }),
+          ],
+        }),
+      );
+      expect(noGuideMd).toContain(
+        "- **Soft White Blouse** (Base Tops) — Soft White · Year-Round — Relaxed silk drape\n",
+      );
+      expect(noGuideMd).not.toContain("· Notes:");
+      expect(noGuideMd.split("\n")).toContain(
+        "- **Navy Midi Skirt** (Bottoms) — Navy · Warm",
+      );
+      expect(noGuideMd).not.toContain(
+        "**Navy Midi Skirt** (Bottoms) — Navy · Warm —",
+      );
+    } finally {
+      guideSpy.mockRestore();
+    }
+  });
+
+  it("merges duplicates when guide + user notes match (including legacy vs blank) and keeps differing user notes unmerged", () => {
+    const sneakerGuide = shoppingGuide.resolveGarmentGuide(
+      "sneakers",
+      "Soft White",
+      "menswear",
+    );
+    expect(sneakerGuide).not.toBeNull();
+
+    const mergedLegacyAndBlankMd = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sneaker-blank",
+            title: "Soft White Sneakers",
+            category: "Shoes",
+            garmentType: "sneakers",
+            colorName: "Soft White",
+            colorHex: "#F4F3EE",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          }),
+          makeItem({
+            id: "sneaker-legacy",
+            title: "Soft White Sneakers",
+            category: "Shoes",
+            garmentType: "sneakers",
+            colorName: "Soft White",
+            colorHex: "#F4F3EE",
+            season: "Year-Round",
+            status: "Need",
+            notes: sneakerGuide ?? "",
+          }),
+        ],
+      }),
+    );
+
+    expect(mergedLegacyAndBlankMd).toContain("### Need (2)");
+    expect(mergedLegacyAndBlankMd).toContain(
+      `- **Soft White Sneakers ×2** (Shoes) — Soft White · Year-Round — ${sneakerGuide}`,
+    );
+    expect(mergedLegacyAndBlankMd).not.toContain("· Notes:");
+
+    const unmergedDiffUserNotesMd = buildShoppingContextMarkdown(
+      makeState({
+        items: [
+          makeItem({
+            id: "sneaker-plain",
+            title: "Soft White Sneakers",
+            category: "Shoes",
+            garmentType: "sneakers",
+            colorName: "Soft White",
+            colorHex: "#F4F3EE",
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          }),
+          makeItem({
+            id: "sneaker-wide",
+            title: "Soft White Sneakers",
+            category: "Shoes",
+            garmentType: "sneakers",
+            colorName: "Soft White",
+            colorHex: "#F4F3EE",
+            season: "Year-Round",
+            status: "Need",
+            notes: "Wide-width sole",
+          }),
+        ],
+      }),
+    );
+
+    expect(unmergedDiffUserNotesMd).toContain("### Need (2)");
+    expect(unmergedDiffUserNotesMd).not.toContain("×2");
+    expect(unmergedDiffUserNotesMd).toContain(
+      `- **Soft White Sneakers** (Shoes) — Soft White · Year-Round — ${sneakerGuide}\n`,
+    );
+    expect(unmergedDiffUserNotesMd).toContain(
+      `- **Soft White Sneakers** (Shoes) — Soft White · Year-Round — ${sneakerGuide} · Notes: Wide-width sole`,
+    );
+  });
+
+  it("exports clean JSON backups with empty notes on a newly seeded closet and no rackCue field", () => {
+    const seededItems = buildSeededCloset("mid-cool");
+    const state = makeState({
+      items: seededItems,
+      profile: {
+        activePaletteId: "mid-cool",
+        wardrobeTrack: "menswear",
+        sizingNotes: "",
+        customRules: "",
+      },
+    });
+
+    const exportedJson = exportStateJson(state);
+    const parsed = JSON.parse(exportedJson) as AppState;
+
+    expect(parsed.items.length).toBeGreaterThan(0);
+    for (const item of parsed.items) {
+      expect(item.notes).toBe("");
+      expect("rackCue" in item).toBe(false);
+    }
+    expect(exportedJson).not.toContain("rackCue");
   });
 });
 

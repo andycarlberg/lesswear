@@ -19,6 +19,8 @@ import {
   DEFAULT_STARTER_ROUTINE,
   DRESS_TIER_LABEL_BY_TIER,
 } from "../src/data/routineOptions";
+import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
+import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { hexToOklch, type OklchColor } from "../src/lib/color";
 import {
@@ -54,6 +56,10 @@ import {
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
+import {
+  resolveColorRackCue,
+  resolveGarmentGuide,
+} from "../src/lib/shoppingGuide";
 import {
   createDefaultState,
   loadAppState,
@@ -2648,5 +2654,321 @@ describe("garment dress-tier purpose invariants (#55)", () => {
       scrollToSpy.mockRestore();
       window.localStorage.clear();
     }
+  });
+});
+
+describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)", () => {
+  it("shows live Shopping Guide in Add mode, updates on silhouette and swatch changes, and uses the updated Notes placeholder", () => {
+    const activePalette = resolvePalette("light-cool", "balanced");
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const guideHeading = within(dialog).getByText("Shopping guide");
+    const notesTextarea = within(dialog).getByLabelText(
+      "Notes",
+    ) as HTMLTextAreaElement;
+    expect(notesTextarea.getAttribute("placeholder")).toBe(
+      "Brand, size, fit notes, or where you bought it…",
+    );
+    expect(
+      Boolean(
+        guideHeading.compareDocumentPosition(notesTextarea) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    // Initial Add draft starts on Base Tops -> Crewneck Tee with Soft White.
+    const initialColorName = (
+      within(dialog).getByLabelText("Color label") as HTMLInputElement
+    ).value;
+    const initialSwatch = activePalette.swatches.find(
+      (swatch) => swatch.name === initialColorName,
+    );
+    expect(initialSwatch).toBeDefined();
+    const initialCue = resolveColorRackCue(
+      initialSwatch?.hex ?? "",
+      initialColorName,
+    );
+    const initialGuide = resolveGarmentGuide(
+      "crewneck-tee",
+      initialColorName,
+      "menswear",
+    );
+    expect(initialCue).not.toBeNull();
+    expect(initialGuide).not.toBeNull();
+    if (initialCue !== null) {
+      expect(within(dialog).getByText(initialCue)).toBeTruthy();
+    }
+    if (initialGuide !== null) {
+      expect(within(dialog).getByText(initialGuide)).toBeTruthy();
+    }
+
+    // Changing silhouette updates Fabric & fit live.
+    fireEvent.change(within(dialog).getByLabelText("Category"), {
+      target: { value: "Shoes" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Sneakers" }));
+    const sneakerColorName = (
+      within(dialog).getByLabelText("Color label") as HTMLInputElement
+    ).value;
+    const leatherSneakersGuide = resolveGarmentGuide(
+      "sneakers",
+      sneakerColorName,
+      "menswear",
+    );
+    expect(leatherSneakersGuide).not.toBeNull();
+    if (leatherSneakersGuide !== null) {
+      expect(within(dialog).getByText(leatherSneakersGuide)).toBeTruthy();
+    }
+
+    // Picking a different swatch updates both Color rack cue and finish-specific Fabric & fit live.
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Light Gray(?:\s|$)/ }),
+    );
+    const lightGrayCue = resolveColorRackCue(
+      SWATCH_CATALOG["light-gray"].hex,
+      "Light Gray",
+    );
+    const suedeSneakersGuide = resolveGarmentGuide(
+      "sneakers",
+      "Light Gray",
+      "menswear",
+    );
+    expect(lightGrayCue).not.toBeNull();
+    expect(suedeSneakersGuide).not.toBeNull();
+    expect(suedeSneakersGuide).not.toBe(leatherSneakersGuide);
+    if (lightGrayCue !== null) {
+      expect(within(dialog).getByText(lightGrayCue)).toBeTruthy();
+    }
+    if (suedeSneakersGuide !== null) {
+      expect(within(dialog).getByText(suedeSneakersGuide)).toBeTruthy();
+    }
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("omits the Color line in Shopping Guide when an item has a custom off-catalog color", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const offCatalogItem: WardrobeItem = {
+      id: "custom-color-item",
+      title: "Custom Jacket",
+      category: "Layers & Outerwear",
+      garmentType: "jacket",
+      colorName: "Navy",
+      colorHex: "#123456",
+      season: "Cold",
+      status: "Need",
+      notes: "",
+    };
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: offCatalogItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+    expect(within(dialog).getByText("Color:")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.change(within(dialog).getByLabelText("Color label"), {
+      target: { value: "Neon Plaid" },
+    });
+
+    expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+    expect(within(dialog).queryByText("Color:")).toBeNull();
+    const jacketGuide = resolveGarmentGuide("jacket", "Neon Plaid", "menswear");
+    expect(jacketGuide).not.toBeNull();
+    if (jacketGuide !== null) {
+      expect(within(dialog).getByText(jacketGuide)).toBeTruthy();
+    }
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("deduplicates legacy seeded notes in Edit mode while preserving user-edited notes alongside Shopping Guide", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const seededJeansNote = getStarterTemplateForGarment(
+      "jeans",
+      "menswear",
+    )?.notes;
+    expect(seededJeansNote).toBeDefined();
+    if (seededJeansNote === undefined) {
+      return;
+    }
+
+    const legacyItem: WardrobeItem = {
+      id: "legacy-jeans",
+      title: "Dark Indigo Jeans",
+      category: "Bottoms",
+      garmentType: "jeans",
+      colorName: "Dark Indigo",
+      colorHex: SWATCH_CATALOG["dark-indigo"].hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: seededJeansNote,
+    };
+
+    const { rerender } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: legacyItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const editGuideHeading = within(dialog).getByText("Shopping guide");
+    const editNotesTextarea = within(dialog).getByLabelText(
+      "Notes",
+    ) as HTMLTextAreaElement;
+    const editTitleInput = within(dialog).getByLabelText("Title");
+    expect(
+      Boolean(
+        editGuideHeading.compareDocumentPosition(editNotesTextarea) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(
+      Boolean(
+        editNotesTextarea.compareDocumentPosition(editTitleInput) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(editNotesTextarea.value).toBe("");
+    expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+    expect(
+      within(dialog).getByText(SWATCH_CATALOG["dark-indigo"].rackCue),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(seededJeansNote)).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const userEditedSockItem: WardrobeItem = {
+      id: "user-edited-socks",
+      title: "Charcoal Dress Socks",
+      category: "Accessories",
+      garmentType: "dress-socks",
+      colorName: "Charcoal",
+      colorHex: SWATCH_CATALOG.charcoal.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: `${SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll("{color}", "Charcoal")}!`,
+      ownedCount: 1,
+      targetCount: 4,
+    };
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: userEditedSockItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const sockDialog = screen.getByRole("dialog");
+    expect(
+      (within(sockDialog).getByLabelText("Notes") as HTMLTextAreaElement).value,
+    ).toBe(userEditedSockItem.notes);
+    expect(within(sockDialog).getByText("Shopping guide")).toBeTruthy();
+    expect(
+      within(sockDialog).getByText(SWATCH_CATALOG.charcoal.rackCue),
+    ).toBeTruthy();
+    expect(
+      within(sockDialog).getByText(
+        SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll("{color}", "Charcoal"),
+      ),
+    ).toBeTruthy();
+    expect(sockDialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("stamps notesEdited: true in Edit mode when the user explicitly types text matching legacy sock guidance", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const legacySockNote = SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll(
+      "{color}",
+      "Charcoal",
+    );
+    const legacySockItem: WardrobeItem = {
+      id: "legacy-sock-edit",
+      title: "Charcoal Dress Socks",
+      category: "Accessories",
+      garmentType: "dress-socks",
+      colorName: "Charcoal",
+      colorHex: SWATCH_CATALOG.charcoal.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: legacySockNote,
+      ownedCount: 1,
+      targetCount: 4,
+    };
+
+    const onUpdateItem = vi.fn();
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: legacySockItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem,
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const notesTextarea = within(dialog).getByLabelText(
+      "Notes",
+    ) as HTMLTextAreaElement;
+    expect(notesTextarea.value).toBe("");
+
+    fireEvent.change(notesTextarea, { target: { value: legacySockNote } });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const [, payload] = onUpdateItem.mock.calls[0] as [
+      string,
+      Record<string, unknown>,
+    ];
+    expect(payload.notes).toBe(legacySockNote);
+    expect(payload.notesEdited).toBe(true);
   });
 });

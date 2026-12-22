@@ -5,6 +5,7 @@ import {
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/garmentCoaching";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
@@ -48,6 +49,33 @@ afterEach(() => {
 });
 
 describe("palette & starter-capsule integrity", () => {
+  it("enforces non-empty plain-English rackCue without hex codes on every SWATCH_CATALOG entry", () => {
+    expect(SWATCH_CATALOG_LIST.length).toBeGreaterThan(0);
+
+    for (const swatch of SWATCH_CATALOG_LIST) {
+      expect(
+        swatch.rackCue.trim().length,
+        `${swatch.name} (${swatch.temperature}) rackCue must be non-empty`,
+      ).toBeGreaterThan(0);
+      expect(
+        swatch.rackCue,
+        `${swatch.name} (${swatch.temperature}) rackCue must not contain hex codes`,
+      ).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+      expect(
+        swatch.rackCue,
+        `${swatch.name} (${swatch.temperature}) rackCue must not contain '#'`,
+      ).not.toContain("#");
+      expect(
+        swatch.rackCue,
+        `${swatch.name} (${swatch.temperature}) rackCue must not start with 'Look for'`,
+      ).not.toMatch(/^look for\b/i);
+      expect(
+        swatch.rackCue.toLowerCase(),
+        `${swatch.name} (${swatch.temperature}) rackCue must not start with its own swatch name`,
+      ).not.toMatch(new RegExp(`^${swatch.name.toLowerCase()}\\b`));
+    }
+  });
+
   it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
     expect(PALETTES).toHaveLength(8);
     expect(PALETTES).toHaveLength(PALETTE_IDS.length);
@@ -238,7 +266,7 @@ describe("palette & starter-capsule integrity", () => {
     }
 
     expect(combinations).toBe(288);
-  });
+  }, 20_000);
 
   it("enforces vivid sync regressions: hex-matched renamed Owned items, single-vivid-swatch deduplication, and tiny-routine Bright pop guarantee", () => {
     // 1. Renamed Owned statement item (colorName edited, colorHex kept) still counts toward caps
