@@ -2309,7 +2309,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
       const seededItems: WardrobeItem[] = [
         {
           id: "seed-tee-white",
-          title: "Soft White Crewneck Tee",
+          title: "Soft White T-Shirt",
           category: "Base Tops",
           garmentType: "crewneck-tee",
           colorName: "Soft White",
@@ -2399,7 +2399,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
       // Changing Season keeps all Base Tops silhouettes visible.
       fireEvent.change(seasonSelect, { target: { value: "Cold" } });
       expect(
-        within(firstDialog).getByRole("button", { name: "Crewneck Tee" }),
+        within(firstDialog).getByRole("button", { name: "T-Shirt" }),
       ).toBeTruthy();
       expect(
         within(firstDialog).getByRole("button", { name: "OCBD Shirt" }),
@@ -2463,7 +2463,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
 
       // Edit mode never renders Suggested and keeps existing item fields intact.
       const cardButton = screen
-        .getByText("Soft White Crewneck Tee")
+        .getByText("Soft White T-Shirt")
         .closest("button");
       expect(cardButton).not.toBeNull();
       if (!cardButton) {

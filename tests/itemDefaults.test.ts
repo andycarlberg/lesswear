@@ -761,7 +761,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
   it("shows Suggested for <Silhouette> and Manual cues consistently on Season and Color", () => {
     renderSheet();
 
-    expect(screen.getAllByText("Suggested for Crewneck Tee")).toHaveLength(2);
+    expect(screen.getAllByText("Suggested for T-Shirt")).toHaveLength(2);
     expect(
       screen.getByRole("option", { name: "Year-Round (Suggested)" }),
     ).toBeTruthy();

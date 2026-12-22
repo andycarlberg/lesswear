@@ -659,7 +659,7 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(tees[10]?.colorName).toBe("Soft White");
     expect(tees[11]?.colorName).toBe("Pine Green");
-    expect(tees[11]?.title).toBe("Pine Green Crewneck Tee");
+    expect(tees[11]?.title).toBe("Pine Green T-Shirt");
     expect(tees[11]?.id).not.toBe(tees[0]?.id);
   });
 

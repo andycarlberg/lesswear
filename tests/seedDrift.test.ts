@@ -177,7 +177,7 @@ describe("planSeedDrift", () => {
         `${row.toSwatch.name} ${row.item.title.slice(row.fromName.length + 1)}`,
       );
     }
-    expect(plan.suggestions[0]?.nextTitle).toBe("Burgundy Crewneck Tee");
+    expect(plan.suggestions[0]?.nextTitle).toBe("Burgundy T-Shirt");
 
     // #116: the lounge recolors are no longer a silent rotation — the
     // knit-native pool reseeded these slots, so the canonical plan carries

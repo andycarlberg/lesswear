@@ -55,7 +55,7 @@ Most online color quizzes rely on selfies, vague "season" stereotypes, or debunk
 
 Rather than prescribing a rigid "30-piece capsule," Lesswear starts with your wardrobe track (`Menswear`, `Womenswear`, or `Gender-Neutral`) and calculates a baseline starting rotation from how many days between washes you need across five dress levels (`Lounge`, `Everyday`, `Smart Casual`, `Business Casual`, `Formal`) and your climate (`Four-Season`, `Mostly Warm`, `Mostly Cold`):
 
-- Crossover staples (crewneck tees, denim, chinos, knitwear) pool automatically across tiers instead of naive double-counting.
+- Crossover staples (T-shirts, denim, chinos, knitwear) pool automatically across tiers instead of naive double-counting.
 - Every starter item begins at `Need` so you check off what you already own instead of inheriting clutter.
 - Whenever your schedule or job changes, **Sync roadmap to routine** in Profile adds missing `Need` gaps and trims only surplus `Need` placeholders—never touching your `Owned` or `Upgrade` pieces.
 

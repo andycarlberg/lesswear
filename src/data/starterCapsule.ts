@@ -120,9 +120,9 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotKey: "base-tops-crewneck-tee",
     garmentType: "crewneck-tee",
     season: "Year-Round",
-    titleSuffix: "Crewneck Tee",
+    titleSuffix: "T-Shirt",
     notes:
-      "180-210gsm combed cotton jersey with a ribbed collar that holds its shape alone or under layers.",
+      "180-210gsm combed cotton jersey with a ribbed collar that holds its shape alone or under layers. Crewneck is the most versatile default for layering, or choose V-neck or scoop-neck by preference.",
   },
   {
     slotKey: "base-tops-long-sleeve-tee",
@@ -469,9 +469,9 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     slotKey: "base-tops-crewneck-tee",
     garmentType: "crewneck-tee",
     season: "Year-Round",
-    titleSuffix: "Crewneck Tee",
+    titleSuffix: "T-Shirt",
     notes:
-      "Smooth midweight organic cotton jersey cut to skim cleanly tucked into high-rise bottoms or layered under blazers.",
+      "Smooth midweight organic cotton jersey cut to skim cleanly tucked into high-rise bottoms or layered under blazers. Crewneck is the most versatile default for layering, or choose V-neck or scoop-neck by preference.",
   },
   {
     slotKey: "base-tops-long-sleeve-tee",
@@ -750,9 +750,9 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     slotKey: "base-tops-crewneck-tee",
     garmentType: "crewneck-tee",
     season: "Year-Round",
-    titleSuffix: "Crewneck Tee",
+    titleSuffix: "T-Shirt",
     notes:
-      "190-210gsm combed cotton jersey with a clean boxy-classic fit that layers smoothly under button-downs and blazers.",
+      "190-210gsm combed cotton jersey with a clean boxy-classic fit that layers smoothly under button-downs and blazers. Crewneck is the most versatile default for layering, or choose V-neck or scoop-neck by preference.",
   },
   {
     slotKey: "base-tops-long-sleeve-tee",

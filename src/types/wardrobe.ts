@@ -191,7 +191,7 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   flats: "Flats",
   sandals: "Sandals",
   heels: "Heels",
-  "crewneck-tee": "Crewneck Tee",
+  "crewneck-tee": "T-Shirt",
   "long-sleeve-tee": "Long-Sleeve Tee",
   "tank-top": "Tank Top",
   "knit-top": "Knit Top",

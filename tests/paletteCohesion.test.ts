@@ -480,7 +480,7 @@ describe("planNeedRecolor", () => {
 
     const defaultTitledTee = makeItem({
       id: "default-tee",
-      title: "Navy Crewneck Tee",
+      title: "Navy T-Shirt",
       category: "Base Tops",
       garmentType: "crewneck-tee",
       colorName: navy.name,
@@ -502,9 +502,7 @@ describe("planNeedRecolor", () => {
       warmEarth,
     );
     expect(plan).toHaveLength(2);
-    expect(plan[0]?.nextTitle).toBe(
-      `${plan[0]?.targetSwatch.name} Crewneck Tee`,
-    );
+    expect(plan[0]?.nextTitle).toBe(`${plan[0]?.targetSwatch.name} T-Shirt`);
     expect(plan[1]?.nextTitle).toBeUndefined();
   });
 
