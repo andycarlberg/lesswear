@@ -3656,4 +3656,19 @@ describe("google auth broker boundaries (#45)", () => {
       [],
     );
   });
+
+  it("never uses Math.random in auth or storage provider modules (#45)", () => {
+    const files = [
+      ...collectSourceFiles(join(SRC_DIR, "lib", "storageProviders")),
+      ...collectSourceFiles(SERVER_DIR),
+      ...collectSourceFiles(API_DIR),
+    ];
+    expect(files.length).toBeGreaterThanOrEqual(3);
+    for (const file of files) {
+      expect(
+        readFileSync(file, "utf8"),
+        `Math.random found in ${file}; use Web Crypto (crypto.randomUUID / crypto.getRandomValues) instead`,
+      ).not.toMatch(/\bMath\.random\b/);
+    }
+  });
 });
