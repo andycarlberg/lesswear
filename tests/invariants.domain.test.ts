@@ -7,6 +7,7 @@ import {
   ACCENT_HUE_FIT_TIER_BY_TYPE,
   type AccentHueFamily,
   BRIGHT_POP_CATEGORY_ORDER,
+  CARRY_AND_EVENING_ACCESSORY_TYPES,
   CASUAL_EARTH_SUEDE_NAMES,
   CASUAL_EARTH_NAMES as COACH_CASUAL_EARTH_NAMES,
   PASTEL_SWATCH_NAMES as COACH_PASTEL_SWATCH_NAMES,
@@ -17,9 +18,12 @@ import {
   DARK_BLUE_ANCHOR_NAMES,
   DARK_NEUTRAL_FABRIC_NAMES,
   EARTH_GREEN_TWILL_NAMES,
+  FLAGSHIP_OVERCOAT_LEAD_TYPES,
+  FORMAL_ACCESSORY_TYPES,
   FORMAL_SAFE_ACCENT_NAMES,
   LIGHT_BASE_NEUTRAL_NAMES,
   LIGHT_MID_TWILL_NEUTRAL_NAMES,
+  LOUNGE_BOTTOM_TYPES,
   LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES,
   NAVY_TRIAD_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
@@ -34,6 +38,7 @@ import {
   PASS_5_ORDERED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
   SHIRTING_BLUE_NAMES,
+  SOFT_SHOE_TYPES,
   STRICT_LEATHER_NAMES,
   VIVID_ELIGIBLE_GARMENT_TYPES,
   WARM_LOUNGE_LIGHT_NEUTRAL_NAMES,
@@ -925,6 +930,24 @@ describe("domain invariants", () => {
     expect(LIGHT_MID_TWILL_NEUTRAL_NAMES).toEqual(SUEDE_NEUTRAL_NAMES);
     expect(CORE_BOTTOM_GARMENT_TYPES).toEqual(new Set(CORE_BOTTOM_TYPES));
 
+    // #141 reflect: the five coach type sets relocated out of styleCoach.ts
+    // are extracted src/data/ tables — pin membership against independent
+    // literals (the #78 oracle principle) so any edit stays a conscious
+    // #59-mold triage decision, never silent relocation or merge drift.
+    expect(FLAGSHIP_OVERCOAT_LEAD_TYPES).toEqual(
+      new Set(["coat", "trench-coat", "suit"]),
+    );
+    expect(LOUNGE_BOTTOM_TYPES).toEqual(
+      new Set(["joggers", "lounge-shorts", "leggings"]),
+    );
+    expect(SOFT_SHOE_TYPES).toEqual(new Set(["loafers", "flats", "sandals"]));
+    expect(FORMAL_ACCESSORY_TYPES).toEqual(
+      new Set(["tie", "pocket-square", "scarf"]),
+    );
+    expect(CARRY_AND_EVENING_ACCESSORY_TYPES).toEqual(
+      new Set(["clutch", "crossbody", "tote", "bag", "sling"]),
+    );
+
     // garmentMaterials finish tables & shoppability lookup alignment
     const eligibleFinishKeys = Object.keys(
       ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
@@ -1701,10 +1724,27 @@ describe("domain invariants", () => {
         );
       }
     }
-    for (const [setName, set] of [
-      ["OXBLOOD_SECONDARY_ALLOWED_TYPES", OXBLOOD_SECONDARY_ALLOWED_TYPES],
+    // #141 reflect: every exported ReadonlySet<GarmentType> in the purified
+    // garmentCoaching table must be triaged into garmentTypeSetTables below —
+    // a future curated set fails loudly here instead of shipping unpinned
+    // (the #59/#139 untriated-addition-fails-by-default mold).
+    const garmentTypeSetTables: readonly (readonly [
+      string,
+      ReadonlySet<GarmentType>,
+    ])[] = [
+      ["CARRY_AND_EVENING_ACCESSORY_TYPES", CARRY_AND_EVENING_ACCESSORY_TYPES],
+      ["FLAGSHIP_OVERCOAT_LEAD_TYPES", FLAGSHIP_OVERCOAT_LEAD_TYPES],
+      ["FORMAL_ACCESSORY_TYPES", FORMAL_ACCESSORY_TYPES],
+      ["LOUNGE_BOTTOM_TYPES", LOUNGE_BOTTOM_TYPES],
       ["NAVY_TRIAD_TYPES", NAVY_TRIAD_TYPES],
-    ] as const) {
+      ["OXBLOOD_SECONDARY_ALLOWED_TYPES", OXBLOOD_SECONDARY_ALLOWED_TYPES],
+      ["PASS_4B_EXEMPT_UTILITY_TOP_TYPES", PASS_4B_EXEMPT_UTILITY_TOP_TYPES],
+      ["PASS_5_ACCENT_ELIGIBLE_TYPES", PASS_5_ACCENT_ELIGIBLE_TYPES],
+      ["PASS_5_ALWAYS_ACCENT_TYPES", PASS_5_ALWAYS_ACCENT_TYPES],
+      ["SOFT_SHOE_TYPES", SOFT_SHOE_TYPES],
+      ["VIVID_ELIGIBLE_GARMENT_TYPES", VIVID_ELIGIBLE_GARMENT_TYPES],
+    ];
+    for (const [setName, set] of garmentTypeSetTables) {
       if (set.size === 0) {
         violations.push(`${setName}: must not be empty`);
       }
@@ -1712,6 +1752,30 @@ describe("domain invariants", () => {
         if (!validGarmentTypes.has(garmentType)) {
           violations.push(`${setName}: unknown garment type "${garmentType}"`);
         }
+      }
+    }
+    const triagedTypeSetNames = new Set(
+      garmentTypeSetTables.map(([setName]) => setName),
+    );
+    const garmentCoachingSource = readFileSync(
+      join(ROOT_DIR, "src", "data", "garmentCoaching.ts"),
+      "utf8",
+    );
+    const exportedTypeSetNames = [
+      ...garmentCoachingSource.matchAll(
+        /export const\s+(\w+):\s*ReadonlySet<GarmentType>/g,
+      ),
+    ].flatMap((match) => {
+      // noUncheckedIndexedAccess: the capture group reads as
+      // string | undefined until guarded — no bare index access (#137).
+      const name = match[1];
+      return name === undefined ? [] : [name];
+    });
+    for (const name of exportedTypeSetNames) {
+      if (!triagedTypeSetNames.has(name)) {
+        violations.push(
+          `garmentCoaching.${name}: exported ReadonlySet<GarmentType> not triaged into the garment-type-set validation table (#141 reflect)`,
+        );
       }
     }
 
