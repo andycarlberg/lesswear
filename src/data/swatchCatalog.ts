@@ -32,6 +32,7 @@ export interface CatalogSwatch {
   readonly value: ColorValue;
   readonly chroma: SwatchChroma;
   readonly retailFamily: RetailColorFamily;
+  readonly rackCue: string;
 }
 
 /**
@@ -46,6 +47,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "dark-blues",
+    rackCue: "Midnight blue, dark ink, or marine blue (skip royal blue).",
   },
   charcoal: {
     name: "Charcoal",
@@ -54,6 +56,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "dark-neutrals",
+    rackCue: "Dark heather gray, slate gray, or graphite.",
   },
   black: {
     name: "Black",
@@ -62,6 +65,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
     retailFamily: "dark-neutrals",
+    rackCue: "True jet black (skip washed or faded charcoal).",
   },
   "cool-olive": {
     name: "Olive",
@@ -70,6 +74,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
+    rackCue: "Gray-green, dark sage, or muted moss (skip yellow-green).",
   },
   "warm-olive": {
     name: "Olive",
@@ -78,6 +83,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
+    rackCue: "Army green, moss green, or fatigue green (skip gray-green).",
   },
   "dark-brown": {
     name: "Dark Brown",
@@ -86,6 +92,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "leather-browns",
+    rackCue: "Walnut, deep coffee, or dark cocoa.",
   },
   "chocolate-brown": {
     name: "Chocolate Brown",
@@ -94,6 +101,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "dark-neutrals",
+    rackCue: "Cocoa, warm chestnut, or dark mahogany.",
   },
   espresso: {
     name: "Espresso",
@@ -102,6 +110,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "dark-neutrals",
+    rackCue: "Dark roast, bitter chocolate, or near-black brown.",
   },
   "dark-indigo": {
     name: "Dark Indigo",
@@ -110,6 +119,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "dark-blues",
+    rackCue: "Raw denim, rinse blue, or muted midnight blue.",
   },
   "slate-blue": {
     name: "Slate Blue",
@@ -118,6 +128,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "dark-blues",
+    rackCue: "Steel blue, storm blue, or muted denim.",
   },
   khaki: {
     name: "Khaki",
@@ -126,6 +137,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
+    rackCue: "Chino tan, warm beige, or field tan.",
   },
   camel: {
     name: "Camel",
@@ -134,6 +146,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "woven-light-neutrals",
+    rackCue: "Warm tan, golden brown, or saddle brown.",
   },
   tan: {
     name: "Tan",
@@ -142,6 +155,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "leather-browns",
+    rackCue: "Cognac, saddle leather, or warm medium brown.",
   },
   sand: {
     name: "Sand",
@@ -150,6 +164,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
+    rackCue: "Light khaki, pale beige, or dune (skip cool gray).",
   },
   taupe: {
     name: "Taupe",
@@ -158,6 +173,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
+    rackCue: "Mushroom, warm greige, or gray-brown.",
   },
   "soft-white": {
     name: "Soft White",
@@ -166,6 +182,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "whites",
+    rackCue: "Off-white, bone, natural, or ecru (skip stark white).",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -174,6 +191,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "clear",
     retailFamily: "whites",
+    rackCue: "Optic white, snow white, or pure bright white (skip cream).",
   },
   white: {
     name: "White",
@@ -182,6 +200,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "whites",
+    rackCue: "Natural, chalk, or clean bright white (skip yellow cream).",
   },
   cream: {
     name: "Cream",
@@ -190,6 +209,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "whites",
+    rackCue: "Warm off-white, vanilla, or light butter (skip bright white).",
   },
   ivory: {
     name: "Ivory",
@@ -198,6 +218,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "whites",
+    rackCue: "Eggshell, warm white, or light cream (skip stark white).",
   },
   "off-white": {
     name: "Off-White",
@@ -206,6 +227,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "whites",
+    rackCue: "Natural, ecru, or unbleached canvas (skip bright white).",
   },
   stone: {
     name: "Stone",
@@ -214,6 +236,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
+    rackCue: "Cool greige, pale putty, or light heather gray (skip warm tan).",
   },
   "light-gray": {
     name: "Light Gray",
@@ -222,6 +245,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
+    rackCue: "Silver-gray, ash gray, or pale heather gray.",
   },
   "warm-gray": {
     name: "Warm Gray",
@@ -230,6 +254,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
+    rackCue: "Light taupe-gray, greige, or heather gray (skip icy silver).",
   },
   "light-blue": {
     name: "Light Blue",
@@ -238,6 +263,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
+    rackCue: "Oxford blue, powder blue, or pale sky blue.",
   },
   "sky-blue": {
     name: "Sky Blue",
@@ -246,6 +272,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
+    rackCue: "Clear light blue, baby blue, or soft cornflower.",
   },
   "dusty-blue": {
     name: "Dusty Blue",
@@ -254,6 +281,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "shirting-blues",
+    rackCue: "Washed denim, faded slate, or muted powder blue.",
   },
   "chambray-blue": {
     name: "Chambray Blue",
@@ -262,6 +290,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "shirting-blues",
+    rackCue: "Faded denim, light indigo, or washed workshirt blue.",
   },
   "pine-green": {
     name: "Pine Green",
@@ -270,6 +299,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "earth-greens",
+    rackCue: "Spruce, evergreen, or deep blue-green (skip yellow-olive).",
   },
   "forest-green": {
     name: "Forest Green",
@@ -278,6 +308,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "earth-greens",
+    rackCue: "Hunter green, pine, or deep moss green.",
   },
   sage: {
     name: "Sage",
@@ -286,6 +317,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
+    rackCue: "Eucalyptus, muted light green, or soft gray-green.",
   },
   burgundy: {
     name: "Burgundy",
@@ -294,6 +326,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "wine",
+    rackCue: "Maroon, wine, or oxblood.",
   },
   emerald: {
     name: "Emerald",
@@ -302,6 +335,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
     retailFamily: "accent-greens",
+    rackCue: "Jewel green, rich kelly, or bright evergreen.",
   },
   "royal-blue": {
     name: "Royal Blue",
@@ -310,6 +344,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
     retailFamily: "bright-blues",
+    rackCue: "Sapphire, cobalt, or deep bright blue.",
   },
   terracotta: {
     name: "Terracotta",
@@ -318,6 +353,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "earth-accents",
+    rackCue: "Clay, muted brick, or warm rust-orange.",
   },
   rust: {
     name: "Rust",
@@ -326,6 +362,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "earth-accents",
+    rackCue: "Burnt orange, cinnamon, or reddish-brown.",
   },
   mustard: {
     name: "Mustard",
@@ -334,6 +371,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "earth-accents",
+    rackCue: "Dijon, dark gold, or ochre yellow (skip neon yellow).",
   },
   amber: {
     name: "Amber",
@@ -342,6 +380,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "clear",
     retailFamily: "earth-accents",
+    rackCue: "Golden honey, marigold, or warm caramel-gold.",
   },
   "dusty-teal": {
     name: "Dusty Teal",
@@ -350,6 +389,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "teal",
+    rackCue:
+      "Muted blue-green, slate-green, or faded aqua (skip bright turquoise).",
   },
   "deep-teal": {
     name: "Deep Teal",
@@ -358,6 +399,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "teal",
+    rackCue: "Dark blue-green, deep spruce, or dark peacock.",
   },
   teal: {
     name: "Teal",
@@ -366,6 +408,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "balanced",
     retailFamily: "teal",
+    rackCue: "Ocean blue-green, medium peacock, or muted turquoise.",
   },
   plum: {
     name: "Plum",
@@ -374,6 +417,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "purple",
+    rackCue: "Fig, eggplant, or muted/heathered purple.",
   },
   "electric-blue": {
     name: "Electric Blue",
@@ -382,6 +426,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "bright-blues",
+    rackCue: "Bright cobalt, neon royal, or vivid blue.",
   },
   "hyper-magenta": {
     name: "Hyper Magenta",
@@ -390,6 +435,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "pink-rose",
+    rackCue: "Hot pink, fuchsia, or bright berry.",
   },
   "bright-cyan": {
     name: "Bright Cyan",
@@ -398,6 +444,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "bright-blues",
+    rackCue: "Vivid aqua, bright turquoise, or pool blue.",
   },
   "vivid-cobalt": {
     name: "Vivid Cobalt",
@@ -406,6 +453,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "bright-blues",
+    rackCue: "Saturated royal blue, bright sapphire, or electric blue.",
   },
   "acid-lime": {
     name: "Acid Lime",
@@ -414,6 +462,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "vivid",
     retailFamily: "citrus",
+    rackCue: "Neon lime, chartreuse, or bright yellow-green.",
   },
   "bright-tangerine": {
     name: "Bright Tangerine",
@@ -422,6 +471,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "citrus",
+    rackCue: "Vivid orange, clementine, or citrus orange.",
   },
   "kelly-green": {
     name: "Kelly Green",
@@ -430,6 +480,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "vivid",
     retailFamily: "accent-greens",
+    rackCue: "Bright grass green, shamrock, or vivid emerald.",
   },
   "sun-yellow": {
     name: "Sun Yellow",
@@ -438,6 +489,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "vivid",
     retailFamily: "citrus",
+    rackCue: "Lemon yellow, sunflower, or bright primary yellow.",
   },
   crimson: {
     name: "Crimson",
@@ -446,6 +498,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
     retailFamily: "wine",
+    rackCue: "Deep cherry, ruby red, or true blue-red (skip orange-red).",
   },
   ochre: {
     name: "Ochre",
@@ -454,6 +507,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "clear",
     retailFamily: "earth-accents",
+    rackCue: "Golden brown, dark mustard, or warm honey.",
   },
   cobalt: {
     name: "Cobalt",
@@ -462,6 +516,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "clear",
     retailFamily: "bright-blues",
+    rackCue: "Bright royal blue, sapphire, or clear medium blue.",
   },
   coral: {
     name: "Coral",
@@ -470,6 +525,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "clear",
     retailFamily: "pink-rose",
+    rackCue: "Warm salmon, melon, or orange-pink.",
   },
   violet: {
     name: "Violet",
@@ -478,6 +534,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "clear",
     retailFamily: "purple",
+    rackCue: "Bright purple, royal purple, or amethyst.",
   },
   pewter: {
     name: "Pewter",
@@ -486,6 +543,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "knit-light-grays",
+    rackCue: "Gunmetal, medium-dark gray, or dark steel gray.",
   },
   oatmeal: {
     name: "Oatmeal",
@@ -494,6 +552,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
+    rackCue: "Heathered beige, natural marl, or flecked cream.",
   },
   "ice-blue": {
     name: "Ice Blue",
@@ -502,6 +561,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
+    rackCue: "Frost blue, glacier blue, or very pale cool blue.",
   },
   "soft-lavender": {
     name: "Soft Lavender",
@@ -510,6 +570,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "purple",
+    rackCue: "Pale lilac, wisteria, or light muted purple.",
   },
   "cool-mint": {
     name: "Cool Mint",
@@ -518,6 +579,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "teal",
+    rackCue:
+      "Pale seafoam, light aqua-green, or pastel mint (skip yellow-green).",
   },
   "powder-pink": {
     name: "Powder Pink",
@@ -526,6 +589,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "pink-rose",
+    rackCue: "Pale blush, ballet pink, or light cool pink (skip peach).",
   },
   "butter-yellow": {
     name: "Butter Yellow",
@@ -534,6 +598,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "citrus",
+    rackCue: "Pale lemon, light cream-yellow, or soft pastel yellow.",
   },
   "soft-peach": {
     name: "Soft Peach",
@@ -542,6 +607,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "citrus",
+    rackCue: "Light apricot, pale melon, or warm blush.",
   },
   pistachio: {
     name: "Pistachio",
@@ -550,6 +616,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "accent-greens",
+    rackCue: "Pale sage, soft celery, or light warm green.",
   },
   "warm-aqua": {
     name: "Warm Aqua",
@@ -558,6 +625,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "teal",
+    rackCue: "Sea glass, light turquoise, or pale teal.",
   },
 } as const satisfies Record<string, CatalogSwatch>;
 

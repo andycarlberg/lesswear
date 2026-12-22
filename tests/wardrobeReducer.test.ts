@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { buildSeededCloset } from "../src/lib/seeding";
+import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import { createDefaultState, validateAppState } from "../src/lib/storage";
 import {
   type ItemColorUpdate,
@@ -535,6 +536,30 @@ describe("wardrobeReducer — UPDATE_ITEM provenance", () => {
     expect(next.state.items[0]?.notesEdited).toBe(true);
   });
 
+  it("clearing a legacy seeded sock note to empty string does not stamp notesEdited, whereas typing a real user note does", () => {
+    const legacyNote = resolveGarmentGuide("casual-dress-socks", "Navy");
+    if (legacyNote === null) {
+      throw new Error("Expected legacy sock note");
+    }
+    const current = makeStateWithItems([makeSockItem({ notes: legacyNote })]);
+
+    const cleared = storeReducer(current, {
+      type: "UPDATE_ITEM",
+      id: "sock-1",
+      updates: { notes: "" },
+    });
+    expect(cleared.state.items[0]?.notes).toBe("");
+    expect("notesEdited" in (cleared.state.items[0] ?? {})).toBe(false);
+
+    const typed = storeReducer(current, {
+      type: "UPDATE_ITEM",
+      id: "sock-1",
+      updates: { notes: "Prefer Darn Tough" },
+    });
+    expect(typed.state.items[0]?.notes).toBe("Prefer Darn Tough");
+    expect(typed.state.items[0]?.notesEdited).toBe(true);
+  });
+
   it("an unknown id yields content-equal items in a new array and persists", () => {
     const current = makeStateWithItems([makeItem()]);
     const next = storeReducer(current, {
@@ -712,6 +737,30 @@ describe("wardrobeReducer — RECOLOR_ITEMS", () => {
       makeItem({ id: "b", notes: "Other user notes" }),
     );
     expect(validateAppState(next.state).ok).toBe(true);
+  });
+
+  it("preserves a sock item's notes on RECOLOR_ITEMS when notesEdited is true even if the text matches legacy guidance", () => {
+    const legacySockText =
+      "Fine-gauge over-the-calf or mid-calf; stick to solid Charcoal (or tonal micro-texture) matching trousers or shoes.";
+    const current = makeStateWithItems([
+      makeItem({
+        id: "sock-1",
+        title: "Charcoal Dress Socks",
+        category: "Accessories",
+        garmentType: "dress-socks",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        notes: legacySockText,
+        notesEdited: true,
+        ownedCount: 1,
+        targetCount: 4,
+      }),
+    ]);
+    const next = storeReducer(current, {
+      type: "RECOLOR_ITEMS",
+      updates: [{ id: "sock-1", colorName: "Navy", colorHex: "#1E2A3A" }],
+    });
+    expect(next.state.items[0]?.notes).toBe(legacySockText);
   });
 });
 

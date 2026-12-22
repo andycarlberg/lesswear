@@ -691,14 +691,9 @@ describe("useWardrobeStore recolorItems", () => {
       (item) => item.id === authoredId,
     );
 
-    // The generated note follows the resolved finish: Light Gray resolves
-    // suede, so the full-grain court copy becomes the suede copy.
+    // Legacy seeded notes are cleared to "" on recolor.
     expect(recoloredGenerated?.colorName).toBe(lightGray.name);
-    expect(recoloredGenerated?.notes).toBe(
-      sneakerTemplate.notesByFinish?.suede,
-    );
-    expect(recoloredGenerated?.notes).toMatch(/suede/i);
-    expect(recoloredGenerated?.notes).not.toMatch(/full-grain/i);
+    expect(recoloredGenerated?.notes).toBe("");
 
     // User-authored notes are never rewritten by a recolor.
     expect(recoloredAuthored?.notes).toBe("My favorite beat-up trainers");

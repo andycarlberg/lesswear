@@ -12,7 +12,6 @@ export {
   type RoutineSyncPlan,
   type RoutineSyncPoolBreakdown,
   type RoutineSyncSilhouetteBreakdown,
-  resolveGeneratedNotes,
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
 export { type SelectionOption, toOptionList } from "./options";
@@ -90,6 +89,9 @@ export {
   planCoachNeedColors,
 } from "./styleCoach";
 export {
+  CATALOG_RACK_CUE_BY_HEX,
+  CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_NAMES,
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
   VIVID_CATALOG_HEX_TO_NAME,
