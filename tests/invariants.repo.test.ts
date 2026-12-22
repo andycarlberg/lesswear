@@ -2178,9 +2178,14 @@ describe("hex normalization single-home boundaries (#139)", () => {
     join(SRC_DIR, "lib", "seeding", "sockItems.ts"),
   ];
   // Frozen contract (issue #139, brain.md #20): trim + uppercase ONLY —
-  // no lowercase, no #-prefix handling, no validation.
+  // no lowercase, no #-prefix handling, no validation. Both helper shapes
+  // count: a deleted local helper naturally recurs as an arrow const, and
+  // an arrow copy inside a frozen-inventory file (e.g. itemDefaults) would
+  // otherwise slip past BOTH this sweep and the inline inventory below.
   const HELPER_DETECTOR =
     /function\s+\w+\s*\(\s*\w+\s*:\s*string\s*\)\s*:\s*string\s*\{\s*return\s+\w+\.trim\(\)\.toUpperCase\(\)\s*;?\s*\}/;
+  const ARROW_HELPER_DETECTOR =
+    /const\s+\w+\s*=\s*\(\s*\w+\s*(?::\s*string)?\s*\)\s*(?::\s*string)?\s*=>\s*\w+\.trim\(\)\.toUpperCase\(\)/;
 
   it("color.ts owns the shared normalizeHex with the frozen contract", () => {
     expect(
@@ -2209,15 +2214,25 @@ describe("hex normalization single-home boundaries (#139)", () => {
         "function normalizeCaseKey(value: string): string { return value.trim().toUpperCase(); }",
       ),
     ).toBe(true);
+    expect(
+      ARROW_HELPER_DETECTOR.test(
+        "const normHex = (hex: string): string => hex.trim().toUpperCase();",
+      ),
+    ).toBe(true);
+    expect(
+      ARROW_HELPER_DETECTOR.test(
+        "const normHex = (hex: string) => hex.trim().toUpperCase();",
+      ),
+    ).toBe(true);
     for (const file of collectSourceFiles(SRC_DIR)) {
       if (file === COLOR_PATH) {
         continue;
       }
       const source = readFileSync(file, "utf8");
       expect(
-        source.match(HELPER_DETECTOR) ?? [],
-        `hex key normalization must import normalizeHex from "@/lib/color" (issue #139) — local re-implementations drift from the shared contract: ${getRelativePathWithin(file, SRC_DIR) ?? file}`,
-      ).toEqual([]);
+        HELPER_DETECTOR.test(source) || ARROW_HELPER_DETECTOR.test(source),
+        `hex key normalization must import normalizeHex from "@/lib/color" (issue #139) — function-declaration or arrow re-implementations drift from the shared contract: ${getRelativePathWithin(file, SRC_DIR) ?? file}`,
+      ).toBe(false);
     }
   });
 
@@ -2228,8 +2243,25 @@ describe("hex normalization single-home boundaries (#139)", () => {
     // trim+uppercase (byte-identical to the deleted helpers) — only these
     // three unblocked files import the single home.
     const IMPORTABLE_CONSUMER_PATHS = CONSUMER_PATHS.slice(0, 3);
+    // The named symbol is the contract (CodeRabbit #169): importing anything
+    // else from @/lib/color does not satisfy "consume the seam".
+    const SEAM_IMPORT =
+      /import\s*\{[^}]*\bnormalizeHex\b[^}]*\}\s*from\s*"@\/lib\/color"/;
+    // Positive controls first (#134 mold): a multi-line import (styleCoach's
+    // shape) matches; a symbol-less import from the same module does not.
+    expect(
+      SEAM_IMPORT.test(
+        'import {\n  hexToOklch,\n  normalizeHex,\n} from "@/lib/color";',
+      ),
+    ).toBe(true);
+    expect(SEAM_IMPORT.test('import { hexToOklch } from "@/lib/color";')).toBe(
+      false,
+    );
     for (const path of IMPORTABLE_CONSUMER_PATHS) {
-      expect(readFileSync(path, "utf8")).toContain('from "@/lib/color"');
+      expect(
+        readFileSync(path, "utf8"),
+        `must import normalizeHex by name from "@/lib/color" (issue #139): ${getRelativePathWithin(path, SRC_DIR) ?? path}`,
+      ).toMatch(SEAM_IMPORT);
     }
     const ALIAS_TOKENS = [
       "normalizeHexToken",
@@ -2259,14 +2291,27 @@ describe("hex normalization single-home boundaries (#139)", () => {
     // five-file scope; a wave that owns one may consolidate it onto the
     // seam). The contract is subset, not equality: the inventory may shrink
     // via seam migration, never grow.
+    // Receiver forms covered (CodeRabbit #169): plain `hex.trim()`,
+    // optional-chained `hex?.trim()`, non-null `hex!.trim()`, a
+    // `String(hex).trim()` cast, and any hex-bearing identifier casing
+    // (`colorHEX`) — every form a new inline site could accrete with.
     const INLINE_HEX_NORMALIZATION =
-      /\w*[Hh]ex\w*\s*\.\s*trim\(\)\s*\.\s*toUpperCase\(\)/;
+      /\b\w*hex\w*\s*[?!]?\s*\.\s*trim\(\)\s*\.\s*toUpperCase\(\)|String\(\s*\w*hex\w*\s*\)\s*\.\s*trim\(\)\s*\.\s*toUpperCase\(\)/i;
     // Positive controls first (#134 mold): prove the detector is non-vacuous.
     expect(
       INLINE_HEX_NORMALIZATION.test("item.colorHex.trim().toUpperCase()"),
     ).toBe(true);
     expect(
       INLINE_HEX_NORMALIZATION.test("row.toSwatch.hex.trim().toUpperCase()"),
+    ).toBe(true);
+    expect(
+      INLINE_HEX_NORMALIZATION.test("String(hex).trim().toUpperCase()"),
+    ).toBe(true);
+    expect(INLINE_HEX_NORMALIZATION.test("hex?.trim().toUpperCase()")).toBe(
+      true,
+    );
+    expect(
+      INLINE_HEX_NORMALIZATION.test("item.colorHEX.trim().toUpperCase()"),
     ).toBe(true);
     expect(
       INLINE_HEX_NORMALIZATION.test("item.colorName.trim().toUpperCase()"),
