@@ -1,4 +1,5 @@
 import { formatInvalidValue, isRecord } from "@/lib/migrations";
+import { getStorage } from "@/lib/utils";
 import {
   type RemoteFileRef,
   STORAGE_PROVIDER_IDS,
@@ -108,17 +109,6 @@ export function validateSyncMetadata(input: unknown): SyncValidationResult {
   }
 
   return { ok: true, metadata };
-}
-
-function getStorage(): Storage | null {
-  try {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.localStorage;
-  } catch {
-    return null;
-  }
 }
 
 export function loadSyncMetadata(): {

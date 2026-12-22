@@ -15,3 +15,18 @@ const twMerge = extendTailwindMerge({
 export function cn(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs));
 }
+
+/**
+ * Resolves `window.localStorage`, or `null` when unavailable (SSR,
+ * privacy-blocked). Env-free leaf helper shared by storage and sync settings.
+ */
+export function getStorage(): Storage | null {
+  try {
+    if (typeof window === "undefined") {
+      return null;
+    }
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}

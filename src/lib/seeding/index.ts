@@ -14,6 +14,13 @@ export {
   type RoutineSyncSilhouetteBreakdown,
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
+export {
+  type GetCoachGarmentRotationParams,
+  getCoachGarmentRotation,
+  type PlanCoachNeedColorAssignment,
+  type PlanCoachNeedColorsOptions,
+  planCoachNeedColors,
+} from "./needColors";
 export { type SelectionOption, toOptionList } from "./options";
 export {
   CLOSE_RUNNER_UP_DELTA,
@@ -82,11 +89,6 @@ export {
 export {
   type AllocateWardrobeColorsParams,
   allocateWardrobeColors,
-  type GetCoachGarmentRotationParams,
-  getCoachGarmentRotation,
-  type PlanCoachNeedColorAssignment,
-  type PlanCoachNeedColorsOptions,
-  planCoachNeedColors,
 } from "./styleCoach";
 export {
   CATALOG_RACK_CUE_BY_HEX,

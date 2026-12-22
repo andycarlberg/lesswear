@@ -1,19 +1,22 @@
-import { useCallback, useEffect, useReducer } from "react";
+import { useCallback, useReducer } from "react";
+import { useWardrobePersistence } from "@/hooks/useWardrobePersistence";
 import {
   clearOnboardingDraft,
   markOnboardingDraftReset,
 } from "@/lib/onboardingDraft";
+import {
+  readResetGeneration,
+  restoreResetGeneration,
+  writeNextResetGeneration,
+} from "@/lib/resetGeneration";
 import {
   clearSavedAppState,
   exportStateJson,
   importStateJson,
   LEGACY_STORAGE_KEY,
   loadAppState,
-  RESET_GENERATION_KEY,
-  removeSavedAppStateIfUnchanged,
   type SaveResult,
   STORAGE_KEY,
-  saveAppState,
   type ValidationResult,
 } from "@/lib/storage";
 import type { ItemColorUpdate, WardrobeItemPatch } from "@/lib/wardrobeReducer";
@@ -35,43 +38,48 @@ export type { ItemColorUpdate, WardrobeItemPatch } from "@/lib/wardrobeReducer";
 
 export type NewWardrobeItem = Omit<WardrobeItem, "id">;
 
-function readResetGeneration(): string | null {
-  try {
-    if (typeof window === "undefined") {
-      return null;
-    }
-    return window.localStorage.getItem(RESET_GENERATION_KEY);
-  } catch {
-    return null;
-  }
+// Issue #152: one SeedOptions object replaces the shared 7-positional-arg
+// seed signature. The positional form stays accepted because ReferenceView's
+// re-seed prop and unowned suites still call positionally; both forms map to
+// the identical action payload, so reducer behavior is unchanged.
+export interface SeedOptions {
+  paletteId?: PaletteId | undefined;
+  routine?: StarterRoutine | undefined;
+  colorAppetite?: ColorAppetite | undefined;
+  guideAnswers?: RecommenderAnswers | undefined;
+  vibrancy?: PaletteVibrancy | undefined;
+  harmony?: PaletteHarmony | undefined;
+  track?: WardrobeTrack | undefined;
 }
 
-function writeNextResetGeneration(): string | null {
-  const next = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  try {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(RESET_GENERATION_KEY, next);
-      return next;
-    }
-  } catch {
-    // Best-effort: wardrobe keys are already cleared; fall back to null.
-  }
-  return null;
-}
+type LegacySeedPositionals = [
+  routine?: StarterRoutine | undefined,
+  colorAppetite?: ColorAppetite | undefined,
+  guideAnswers?: RecommenderAnswers | undefined,
+  vibrancy?: PaletteVibrancy | undefined,
+  harmony?: PaletteHarmony | undefined,
+  track?: WardrobeTrack | undefined,
+];
 
-function restoreResetGeneration(previous: string | null): void {
-  try {
-    if (typeof window === "undefined") {
-      return;
-    }
-    if (previous === null) {
-      window.localStorage.removeItem(RESET_GENERATION_KEY);
-    } else {
-      window.localStorage.setItem(RESET_GENERATION_KEY, previous);
-    }
-  } catch {
-    // Best-effort rollback on failed clearSavedAppState.
+function resolveSeedOptions(
+  options: SeedOptions | PaletteId | undefined,
+  legacy: LegacySeedPositionals,
+): SeedOptions {
+  // Legacy positional callers may legitimately pass undefined for paletteId
+  // while still supplying later args (e.g. startEmpty(undefined, routine, ...)),
+  // so both the string and the undefined branch must map the legacy positionals.
+  if (options === undefined || typeof options === "string") {
+    return {
+      paletteId: options,
+      routine: legacy[0],
+      colorAppetite: legacy[1],
+      guideAnswers: legacy[2],
+      vibrancy: legacy[3],
+      harmony: legacy[4],
+      track: legacy[5],
+    };
   }
+  return options;
 }
 
 function hasSavedStorageKey(): boolean | null {
@@ -115,71 +123,7 @@ function initStore(): StoreInternalState {
 export function useWardrobeStore() {
   const [store, dispatch] = useReducer(storeReducer, undefined, initStore);
 
-  useEffect(() => {
-    if (typeof window === "undefined") {
-      return;
-    }
-    const handleStorageChange = (event: StorageEvent) => {
-      const resetKeyChanged =
-        event.key === RESET_GENERATION_KEY && event.newValue !== null;
-      const wardrobeKeyCleared =
-        (event.key === STORAGE_KEY ||
-          event.key === LEGACY_STORAGE_KEY ||
-          event.key === null) &&
-        event.newValue === null;
-      if (resetKeyChanged || wardrobeKeyCleared) {
-        dispatch({
-          type: "RESET_ALL_DATA",
-          generation: readResetGeneration(),
-        });
-      }
-    };
-    window.addEventListener("storage", handleStorageChange);
-    return () => {
-      window.removeEventListener("storage", handleStorageChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!store.shouldPersist) {
-      return;
-    }
-
-    // Prevent a stale tab/realm with pre-reset state from writing its old
-    // wardrobe back to localStorage after another tab reset it (even if the
-    // other tab already started a fresh wardrobe).
-    const persistedGeneration = readResetGeneration();
-    if (
-      persistedGeneration !== store.knownResetGeneration ||
-      (store.hasPersistedOrLoaded && hasSavedStorageKey() === false)
-    ) {
-      dispatch({ type: "RESET_ALL_DATA", generation: persistedGeneration });
-      return;
-    }
-
-    const result = saveAppState(store.state);
-    if (!result.ok) {
-      dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
-      return;
-    }
-
-    // Re-check generation after writing: if another tab completed a reset
-    // between the pre-check and setItem, remove only our exact stale write so a
-    // newer wardrobe saved by another tab is never deleted.
-    const postWriteGeneration = readResetGeneration();
-    if (postWriteGeneration !== store.knownResetGeneration) {
-      removeSavedAppStateIfUnchanged(store.state);
-      dispatch({ type: "RESET_ALL_DATA", generation: postWriteGeneration });
-      return;
-    }
-
-    dispatch({ type: "MARK_PERSISTED" });
-  }, [
-    store.state,
-    store.shouldPersist,
-    store.knownResetGeneration,
-    store.hasPersistedOrLoaded,
-  ]);
+  useWardrobePersistence(store, dispatch, hasSavedStorageKey);
 
   const clearStorageError = useCallback(() => {
     dispatch({ type: "CLEAR_STORAGE_ERROR" });
@@ -198,48 +142,34 @@ export function useWardrobeStore() {
   }, []);
 
   const loadStarterCapsule = useCallback(
-    (
-      paletteId?: PaletteId,
-      routine?: StarterRoutine,
-      colorAppetite?: ColorAppetite,
-      paletteGuideAnswers?: RecommenderAnswers,
-      paletteVibrancy?: PaletteVibrancy,
-      paletteHarmony?: PaletteHarmony,
-      wardrobeTrack?: WardrobeTrack,
-    ) => {
+    (options?: SeedOptions | PaletteId, ...legacy: LegacySeedPositionals) => {
+      const seed = resolveSeedOptions(options, legacy);
       dispatch({
         type: "SEED_CAPSULE",
-        paletteId,
-        routine,
-        colorAppetite,
-        paletteGuideAnswers,
-        paletteVibrancy,
-        paletteHarmony,
-        wardrobeTrack,
+        paletteId: seed.paletteId,
+        routine: seed.routine,
+        colorAppetite: seed.colorAppetite,
+        paletteGuideAnswers: seed.guideAnswers,
+        paletteVibrancy: seed.vibrancy,
+        paletteHarmony: seed.harmony,
+        wardrobeTrack: seed.track,
       });
     },
     [],
   );
 
   const startEmpty = useCallback(
-    (
-      paletteId?: PaletteId,
-      routine?: StarterRoutine,
-      colorAppetite?: ColorAppetite,
-      paletteGuideAnswers?: RecommenderAnswers,
-      paletteVibrancy?: PaletteVibrancy,
-      paletteHarmony?: PaletteHarmony,
-      wardrobeTrack?: WardrobeTrack,
-    ) => {
+    (options?: SeedOptions | PaletteId, ...legacy: LegacySeedPositionals) => {
+      const seed = resolveSeedOptions(options, legacy);
       dispatch({
         type: "START_EMPTY",
-        paletteId,
-        routine,
-        colorAppetite,
-        paletteGuideAnswers,
-        paletteVibrancy,
-        paletteHarmony,
-        wardrobeTrack,
+        paletteId: seed.paletteId,
+        routine: seed.routine,
+        colorAppetite: seed.colorAppetite,
+        paletteGuideAnswers: seed.guideAnswers,
+        paletteVibrancy: seed.vibrancy,
+        paletteHarmony: seed.harmony,
+        wardrobeTrack: seed.track,
       });
     },
     [],
@@ -313,23 +243,19 @@ export function useWardrobeStore() {
 
   const resetAndReseed = useCallback(
     (
-      paletteId?: PaletteId,
-      routine?: StarterRoutine,
-      colorAppetite?: ColorAppetite,
-      paletteGuideAnswers?: RecommenderAnswers,
-      paletteVibrancy?: PaletteVibrancy,
-      paletteHarmony?: PaletteHarmony,
-      wardrobeTrack?: WardrobeTrack,
+      options?: SeedOptions | PaletteId,
+      ...legacy: LegacySeedPositionals
     ): void => {
+      const seed = resolveSeedOptions(options, legacy);
       dispatch({
         type: "SEED_CAPSULE",
-        paletteId,
-        routine,
-        colorAppetite,
-        paletteGuideAnswers,
-        paletteVibrancy,
-        paletteHarmony,
-        wardrobeTrack,
+        paletteId: seed.paletteId,
+        routine: seed.routine,
+        colorAppetite: seed.colorAppetite,
+        paletteGuideAnswers: seed.guideAnswers,
+        paletteVibrancy: seed.vibrancy,
+        paletteHarmony: seed.harmony,
+        wardrobeTrack: seed.track,
       });
     },
     [],
