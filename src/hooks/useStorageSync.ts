@@ -13,6 +13,7 @@ import {
 import { DEFAULT_FILE_NAME, STORAGE_PROVIDERS } from "@/lib/storageProviders";
 import {
   AUTO_SYNC_DEBOUNCE_MS,
+  AUTO_SYNC_OPERATION_TIMEOUT_MS,
   type AutoPullTrigger,
   detectRemoteConflict,
   evaluateSyncStatus,
@@ -99,6 +100,14 @@ const OFFLINE_ERROR: StorageProviderError = {
   kind: "network",
   message: "You're offline. Saves and opens resume when you're back online.",
 };
+
+const AUTO_SYNC_TIMEOUT_ERROR: StorageProviderError = {
+  kind: "network",
+  message:
+    "Google Drive sync timed out. Try again when your connection is steady.",
+};
+
+const SYNC_TIMEOUT_SENTINEL = Symbol("sync-timeout");
 
 /**
  * Opt-in remote storage seam. Provider tokens stay in provider-owned memory;
@@ -434,12 +443,39 @@ export function useStorageSync(
       const startResetGeneration = readResetGeneration();
       const startSessionEpoch = sessionEpochRef.current;
       const baselineLocalJson = exportJsonRef.current();
+      let timedOut = false;
+      let deadlineTimerId: ReturnType<typeof setTimeout> | undefined;
+      const deadlinePromise = new Promise<typeof SYNC_TIMEOUT_SENTINEL>(
+        (resolve) => {
+          deadlineTimerId = window.setTimeout(() => {
+            if (readResetGeneration() !== sessionResetGenerationRef.current) {
+              invalidateSessionForReset();
+            }
+            timedOut = true;
+            resolve(SYNC_TIMEOUT_SENTINEL);
+          }, AUTO_SYNC_OPERATION_TIMEOUT_MS);
+        },
+      );
+      const awaitBounded = <T>(
+        promise: Promise<T>,
+      ): Promise<T | typeof SYNC_TIMEOUT_SENTINEL> =>
+        Promise.race([promise, deadlinePromise]);
       const isStale = (): boolean =>
+        timedOut ||
         readResetGeneration() !== startResetGeneration ||
         sessionEpochRef.current !== startSessionEpoch;
 
       try {
-        const list = await provider.listFiles();
+        const list = await awaitBounded(provider.listFiles());
+        if (list === SYNC_TIMEOUT_SENTINEL) {
+          if (
+            readResetGeneration() === startResetGeneration &&
+            sessionEpochRef.current === startSessionEpoch
+          ) {
+            reportError(AUTO_SYNC_TIMEOUT_ERROR);
+          }
+          return;
+        }
         if (isStale()) {
           if (readResetGeneration() !== sessionResetGenerationRef.current) {
             invalidateSessionForReset();
@@ -473,7 +509,16 @@ export function useStorageSync(
           return;
         }
 
-        const loaded = await provider.loadFile(remoteEntry);
+        const loaded = await awaitBounded(provider.loadFile(remoteEntry));
+        if (loaded === SYNC_TIMEOUT_SENTINEL) {
+          if (
+            readResetGeneration() === startResetGeneration &&
+            sessionEpochRef.current === startSessionEpoch
+          ) {
+            reportError(AUTO_SYNC_TIMEOUT_ERROR);
+          }
+          return;
+        }
         if (isStale()) {
           if (readResetGeneration() !== sessionResetGenerationRef.current) {
             invalidateSessionForReset();
@@ -576,6 +621,9 @@ export function useStorageSync(
         lastSyncCompletedAtRef.current = Date.now();
         setInitialSyncSettled(true);
       } finally {
+        if (deadlineTimerId !== undefined) {
+          clearTimeout(deadlineTimerId);
+        }
         setBusy("none");
       }
     },
@@ -630,7 +678,27 @@ export function useStorageSync(
       const startResetGeneration = readResetGeneration();
       const startSessionEpoch = sessionEpochRef.current;
       const startOnlineGeneration = onlineGenerationRef.current;
+      let timedOut = false;
+      let deadlineTimerId: ReturnType<typeof setTimeout> | undefined;
+      const deadlinePromise = isAutoPush
+        ? new Promise<typeof SYNC_TIMEOUT_SENTINEL>((resolve) => {
+            deadlineTimerId = window.setTimeout(() => {
+              if (readResetGeneration() !== sessionResetGenerationRef.current) {
+                invalidateSessionForReset();
+              }
+              timedOut = true;
+              resolve(SYNC_TIMEOUT_SENTINEL);
+            }, AUTO_SYNC_OPERATION_TIMEOUT_MS);
+          })
+        : null;
+      const awaitBounded = <T>(
+        promise: Promise<T>,
+      ): Promise<T | typeof SYNC_TIMEOUT_SENTINEL> =>
+        deadlinePromise === null
+          ? promise
+          : Promise.race([promise, deadlinePromise]);
       const isStale = (): boolean =>
+        timedOut ||
         readResetGeneration() !== startResetGeneration ||
         sessionEpochRef.current !== startSessionEpoch;
 
@@ -655,7 +723,16 @@ export function useStorageSync(
         let saved: StorageResult<RemoteFileRef>;
         if (existingRef !== null) {
           // Refresh remote truth before overwriting a known file.
-          const list = await provider.listFiles();
+          const list = await awaitBounded(provider.listFiles());
+          if (list === SYNC_TIMEOUT_SENTINEL) {
+            if (
+              readResetGeneration() === startResetGeneration &&
+              sessionEpochRef.current === startSessionEpoch
+            ) {
+              recordError(AUTO_SYNC_TIMEOUT_ERROR);
+            }
+            return;
+          }
           if (isStale()) {
             snapshotRef.current = null;
             return;
@@ -671,7 +748,19 @@ export function useStorageSync(
             // The linked file is gone from Drive (deleted, in the trash, or
             // outside the list window). Never PATCH a file the list didn't
             // return — create a fresh copy so local data is preserved.
-            saved = await provider.createFile(DEFAULT_FILE_NAME, json);
+            const created = await awaitBounded(
+              provider.createFile(DEFAULT_FILE_NAME, json),
+            );
+            if (created === SYNC_TIMEOUT_SENTINEL) {
+              if (
+                readResetGeneration() === startResetGeneration &&
+                sessionEpochRef.current === startSessionEpoch
+              ) {
+                recordError(AUTO_SYNC_TIMEOUT_ERROR);
+              }
+              return;
+            }
+            saved = created;
           } else if (
             detectRemoteConflict(
               existingRef.modifiedTime,
@@ -694,7 +783,16 @@ export function useStorageSync(
             let mergeSaved: StorageResult<RemoteFileRef> | null = null;
 
             for (let attempt = 0; attempt < maxMergeAttempts; attempt += 1) {
-              const loaded = await provider.loadFile(targetEntry);
+              const loaded = await awaitBounded(provider.loadFile(targetEntry));
+              if (loaded === SYNC_TIMEOUT_SENTINEL) {
+                if (
+                  readResetGeneration() === startResetGeneration &&
+                  sessionEpochRef.current === startSessionEpoch
+                ) {
+                  recordError(AUTO_SYNC_TIMEOUT_ERROR);
+                }
+                return;
+              }
               if (isStale()) {
                 snapshotRef.current = null;
                 return;
@@ -728,7 +826,16 @@ export function useStorageSync(
 
               // Re-verify the remote revision after loadFile so a concurrent
               // write during download/merge is merged rather than overwritten.
-              const recheckList = await provider.listFiles();
+              const recheckList = await awaitBounded(provider.listFiles());
+              if (recheckList === SYNC_TIMEOUT_SENTINEL) {
+                if (
+                  readResetGeneration() === startResetGeneration &&
+                  sessionEpochRef.current === startSessionEpoch
+                ) {
+                  recordError(AUTO_SYNC_TIMEOUT_ERROR);
+                }
+                return;
+              }
               if (isStale()) {
                 snapshotRef.current = null;
                 return;
@@ -742,10 +849,19 @@ export function useStorageSync(
                 recheckList.value.find((file) => file.id === existingRef.id) ??
                 null;
               if (recheckedEntry === null) {
-                mergeSaved = await provider.createFile(
-                  DEFAULT_FILE_NAME,
-                  mergedJson,
+                const created = await awaitBounded(
+                  provider.createFile(DEFAULT_FILE_NAME, mergedJson),
                 );
+                if (created === SYNC_TIMEOUT_SENTINEL) {
+                  if (
+                    readResetGeneration() === startResetGeneration &&
+                    sessionEpochRef.current === startSessionEpoch
+                  ) {
+                    recordError(AUTO_SYNC_TIMEOUT_ERROR);
+                  }
+                  return;
+                }
+                mergeSaved = created;
                 break;
               }
               if (recheckedEntry.modifiedTime !== targetEntry.modifiedTime) {
@@ -760,7 +876,19 @@ export function useStorageSync(
                 });
                 return;
               }
-              mergeSaved = await provider.saveFile(targetEntry, mergedJson);
+              const savedMerge = await awaitBounded(
+                provider.saveFile(targetEntry, mergedJson),
+              );
+              if (savedMerge === SYNC_TIMEOUT_SENTINEL) {
+                if (
+                  readResetGeneration() === startResetGeneration &&
+                  sessionEpochRef.current === startSessionEpoch
+                ) {
+                  recordError(AUTO_SYNC_TIMEOUT_ERROR);
+                }
+                return;
+              }
+              mergeSaved = savedMerge;
               break;
             }
 
@@ -790,10 +918,34 @@ export function useStorageSync(
               localReconciled = false;
             }
           } else {
-            saved = await provider.saveFile(existingRef, json);
+            const savedDirect = await awaitBounded(
+              provider.saveFile(existingRef, json),
+            );
+            if (savedDirect === SYNC_TIMEOUT_SENTINEL) {
+              if (
+                readResetGeneration() === startResetGeneration &&
+                sessionEpochRef.current === startSessionEpoch
+              ) {
+                recordError(AUTO_SYNC_TIMEOUT_ERROR);
+              }
+              return;
+            }
+            saved = savedDirect;
           }
         } else {
-          saved = await provider.createFile(DEFAULT_FILE_NAME, json);
+          const created = await awaitBounded(
+            provider.createFile(DEFAULT_FILE_NAME, json),
+          );
+          if (created === SYNC_TIMEOUT_SENTINEL) {
+            if (
+              readResetGeneration() === startResetGeneration &&
+              sessionEpochRef.current === startSessionEpoch
+            ) {
+              recordError(AUTO_SYNC_TIMEOUT_ERROR);
+            }
+            return;
+          }
+          saved = created;
         }
         if (isStale()) {
           if (readResetGeneration() !== sessionResetGenerationRef.current) {
@@ -855,6 +1007,9 @@ export function useStorageSync(
           return;
         }
       } finally {
+        if (deadlineTimerId !== undefined) {
+          clearTimeout(deadlineTimerId);
+        }
         if (
           isAutoPush &&
           recordedErrorKind !== null &&

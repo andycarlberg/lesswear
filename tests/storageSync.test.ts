@@ -30,6 +30,7 @@ import { DEFAULT_FILE_NAME } from "../src/lib/storageProviders";
 import {
   AUTO_PULL_MIN_INTERVAL_MS,
   AUTO_SYNC_DEBOUNCE_MS,
+  AUTO_SYNC_OPERATION_TIMEOUT_MS,
 } from "../src/lib/syncEngine";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import type {
@@ -2956,6 +2957,125 @@ describe("useStorageSync + StorageSyncSection", () => {
       // New edit resumes automatic sync scheduling and copy.
       await handles.markMutated(edit2);
       expect(screen.getByText(/will sync to/i)).toBeTruthy();
+    });
+
+    it("releases syncing busyAction and rejects late completion when auto-pull times out", async () => {
+      vi.useFakeTimers();
+      const localJson = makeValidStateJson([
+        makeTestItem("local-item", "Local Tee", 100),
+      ]);
+      const remoteJson = makeValidStateJson([
+        makeTestItem("remote-item", "Remote Late Tee", 500),
+      ]);
+      window.localStorage.setItem(
+        SYNC_STORAGE_KEY,
+        JSON.stringify({
+          syncSchemaVersion: SYNC_SCHEMA_VERSION,
+          providerId: "google-drive",
+          fileRef: FILE_A_SAVED,
+        }),
+      );
+
+      let resolveLoad!: (res: StorageResult<string>) => void;
+      const provider = createFakeProvider({
+        listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      });
+      vi.mocked(provider.loadFile).mockImplementationOnce(
+        () =>
+          new Promise<StorageResult<string>>((resolve) => {
+            resolveLoad = resolve;
+          }),
+      );
+
+      const handles = renderHarness({
+        provider,
+        importOutcome: "ok",
+        initialJson: localJson,
+      });
+
+      await act(async () => {
+        await handles.getSync()?.connect();
+      });
+      expect(handles.getSync()?.busyAction).toBe("syncing");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_SYNC_OPERATION_TIMEOUT_MS);
+      });
+
+      expect(handles.getSync()?.busyAction).toBe("none");
+      expect(handles.getSync()?.error?.kind).toBe("network");
+      expect(handles.getSync()?.error?.message).toMatch(/timed out/i);
+
+      // Late loadFile completion must not mutate local state or advance fileRef.
+      await act(async () => {
+        resolveLoad({ ok: true, value: remoteJson });
+        await Promise.resolve();
+      });
+      expect(handles.appliedRaw()).toBeNull();
+      expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SAVED);
+    });
+
+    it("releases saving busyAction and rejects late completion when auto-push times out", async () => {
+      vi.useFakeTimers();
+      const initialJson = makeValidStateJson([
+        makeTestItem("local-item", "Local V1", 100),
+      ]);
+      const editedJson = makeValidStateJson([
+        makeTestItem("local-item", "Local V2", 200),
+      ]);
+      window.localStorage.setItem(
+        SYNC_STORAGE_KEY,
+        JSON.stringify({
+          syncSchemaVersion: SYNC_SCHEMA_VERSION,
+          providerId: "google-drive",
+          fileRef: FILE_A_SAVED,
+        }),
+      );
+
+      let resolveSave!: (res: StorageResult<RemoteFileRef>) => void;
+      const provider = createFakeProvider({
+        listResult: { ok: true, value: [FILE_A_SAVED] },
+        loadResult: { ok: true, value: initialJson },
+      });
+      vi.mocked(provider.saveFile).mockImplementationOnce(
+        () =>
+          new Promise<StorageResult<RemoteFileRef>>((resolve) => {
+            resolveSave = resolve;
+          }),
+      );
+
+      const handles = renderHarness({
+        provider,
+        importOutcome: "ok",
+        initialJson,
+      });
+
+      await act(async () => {
+        await handles.getSync()?.connect();
+      });
+
+      await handles.markMutated(editedJson);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_SYNC_DEBOUNCE_MS);
+      });
+      expect(handles.getSync()?.busyAction).toBe("saving");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTO_SYNC_OPERATION_TIMEOUT_MS);
+      });
+
+      expect(handles.getSync()?.busyAction).toBe("none");
+      expect(handles.getSync()?.error?.kind).toBe("network");
+      expect(handles.getSync()?.error?.message).toMatch(/timed out/i);
+      expect(handles.getSync()?.localDirty).toBe(true);
+
+      // Late saveFile resolution must not advance metadata or mark synced.
+      await act(async () => {
+        resolveSave({ ok: true, value: FILE_A_SECOND });
+        await Promise.resolve();
+      });
+      expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SAVED);
+      expect(handles.getSync()?.localDirty).toBe(true);
     });
   });
 });

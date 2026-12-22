@@ -37,6 +37,7 @@ export function detectRemoteConflict(
 
 export const AUTO_SYNC_DEBOUNCE_MS = 2_000;
 export const AUTO_PULL_MIN_INTERVAL_MS = 15_000;
+export const AUTO_SYNC_OPERATION_TIMEOUT_MS = 20_000;
 
 export type AutoPullTrigger = "connect" | "visibility" | "online";
 

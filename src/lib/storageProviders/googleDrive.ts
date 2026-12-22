@@ -70,6 +70,15 @@ function createBrokerSessionId(): string {
   );
 }
 
+const DRIVE_REQUEST_TIMEOUT_MS = 15_000;
+
+class DriveTimeoutError extends Error {
+  constructor() {
+    super("Google Drive request timed out.");
+    this.name = "DriveTimeoutError";
+  }
+}
+
 class BrokerTimeoutError extends Error {
   constructor() {
     super("Google Drive authentication service timed out.");
@@ -844,6 +853,56 @@ export function createGoogleDriveProvider(
     };
   }
 
+  async function runDriveRequest<T>(
+    url: string,
+    init: AuthorizedInitInput,
+    readBody: (response: Response) => Promise<StorageResult<T>>,
+  ): Promise<StorageResult<T>> {
+    const controller =
+      typeof AbortController !== "undefined" ? new AbortController() : null;
+    let timerId: ReturnType<typeof setTimeout> | undefined;
+    const timeoutPromise = new Promise<never>((_resolve, reject) => {
+      timerId = setTimeout(() => {
+        controller?.abort();
+        reject(new DriveTimeoutError());
+      }, DRIVE_REQUEST_TIMEOUT_MS);
+    });
+    timeoutPromise.catch(() => {});
+    const operationPromise = (async (): Promise<StorageResult<T>> => {
+      const outcome = await driveFetch(
+        url,
+        authorizedInit({
+          ...init,
+          ...(controller !== null ? { signal: controller.signal } : {}),
+        }),
+      );
+      if (!outcome.ok) {
+        return outcome;
+      }
+      return readBody(outcome.response);
+    })();
+    operationPromise.catch(() => {});
+    try {
+      return await Promise.race([operationPromise, timeoutPromise]);
+    } catch (error) {
+      if (error instanceof DriveTimeoutError) {
+        return {
+          ok: false,
+          error: {
+            kind: "network",
+            message:
+              "Google Drive request timed out. Check your connection and try again.",
+          },
+        };
+      }
+      throw error;
+    } finally {
+      if (timerId !== undefined) {
+        clearTimeout(timerId);
+      }
+    }
+  }
+
   async function createFile(
     name: string,
     json: string,
@@ -867,20 +926,17 @@ export function createGoogleDriveProvider(
       `--${MULTIPART_BOUNDARY}--`,
     ].join("");
 
-    const outcome = await driveFetch(
+    const parsed = await runDriveRequest(
       `${DRIVE_UPLOAD_BASE}/files?uploadType=multipart&fields=id,name,modifiedTime`,
-      authorizedInit({
+      {
         method: "POST",
         headers: {
           "Content-Type": `multipart/related; boundary=${MULTIPART_BOUNDARY}`,
         },
         body: multipartBody,
-      }),
+      },
+      (response) => parseJsonBody(response),
     );
-    if (!outcome.ok) {
-      return outcome;
-    }
-    const parsed = await parseJsonBody(outcome.response);
     if (!parsed.ok) {
       return parsed;
     }
@@ -896,18 +952,15 @@ export function createGoogleDriveProvider(
     if (!tokenCheck.ok) {
       return tokenCheck;
     }
-    const outcome = await driveFetch(
+    const parsed = await runDriveRequest(
       `${DRIVE_UPLOAD_BASE}/files/${encodeURIComponent(ref.id)}?uploadType=media&fields=modifiedTime`,
-      authorizedInit({
+      {
         method: "PATCH",
         headers: { "Content-Type": FILE_MIME_TYPE },
         body: json,
-      }),
+      },
+      (response) => parseJsonBody(response),
     );
-    if (!outcome.ok) {
-      return outcome;
-    }
-    const parsed = await parseJsonBody(outcome.response);
     if (!parsed.ok) {
       return parsed;
     }
@@ -932,17 +985,15 @@ export function createGoogleDriveProvider(
     if (!tokenCheck.ok) {
       return tokenCheck;
     }
-    const outcome = await driveFetch(
+    return runDriveRequest(
       `${DRIVE_API_BASE}/files/${encodeURIComponent(ref.id)}?alt=media`,
-      authorizedInit({ method: "GET" }),
+      { method: "GET" },
+      (response) =>
+        response
+          .text()
+          .then((text) => ({ ok: true as const, value: text }))
+          .catch(() => readFailure()),
     );
-    if (!outcome.ok) {
-      return outcome;
-    }
-    return outcome.response
-      .text()
-      .then((text) => ({ ok: true as const, value: text }))
-      .catch(() => readFailure());
   }
 
   async function listFiles(): Promise<StorageResult<readonly RemoteFileRef[]>> {
@@ -965,14 +1016,11 @@ export function createGoogleDriveProvider(
       if (pageToken !== undefined) {
         params.set("pageToken", pageToken);
       }
-      const outcome = await driveFetch(
+      const parsed = await runDriveRequest(
         `${DRIVE_API_BASE}/files?${params.toString()}`,
-        authorizedInit({ method: "GET" }),
+        { method: "GET" },
+        (response) => parseJsonBody(response),
       );
-      if (!outcome.ok) {
-        return outcome;
-      }
-      const parsed = await parseJsonBody(outcome.response);
       if (!parsed.ok) {
         return parsed;
       }
