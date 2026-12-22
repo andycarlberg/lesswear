@@ -36,3 +36,7 @@ lesswear-backup-*.json
 Thumbs.db
 .vscode/
 .idea/
+
+# Notebook: local runtime working state (harness-injected metadata; artefacts
+# meant to be kept are exported deliberately, never committed by default)
+notebook/
