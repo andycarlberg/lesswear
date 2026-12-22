@@ -2437,3 +2437,34 @@ describe("hex normalization single-home boundaries (#139)", () => {
     }
   });
 });
+
+describe("onboarding draft decoupling (#144)", () => {
+  // Issue #144: draft invalidation moved out of clearSavedAppState into the
+  // store's destructive-reset actions — storage must not know about the
+  // draft feature, and the store seam must keep invalidating it.
+  it("keeps src/lib/storage.ts free of onboardingDraft knowledge (#144)", () => {
+    const storageSource = readFileSync(
+      join(SRC_DIR, "lib", "storage.ts"),
+      "utf8",
+    );
+    expect(
+      storageSource,
+      "issue #144: storage must not know about the onboarding draft — draft invalidation lives in the store's reset actions",
+    ).not.toMatch(/onboardingDraft/i);
+  });
+
+  it("keeps destructive resets invalidating the onboarding draft at the store seam (#144)", () => {
+    const hookSource = readFileSync(
+      join(SRC_DIR, "hooks", "useWardrobeStore.ts"),
+      "utf8",
+    );
+    expect(
+      hookSource,
+      "issue #144: destructive resets must invalidate the onboarding draft at the store seam",
+    ).toContain("clearOnboardingDraft()");
+    expect(
+      hookSource,
+      "issue #144: destructive resets must invalidate the onboarding draft at the store seam",
+    ).toContain("markOnboardingDraftReset()");
+  });
+});

@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useReducer } from "react";
 import {
+  clearOnboardingDraft,
+  markOnboardingDraftReset,
+} from "@/lib/onboardingDraft";
+import {
   clearSavedAppState,
   exportStateJson,
   importStateJson,
@@ -187,6 +191,9 @@ export function useWardrobeStore() {
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
       return;
     }
+    // Issue #144: a destructive reset must invalidate pre-reset onboarding drafts, same-tab and cross-tab.
+    clearOnboardingDraft();
+    markOnboardingDraftReset();
     dispatch({ type: "RESOLVE_LOAD_ERROR" });
   }, []);
 
@@ -343,6 +350,9 @@ export function useWardrobeStore() {
       dispatch({ type: "SET_STORAGE_ERROR", error: result.error });
       return result;
     }
+    // Issue #144: a destructive reset must invalidate pre-reset onboarding drafts, same-tab and cross-tab.
+    clearOnboardingDraft();
+    markOnboardingDraftReset();
     dispatch({ type: "RESET_ALL_DATA", generation: nextGeneration });
     return result;
   }, []);
