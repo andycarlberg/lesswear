@@ -1076,7 +1076,8 @@ export function collectSeedingBoundaryViolations(
     if (
       sourceSubpath === "shoppability" ||
       sourceSubpath === "styleCoach" ||
-      sourceSubpath === "rackLedger"
+      sourceSubpath === "rackLedger" ||
+      sourceSubpath === "slotScoring"
     ) {
       const allowedDataSubpath =
         sourceSubpath === "shoppability"
@@ -1095,8 +1096,11 @@ export function collectSeedingBoundaryViolations(
               dataSubpath === "scheduleSizingTables" ||
               dataSubpath === "silhouetteCoachingTables";
       const allowedLibSubpath =
-        (sourceSubpath === "styleCoach" || sourceSubpath === "rackLedger") &&
-        (libSubpath === "color" || libSubpath === "garmentPurpose");
+        sourceSubpath === "slotScoring"
+          ? libSubpath === "color"
+          : (sourceSubpath === "styleCoach" ||
+              sourceSubpath === "rackLedger") &&
+            (libSubpath === "color" || libSubpath === "garmentPurpose");
       const allowedSeedingSubpath =
         seedingSubpath === "" ||
         seedingSubpath === "index" ||
@@ -1106,10 +1110,14 @@ export function collectSeedingBoundaryViolations(
         (sourceSubpath === "styleCoach" &&
           (seedingSubpath === "silhouetteCoaching" ||
             seedingSubpath === "styleCoach" ||
-            seedingSubpath === "rackLedger")) ||
+            seedingSubpath === "rackLedger" ||
+            seedingSubpath === "slotScoring")) ||
         (sourceSubpath === "rackLedger" &&
           (seedingSubpath === "silhouetteCoaching" ||
-            seedingSubpath === "swatchIndex"));
+            seedingSubpath === "swatchIndex")) ||
+        (sourceSubpath === "slotScoring" &&
+          (seedingSubpath === "rackLedger" ||
+            seedingSubpath === "silhouetteCoaching"));
 
       if (
         dataSubpath === "starterCapsule" ||
@@ -1139,6 +1147,13 @@ export function collectSeedingBoundaryViolations(
       ) {
         violations.push(
           `${relFile}: Stage 3 rackLedger must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
+        sourceSubpath === "slotScoring" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 slotScoring must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
         (inData && !allowedDataSubpath) ||

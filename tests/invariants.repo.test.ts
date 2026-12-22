@@ -1689,6 +1689,34 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ]);
     expect(
       collectSeedingBoundaryViolations(
+        "lib/seeding/slotScoring.ts",
+        join(SEEDING_DIR, "slotScoring.ts"),
+        [
+          'import { createRackLedger } from "./rackLedger";',
+          'import { evaluateShoppability } from "./shoppability";',
+          'import { getGarmentPoolId } from "./silhouetteCoaching";',
+          'import { oklabDistance } from "@/lib/color";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { resolvePalette } from "./palettes";',
+          'import { recommendPalette } from "./paletteRecommender";',
+          'import { getGarmentColorRotation } from "@/lib/seeding";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: ./palettes",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export Stage 0/4 or downstream module: ./paletteRecommender",
+      "lib/seeding/slotScoring.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+      "lib/seeding/slotScoring.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/hooks/useWardrobeStore",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
         "lib/seeding/sockItems.ts",
         join(SEEDING_DIR, "sockItems.ts"),
         [
@@ -1810,6 +1838,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "scheduleSizing",
       "silhouetteCoaching",
       "shoppability",
+      "slotScoring",
       "sockItems",
       "sockSync",
       "styleCoach",
@@ -2595,6 +2624,102 @@ describe("rack ledger seam single-homing (#145)", () => {
         `issue #145: the façade must re-source ${symbol} from ./rackLedger`,
       ).toContain(symbol);
     }
+  });
+});
+
+describe("slot-scoring kernel single-homing (#151)", () => {
+  it("keeps slotScoring below styleCoach — it must not import or re-export styleCoach (#151)", () => {
+    const slotScoringSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "slotScoring.ts"),
+      "utf8",
+    );
+    expect(
+      slotScoringSource,
+      "issue #151: slotScoring is a Stage 3 module below styleCoach — it must not import or re-export styleCoach",
+    ).not.toMatch(/from "\.\/styleCoach"/);
+  });
+
+  it("keeps the slot-scoring kernel single-homed in slotScoring.ts (#151)", () => {
+    const styleCoachSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "styleCoach.ts"),
+      "utf8",
+    );
+    expect(
+      styleCoachSource,
+      "issue #151: the slot-scoring kernel is single-homed in slotScoring.ts — a restored private copy in styleCoach compiles fine and would drift",
+    ).not.toMatch(
+      /interface ScoreSlotOptions\b|interface SwatchScoreContribution\b|function isFocalSiblingType\b|function getFocalSiblingKey\b|function countSameFocalPoolColor\b|function hasNearDuplicateFocalSibling\b|function isDeepAccentSwatch\b|function isSwatchFeasibleForSlot\b|function scoreShoppabilityAndRepeat\b|function scoreWarmSeasonDepth\b|function scoreSiblingDistinctness\b|function scoreCoWearContrast\b|function scoreOuterLayerDiversity\b|function scoreSandwich\b|function scoreBottomPolarity\b|function scoreConcentrationBudget\b|function scoreSoftShoeDiversity\b|function scoreTanBeltBoost\b|function scoreAccessoryContrast\b|function scoreAccentUsage\b|function scoreIndexTieBreak\b|function composeSwatchScoreRules\b|function scoreSwatchForSlot\b|function explainSwatchScore\b/,
+    );
+  });
+
+  it("keeps the seeding façade re-sourcing the moved slotScoring symbols (#151)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const slotScoringFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/slotScoring"/)?.[0] ?? "";
+    expect(
+      slotScoringFacadeExport,
+      "issue #151: the façade must re-source the moved symbols via a ./slotScoring export block",
+    ).not.toBe("");
+    for (const symbol of [
+      "ScoreSlotOptions",
+      "SwatchScoreContribution",
+      "scoreSwatchForSlot",
+      "explainSwatchScore",
+    ]) {
+      expect(
+        slotScoringFacadeExport,
+        `issue #151: the façade must re-source ${symbol} from ./slotScoring`,
+      ).toContain(symbol);
+    }
+  });
+
+  it("enforces slotScoring's narrowed allowlist and forbids rackLedger/capsuleAssembly imports of slotScoring (#151)", () => {
+    const dataDir = join(SRC_DIR, "data");
+    const seedingDir = join(SRC_DIR, "lib", "seeding");
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/slotScoring.ts",
+        join(seedingDir, "slotScoring.ts"),
+        [
+          'import { getGarmentDressTiers } from "@/lib/garmentPurpose";',
+          'import { PALETTE_DEFINITIONS } from "@/data/palettes";',
+          'import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";',
+          'import { VIVID_CATALOG_NAMES } from "./swatchIndex";',
+        ].join("\n"),
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/lib/garmentPurpose",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/data/palettes",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: @/data/swatchCatalog",
+      "lib/seeding/slotScoring.ts: Stage 3 slotScoring must not import or re-export module outside Stage 3 allowlist: ./swatchIndex",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/rackLedger.ts",
+        join(seedingDir, "rackLedger.ts"),
+        'import { scoreSwatchForSlot } from "./slotScoring";',
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/rackLedger.ts: Stage 3 rackLedger must not import or re-export module outside Stage 3 allowlist: ./slotScoring",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/capsuleAssembly.ts",
+        join(seedingDir, "capsuleAssembly.ts"),
+        'import { scoreSwatchForSlot } from "./slotScoring";',
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ./slotScoring",
+    ]);
   });
 });
 
