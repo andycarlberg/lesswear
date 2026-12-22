@@ -21,7 +21,6 @@ import {
   SOCK_TARGET_BUFFER,
   type SockBottomBand,
 } from "@/data/sockSeedingTables";
-import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   type ColorPalette,
   type ColorSwatch,
@@ -36,6 +35,7 @@ import {
   type WardrobeItem,
 } from "@/types/wardrobe";
 import { allocateUniqueId } from "./idAllocation";
+import { CATALOG_VALUE_BY_LOWER_NAME } from "./swatchIndex";
 
 const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
@@ -161,10 +161,6 @@ export function computeSockDemand(
           : 0,
   };
 }
-
-const CATALOG_VALUE_BY_LOWER_NAME = new Map(
-  SWATCH_CATALOG_LIST.map((entry) => [entry.name.toLowerCase(), entry.value]),
-);
 
 /**
  * Resolves a sock group's color OUTSIDE the allocation ledger so existing
