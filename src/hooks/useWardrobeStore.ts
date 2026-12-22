@@ -38,6 +38,10 @@ export type { ItemColorUpdate, WardrobeItemPatch } from "@/lib/wardrobeReducer";
 
 export type NewWardrobeItem = Omit<WardrobeItem, "id">;
 
+export interface ImportJsonOptions {
+  readonly preservePersistenceBlock?: boolean | undefined;
+}
+
 // Issue #152: one SeedOptions object replaces the shared 7-positional-arg
 // seed signature. The positional form stays accepted because ReferenceView's
 // re-seed prop and unowned suites still call positionally; both forms map to
@@ -153,6 +157,7 @@ export function useWardrobeStore() {
         paletteVibrancy: seed.vibrancy,
         paletteHarmony: seed.harmony,
         wardrobeTrack: seed.track,
+        now: Date.now(),
       });
     },
     [],
@@ -170,6 +175,7 @@ export function useWardrobeStore() {
         paletteVibrancy: seed.vibrancy,
         paletteHarmony: seed.harmony,
         wardrobeTrack: seed.track,
+        now: Date.now(),
       });
     },
     [],
@@ -180,62 +186,68 @@ export function useWardrobeStore() {
       ...input,
       id: createItemId(),
     };
-    dispatch({ type: "ADD_ITEM", item: newItem });
+    dispatch({ type: "ADD_ITEM", item: newItem, now: Date.now() });
     return newItem;
   }, []);
 
   const updateItem = useCallback(
     (id: string, updates: WardrobeItemPatch): void => {
-      dispatch({ type: "UPDATE_ITEM", id, updates });
+      dispatch({ type: "UPDATE_ITEM", id, updates, now: Date.now() });
     },
     [],
   );
 
   const recolorItems = useCallback(
     (updates: readonly ItemColorUpdate[]): void => {
-      dispatch({ type: "RECOLOR_ITEMS", updates });
+      dispatch({ type: "RECOLOR_ITEMS", updates, now: Date.now() });
     },
     [],
   );
 
   const markColorEdited = useCallback((id: string): void => {
-    dispatch({ type: "SET_COLOR_EDITED", id });
+    dispatch({ type: "SET_COLOR_EDITED", id, now: Date.now() });
   }, []);
 
   const deleteItem = useCallback((id: string): void => {
-    dispatch({ type: "DELETE_ITEM", id });
+    dispatch({ type: "DELETE_ITEM", id, now: Date.now() });
   }, []);
 
   const setItemStatus = useCallback((id: string, status: ItemStatus): void => {
-    dispatch({ type: "SET_ITEM_STATUS", id, status });
+    dispatch({ type: "SET_ITEM_STATUS", id, status, now: Date.now() });
   }, []);
 
   const adjustSockOwned = useCallback((id: string, delta: number): void => {
-    dispatch({ type: "ADJUST_SOCK_OWNED", id, delta });
+    dispatch({ type: "ADJUST_SOCK_OWNED", id, delta, now: Date.now() });
   }, []);
 
   const setSockTarget = useCallback((id: string, targetCount: number): void => {
-    dispatch({ type: "SET_SOCK_TARGET", id, targetCount });
+    dispatch({ type: "SET_SOCK_TARGET", id, targetCount, now: Date.now() });
   }, []);
 
   const updateProfile = useCallback(
     (updates: Partial<ReferenceProfile>): void => {
-      dispatch({ type: "UPDATE_PROFILE", updates });
+      dispatch({ type: "UPDATE_PROFILE", updates, now: Date.now() });
     },
     [],
   );
 
-  const importJson = useCallback((raw: string): ValidationResult => {
-    const result = importStateJson(raw);
-    if (result.ok) {
-      dispatch({
-        type: "IMPORT_STATE",
-        state: result.state,
-        generation: readResetGeneration(),
-      });
-    }
-    return result;
-  }, []);
+  const importJson = useCallback(
+    (raw: string, options?: ImportJsonOptions): ValidationResult => {
+      const result = importStateJson(raw);
+      if (result.ok) {
+        dispatch({
+          type: "IMPORT_STATE",
+          state: result.state,
+          generation: readResetGeneration(),
+          ...(options?.preservePersistenceBlock
+            ? { preservePersistenceBlock: true }
+            : {}),
+        });
+      }
+      return result;
+    },
+    [],
+  );
 
   const exportJson = useCallback((): string => {
     return exportStateJson(store.state);
@@ -256,13 +268,14 @@ export function useWardrobeStore() {
         paletteVibrancy: seed.vibrancy,
         paletteHarmony: seed.harmony,
         wardrobeTrack: seed.track,
+        now: Date.now(),
       });
     },
     [],
   );
 
   const syncRoutine = useCallback((routine: StarterRoutine): void => {
-    dispatch({ type: "SYNC_ROUTINE", routine });
+    dispatch({ type: "SYNC_ROUTINE", routine, now: Date.now() });
   }, []);
 
   const resetAllData = useCallback((): SaveResult => {

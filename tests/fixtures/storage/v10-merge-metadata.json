@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 10,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v10-jeans-1",
+      "title": "Dark Indigo Jeans",
+      "category": "Bottoms",
+      "garmentType": "jeans",
+      "colorName": "Dark Indigo",
+      "colorHex": "#243447",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Slim-straight 32x30",
+      "updatedAt": 1735000000000
+    },
+    {
+      "id": "v10-tee-1",
+      "title": "Soft White Crewneck Tee",
+      "category": "Base Tops",
+      "garmentType": "crewneck-tee",
+      "colorName": "Soft White",
+      "colorHex": "#F4F3EE",
+      "season": "Warm",
+      "status": "Need",
+      "notes": ""
+    },
+    {
+      "id": "v10-socks-1",
+      "title": "Light Gray Crew Socks",
+      "category": "Accessories",
+      "garmentType": "crew-socks",
+      "colorName": "Light Gray",
+      "colorHex": "#9FA6AD",
+      "season": "Cold",
+      "status": "Need",
+      "notes": "",
+      "ownedCount": 1,
+      "targetCount": 3,
+      "updatedAt": 1735000100000
+    }
+  ],
+  "deletedItems": {
+    "v10-removed-jacket": 1734990000000,
+    "v10-removed-boots": 1734995000000
+  },
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "duckduckgo",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "customRules": "Natural fibers",
+    "fieldUpdatedAt": {
+      "activePaletteId": 1735000000000,
+      "sizingNotes": 1735000050000
+    }
+  }
+}

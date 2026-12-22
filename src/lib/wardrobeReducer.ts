@@ -13,10 +13,13 @@ import {
   type AppState,
   type ColorAppetite,
   DEFAULT_WARDROBE_TRACK,
+  type DeletedItemTombstones,
   type ItemStatus,
   type PaletteHarmony,
   type PaletteId,
   type PaletteVibrancy,
+  PROFILE_SYNC_FIELDS,
+  type ProfileFieldTimestamps,
   type RecommenderAnswers,
   type ReferenceProfile,
   type StarterRoutine,
@@ -53,8 +56,9 @@ export type StoreAction =
       paletteVibrancy?: PaletteVibrancy | undefined;
       paletteHarmony?: PaletteHarmony | undefined;
       wardrobeTrack?: WardrobeTrack | undefined;
+      now?: number | undefined;
     }
-  | { type: "SYNC_ROUTINE"; routine: StarterRoutine }
+  | { type: "SYNC_ROUTINE"; routine: StarterRoutine; now?: number | undefined }
   | {
       type: "START_EMPTY";
       paletteId?: PaletteId | undefined;
@@ -64,40 +68,247 @@ export type StoreAction =
       paletteVibrancy?: PaletteVibrancy | undefined;
       paletteHarmony?: PaletteHarmony | undefined;
       wardrobeTrack?: WardrobeTrack | undefined;
+      now?: number | undefined;
     }
-  | { type: "ADD_ITEM"; item: WardrobeItem }
-  | { type: "UPDATE_ITEM"; id: string; updates: WardrobeItemPatch }
-  | { type: "SET_COLOR_EDITED"; id: string }
-  | { type: "RECOLOR_ITEMS"; updates: readonly ItemColorUpdate[] }
-  | { type: "DELETE_ITEM"; id: string }
-  | { type: "SET_ITEM_STATUS"; id: string; status: ItemStatus }
-  | { type: "ADJUST_SOCK_OWNED"; id: string; delta: number }
-  | { type: "SET_SOCK_TARGET"; id: string; targetCount: number }
-  | { type: "UPDATE_PROFILE"; updates: Partial<ReferenceProfile> }
-  | { type: "IMPORT_STATE"; state: AppState; generation: string | null }
+  | { type: "ADD_ITEM"; item: WardrobeItem; now?: number | undefined }
+  | {
+      type: "UPDATE_ITEM";
+      id: string;
+      updates: WardrobeItemPatch;
+      now?: number | undefined;
+    }
+  | { type: "SET_COLOR_EDITED"; id: string; now?: number | undefined }
+  | {
+      type: "RECOLOR_ITEMS";
+      updates: readonly ItemColorUpdate[];
+      now?: number | undefined;
+    }
+  | { type: "DELETE_ITEM"; id: string; now?: number | undefined }
+  | {
+      type: "SET_ITEM_STATUS";
+      id: string;
+      status: ItemStatus;
+      now?: number | undefined;
+    }
+  | {
+      type: "ADJUST_SOCK_OWNED";
+      id: string;
+      delta: number;
+      now?: number | undefined;
+    }
+  | {
+      type: "SET_SOCK_TARGET";
+      id: string;
+      targetCount: number;
+      now?: number | undefined;
+    }
+  | {
+      type: "UPDATE_PROFILE";
+      updates: Partial<ReferenceProfile>;
+      now?: number | undefined;
+    }
+  | {
+      type: "IMPORT_STATE";
+      state: AppState;
+      generation: string | null;
+      preservePersistenceBlock?: boolean | undefined;
+    }
   | { type: "CLEAR_STORAGE_ERROR" }
   | { type: "RESOLVE_LOAD_ERROR" }
   | { type: "RESET_ALL_DATA"; generation: string | null }
   | { type: "SET_STORAGE_ERROR"; error: string }
   | { type: "MARK_PERSISTED" };
 
+function areValuesEqual(a: unknown, b: unknown): boolean {
+  if (Object.is(a, b)) {
+    return true;
+  }
+  if (
+    typeof a !== "object" ||
+    a === null ||
+    typeof b !== "object" ||
+    b === null
+  ) {
+    return false;
+  }
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) {
+      return false;
+    }
+    for (let index = 0; index < a.length; index += 1) {
+      if (!areValuesEqual(a[index], b[index])) {
+        return false;
+      }
+    }
+    return true;
+  }
+  const recordA = a as Record<string, unknown>;
+  const recordB = b as Record<string, unknown>;
+  const keysA = Object.keys(recordA).filter(
+    (key) => recordA[key] !== undefined,
+  );
+  const keysB = Object.keys(recordB).filter(
+    (key) => recordB[key] !== undefined,
+  );
+  if (keysA.length !== keysB.length) {
+    return false;
+  }
+  for (const key of keysA) {
+    if (
+      !Object.hasOwn(recordB, key) ||
+      !areValuesEqual(recordA[key], recordB[key])
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function stampProfileFieldTimestamps(
+  previous: ReferenceProfile,
+  next: ReferenceProfile,
+  now: number,
+): ReferenceProfile {
+  const timestamps: ProfileFieldTimestamps = {};
+  for (const field of PROFILE_SYNC_FIELDS) {
+    const prevTimestamp = previous.fieldUpdatedAt?.[field];
+    if (!areValuesEqual(previous[field], next[field])) {
+      timestamps[field] = now;
+    } else if (prevTimestamp !== undefined) {
+      timestamps[field] = prevTimestamp;
+    }
+  }
+  if (Object.keys(timestamps).length === 0) {
+    if (!Object.hasOwn(next, "fieldUpdatedAt")) {
+      return next;
+    }
+    const cleaned: ReferenceProfile = { ...next };
+    delete cleaned.fieldUpdatedAt;
+    return cleaned;
+  }
+  return {
+    ...next,
+    fieldUpdatedAt: timestamps,
+  };
+}
+
+function updateDeletedItems(
+  existing: DeletedItemTombstones | undefined,
+  addIds: readonly string[],
+  removeIds: ReadonlySet<string>,
+  now: number,
+): DeletedItemTombstones | undefined {
+  const map = new Map<string, number>(
+    existing === undefined ? [] : Object.entries(existing),
+  );
+  for (const id of removeIds) {
+    map.delete(id);
+  }
+  for (const id of addIds) {
+    map.set(id, now);
+  }
+  if (map.size === 0) {
+    return undefined;
+  }
+  return Object.fromEntries(map);
+}
+
+function withOptionalDeletedItems(
+  state: AppState,
+  deletedItems: DeletedItemTombstones | undefined,
+): AppState {
+  if (deletedItems === undefined) {
+    if (!Object.hasOwn(state, "deletedItems")) {
+      return state;
+    }
+    const copy: AppState = { ...state };
+    delete copy.deletedItems;
+    return copy;
+  }
+  return { ...state, deletedItems };
+}
+
 function applyMutation(
   current: StoreInternalState,
   nextState: AppState,
 ): StoreInternalState {
+  const normalizedState =
+    nextState.deletedItems !== undefined &&
+    Object.keys(nextState.deletedItems).length === 0
+      ? withOptionalDeletedItems(nextState, undefined)
+      : nextState;
   if (current.persistenceBlocked) {
     return {
       ...current,
-      state: nextState,
+      state: normalizedState,
       storageError: current.storageError ?? current.preservedLoadError,
       shouldPersist: false,
     };
   }
   return {
     ...current,
-    state: nextState,
+    state: normalizedState,
     shouldPersist: true,
   };
+}
+
+function getMaxObservedTimestamp(state: AppState): number {
+  let max = 0;
+  for (const item of state.items) {
+    if (item.updatedAt !== undefined && item.updatedAt > max) {
+      max = item.updatedAt;
+    }
+  }
+  if (state.deletedItems !== undefined) {
+    for (const deletedAt of Object.values(state.deletedItems)) {
+      if (deletedAt > max) {
+        max = deletedAt;
+      }
+    }
+  }
+  if (state.profile.fieldUpdatedAt !== undefined) {
+    for (const fieldUpdatedAt of Object.values(state.profile.fieldUpdatedAt)) {
+      if (fieldUpdatedAt !== undefined && fieldUpdatedAt > max) {
+        max = fieldUpdatedAt;
+      }
+    }
+  }
+  return max;
+}
+
+const TIMESTAMP_EXHAUSTED_ERROR =
+  "Timestamp limit reached: cannot record newer edits without overwriting merge history.";
+
+function applyClockExhaustedError(
+  current: StoreInternalState,
+): StoreInternalState {
+  return {
+    ...current,
+    storageError: TIMESTAMP_EXHAUSTED_ERROR,
+    shouldPersist: false,
+  };
+}
+
+function resolveMutationTimestamp(
+  state: AppState,
+  actionNow: number | undefined,
+): number | null {
+  const now = actionNow ?? 0;
+  if (!Number.isSafeInteger(now) || now < 0) {
+    return null;
+  }
+  const maxObserved = getMaxObservedTimestamp(state);
+  // Keep local mutations strictly ahead of any already-observed remote
+  // timestamp (e.g. imported from a clock-skewed device) so subsequent merges
+  // never discard local edits in favor of unchanged future-dated state.
+  if (maxObserved > 0 && now <= maxObserved) {
+    const next = maxObserved + 1;
+    if (!Number.isSafeInteger(next) || next <= maxObserved) {
+      return null;
+    }
+    return next;
+  }
+  return now;
 }
 
 export function storeReducer(
@@ -106,6 +317,8 @@ export function storeReducer(
 ): StoreInternalState {
   switch (action.type) {
     case "SEED_CAPSULE": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const targetPaletteId =
         action.paletteId ?? current.state.profile.activePaletteId;
       const targetRoutine =
@@ -122,41 +335,65 @@ export function storeReducer(
         action.wardrobeTrack ??
         current.state.profile.wardrobeTrack ??
         DEFAULT_WARDROBE_TRACK;
-      const nextProfile: ReferenceProfile = {
+      const draftProfile: ReferenceProfile = {
         ...current.state.profile,
         activePaletteId: targetPaletteId,
         starterRoutine: targetRoutine,
       };
       if (action.wardrobeTrack !== undefined) {
-        nextProfile.wardrobeTrack = action.wardrobeTrack;
+        draftProfile.wardrobeTrack = action.wardrobeTrack;
       }
       if (targetColorAppetite !== undefined) {
-        nextProfile.colorAppetite = targetColorAppetite;
+        draftProfile.colorAppetite = targetColorAppetite;
       }
       if (action.paletteGuideAnswers !== undefined) {
-        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+        draftProfile.paletteGuideAnswers = action.paletteGuideAnswers;
       }
       if (targetVibrancy !== undefined) {
-        nextProfile.paletteVibrancy = targetVibrancy;
+        draftProfile.paletteVibrancy = targetVibrancy;
       }
       if (targetHarmony !== undefined) {
-        nextProfile.paletteHarmony = targetHarmony;
+        draftProfile.paletteHarmony = targetHarmony;
       }
-      return applyMutation(current, {
-        ...current.state,
-        seeded: true,
-        items: buildSeededCloset(
-          targetPaletteId,
-          targetRoutine,
-          targetColorAppetite,
-          { vibrancy: targetVibrancy, harmony: targetHarmony },
-          targetTrack,
+      const nextProfile = stampProfileFieldTimestamps(
+        current.state.profile,
+        draftProfile,
+        now,
+      );
+      const seededItems = buildSeededCloset(
+        targetPaletteId,
+        targetRoutine,
+        targetColorAppetite,
+        { vibrancy: targetVibrancy, harmony: targetHarmony },
+        targetTrack,
+      ).map((item) => ({ ...item, updatedAt: now }));
+      const nextIds = new Set(seededItems.map((item) => item.id));
+      const removedIds = current.state.items
+        .filter((item) => !nextIds.has(item.id))
+        .map((item) => item.id);
+      const nextDeletedItems = updateDeletedItems(
+        current.state.deletedItems,
+        removedIds,
+        nextIds,
+        now,
+      );
+      return applyMutation(
+        current,
+        withOptionalDeletedItems(
+          {
+            ...current.state,
+            seeded: true,
+            items: seededItems,
+            profile: nextProfile,
+          },
+          nextDeletedItems,
         ),
-        profile: nextProfile,
-      });
+      );
     }
 
     case "SYNC_ROUTINE": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const plan = planRoutineSync(
         current.state.items,
         current.state.profile.activePaletteId,
@@ -168,58 +405,136 @@ export function storeReducer(
         },
         current.state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
       );
-      return applyMutation(current, {
-        ...current.state,
-        seeded: true,
-        items: plan.nextItems,
-        profile: {
+      const addedIds = new Set(plan.toAdd.map((item) => item.id));
+      const modifiedIds = new Set(
+        plan.sockTargetUpdates.map((update) => update.id),
+      );
+      const nextItems = plan.nextItems.map((item) =>
+        addedIds.has(item.id) || modifiedIds.has(item.id)
+          ? { ...item, updatedAt: now }
+          : item,
+      );
+      const nextIds = new Set(nextItems.map((item) => item.id));
+      const removedIds = current.state.items
+        .filter((item) => !nextIds.has(item.id))
+        .map((item) => item.id);
+      const nextDeletedItems = updateDeletedItems(
+        current.state.deletedItems,
+        removedIds,
+        nextIds,
+        now,
+      );
+      const nextProfile = stampProfileFieldTimestamps(
+        current.state.profile,
+        {
           ...current.state.profile,
           starterRoutine: action.routine,
         },
-      });
+        now,
+      );
+      return applyMutation(
+        current,
+        withOptionalDeletedItems(
+          {
+            ...current.state,
+            seeded: true,
+            items: nextItems,
+            profile: nextProfile,
+          },
+          nextDeletedItems,
+        ),
+      );
     }
 
     case "START_EMPTY": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const targetPaletteId =
         action.paletteId ?? current.state.profile.activePaletteId;
-      const nextProfile: ReferenceProfile = {
+      const draftProfile: ReferenceProfile = {
         ...current.state.profile,
         activePaletteId: targetPaletteId,
       };
       if (action.wardrobeTrack !== undefined) {
-        nextProfile.wardrobeTrack = action.wardrobeTrack;
+        draftProfile.wardrobeTrack = action.wardrobeTrack;
       }
       if (action.routine !== undefined) {
-        nextProfile.starterRoutine = action.routine;
+        draftProfile.starterRoutine = action.routine;
       }
       if (action.colorAppetite !== undefined) {
-        nextProfile.colorAppetite = action.colorAppetite;
+        draftProfile.colorAppetite = action.colorAppetite;
       }
       if (action.paletteGuideAnswers !== undefined) {
-        nextProfile.paletteGuideAnswers = action.paletteGuideAnswers;
+        draftProfile.paletteGuideAnswers = action.paletteGuideAnswers;
       }
       if (action.paletteVibrancy !== undefined) {
-        nextProfile.paletteVibrancy = action.paletteVibrancy;
+        draftProfile.paletteVibrancy = action.paletteVibrancy;
       }
       if (action.paletteHarmony !== undefined) {
-        nextProfile.paletteHarmony = action.paletteHarmony;
+        draftProfile.paletteHarmony = action.paletteHarmony;
       }
-      return applyMutation(current, {
-        ...current.state,
-        seeded: true,
-        items: [],
-        profile: nextProfile,
-      });
+      const nextProfile = stampProfileFieldTimestamps(
+        current.state.profile,
+        draftProfile,
+        now,
+      );
+      const removedIds = current.state.items.map((item) => item.id);
+      const nextDeletedItems = updateDeletedItems(
+        current.state.deletedItems,
+        removedIds,
+        new Set(),
+        now,
+      );
+      return applyMutation(
+        current,
+        withOptionalDeletedItems(
+          {
+            ...current.state,
+            seeded: true,
+            items: [],
+            profile: nextProfile,
+          },
+          nextDeletedItems,
+        ),
+      );
     }
 
-    case "ADD_ITEM":
-      return applyMutation(current, {
-        ...current.state,
-        seeded: true,
-        items: [...current.state.items, normalizeSockContract(action.item)],
-      });
+    case "ADD_ITEM": {
+      if (
+        action.item.updatedAt !== undefined &&
+        (!Number.isSafeInteger(action.item.updatedAt) ||
+          action.item.updatedAt < 0)
+      ) {
+        return applyClockExhaustedError(current);
+      }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
+      const nextItem: WardrobeItem = {
+        ...normalizeSockContract(action.item),
+        updatedAt: action.item.updatedAt ?? now,
+      };
+      const nextDeletedItems = updateDeletedItems(
+        current.state.deletedItems,
+        [],
+        new Set([nextItem.id]),
+        now,
+      );
+      return applyMutation(
+        current,
+        withOptionalDeletedItems(
+          {
+            ...current.state,
+            seeded: true,
+            items: [...current.state.items, nextItem],
+          },
+          nextDeletedItems,
+        ),
+      );
+    }
 
     case "UPDATE_ITEM": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       // Color provenance (Option C tri-state, fail-open): only colorEdited:
       // true is ever written. A color change (user picked a different swatch
       // or color label) or an explicit colorEdited: true stamps provenance;
@@ -230,6 +545,7 @@ export function storeReducer(
       // notesEdited: true stamps notesEdited — a notes-edited zero-owned
       // sock group is user content that routine sync must never trim.
       const { colorEdited, ...restUpdates } = action.updates;
+      delete restUpdates.updatedAt;
       const targetItem = current.state.items.find(
         (candidate) => candidate.id === action.id,
       );
@@ -271,8 +587,8 @@ export function storeReducer(
               restUpdates.colorName !== item.colorName);
           const normalized = normalizeSockContract(updated);
           return shouldStampColorEdited
-            ? { ...normalized, colorEdited: true }
-            : normalized;
+            ? { ...normalized, colorEdited: true, updatedAt: now }
+            : { ...normalized, updatedAt: now };
         }),
       });
     }
@@ -283,10 +599,14 @@ export function storeReducer(
       if (!current.state.items.some((item) => item.id === action.id)) {
         return current;
       }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       return applyMutation(current, {
         ...current.state,
         items: current.state.items.map((item) =>
-          item.id === action.id ? { ...item, colorEdited: true } : item,
+          item.id === action.id
+            ? { ...item, colorEdited: true, updatedAt: now }
+            : item,
         ),
       });
     }
@@ -295,6 +615,8 @@ export function storeReducer(
       if (action.updates.length === 0) {
         return current;
       }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const updatesById = new Map<string, ItemColorUpdate>(
         action.updates.map((update) => [update.id, update]),
       );
@@ -321,6 +643,7 @@ export function storeReducer(
           colorHex: update.colorHex,
           ...(update.title !== undefined ? { title: update.title } : {}),
           ...(clearLegacyNote ? { notes: "" } : {}),
+          updatedAt: now,
         };
       });
       if (!hasMatch) {
@@ -332,13 +655,33 @@ export function storeReducer(
       });
     }
 
-    case "DELETE_ITEM":
-      return applyMutation(current, {
-        ...current.state,
-        items: current.state.items.filter((item) => item.id !== action.id),
-      });
+    case "DELETE_ITEM": {
+      if (!current.state.items.some((item) => item.id === action.id)) {
+        return current;
+      }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
+      const nextDeletedItems = updateDeletedItems(
+        current.state.deletedItems,
+        [action.id],
+        new Set(),
+        now,
+      );
+      return applyMutation(
+        current,
+        withOptionalDeletedItems(
+          {
+            ...current.state,
+            items: current.state.items.filter((item) => item.id !== action.id),
+          },
+          nextDeletedItems,
+        ),
+      );
+    }
 
-    case "SET_ITEM_STATUS":
+    case "SET_ITEM_STATUS": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       // Issue #109: route through the sock normalizer so a status dispatch on
       // a sock group can never persist "Upgrade" or desync status from its
       // pair counts — sock status is count-derived, whatever the caller asks
@@ -347,10 +690,14 @@ export function storeReducer(
         ...current.state,
         items: current.state.items.map((item) =>
           item.id === action.id
-            ? normalizeSockContract({ ...item, status: action.status })
+            ? {
+                ...normalizeSockContract({ ...item, status: action.status }),
+                updatedAt: now,
+              }
             : item,
         ),
       });
+    }
 
     case "ADJUST_SOCK_OWNED": {
       // Issue #109: sock items carry an owned/target pair count pair; status
@@ -373,6 +720,8 @@ export function storeReducer(
       if (nextOwned === null) {
         return current;
       }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const nextStatus = sockStatusFromCounts(
         nextOwned,
         sockItem.targetCount ?? 0,
@@ -381,7 +730,12 @@ export function storeReducer(
         ...current.state,
         items: current.state.items.map((item) =>
           item.id === action.id
-            ? { ...item, ownedCount: nextOwned, status: nextStatus }
+            ? {
+                ...item,
+                ownedCount: nextOwned,
+                status: nextStatus,
+                updatedAt: now,
+              }
             : item,
         ),
       });
@@ -401,6 +755,8 @@ export function storeReducer(
       if (nextTarget === null) {
         return current;
       }
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
       const nextStatus = sockStatusFromCounts(
         sockItem.ownedCount ?? 0,
         nextTarget,
@@ -414,22 +770,43 @@ export function storeReducer(
                 targetCount: nextTarget,
                 targetEdited: true,
                 status: nextStatus,
+                updatedAt: now,
               }
             : item,
         ),
       });
     }
 
-    case "UPDATE_PROFILE":
+    case "UPDATE_PROFILE": {
+      const now = resolveMutationTimestamp(current.state, action.now);
+      if (now === null) return applyClockExhaustedError(current);
+      const profileUpdates: Partial<ReferenceProfile> = { ...action.updates };
+      delete profileUpdates.fieldUpdatedAt;
+      const nextProfile = stampProfileFieldTimestamps(
+        current.state.profile,
+        {
+          ...current.state.profile,
+          ...profileUpdates,
+        },
+        now,
+      );
       return applyMutation(current, {
         ...current.state,
-        profile: {
-          ...current.state.profile,
-          ...action.updates,
-        },
+        profile: nextProfile,
       });
+    }
 
     case "IMPORT_STATE":
+      if (action.preservePersistenceBlock && current.persistenceBlocked) {
+        return {
+          ...current,
+          state: action.state,
+          storageError: current.storageError ?? current.preservedLoadError,
+          shouldPersist: false,
+          knownResetGeneration: action.generation,
+          hasPersistedOrLoaded: false,
+        };
+      }
       return {
         ...current,
         state: action.state,

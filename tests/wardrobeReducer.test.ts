@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
-import { buildSeededCloset } from "../src/lib/seeding";
+import { mergeAppState } from "../src/lib/mergeState";
+import { buildSeededCloset, planRoutineSync } from "../src/lib/seeding";
 import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import { createDefaultState, validateAppState } from "../src/lib/storage";
 import {
@@ -13,6 +14,7 @@ import {
 import {
   type AppState,
   DEFAULT_WARDROBE_TRACK,
+  PROFILE_SYNC_FIELDS,
   type RecommenderAnswers,
   SCHEMA_VERSION,
   type WardrobeItem,
@@ -249,7 +251,9 @@ describe("wardrobeReducer — SEED_CAPSULE", () => {
     expect(next.state.profile.starterRoutine).toEqual(DEFAULT_STARTER_ROUTINE);
     expect(next.state.profile.wardrobeTrack).toBeUndefined();
     expect("wardrobeTrack" in next.state.profile).toBe(false);
-    expect(next.state.items).toEqual(
+    expect(
+      next.state.items.map(({ updatedAt: _updatedAt, ...rest }) => rest),
+    ).toEqual(
       buildSeededCloset(
         "mid-cool",
         DEFAULT_STARTER_ROUTINE,
@@ -258,6 +262,9 @@ describe("wardrobeReducer — SEED_CAPSULE", () => {
         DEFAULT_WARDROBE_TRACK,
       ),
     );
+    for (const item of next.state.items) {
+      expect(Number.isInteger(item.updatedAt)).toBe(true);
+    }
     expect(validateAppState(next.state).ok).toBe(true);
     expect(next.shouldPersist).toBe(true);
   });
@@ -391,7 +398,10 @@ describe("wardrobeReducer — ADD_ITEM", () => {
     const next = storeReducer(current, { type: "ADD_ITEM", item: added });
     expect(next.state.items).toHaveLength(2);
     expect(next.state.items[1]?.id).toBe("new-1");
-    expect(next.state.items[1]).toEqual(added);
+    expect(next.state.items[1]).toEqual({
+      ...added,
+      updatedAt: expect.any(Number),
+    });
     expect(next.state.seeded).toBe(true);
     expect(next.shouldPersist).toBe(true);
   });
@@ -907,25 +917,30 @@ describe("wardrobeReducer — storage and error flag transitions", () => {
 
 describe("wardrobeReducer — frozen-input immutability sweep", () => {
   it("dispatching one action per family neither throws nor mutates the frozen input", () => {
-    const frozen = deepFreeze(
-      makeStateWithItems([makeItem({ id: "a" }), makeSockItem({ id: "s" })]),
-    );
+    const baseState = makeStateWithItems([
+      makeItem({ id: "a", updatedAt: 100 }),
+      makeSockItem({ id: "s", updatedAt: 100 }),
+    ]);
+    baseState.state.deletedItems = { "old-deleted": 50 };
+    baseState.state.profile.fieldUpdatedAt = { activePaletteId: 50 };
+    const frozen = deepFreeze(baseState);
     const actions: StoreAction[] = [
-      { type: "SEED_CAPSULE" },
-      { type: "START_EMPTY" },
-      { type: "SYNC_ROUTINE", routine: DEFAULT_STARTER_ROUTINE },
-      { type: "ADD_ITEM", item: makeItem({ id: "added" }) },
-      { type: "UPDATE_ITEM", id: "a", updates: { notes: "changed" } },
-      { type: "SET_COLOR_EDITED", id: "a" },
+      { type: "SEED_CAPSULE", now: 200 },
+      { type: "START_EMPTY", now: 200 },
+      { type: "SYNC_ROUTINE", routine: DEFAULT_STARTER_ROUTINE, now: 200 },
+      { type: "ADD_ITEM", item: makeItem({ id: "added" }), now: 200 },
+      { type: "UPDATE_ITEM", id: "a", updates: { notes: "changed" }, now: 200 },
+      { type: "SET_COLOR_EDITED", id: "a", now: 200 },
       {
         type: "RECOLOR_ITEMS",
         updates: [{ id: "a", colorName: "Navy", colorHex: "#1F3A5F" }],
+        now: 200,
       },
-      { type: "DELETE_ITEM", id: "a" },
-      { type: "SET_ITEM_STATUS", id: "a", status: "Upgrade" },
-      { type: "ADJUST_SOCK_OWNED", id: "s", delta: 1 },
-      { type: "SET_SOCK_TARGET", id: "s", targetCount: 5 },
-      { type: "UPDATE_PROFILE", updates: { sizingNotes: "n" } },
+      { type: "DELETE_ITEM", id: "a", now: 200 },
+      { type: "SET_ITEM_STATUS", id: "a", status: "Upgrade", now: 200 },
+      { type: "ADJUST_SOCK_OWNED", id: "s", delta: 1, now: 200 },
+      { type: "SET_SOCK_TARGET", id: "s", targetCount: 5, now: 200 },
+      { type: "UPDATE_PROFILE", updates: { sizingNotes: "n" }, now: 200 },
       { type: "IMPORT_STATE", state: createDefaultState(), generation: null },
       { type: "CLEAR_STORAGE_ERROR" },
       { type: "RESOLVE_LOAD_ERROR" },
@@ -938,5 +953,785 @@ describe("wardrobeReducer — frozen-input immutability sweep", () => {
       expect(() => storeReducer(frozen, action)).not.toThrow();
     }
     expect(frozen).toEqual(snapshot);
+  });
+});
+
+describe("wardrobeReducer — timestamps, tombstones, and fieldUpdatedAt", () => {
+  it("defaults action.now to 0 when omitted across mutating actions", () => {
+    const added = storeReducer(makeState(), {
+      type: "ADD_ITEM",
+      item: makeItem({ id: "i-1" }),
+    });
+    expect(added.state.items[0]?.updatedAt).toBe(0);
+
+    const updated = storeReducer(added, {
+      type: "UPDATE_ITEM",
+      id: "i-1",
+      updates: { notes: "updated" },
+    });
+    expect(updated.state.items[0]?.updatedAt).toBe(0);
+
+    const deleted = storeReducer(updated, {
+      type: "DELETE_ITEM",
+      id: "i-1",
+    });
+    expect(deleted.state.deletedItems).toEqual({
+      "i-1": 0,
+    });
+
+    const profiled = storeReducer(deleted, {
+      type: "UPDATE_PROFILE",
+      updates: { sizingNotes: "M" },
+    });
+    expect(profiled.state.profile.fieldUpdatedAt).toEqual({
+      sizingNotes: 0,
+    });
+  });
+
+  it("ADD_ITEM stamps updatedAt from action.item.updatedAt ?? now and clears revived id from deletedItems", () => {
+    const initial = makeStateWithItems([], {});
+    initial.state.deletedItems = { "revived-1": 100, "other-deleted": 200 };
+
+    const withNow = storeReducer(initial, {
+      type: "ADD_ITEM",
+      item: makeItem({ id: "revived-1" }),
+      now: 500,
+    });
+    expect(withNow.state.items[0]?.updatedAt).toBe(500);
+    expect(withNow.state.deletedItems).toEqual({ "other-deleted": 200 });
+    expect(validateAppState(withNow.state).ok).toBe(true);
+
+    const withExplicitItemTimestamp = storeReducer(withNow, {
+      type: "ADD_ITEM",
+      item: makeItem({ id: "other-deleted", updatedAt: 350 }),
+      now: 900,
+    });
+    expect(withExplicitItemTimestamp.state.items[1]?.updatedAt).toBe(350);
+    expect(withExplicitItemTimestamp.state.deletedItems).toBeUndefined();
+    expect("deletedItems" in withExplicitItemTimestamp.state).toBe(false);
+    expect(validateAppState(withExplicitItemTimestamp.state).ok).toBe(true);
+  });
+
+  it("UPDATE_ITEM stamps now only on the matched item and ignores caller-supplied updatedAt", () => {
+    const current = makeStateWithItems([
+      makeItem({ id: "a", updatedAt: 100 }),
+      makeItem({ id: "b", updatedAt: 150 }),
+      makeItem({ id: "c" }),
+    ]);
+    const next = storeReducer(current, {
+      type: "UPDATE_ITEM",
+      id: "a",
+      updates: { notes: "hemmed", updatedAt: 999_999 },
+      now: 500,
+    });
+    expect(next.state.items[0]?.updatedAt).toBe(500);
+    expect(next.state.items[0]?.notes).toBe("hemmed");
+    expect(next.state.items[1]?.updatedAt).toBe(150);
+    expect("updatedAt" in (next.state.items[2] ?? {})).toBe(false);
+    expect(validateAppState(next.state).ok).toBe(true);
+  });
+
+  it("SET_COLOR_EDITED, SET_ITEM_STATUS, ADJUST_SOCK_OWNED, and SET_SOCK_TARGET stamp now only on the modified item", () => {
+    const current = makeStateWithItems([
+      makeItem({ id: "a", updatedAt: 100, status: "Need" }),
+      makeSockItem({
+        id: "s",
+        updatedAt: 120,
+        ownedCount: 1,
+        targetCount: 3,
+      }),
+      makeItem({ id: "untouched", updatedAt: 130 }),
+    ]);
+
+    const colorKept = storeReducer(current, {
+      type: "SET_COLOR_EDITED",
+      id: "a",
+      now: 200,
+    });
+    expect(colorKept.state.items[0]?.updatedAt).toBe(200);
+    expect(colorKept.state.items[1]?.updatedAt).toBe(120);
+    expect(colorKept.state.items[2]?.updatedAt).toBe(130);
+
+    const statusChanged = storeReducer(colorKept, {
+      type: "SET_ITEM_STATUS",
+      id: "a",
+      status: "Owned",
+      now: 300,
+    });
+    expect(statusChanged.state.items[0]?.updatedAt).toBe(300);
+    expect(statusChanged.state.items[1]?.updatedAt).toBe(120);
+    expect(statusChanged.state.items[2]?.updatedAt).toBe(130);
+
+    const sockOwnedAdjusted = storeReducer(statusChanged, {
+      type: "ADJUST_SOCK_OWNED",
+      id: "s",
+      delta: 1,
+      now: 400,
+    });
+    expect(sockOwnedAdjusted.state.items[0]?.updatedAt).toBe(300);
+    expect(sockOwnedAdjusted.state.items[1]?.updatedAt).toBe(400);
+    expect(sockOwnedAdjusted.state.items[2]?.updatedAt).toBe(130);
+
+    const sockTargetSet = storeReducer(sockOwnedAdjusted, {
+      type: "SET_SOCK_TARGET",
+      id: "s",
+      targetCount: 5,
+      now: 500,
+    });
+    expect(sockTargetSet.state.items[0]?.updatedAt).toBe(300);
+    expect(sockTargetSet.state.items[1]?.updatedAt).toBe(500);
+    expect(sockTargetSet.state.items[2]?.updatedAt).toBe(130);
+    expect(validateAppState(sockTargetSet.state).ok).toBe(true);
+  });
+
+  it("RECOLOR_ITEMS stamps now only on matched items", () => {
+    const current = makeStateWithItems([
+      makeItem({ id: "a", updatedAt: 100 }),
+      makeItem({ id: "b", updatedAt: 150 }),
+    ]);
+    const next = storeReducer(current, {
+      type: "RECOLOR_ITEMS",
+      updates: [{ id: "a", colorName: "Navy", colorHex: "#1E2A3A" }],
+      now: 600,
+    });
+    expect(next.state.items[0]?.updatedAt).toBe(600);
+    expect(next.state.items[1]?.updatedAt).toBe(150);
+    expect(validateAppState(next.state).ok).toBe(true);
+  });
+
+  it("DELETE_ITEM tombstones existing ids and is a no-op for unknown ids", () => {
+    const current = makeStateWithItems([
+      makeItem({ id: "a" }),
+      makeItem({ id: "b" }),
+    ]);
+    expect(
+      storeReducer(current, { type: "DELETE_ITEM", id: "missing", now: 500 }),
+    ).toBe(current);
+
+    const firstDelete = storeReducer(current, {
+      type: "DELETE_ITEM",
+      id: "a",
+      now: 500,
+    });
+    expect(firstDelete.state.items.map((item) => item.id)).toEqual(["b"]);
+    expect(firstDelete.state.deletedItems).toEqual({ a: 500 });
+    expect(firstDelete.shouldPersist).toBe(true);
+
+    const secondDelete = storeReducer(firstDelete, {
+      type: "DELETE_ITEM",
+      id: "b",
+      now: 750,
+    });
+    expect(secondDelete.state.items).toEqual([]);
+    expect(secondDelete.state.deletedItems).toEqual({ a: 500, b: 750 });
+    expect(validateAppState(secondDelete.state).ok).toBe(true);
+  });
+
+  it("SEED_CAPSULE stamps items, tombstones removed ids, clears revived ids, and stamps changed profile fields", () => {
+    const seededOnce = storeReducer(makeState(), {
+      type: "SEED_CAPSULE",
+      paletteId: "mid-cool",
+      routine: DEFAULT_STARTER_ROUTINE,
+      now: 1000,
+    });
+    const firstJeansId = seededOnce.state.items.find(
+      (item) => item.garmentType === "jeans",
+    )?.id;
+    expect(firstJeansId).toBeDefined();
+    if (firstJeansId === undefined) {
+      return;
+    }
+
+    const withCustomAndDeleted = storeReducer(
+      storeReducer(seededOnce, {
+        type: "ADD_ITEM",
+        item: makeItem({ id: "custom-keep-removed" }),
+        now: 1100,
+      }),
+      {
+        type: "DELETE_ITEM",
+        id: firstJeansId,
+        now: 1200,
+      },
+    );
+    expect(withCustomAndDeleted.state.deletedItems).toEqual({
+      [firstJeansId]: 1200,
+    });
+
+    // Re-seeding the same palette & routine revives firstJeansId, removes
+    // custom-keep-removed, and changes neither activePaletteId nor starterRoutine.
+    const reseededSameProfile = storeReducer(withCustomAndDeleted, {
+      type: "SEED_CAPSULE",
+      paletteId: "mid-cool",
+      routine: {
+        ...DEFAULT_STARTER_ROUTINE,
+        coverage: { ...DEFAULT_STARTER_ROUTINE.coverage },
+      },
+      now: 2000,
+    });
+    for (const item of reseededSameProfile.state.items) {
+      expect(item.updatedAt).toBe(2000);
+    }
+    expect(reseededSameProfile.state.deletedItems).toEqual({
+      "custom-keep-removed": 2000,
+    });
+    expect(reseededSameProfile.state.profile.fieldUpdatedAt).toEqual({
+      starterRoutine: 1000,
+    });
+    expect(validateAppState(reseededSameProfile.state).ok).toBe(true);
+
+    // Re-seeding a different palette tombstones all mid-cool items and stamps activePaletteId.
+    const reseededNewPalette = storeReducer(reseededSameProfile, {
+      type: "SEED_CAPSULE",
+      paletteId: "mid-warm",
+      now: 3000,
+    });
+    expect(reseededNewPalette.state.deletedItems?.["custom-keep-removed"]).toBe(
+      2000,
+    );
+    for (const prevItem of reseededSameProfile.state.items) {
+      expect(reseededNewPalette.state.deletedItems?.[prevItem.id]).toBe(3000);
+    }
+    expect(reseededNewPalette.state.profile.fieldUpdatedAt).toEqual({
+      activePaletteId: 3000,
+      starterRoutine: 1000,
+    });
+    expect(validateAppState(reseededNewPalette.state).ok).toBe(true);
+  });
+
+  it("START_EMPTY tombstones existing items, stamps changed profile fields, and omits empty metadata", () => {
+    const emptyNoChange = storeReducer(makeState(), {
+      type: "START_EMPTY",
+      now: 1000,
+    });
+    expect("deletedItems" in emptyNoChange.state).toBe(false);
+    expect("fieldUpdatedAt" in emptyNoChange.state.profile).toBe(false);
+
+    const populated = storeReducer(
+      makeStateWithItems([
+        makeItem({ id: "old-1" }),
+        makeItem({ id: "old-2" }),
+      ]),
+      {
+        type: "START_EMPTY",
+        paletteId: "deep-cool",
+        wardrobeTrack: "womenswear",
+        now: 2500,
+      },
+    );
+    expect(populated.state.items).toEqual([]);
+    expect(populated.state.deletedItems).toEqual({
+      "old-1": 2500,
+      "old-2": 2500,
+    });
+    expect(populated.state.profile.fieldUpdatedAt).toEqual({
+      activePaletteId: 2500,
+      wardrobeTrack: 2500,
+    });
+    expect(validateAppState(populated.state).ok).toBe(true);
+  });
+
+  it("SYNC_ROUTINE tombstones removed items, clears revived ids, stamps only added/modified items, and stamps starterRoutine only when changed", () => {
+    const initialRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: "1-2-days" },
+    } as const;
+    const expandedRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "1-2-days",
+        "business-casual": "3-5-days",
+      },
+    } as const;
+    const contractedRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "never",
+        "business-casual": "never",
+        lounge: "never",
+      },
+    } as const;
+
+    // Seed initial state at t=1000
+    const seeded = storeReducer(makeState(), {
+      type: "SEED_CAPSULE",
+      paletteId: "mid-cool",
+      routine: initialRoutine,
+      now: 1000,
+    });
+
+    // Sync with deep-equal routine: no profile timestamp update, no item updates
+    const sameSync = storeReducer(seeded, {
+      type: "SYNC_ROUTINE",
+      routine: {
+        coverage: { ...initialRoutine.coverage },
+        climate: initialRoutine.climate,
+      },
+      now: 1500,
+    });
+    expect(sameSync.state.profile.fieldUpdatedAt).toEqual({
+      starterRoutine: 1000,
+    });
+    for (const item of sameSync.state.items) {
+      expect(item.updatedAt).toBe(1000);
+    }
+
+    // Contract routine at t=2000 so items are removed and sock targets updated
+    const contractPlan = planRoutineSync(
+      sameSync.state.items,
+      "mid-cool",
+      contractedRoutine,
+      undefined,
+      undefined,
+      DEFAULT_WARDROBE_TRACK,
+    );
+    expect(contractPlan.toRemoveIds.length).toBeGreaterThan(0);
+
+    const contracted = storeReducer(sameSync, {
+      type: "SYNC_ROUTINE",
+      routine: contractedRoutine,
+      now: 2000,
+    });
+    expect(contracted.state.profile.fieldUpdatedAt).toEqual({
+      starterRoutine: 2000,
+    });
+    for (const removedId of contractPlan.toRemoveIds) {
+      expect(contracted.state.deletedItems?.[removedId]).toBe(2000);
+    }
+    const modifiedSockIds = new Set(
+      contractPlan.sockTargetUpdates.map((update) => update.id),
+    );
+    const addedAfterContractIds = new Set(
+      contractPlan.toAdd.map((item) => item.id),
+    );
+    for (const item of contracted.state.items) {
+      if (modifiedSockIds.has(item.id) || addedAfterContractIds.has(item.id)) {
+        expect(item.updatedAt).toBe(2000);
+      } else {
+        expect(item.updatedAt).toBe(1000);
+      }
+    }
+    expect(validateAppState(contracted.state).ok).toBe(true);
+
+    // Expand routine at t=3000 so removed ids are revived/added and cleared from deletedItems
+    const expandPlan = planRoutineSync(
+      contracted.state.items,
+      "mid-cool",
+      expandedRoutine,
+      undefined,
+      undefined,
+      DEFAULT_WARDROBE_TRACK,
+    );
+    expect(expandPlan.toAdd.length).toBeGreaterThan(0);
+
+    const expanded = storeReducer(contracted, {
+      type: "SYNC_ROUTINE",
+      routine: expandedRoutine,
+      now: 3000,
+    });
+    expect(expanded.state.profile.fieldUpdatedAt).toEqual({
+      starterRoutine: 3000,
+    });
+    const expandedAddedIds = new Set(expandPlan.toAdd.map((item) => item.id));
+    const expandedModifiedIds = new Set(
+      expandPlan.sockTargetUpdates.map((update) => update.id),
+    );
+    for (const item of expanded.state.items) {
+      if (expandedAddedIds.has(item.id) || expandedModifiedIds.has(item.id)) {
+        expect(item.updatedAt).toBe(3000);
+      }
+      expect(expanded.state.deletedItems?.[item.id]).toBeUndefined();
+    }
+    expect(validateAppState(expanded.state).ok).toBe(true);
+  });
+
+  it("UPDATE_PROFILE ignores caller fieldUpdatedAt, deep-compares objects, and omits empty fieldUpdatedAt", () => {
+    const base = makeState();
+    const unchangedWithSpoofedTimestamps = storeReducer(base, {
+      type: "UPDATE_PROFILE",
+      updates: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "",
+        fieldUpdatedAt: { sizingNotes: 999_999 },
+        sockRules: "ignored non-sync field",
+      },
+      now: 1000,
+    });
+    expect(
+      "fieldUpdatedAt" in unchangedWithSpoofedTimestamps.state.profile,
+    ).toBe(false);
+
+    const guideAnswers: RecommenderAnswers = {
+      skinDepth: "light-medium",
+      hairColor: "medium-brown",
+      eyeColor: "soft-muted",
+      undertone: "neutral",
+      blackWhiteTest: "unsure",
+      colorAppetite: "balanced",
+    };
+
+    const updated = storeReducer(unchangedWithSpoofedTimestamps, {
+      type: "UPDATE_PROFILE",
+      updates: {
+        sizingNotes: "32x30",
+        categorySizes: { "Base Tops": "M", Bottoms: "32" },
+        starterRoutine: {
+          coverage: { ...DEFAULT_STARTER_ROUTINE.coverage },
+          climate: "four-season",
+        },
+        paletteGuideAnswers: guideAnswers,
+        fieldUpdatedAt: { activePaletteId: 999_999 },
+      },
+      now: 2000,
+    });
+    expect(updated.state.profile.fieldUpdatedAt).toEqual({
+      sizingNotes: 2000,
+      categorySizes: 2000,
+      starterRoutine: 2000,
+      paletteGuideAnswers: 2000,
+    });
+    expect(validateAppState(updated.state).ok).toBe(true);
+
+    // Re-sending structurally equal objects must not advance their timestamps.
+    const sameObjectsDiffRef = storeReducer(updated, {
+      type: "UPDATE_PROFILE",
+      updates: {
+        categorySizes: { Bottoms: "32", "Base Tops": "M" },
+        starterRoutine: {
+          coverage: { ...DEFAULT_STARTER_ROUTINE.coverage },
+          climate: "four-season",
+        },
+        paletteGuideAnswers: { ...guideAnswers },
+        customRules: "No logos",
+      },
+      now: 3000,
+    });
+    expect(sameObjectsDiffRef.state.profile.fieldUpdatedAt).toEqual({
+      sizingNotes: 2000,
+      categorySizes: 2000,
+      starterRoutine: 2000,
+      paletteGuideAnswers: 2000,
+      customRules: 3000,
+    });
+    expect(validateAppState(sameObjectsDiffRef.state).ok).toBe(true);
+
+    // Updating every PROFILE_SYNC_FIELDS key stamps every one cleanly.
+    const allChanged = storeReducer(makeState(), {
+      type: "UPDATE_PROFILE",
+      updates: {
+        activePaletteId: "crisp-warm",
+        wardrobeTrack: "gender-neutral",
+        searchEngine: "google",
+        colorAppetite: "minimal",
+        paletteVibrancy: "muted",
+        paletteHarmony: "tonal",
+        paletteGuideAnswers: guideAnswers,
+        categorySizes: { Shoes: "10" },
+        sizingNotes: "10D",
+        legacySockNotes: "wool",
+        customRules: "earth tones",
+        starterRoutine: DEFAULT_STARTER_ROUTINE,
+      },
+      now: 4000,
+    });
+    for (const field of PROFILE_SYNC_FIELDS) {
+      expect(allChanged.state.profile.fieldUpdatedAt?.[field]).toBe(4000);
+    }
+    expect(validateAppState(allChanged.state).ok).toBe(true);
+  });
+
+  it("IMPORT_STATE preserves incoming timestamps and tombstones verbatim; RESET_ALL_DATA clears them", () => {
+    const incoming: AppState = {
+      schemaVersion: SCHEMA_VERSION,
+      seeded: true,
+      items: [makeItem({ id: "live-1", updatedAt: 1234 })],
+      deletedItems: { "gone-1": 5678 },
+      profile: {
+        activePaletteId: "deep-warm",
+        sizingNotes: "L",
+        customRules: "",
+        fieldUpdatedAt: {
+          activePaletteId: 1111,
+          sizingNotes: 2222,
+        },
+      },
+    };
+    const imported = storeReducer(makeState(), {
+      type: "IMPORT_STATE",
+      state: incoming,
+      generation: "gen-1",
+    });
+    expect(imported.state).toBe(incoming);
+    expect(imported.state.items[0]?.updatedAt).toBe(1234);
+    expect(imported.state.deletedItems).toEqual({ "gone-1": 5678 });
+    expect(imported.state.profile.fieldUpdatedAt).toEqual({
+      activePaletteId: 1111,
+      sizingNotes: 2222,
+    });
+
+    const reset = storeReducer(imported, {
+      type: "RESET_ALL_DATA",
+      generation: "gen-2",
+    });
+    expect(reset.state).toEqual(createDefaultState());
+    expect("deletedItems" in reset.state).toBe(false);
+    expect("fieldUpdatedAt" in reset.state.profile).toBe(false);
+  });
+
+  it("advances mutation timestamps past future-dated imported item, tombstone, and profile metadata", () => {
+    const futureTs = 9_000_000_000_000;
+    const localClockNow = 1_700_000_000_000;
+    const importedFutureState: AppState = {
+      schemaVersion: SCHEMA_VERSION,
+      seeded: true,
+      items: [
+        makeItem({
+          id: "future-item",
+          notes: "Remote original",
+          updatedAt: futureTs,
+        }),
+        makeSockItem({
+          id: "future-sock",
+          ownedCount: 0,
+          targetCount: 3,
+          updatedAt: futureTs - 10,
+        }),
+      ],
+      deletedItems: { "future-deleted": futureTs + 50 },
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "Remote size",
+        customRules: "",
+        fieldUpdatedAt: {
+          sizingNotes: futureTs + 100,
+        },
+      },
+    };
+    const maxObserved = futureTs + 100;
+
+    const imported = storeReducer(makeState(), {
+      type: "IMPORT_STATE",
+      state: importedFutureState,
+      generation: null,
+    });
+
+    // UPDATE_ITEM with an earlier local clock must advance past maxObserved
+    // so merging with the unchanged remote state retains the local edit.
+    const editedItem = storeReducer(imported, {
+      type: "UPDATE_ITEM",
+      id: "future-item",
+      updates: { notes: "Local edit after import" },
+      now: localClockNow,
+    });
+    expect(editedItem.state.items[0]?.updatedAt).toBe(maxObserved + 1);
+    const mergedAfterItemEdit = mergeAppState(
+      editedItem.state,
+      importedFutureState,
+    );
+    expect(
+      mergedAfterItemEdit.items.find((item) => item.id === "future-item")
+        ?.notes,
+    ).toBe("Local edit after import");
+
+    // UPDATE_PROFILE with an earlier local clock must advance past maxObserved.
+    const editedProfile = storeReducer(editedItem, {
+      type: "UPDATE_PROFILE",
+      updates: { sizingNotes: "Local size" },
+      now: localClockNow,
+    });
+    expect(editedProfile.state.profile.fieldUpdatedAt?.sizingNotes).toBe(
+      maxObserved + 2,
+    );
+    const mergedAfterProfileEdit = mergeAppState(
+      editedProfile.state,
+      importedFutureState,
+    );
+    expect(mergedAfterProfileEdit.profile.sizingNotes).toBe("Local size");
+
+    // DELETE_ITEM tombstone must advance past maxObserved so deletion beats the future remote item.
+    const deletedItem = storeReducer(editedProfile, {
+      type: "DELETE_ITEM",
+      id: "future-item",
+      now: localClockNow,
+    });
+    expect(deletedItem.state.deletedItems?.["future-item"]).toBe(
+      maxObserved + 3,
+    );
+    const mergedAfterDelete = mergeAppState(
+      deletedItem.state,
+      importedFutureState,
+    );
+    expect(
+      mergedAfterDelete.items.some((item) => item.id === "future-item"),
+    ).toBe(false);
+
+    // Remaining item, sock, reseed, empty, and sync actions also share the monotonic floor.
+    const withAdded = storeReducer(deletedItem, {
+      type: "ADD_ITEM",
+      item: makeItem({ id: "added-local" }),
+      now: localClockNow,
+    });
+    expect(withAdded.state.items[1]?.updatedAt).toBe(maxObserved + 4);
+
+    const withKeep = storeReducer(withAdded, {
+      type: "SET_COLOR_EDITED",
+      id: "added-local",
+      now: localClockNow,
+    });
+    expect(withKeep.state.items[1]?.updatedAt).toBe(maxObserved + 5);
+
+    const withRecolor = storeReducer(withKeep, {
+      type: "RECOLOR_ITEMS",
+      updates: [{ id: "added-local", colorName: "Navy", colorHex: "#1E2A3A" }],
+      now: localClockNow,
+    });
+    expect(withRecolor.state.items[1]?.updatedAt).toBe(maxObserved + 6);
+
+    const withStatus = storeReducer(withRecolor, {
+      type: "SET_ITEM_STATUS",
+      id: "added-local",
+      status: "Need",
+      now: localClockNow,
+    });
+    expect(withStatus.state.items[1]?.updatedAt).toBe(maxObserved + 7);
+
+    const withSockOwned = storeReducer(withStatus, {
+      type: "ADJUST_SOCK_OWNED",
+      id: "future-sock",
+      delta: 1,
+      now: localClockNow,
+    });
+    expect(withSockOwned.state.items[0]?.updatedAt).toBe(maxObserved + 8);
+
+    const withSockTarget = storeReducer(withSockOwned, {
+      type: "SET_SOCK_TARGET",
+      id: "future-sock",
+      targetCount: 4,
+      now: localClockNow,
+    });
+    expect(withSockTarget.state.items[0]?.updatedAt).toBe(maxObserved + 9);
+
+    const withSync = storeReducer(withSockTarget, {
+      type: "SYNC_ROUTINE",
+      routine: {
+        ...DEFAULT_STARTER_ROUTINE,
+        coverage: { ...DEFAULT_STARTER_ROUTINE.coverage, formal: "rarely" },
+      },
+      now: localClockNow,
+    });
+    expect(withSync.state.profile.fieldUpdatedAt?.starterRoutine).toBe(
+      maxObserved + 10,
+    );
+
+    const withReseed = storeReducer(withSync, {
+      type: "SEED_CAPSULE",
+      paletteId: "mid-warm",
+      now: localClockNow,
+    });
+    expect(withReseed.state.profile.fieldUpdatedAt?.activePaletteId).toBe(
+      maxObserved + 11,
+    );
+    expect(
+      withReseed.state.items.every(
+        (item) => item.updatedAt === maxObserved + 11,
+      ),
+    ).toBe(true);
+
+    const withEmpty = storeReducer(withReseed, {
+      type: "START_EMPTY",
+      paletteId: "deep-cool",
+      now: localClockNow,
+    });
+    expect(withEmpty.state.profile.fieldUpdatedAt?.activePaletteId).toBe(
+      maxObserved + 12,
+    );
+    for (const prevItem of withReseed.state.items) {
+      expect(withEmpty.state.deletedItems?.[prevItem.id]).toBe(
+        maxObserved + 12,
+      );
+    }
+    expect(validateAppState(withEmpty.state).ok).toBe(true);
+  });
+
+  it("handles timestamp exhaustion explicitly without returning an unchanged maximum", () => {
+    const maxedState = makeStateWithItems(
+      [
+        makeItem({
+          id: "max-item",
+          notes: "Original",
+          updatedAt: Number.MAX_SAFE_INTEGER,
+        }),
+      ],
+      {},
+    );
+
+    const edited = storeReducer(maxedState, {
+      type: "UPDATE_ITEM",
+      id: "max-item",
+      updates: { notes: "Should fail" },
+      now: 100,
+    });
+    expect(edited.state).toEqual(maxedState.state);
+    expect(edited.shouldPersist).toBe(false);
+    expect(edited.storageError).not.toBeNull();
+
+    const deleted = storeReducer(maxedState, {
+      type: "DELETE_ITEM",
+      id: "max-item",
+      now: 100,
+    });
+    expect(deleted.state).toEqual(maxedState.state);
+    expect(deleted.shouldPersist).toBe(false);
+    expect(deleted.storageError).not.toBeNull();
+
+    const profiled = storeReducer(maxedState, {
+      type: "UPDATE_PROFILE",
+      updates: { sizingNotes: "L" },
+      now: 100,
+    });
+    expect(profiled.state).toEqual(maxedState.state);
+    expect(profiled.shouldPersist).toBe(false);
+    expect(profiled.storageError).not.toBeNull();
+  });
+
+  it("preserves persistenceBlocked on IMPORT_STATE when preservePersistenceBlock is true", () => {
+    const blocked: StoreInternalState = {
+      ...makeState(),
+      storageError: null,
+      preservedLoadError: "Corrupt localStorage",
+      persistenceBlocked: true,
+      shouldPersist: false,
+    };
+    const nextAppState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [makeItem({ id: "merged-1", updatedAt: 500 })],
+    };
+
+    const preserved = storeReducer(blocked, {
+      type: "IMPORT_STATE",
+      state: nextAppState,
+      generation: "gen-1",
+      preservePersistenceBlock: true,
+    });
+    expect(preserved.state).toEqual(nextAppState);
+    expect(preserved.persistenceBlocked).toBe(true);
+    expect(preserved.preservedLoadError).toBe("Corrupt localStorage");
+    expect(preserved.storageError).toBe("Corrupt localStorage");
+    expect(preserved.shouldPersist).toBe(false);
+    expect(preserved.knownResetGeneration).toBe("gen-1");
+
+    const cleared = storeReducer(preserved, {
+      type: "IMPORT_STATE",
+      state: nextAppState,
+      generation: "gen-2",
+    });
+    expect(cleared.persistenceBlocked).toBe(false);
+    expect(cleared.preservedLoadError).toBeNull();
+    expect(cleared.storageError).toBeNull();
+    expect(cleared.shouldPersist).toBe(true);
+    expect(cleared.knownResetGeneration).toBe("gen-2");
   });
 });

@@ -116,14 +116,12 @@ function createStorageSyncController(
       fileRef: DRIVE_FILE,
     },
     remoteFiles: [DRIVE_FILE],
-    conflict: null,
     connect: async () => {},
     disconnect: () => ({ ok: true }),
     saveToProvider: async () => {},
     openFromProvider: async () => {},
     refreshStatus: async () => {},
     clearError: () => {},
-    dismissConflict: () => {},
     ...overrides,
   };
 }
@@ -698,7 +696,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     await expectNoA11yViolations(document.body);
   });
 
-  it("passes axe-core on the Profile Drive storage section across connected, open-dialog, and conflict states", async () => {
+  it("passes axe-core on the Profile Drive storage section across connected, open-dialog, and remote-ahead states", async () => {
     const defaultState = createDefaultState("mid-cool");
     const state = {
       ...defaultState,
@@ -754,13 +752,13 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
           ...baseProps,
           storageSync: createStorageSyncController({
             syncStatus: "remote-ahead",
-            conflict: { remoteModifiedTime: "2026-12-06T08:00:00.000Z" },
           }),
         }),
       ),
     );
 
-    expect(screen.getByRole("alertdialog")).toBeTruthy();
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(screen.getByText(/merge both copies/i)).toBeTruthy();
     await expectNoA11yViolations(document.body);
   });
 

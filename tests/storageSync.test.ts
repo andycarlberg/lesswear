@@ -13,7 +13,19 @@ import {
   type StorageSyncController,
   useStorageSync,
 } from "../src/hooks/useStorageSync";
-import type { ValidationResult } from "../src/lib/storage";
+import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
+import {
+  readResetGeneration,
+  writeNextResetGeneration,
+} from "../src/lib/resetGeneration";
+import {
+  createDefaultState,
+  exportStateJson,
+  importStateJson,
+  RESET_GENERATION_KEY,
+  STORAGE_KEY,
+  type ValidationResult,
+} from "../src/lib/storage";
 import { DEFAULT_FILE_NAME } from "../src/lib/storageProviders";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
 import type {
@@ -22,7 +34,11 @@ import type {
   StorageResult,
 } from "../src/types/storage";
 import { SYNC_SCHEMA_VERSION } from "../src/types/storage";
-import type { AppState } from "../src/types/wardrobe";
+import {
+  type AppState,
+  SCHEMA_VERSION,
+  type WardrobeItem,
+} from "../src/types/wardrobe";
 
 const START_JSON = '{"wardrobe":"v1"}';
 const MUTATED_JSON = '{"wardrobe":"v2"}';
@@ -103,7 +119,7 @@ function createFakeProvider(
 interface HarnessHandles {
   importCalls: string[];
   appliedRaw: () => string | null;
-  markMutated: () => Promise<void>;
+  markMutated: (nextJson?: string) => Promise<void>;
   getSync: () => StorageSyncController | null;
 }
 
@@ -118,15 +134,17 @@ interface HarnessShared {
 interface StorageSyncHarnessProps {
   provider: StorageProvider;
   importOutcome: "ok" | "invalid";
+  initialJson: string;
   handles: HarnessShared;
 }
 
 function StorageSyncHarness({
   provider,
   importOutcome,
+  initialJson,
   handles,
 }: StorageSyncHarnessProps) {
-  const [json, setJson] = useState(START_JSON);
+  const [json, setJson] = useState(initialJson);
   handles.stateJsonRef.current = json;
   handles.setJsonRef.current = setJson;
   const sync = useStorageSync({
@@ -149,14 +167,42 @@ function StorageSyncHarness({
   });
 }
 
+interface BlockedHarnessRefs {
+  storeRef: { current: ReturnType<typeof useWardrobeStore> | null };
+  syncRef: { current: StorageSyncController | null };
+}
+
+function BlockedStoreSyncHarness({
+  provider,
+  refs,
+}: {
+  provider: StorageProvider;
+  refs: BlockedHarnessRefs;
+}) {
+  const store = useWardrobeStore();
+  const sync = useStorageSync({
+    exportJson: store.exportJson,
+    importJson: store.importJson,
+    provider,
+  });
+  refs.storeRef.current = store;
+  refs.syncRef.current = sync;
+  return createElement(StorageSyncSection, {
+    sync,
+    onExportJson: store.exportJson,
+  });
+}
+
 function renderHarness(options: {
   provider: StorageProvider;
   importOutcome: "ok" | "invalid";
+  initialJson?: string;
 }): HarnessHandles {
+  const initialJson = options.initialJson ?? START_JSON;
   const handles: HarnessShared = {
     importCalls: [],
     applied: { current: null },
-    stateJsonRef: { current: START_JSON },
+    stateJsonRef: { current: initialJson },
     setJsonRef: { current: null },
     syncRef: { current: null },
   };
@@ -165,6 +211,7 @@ function renderHarness(options: {
     createElement(StorageSyncHarness, {
       provider: options.provider,
       importOutcome: options.importOutcome,
+      initialJson,
       handles,
     }),
   );
@@ -173,12 +220,40 @@ function renderHarness(options: {
     importCalls: handles.importCalls,
     appliedRaw: () => handles.applied.current,
     getSync: () => handles.syncRef.current,
-    markMutated: async () => {
+    markMutated: async (nextJson = MUTATED_JSON) => {
       await act(async () => {
-        handles.setJsonRef.current?.(MUTATED_JSON);
+        handles.setJsonRef.current?.(nextJson);
       });
     },
   };
+}
+
+function makeTestItem(
+  id: string,
+  title: string,
+  updatedAt: number,
+): WardrobeItem {
+  return {
+    id,
+    title,
+    category: "Base Tops",
+    garmentType: "crewneck-tee",
+    colorName: "Navy",
+    colorHex: "#1E2F46",
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+    updatedAt,
+  };
+}
+
+function makeValidStateJson(items: WardrobeItem[]): string {
+  const base = createDefaultState("mid-cool");
+  return exportStateJson({
+    ...base,
+    seeded: true,
+    items,
+  });
 }
 
 function readSyncMetadata(): Record<string, unknown> | null {
@@ -195,11 +270,13 @@ async function connectAndWait(): Promise<void> {
 describe("useStorageSync + StorageSyncSection", () => {
   beforeEach(() => {
     window.localStorage.removeItem(SYNC_STORAGE_KEY);
+    window.localStorage.removeItem(RESET_GENERATION_KEY);
   });
 
   afterEach(() => {
     cleanup();
     window.localStorage.removeItem(SYNC_STORAGE_KEY);
+    window.localStorage.removeItem(RESET_GENERATION_KEY);
     vi.restoreAllMocks();
   });
 
@@ -251,11 +328,22 @@ describe("useStorageSync + StorageSyncSection", () => {
     });
   });
 
-  it("surfaces a confirm dialog before overwriting a Drive file that changed remotely", async () => {
+  it("merges local and remote edits deterministically on remote-ahead save without an overwrite dialog", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    const remoteJson = makeValidStateJson([
+      makeTestItem("remote-item", "Remote White Tee", 200),
+    ]);
     const provider = createFakeProvider({
       listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
     });
-    renderHarness({ provider, importOutcome: "ok" });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
 
     await connectAndWait();
 
@@ -263,13 +351,451 @@ describe("useStorageSync + StorageSyncSection", () => {
     await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
 
     fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
-    await screen.findByText("Replace the copy in Drive?");
-    expect(provider.saveFile).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByRole("button", { name: "Save anyway" }));
     await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
-    expect(provider.saveFile).toHaveBeenCalledWith(FILE_A_SAVED, START_JSON);
+
+    expect(screen.queryByRole("alertdialog")).toBeNull();
+    expect(provider.loadFile).toHaveBeenCalledWith(FILE_A_REMOTE_CHANGED);
+    const [savedRef, savedJson] = (
+      provider.saveFile as ReturnType<typeof vi.fn>
+    ).mock.calls[0] as [RemoteFileRef, string];
+    expect(savedRef).toEqual(FILE_A_REMOTE_CHANGED);
+
+    const parsedSaved = importStateJson(savedJson);
+    expect(parsedSaved.ok).toBe(true);
+    if (!parsedSaved.ok) return;
+    expect(parsedSaved.state.items.map((item) => item.id)).toEqual([
+      "local-item",
+      "remote-item",
+    ]);
+
+    await waitFor(() => expect(handles.appliedRaw()).toBe(savedJson));
     expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SECOND);
+    expect(handles.getSync()?.localDirty).toBe(false);
+    expect(handles.getSync()?.syncStatus).toBe("synced");
+  });
+
+  it("aborts remote-ahead save without clobbering local or remote when the remote file has an unsupported schema", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    const futureSchemaJson = JSON.stringify({
+      ...JSON.parse(localJson),
+      schemaVersion: SCHEMA_VERSION + 1,
+    });
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: futureSchemaJson },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await screen.findByText(/isn't a valid Lesswear wardrobe backup/);
+
+    expect(handles.getSync()?.error?.kind).toBe("invalid-file");
+    expect(provider.saveFile).not.toHaveBeenCalled();
+    expect(handles.appliedRaw()).toBeNull();
+    expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SAVED);
+  });
+
+  it("preserves an in-flight local edit during remote-ahead save and keeps localDirty true", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    const inFlightLocalJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+      makeTestItem("inflight-item", "In-Flight Oxford", 300),
+    ]);
+    const remoteJson = makeValidStateJson([
+      makeTestItem("remote-item", "Remote White Tee", 200),
+    ]);
+    let resolveSave: (result: StorageResult<RemoteFileRef>) => void = () => {};
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+    });
+    provider.saveFile = vi.fn(
+      () =>
+        new Promise<StorageResult<RemoteFileRef>>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
+
+    // User edits the local wardrobe while saveFile is in flight.
+    await handles.markMutated(inFlightLocalJson);
+    await act(async () => {
+      resolveSave({ ok: true, value: FILE_A_SECOND });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SECOND);
+    });
+
+    const [, savedJson] = (provider.saveFile as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [RemoteFileRef, string];
+    const parsedSaved = importStateJson(savedJson);
+    expect(parsedSaved.ok).toBe(true);
+    if (parsedSaved.ok) {
+      expect(parsedSaved.state.items.map((item) => item.id)).toEqual([
+        "local-item",
+        "remote-item",
+      ]);
+    }
+
+    const appliedRaw = handles.appliedRaw();
+    expect(appliedRaw).not.toBeNull();
+    const parsedApplied = importStateJson(appliedRaw ?? "");
+    expect(parsedApplied.ok).toBe(true);
+    if (parsedApplied.ok) {
+      expect(parsedApplied.state.items.map((item) => item.id)).toEqual([
+        "inflight-item",
+        "local-item",
+        "remote-item",
+      ]);
+    }
+
+    expect(handles.getSync()?.localDirty).toBe(true);
+    expect(handles.getSync()?.syncStatus).toBe("local-ahead");
+  });
+
+  it("preserves an in-flight local edit with a lagging clock over a future-dated remote item during merge save", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("shared-item", "Local V1", 100),
+    ]);
+    const inFlightLocalJson = makeValidStateJson([
+      makeTestItem("shared-item", "Local In-Flight Edit", 200),
+    ]);
+    const remoteJson = makeValidStateJson([
+      makeTestItem("shared-item", "Remote Future Edit", 1000),
+    ]);
+    let resolveSave: (result: StorageResult<RemoteFileRef>) => void = () => {};
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
+
+    provider.saveFile = vi.fn(
+      () =>
+        new Promise<StorageResult<RemoteFileRef>>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
+
+    // User edits the same item while saveFile is in flight; local clock is 200 < remote 1000.
+    await handles.markMutated(inFlightLocalJson);
+    await act(async () => {
+      resolveSave({ ok: true, value: FILE_A_SECOND });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(readSyncMetadata()?.fileRef).toEqual(FILE_A_SECOND);
+    });
+
+    const parsedApplied = importStateJson(handles.appliedRaw() ?? "");
+    expect(parsedApplied.ok).toBe(true);
+    if (parsedApplied.ok) {
+      expect(parsedApplied.state.items).toHaveLength(1);
+      expect(parsedApplied.state.items[0]?.title).toBe("Local In-Flight Edit");
+      expect(parsedApplied.state.items[0]?.updatedAt).toBe(1001);
+    }
+    expect(handles.getSync()?.localDirty).toBe(true);
+    expect(handles.getSync()?.syncStatus).toBe("local-ahead");
+  });
+
+  it("keeps persistenceBlocked active and preserves localStorage during automatic merge-imports, while acknowledged Open clears it", async () => {
+    const corruptLocal = "{corrupt-wardrobe-json";
+    window.localStorage.setItem(STORAGE_KEY, corruptLocal);
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+
+    const remoteJson = makeValidStateJson([
+      makeTestItem("remote-item", "Remote White Tee", 500),
+    ]);
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+    });
+
+    const refs: BlockedHarnessRefs = {
+      storeRef: { current: null },
+      syncRef: { current: null },
+    };
+
+    render(createElement(BlockedStoreSyncHarness, { provider, refs }));
+    expect(refs.storeRef.current?.persistenceBlocked).toBe(true);
+
+    await connectAndWait();
+
+    // Automatic merge-import during Save to Drive updates in-memory state
+    // without clearing persistenceBlocked or overwriting preserved localStorage.
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
+
+    expect(refs.storeRef.current?.persistenceBlocked).toBe(true);
+    expect(refs.storeRef.current?.storageError).not.toBeNull();
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(corruptLocal);
+    expect(
+      refs.storeRef.current?.state.items.some(
+        (item) => item.id === "remote-item",
+      ),
+    ).toBe(true);
+
+    // Explicitly acknowledged Open from Drive resolves the block and persists.
+    fireEvent.click(screen.getByRole("button", { name: "Open from Drive" }));
+    const fileButton = await screen.findByRole("button", {
+      name: /Lesswear wardrobe\.json/,
+    });
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /opening replaces the wardrobe/i }),
+    );
+    fireEvent.click(fileButton);
+
+    await waitFor(() => {
+      expect(refs.storeRef.current?.persistenceBlocked).toBe(false);
+    });
+    expect(refs.storeRef.current?.storageError).toBeNull();
+    expect(refs.syncRef.current?.syncStatus).toBe("synced");
+    expect(window.localStorage.getItem(STORAGE_KEY)).not.toBe(corruptLocal);
+    window.localStorage.removeItem(STORAGE_KEY);
+  });
+
+  it("skips applying a pending conflict-merge save result and leaves localDirty true when resetAllData advances the generation", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    const remoteJson = makeValidStateJson([
+      makeTestItem("remote-item", "Remote White Tee", 200),
+    ]);
+    const emptyResetJson = exportStateJson(createDefaultState("mid-cool"));
+    let resolveSave: (result: StorageResult<RemoteFileRef>) => void = () => {};
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
+
+    // Switch saveFile to deferred only for the conflict save.
+    provider.saveFile = vi.fn(
+      () =>
+        new Promise<StorageResult<RemoteFileRef>>((resolve) => {
+          resolveSave = resolve;
+        }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
+
+    // Simulate a destructive reset completing while saveFile is in flight:
+    // resetAllData advances the reset generation, clears localStorage, and resets state.
+    writeNextResetGeneration();
+    expect(readResetGeneration()).not.toBeNull();
+    window.localStorage.removeItem(SYNC_STORAGE_KEY);
+    await handles.markMutated(emptyResetJson);
+
+    await act(async () => {
+      resolveSave({ ok: true, value: FILE_A_SECOND });
+      await Promise.resolve();
+    });
+
+    await waitFor(() => {
+      expect(handles.getSync()?.busyAction).toBe("none");
+    });
+
+    // Neither local import path may run after reset, metadata stays cleared, and localDirty stays true.
+    expect(handles.importCalls).toEqual([]);
+    expect(handles.appliedRaw()).toBeNull();
+    expect(readSyncMetadata()).toBeNull();
+    expect(handles.getSync()?.localDirty).toBe(true);
+  });
+
+  it("re-loads and merges when remote changes while loadFile is in flight during conflict merge, and aborts if remote keeps changing", async () => {
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    const remoteJsonT1 = makeValidStateJson([
+      makeTestItem("remote-t1", "Remote T1 Tee", 200),
+    ]);
+    const remoteJsonT2 = makeValidStateJson([
+      makeTestItem("remote-t1", "Remote T1 Tee", 200),
+      makeTestItem("remote-t2", "Remote T2 Oxford", 300),
+    ]);
+    const fileT2: RemoteFileRef = {
+      ...FILE_A,
+      modifiedTime: "2026-12-06T09:00:00.000Z",
+    };
+
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_SAVED] },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.createFile).toHaveBeenCalledTimes(1));
+
+    // Initial list sees T1; after loadFile(T1) finishes, recheck sees T2; after loadFile(T2), recheck confirms T2.
+    provider.listFiles = vi
+      .fn<() => Promise<StorageResult<readonly RemoteFileRef[]>>>()
+      .mockResolvedValueOnce({ ok: true, value: [FILE_A_REMOTE_CHANGED] })
+      .mockResolvedValueOnce({ ok: true, value: [fileT2] })
+      .mockResolvedValueOnce({ ok: true, value: [fileT2] });
+    provider.loadFile = vi
+      .fn<(ref: RemoteFileRef) => Promise<StorageResult<string>>>()
+      .mockResolvedValueOnce({ ok: true, value: remoteJsonT1 })
+      .mockResolvedValueOnce({ ok: true, value: remoteJsonT2 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await waitFor(() => expect(provider.saveFile).toHaveBeenCalledTimes(1));
+
+    const [savedRef, savedJson] = (
+      provider.saveFile as ReturnType<typeof vi.fn>
+    ).mock.calls[0] as [RemoteFileRef, string];
+    expect(savedRef).toEqual(fileT2);
+    const parsedSaved = importStateJson(savedJson);
+    expect(parsedSaved.ok).toBe(true);
+    if (parsedSaved.ok) {
+      expect(parsedSaved.state.items.map((item) => item.id)).toEqual([
+        "local-item",
+        "remote-t1",
+        "remote-t2",
+      ]);
+    }
+    expect(handles.appliedRaw()).toBe(savedJson);
+
+    // If the remote file keeps advancing across every merge attempt, abort cleanly without overwriting.
+    const fileT3: RemoteFileRef = {
+      ...FILE_A,
+      modifiedTime: "2026-12-06T10:00:00.000Z",
+    };
+    const fileT4: RemoteFileRef = {
+      ...FILE_A,
+      modifiedTime: "2026-12-06T11:00:00.000Z",
+    };
+    const fileT5: RemoteFileRef = {
+      ...FILE_A,
+      modifiedTime: "2026-12-06T12:00:00.000Z",
+    };
+    (provider.saveFile as ReturnType<typeof vi.fn>).mockClear();
+    provider.listFiles = vi
+      .fn<() => Promise<StorageResult<readonly RemoteFileRef[]>>>()
+      .mockResolvedValueOnce({ ok: true, value: [fileT3] })
+      .mockResolvedValueOnce({ ok: true, value: [fileT4] })
+      .mockResolvedValueOnce({ ok: true, value: [fileT5] });
+    provider.loadFile = vi
+      .fn<(ref: RemoteFileRef) => Promise<StorageResult<string>>>()
+      .mockResolvedValue({ ok: true, value: remoteJsonT2 });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save to Drive" }));
+    await screen.findByText(/The copy in Drive changed while merging/);
+    expect(provider.saveFile).not.toHaveBeenCalled();
+  });
+
+  it("keeps manual Open from Drive gated behind destructive-restore acknowledgment when remote-ahead", async () => {
+    const remoteJson = makeValidStateJson([
+      makeTestItem("remote-item", "Remote White Tee", 200),
+    ]);
+    const localJson = makeValidStateJson([
+      makeTestItem("local-item", "Local Navy Tee", 100),
+    ]);
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+    await act(async () => {
+      await handles.getSync()?.refreshStatus();
+    });
+
+    expect(handles.getSync()?.syncStatus).toBe("remote-ahead");
+    expect(
+      screen.getByText(/Save to Drive to merge both copies/i),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Open from Drive" }));
+    const fileButton = (await screen.findByRole("button", {
+      name: /Lesswear wardrobe\.json/,
+    })) as HTMLButtonElement;
+    expect(fileButton.disabled).toBe(true);
+    expect(provider.loadFile).not.toHaveBeenCalled();
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /opening replaces the wardrobe/i }),
+    );
+    expect(fileButton.disabled).toBe(false);
+
+    fireEvent.click(fileButton);
+    await waitFor(() => expect(handles.appliedRaw()).toBe(remoteJson));
+    expect(provider.loadFile).toHaveBeenCalledWith(FILE_A_REMOTE_CHANGED);
   });
 
   it("open validates via importJson and surfaces invalid-file without dispatching", async () => {
@@ -837,5 +1363,56 @@ describe("useStorageSync + StorageSyncSection", () => {
       expect(handles.getSync()?.connection).toBe("connected"),
     );
     expect(handles.getSync()?.error).toBeNull();
+  });
+
+  it("retains pre-merge modifiedTime when local reconciliation fails after a remote-ahead save", async () => {
+    const localJson = exportStateJson(createDefaultState("mid-cool"));
+    const remoteJson = exportStateJson(createDefaultState("deep-warm"));
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: remoteJson },
+      saveResult: { ok: true, value: FILE_A_SECOND },
+    });
+    const handles = renderHarness({
+      provider,
+      importOutcome: "invalid",
+      initialJson: localJson,
+    });
+
+    await connectAndWait();
+
+    await act(async () => {
+      await handles.getSync()?.saveToProvider();
+    });
+
+    // saveFile succeeded, but importJson failed reconciliation: metadata must
+    // keep FILE_A_SAVED.modifiedTime (not FILE_A_SECOND.modifiedTime) so the
+    // next save still sees remoteAhead and merges rather than overwriting.
+    expect(provider.saveFile).toHaveBeenCalledTimes(1);
+    expect(handles.getSync()?.error?.kind).toBe("invalid-file");
+    expect(readSyncMetadata()?.fileRef).toEqual({
+      id: FILE_A_SECOND.id,
+      name: FILE_A_SECOND.name,
+      modifiedTime: FILE_A_SAVED.modifiedTime,
+    });
+
+    // Subsequent save must still trigger loadFile + merge.
+    vi.mocked(provider.listFiles).mockResolvedValue({
+      ok: true,
+      value: [FILE_A_SECOND],
+    });
+    await act(async () => {
+      await handles.getSync()?.saveToProvider();
+    });
+    expect(provider.loadFile).toHaveBeenCalledTimes(2);
   });
 });

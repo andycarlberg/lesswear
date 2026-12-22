@@ -1541,6 +1541,7 @@ describe("3-track UI & silhouette filtering invariants", () => {
       ).toEqual({
         ...ownedCrossbody,
         notes: "Updated strap note",
+        updatedAt: expect.any(Number),
       });
 
       // 3. Routine reconciliation preserves Owned crossbody with user-edited fields intact
@@ -1559,6 +1560,7 @@ describe("3-track UI & silhouette filtering invariants", () => {
       ).toEqual({
         ...ownedCrossbody,
         notes: "Updated strap note",
+        updatedAt: expect.any(Number),
       });
     } finally {
       scrollToSpy.mockRestore();

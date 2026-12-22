@@ -660,24 +660,24 @@ describe("schema migration invariants", () => {
         window.localStorage.clear();
         const defaultState = createDefaultState("mid-cool");
 
-        // Current-schema strictness: an invalid track on a v9 payload is
+        // Current-schema strictness: an invalid track on a v10 payload is
         // rejected outright.
-        const v9InvalidTrack = {
+        const v10InvalidTrack = {
           ...defaultState,
           profile: {
             ...defaultState.profile,
             wardrobeTrack: badTrack,
           },
         };
-        const v9Validated = validateAppState(v9InvalidTrack);
-        expect(v9Validated.ok).toBe(false);
-        if (!v9Validated.ok) {
-          expect(v9Validated.error).toContain("profile.wardrobeTrack");
+        const v10Validated = validateAppState(v10InvalidTrack);
+        expect(v10Validated.ok).toBe(false);
+        if (!v10Validated.ok) {
+          expect(v10Validated.error).toContain("profile.wardrobeTrack");
         }
 
         // v5-boundary strictness: wardrobeTrack is normalized only by its
         // introducing migration (v4→v5). A payload already stamped v5 must
-        // migrate to v9 untouched and still fail validation on the track, so
+        // migrate to v10 untouched and still fail validation on the track, so
         // a normalizer leaked into a later migration step fails here.
         const v5InvalidTrack = {
           ...defaultState,
@@ -773,24 +773,24 @@ describe("schema migration invariants", () => {
         window.localStorage.clear();
         const defaultState = createDefaultState("mid-cool");
 
-        // Current-schema strictness: an invalid engine on a v9 payload is
+        // Current-schema strictness: an invalid engine on a v10 payload is
         // rejected outright.
-        const v9InvalidEngine = {
+        const v10InvalidEngine = {
           ...defaultState,
           profile: {
             ...defaultState.profile,
             searchEngine: badEngine,
           },
         };
-        const v9Validated = validateAppState(v9InvalidEngine);
-        expect(v9Validated.ok).toBe(false);
-        if (!v9Validated.ok) {
-          expect(v9Validated.error).toContain("profile.searchEngine");
+        const v10Validated = validateAppState(v10InvalidEngine);
+        expect(v10Validated.ok).toBe(false);
+        if (!v10Validated.ok) {
+          expect(v10Validated.error).toContain("profile.searchEngine");
         }
 
         // v6-boundary strictness: searchEngine is normalized only by its
         // introducing migration (v5→v6). A payload already stamped v6 must
-        // migrate to v9 untouched and still fail validation on the engine, so
+        // migrate to v10 untouched and still fail validation on the engine, so
         // a normalizer leaked into a later migration step fails here.
         const v6InvalidEngine = {
           ...defaultState,
@@ -820,6 +820,93 @@ describe("schema migration invariants", () => {
         expect(loadedV6.storageError).not.toBeNull();
         expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV6);
       }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("normalizes invalid pre-v10 merge metadata across pre-v10 fixtures while keeping v10 validation strict (#19)", () => {
+    const preV10Fixtures = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v[1-9]-.*\.json$/.test(file))
+      .sort();
+    expect(preV10Fixtures.length).toBeGreaterThan(0);
+
+    try {
+      for (const file of preV10Fixtures) {
+        window.localStorage.clear();
+        const parsed = JSON.parse(
+          readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8"),
+        ) as Record<string, unknown> & {
+          items: Array<Record<string, unknown>>;
+          profile: Record<string, unknown>;
+        };
+        const firstId =
+          typeof parsed.items[0]?.id === "string"
+            ? parsed.items[0].id
+            : "live-item";
+
+        const dirtyPreV10 = {
+          ...parsed,
+          items: parsed.items.map((item, idx) =>
+            idx === 0 ? { ...item, updatedAt: -5 } : item,
+          ),
+          deletedItems: {
+            [firstId]: 1735000000000,
+            "  ": 1735000000000,
+            "bad-float": 12.5,
+            "bad-unsafe": Number.MAX_SAFE_INTEGER + 1,
+            "valid-tombstone": 1735000000000,
+          },
+          profile: {
+            ...parsed.profile,
+            fieldUpdatedAt: {
+              activePaletteId: 1735000000000,
+              unknownField: 1735000000000,
+              sizingNotes: -1,
+            },
+          },
+        };
+
+        const migrated = migrateAppState(dirtyPreV10);
+        expect(migrated.ok, `${file} migrateAppState`).toBe(true);
+        if (migrated.ok) {
+          expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+          const validated = validateAppState(migrated.data);
+          expect(validated.ok, `${file} validateAppState`).toBe(true);
+          if (validated.ok) {
+            expect("updatedAt" in (validated.state.items[0] ?? {})).toBe(false);
+            expect(validated.state.deletedItems).toEqual({
+              "valid-tombstone": 1735000000000,
+            });
+            expect(validated.state.profile.fieldUpdatedAt).toEqual({
+              activePaletteId: 1735000000000,
+            });
+          }
+        }
+
+        const raw = JSON.stringify(dirtyPreV10);
+        const imported = importStateJson(raw);
+        expect(imported.ok, `${file} importStateJson`).toBe(true);
+
+        window.localStorage.setItem(STORAGE_KEY, raw);
+        const loaded = loadAppState();
+        expect(loaded.storageError, `${file} loadAppState`).toBeNull();
+        expect(loaded.state.schemaVersion).toBe(SCHEMA_VERSION);
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+      }
+
+      window.localStorage.clear();
+      const base = createDefaultState("mid-cool");
+      const v10Invalid = {
+        ...base,
+        deletedItems: { "": 100 },
+      };
+      expect(validateAppState(v10Invalid).ok).toBe(false);
+      const rawV10 = JSON.stringify(v10Invalid);
+      expect(importStateJson(rawV10).ok).toBe(false);
+      window.localStorage.setItem(STORAGE_KEY, rawV10);
+      expect(loadAppState().storageError).not.toBeNull();
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV10);
     } finally {
       window.localStorage.clear();
     }

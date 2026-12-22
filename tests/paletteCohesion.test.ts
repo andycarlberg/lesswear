@@ -620,6 +620,7 @@ describe("useWardrobeStore recolorItems", () => {
       season: "Cold",
       status: "Need",
       notes: "Slim tapered fit",
+      updatedAt: expect.any(Number),
     });
     expect(untouchedSecond).toEqual({
       id: secondId,
@@ -631,6 +632,7 @@ describe("useWardrobeStore recolorItems", () => {
       season: "Warm",
       status: "Owned",
       notes: "Keep as is",
+      updatedAt: expect.any(Number),
     });
   });
 

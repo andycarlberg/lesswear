@@ -11,6 +11,7 @@ import {
   migrateV6ToV7,
   migrateV7ToV8,
   migrateV8ToV9,
+  migrateV9ToV10,
   runMigrationPipeline,
 } from "@/lib/migrations";
 import {
@@ -33,6 +34,7 @@ import {
 import {
   type AppState,
   DEFAULT_SEARCH_ENGINE,
+  PROFILE_SYNC_FIELDS,
   SCHEMA_VERSION,
   SEARCH_ENGINES,
   type WardrobeItem,
@@ -110,13 +112,13 @@ describe("storage", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 9", () => {
+  it("uses versionless STORAGE_KEY, keeps LEGACY_STORAGE_KEY for v1 fallback, and SCHEMA_VERSION === 10", () => {
     expect(STORAGE_KEY).toBe("lesswear:state");
     expect(LEGACY_STORAGE_KEY).toBe("lesswear:state:v1");
-    expect(SCHEMA_VERSION).toBe(9);
+    expect(SCHEMA_VERSION).toBe(10);
   });
 
-  it("createDefaultState builds an unseeded v9 state with expected defaults", () => {
+  it("createDefaultState builds an unseeded v10 state with expected defaults", () => {
     const defaultState = createDefaultState();
     expect(defaultState).toEqual({
       schemaVersion: SCHEMA_VERSION,
@@ -128,7 +130,7 @@ describe("storage", () => {
         customRules: "",
       },
     });
-    expect(defaultState.schemaVersion).toBe(9);
+    expect(defaultState.schemaVersion).toBe(10);
 
     const warmState = createDefaultState("mid-warm");
     expect(warmState.profile.activePaletteId).toBe("mid-warm");
@@ -1164,7 +1166,12 @@ describe("useWardrobeStore", () => {
     const defaultSeeded = buildSeededCloset("mid-cool", baseRoutine, "rich");
     expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
     expect(result.current.state.profile.paletteHarmony).toBe("tonal");
-    expect(result.current.state.items).toEqual(expectedSeeded);
+    expect(result.current.state.items).toEqual(
+      expectedSeeded.map((item) => ({
+        ...item,
+        updatedAt: expect.any(Number),
+      })),
+    );
     expect(result.current.state.items).not.toEqual(defaultSeeded);
     expect(loadAppState().state.profile.paletteVibrancy).toBe("vivid");
     expect(loadAppState().state.profile.paletteHarmony).toBe("tonal");
@@ -1195,7 +1202,12 @@ describe("useWardrobeStore", () => {
     act(() => {
       result.current.syncRoutine(expandedRoutine);
     });
-    expect(result.current.state.items).toEqual(expectedSyncPlan.nextItems);
+    expect(result.current.state.items).toEqual(
+      expectedSyncPlan.nextItems.map((item) => ({
+        ...item,
+        updatedAt: expect.any(Number),
+      })),
+    );
     expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
     expect(result.current.state.profile.paletteHarmony).toBe("tonal");
 
@@ -1217,7 +1229,12 @@ describe("useWardrobeStore", () => {
     expect(result.current.state.profile.activePaletteId).toBe("crisp-cool");
     expect(result.current.state.profile.paletteVibrancy).toBe("vivid");
     expect(result.current.state.profile.paletteHarmony).toBe("tonal");
-    expect(result.current.state.items).toEqual(expectedReseeded);
+    expect(result.current.state.items).toEqual(
+      expectedReseeded.map((item) => ({
+        ...item,
+        updatedAt: expect.any(Number),
+      })),
+    );
     expect(result.current.state.items).not.toEqual(defaultReseeded);
 
     // startEmpty also retains arguments 5 and 6 in state and localStorage
@@ -2041,7 +2058,7 @@ describe("storage fixtures", () => {
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(9);
+        expect(validated.state.schemaVersion).toBe(10);
         expect(validated.state.profile.activePaletteId).toBe("mid-cool");
         expect(validated.state.profile.wardrobeTrack).toBe("menswear");
         expect(validated.state.profile.searchEngine).toBe(
@@ -2235,7 +2252,7 @@ describe("storage fixtures", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates and loads v2-current.json to v9 without overwriting localStorage", () => {
+  it("migrates and loads v2-current.json to v10 without overwriting localStorage", () => {
     const raw = readStorageFixture("v2-current.json");
     const parsed: unknown = JSON.parse(raw);
 
@@ -2248,7 +2265,7 @@ describe("storage fixtures", () => {
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(9);
+        expect(validated.state.schemaVersion).toBe(10);
         expect(validated.state.profile.activePaletteId).toBe("mid-cool");
         expect(validated.state.profile.wardrobeTrack).toBe("menswear");
         expect(validated.state.profile.searchEngine).toBe(
@@ -2262,11 +2279,11 @@ describe("storage fixtures", () => {
       }
     }
 
-    const expectedV9 =
+    const expectedV10 =
       isRecord(parsed) && isRecord(parsed.profile)
         ? {
             ...parsed,
-            schemaVersion: 9,
+            schemaVersion: 10,
             profile: {
               ...expectedV8Profile(parsed.profile),
               wardrobeTrack: "menswear",
@@ -2278,24 +2295,24 @@ describe("storage fixtures", () => {
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
+      expect(imported.state).toEqual(expectedV10);
     }
 
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates and loads v3-palette-tuning.json to v9 with migrated: true and no localStorage rewrite", () => {
+  it("migrates and loads v3-palette-tuning.json to v10 with migrated: true and no localStorage rewrite", () => {
     const raw = readStorageFixture("v3-palette-tuning.json");
     const parsed: unknown = JSON.parse(raw);
-    const expectedV9 =
+    const expectedV10 =
       isRecord(parsed) && isRecord(parsed.profile)
         ? {
             ...parsed,
-            schemaVersion: 9,
+            schemaVersion: 10,
             profile: {
               ...expectedV8Profile(parsed.profile),
               wardrobeTrack: "menswear",
@@ -2306,22 +2323,22 @@ describe("storage fixtures", () => {
     // Issue #109 hygiene: sockRules never survives v8 — the migration deletes
     // the key even when the v7 text was empty, so the raw migrated payload
     // matches the validated shape above.
-    const expectedMigratedV9 = expectedV9;
+    const expectedMigratedV10 = expectedV10;
 
     const migrated = migrateAppState(parsed);
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 3,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedMigratedV9,
+      data: expectedMigratedV10,
     });
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state).toEqual(expectedV10);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state.profile.paletteVibrancy).toBe("vivid");
       expect(imported.state.profile.paletteHarmony).toBe("contrast");
       expect(imported.state.profile.wardrobeTrack).toBe("menswear");
@@ -2340,18 +2357,18 @@ describe("storage fixtures", () => {
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates and loads v4-formalwear.json to v9 with migrated: true, wardrobeTrack: menswear, and no localStorage rewrite", () => {
+  it("migrates and loads v4-formalwear.json to v10 with migrated: true, wardrobeTrack: menswear, and no localStorage rewrite", () => {
     const raw = readStorageFixture("v4-formalwear.json");
     const parsed: unknown = JSON.parse(raw);
-    const expectedV9 =
+    const expectedV10 =
       isRecord(parsed) && isRecord(parsed.profile)
         ? {
             ...parsed,
-            schemaVersion: 9,
+            schemaVersion: 10,
             profile: {
               ...expectedV8Profile(parsed.profile),
               wardrobeTrack: "menswear",
@@ -2364,16 +2381,16 @@ describe("storage fixtures", () => {
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 4,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state).toEqual(expectedV10);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state.profile.wardrobeTrack).toBe("menswear");
       expect(imported.state.profile.searchEngine).toBe(DEFAULT_SEARCH_ENGINE);
       expect(imported.state.profile.legacySockNotes).toBe(
@@ -2404,18 +2421,18 @@ describe("storage fixtures", () => {
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates and loads v5-wardrobe-tracks.json to v9 with migrated: true, searchEngine: duckduckgo, and no localStorage rewrite", () => {
+  it("migrates and loads v5-wardrobe-tracks.json to v10 with migrated: true, searchEngine: duckduckgo, and no localStorage rewrite", () => {
     const raw = readStorageFixture("v5-wardrobe-tracks.json");
     const parsed: unknown = JSON.parse(raw);
-    const expectedV9 =
+    const expectedV10 =
       isRecord(parsed) && isRecord(parsed.profile)
         ? {
             ...parsed,
-            schemaVersion: 9,
+            schemaVersion: 10,
             profile: {
               ...expectedV8Profile(parsed.profile),
               searchEngine: DEFAULT_SEARCH_ENGINE,
@@ -2427,16 +2444,16 @@ describe("storage fixtures", () => {
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 5,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state).toEqual(expectedV10);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state.profile.wardrobeTrack).toBe("womenswear");
       expect(imported.state.profile.searchEngine).toBe(DEFAULT_SEARCH_ENGINE);
       expect(imported.state.profile.legacySockNotes).toBe(
@@ -2467,17 +2484,17 @@ describe("storage fixtures", () => {
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates v6-search-engine.json to v9 with migrated: true, preserves item fields, adds no colorEdited key, and no localStorage rewrite", () => {
+  it("migrates v6-search-engine.json to v10 with migrated: true, preserves item fields, adds no colorEdited key, and no localStorage rewrite", () => {
     const raw = readStorageFixture("v6-search-engine.json");
     const parsed: unknown = JSON.parse(raw);
-    const expectedV9 = isRecord(parsed)
+    const expectedV10 = isRecord(parsed)
       ? {
           ...parsed,
-          schemaVersion: 9,
+          schemaVersion: 10,
           profile: isRecord(parsed.profile)
             ? expectedV8Profile(parsed.profile)
             : parsed.profile,
@@ -2488,16 +2505,16 @@ describe("storage fixtures", () => {
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 6,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state).toEqual(expectedV10);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state.profile.wardrobeTrack).toBe("menswear");
       expect(imported.state.profile.searchEngine).toBe("google");
       expect(imported.state.profile.legacySockNotes).toBe(
@@ -2526,22 +2543,22 @@ describe("storage fixtures", () => {
     }
 
     // loadAppState stays read-only on migration: the stored v6 payload is
-    // preserved verbatim even though the migrated in-memory state is v8.
+    // preserved verbatim even though the migrated in-memory state is v10.
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates v7-color-provenance.json to v9 with migrated: true, moving sockRules to legacySockNotes and preserving colorEdited provenance", () => {
+  it("migrates v7-color-provenance.json to v10 with migrated: true, moving sockRules to legacySockNotes and preserving colorEdited provenance", () => {
     const raw = readStorageFixture("v7-color-provenance.json");
     const parsed: unknown = JSON.parse(raw);
-    const expectedV9 =
+    const expectedV10 =
       isRecord(parsed) && isRecord(parsed.profile)
         ? {
             ...parsed,
-            schemaVersion: 9,
+            schemaVersion: 10,
             profile: expectedV8Profile(parsed.profile),
           }
         : parsed;
@@ -2550,16 +2567,16 @@ describe("storage fixtures", () => {
     expect(migrated).toEqual({
       ok: true,
       fromVersion: 7,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state).toEqual(expectedV9);
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state).toEqual(expectedV10);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state.profile.legacySockNotes).toBe(
         "Charcoal merino crew socks",
       );
@@ -2589,11 +2606,11 @@ describe("storage fixtures", () => {
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state).toEqual(expectedV9);
+    expect(loaded.state).toEqual(expectedV10);
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates v7-sock-groups.json to v9 carrying sockRules into legacySockNotes without overwriting localStorage", () => {
+  it("migrates v7-sock-groups.json to v10 carrying sockRules into legacySockNotes without overwriting localStorage", () => {
     const raw = readStorageFixture("v7-sock-groups.json");
     const parsed: unknown = JSON.parse(raw);
 
@@ -2601,12 +2618,12 @@ describe("storage fixtures", () => {
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
       expect(migrated.fromVersion).toBe(7);
-      expect(migrated.toVersion).toBe(9);
+      expect(migrated.toVersion).toBe(10);
       expect(migrated.migrated).toBe(true);
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
       if (validated.ok) {
-        expect(validated.state.schemaVersion).toBe(9);
+        expect(validated.state.schemaVersion).toBe(10);
         expect("sockRules" in validated.state.profile).toBe(false);
         expect(validated.state.profile.legacySockNotes).toBe(
           "Charcoal/navy merino crew; no-show for sneakers",
@@ -2650,7 +2667,7 @@ describe("storage fixtures", () => {
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state.schemaVersion).toBe(10);
       expect("sockRules" in imported.state.profile).toBe(false);
       expect(imported.state.profile.legacySockNotes).toBe(
         "Charcoal/navy merino crew; no-show for sneakers",
@@ -2660,7 +2677,7 @@ describe("storage fixtures", () => {
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
-    expect(loaded.state.schemaVersion).toBe(9);
+    expect(loaded.state.schemaVersion).toBe(10);
     expect("sockRules" in loaded.state.profile).toBe(false);
     expect(loaded.state.profile.legacySockNotes).toBe(
       "Charcoal/navy merino crew; no-show for sneakers",
@@ -2671,7 +2688,7 @@ describe("storage fixtures", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates v8-sock-groups.json to v9 (migrated: true), remapping crew-socks to casual-dress-socks while preserving sock quantities", () => {
+  it("migrates v8-sock-groups.json to v10 (migrated: true), remapping crew-socks to casual-dress-socks while preserving sock quantities", () => {
     const raw = readStorageFixture("v8-sock-groups.json");
     const parsed: unknown = JSON.parse(raw);
     const snapshot = structuredClone(parsed);
@@ -2684,7 +2701,7 @@ describe("storage fixtures", () => {
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
       expect(migrated.fromVersion).toBe(8);
-      expect(migrated.toVersion).toBe(9);
+      expect(migrated.toVersion).toBe(10);
       expect(migrated.migrated).toBe(true);
       expect(parsed).toEqual(snapshot);
       const validated = validateAppState(migrated.data);
@@ -2694,7 +2711,7 @@ describe("storage fixtures", () => {
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(imported.state).not.toEqual(parsed);
 
       const crewSock = imported.state.items.find(
@@ -2755,7 +2772,7 @@ describe("storage fixtures", () => {
     }
 
     // loadAppState stays read-only on migration: the stored v8 payload is
-    // preserved verbatim even though the migrated in-memory state is v9.
+    // preserved verbatim even though the migrated in-memory state is v10.
     window.localStorage.setItem(STORAGE_KEY, raw);
     const loaded = loadAppState();
     expect(loaded.storageError).toBeNull();
@@ -2765,7 +2782,7 @@ describe("storage fixtures", () => {
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
   });
 
-  it("migrates v9-sock-taxonomy.json (a frozen v8 input) to v9 with a single-pass sock rename", () => {
+  it("migrates v9-sock-taxonomy.json (a frozen v8 input) to v10 with a single-pass sock rename", () => {
     const raw = readStorageFixture("v9-sock-taxonomy.json");
     const parsed: unknown = JSON.parse(raw);
     const snapshot = structuredClone(parsed);
@@ -2774,7 +2791,7 @@ describe("storage fixtures", () => {
     expect(migrated.ok).toBe(true);
     if (migrated.ok) {
       expect(migrated.fromVersion).toBe(8);
-      expect(migrated.toVersion).toBe(9);
+      expect(migrated.toVersion).toBe(10);
       expect(migrated.migrated).toBe(true);
       // The migration is pure: the frozen v8 input survives byte-for-byte.
       expect(parsed).toEqual(snapshot);
@@ -2782,7 +2799,7 @@ describe("storage fixtures", () => {
       const data = migrated.data;
       expect(isRecord(data)).toBe(true);
       if (isRecord(data)) {
-        expect(data.schemaVersion).toBe(9);
+        expect(data.schemaVersion).toBe(10);
         expect(Array.isArray(data.items)).toBe(true);
       }
 
@@ -2852,7 +2869,7 @@ describe("storage fixtures", () => {
         season: "Cold",
       });
 
-      // The migrated state is validator-clean under the v9 contract.
+      // The migrated state is validator-clean under the v10 contract.
       const validated = validateAppState(migrated.data);
       expect(validated.ok).toBe(true);
     }
@@ -2860,7 +2877,7 @@ describe("storage fixtures", () => {
     const imported = importStateJson(raw);
     expect(imported.ok).toBe(true);
     if (imported.ok) {
-      expect(imported.state.schemaVersion).toBe(9);
+      expect(imported.state.schemaVersion).toBe(10);
       expect(
         imported.state.items.find((item) => item.id === "v9-sock-crew")
           ?.garmentType,
@@ -2888,7 +2905,7 @@ describe("migrations", () => {
     vi.restoreAllMocks();
   });
 
-  it("migrateAppState upgrades v1 to v9 without mutating caller input or nested profile", () => {
+  it("migrateAppState upgrades v1 to v10 without mutating caller input or nested profile", () => {
     const sample = makeSampleState();
     const v1Input = {
       schemaVersion: 1,
@@ -2909,12 +2926,12 @@ describe("migrations", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.fromVersion).toBe(1);
-      expect(result.toVersion).toBe(9);
+      expect(result.toVersion).toBe(10);
       expect(result.migrated).toBe(true);
       expect(result.data).not.toBe(v1Input);
       expect(isRecord(result.data)).toBe(true);
       if (isRecord(result.data)) {
-        expect(result.data.schemaVersion).toBe(9);
+        expect(result.data.schemaVersion).toBe(10);
         expect(result.data.profile).not.toBe(v1Input.profile);
         expect(isRecord(result.data.profile)).toBe(true);
         if (isRecord(result.data.profile)) {
@@ -2927,7 +2944,7 @@ describe("migrations", () => {
     }
   });
 
-  it("migrateAppState upgrades v2 to v9 without mutating caller input and preserves existing fields", () => {
+  it("migrateAppState upgrades v2 to v10 without mutating caller input and preserves existing fields", () => {
     const sample = makeSampleState();
     const v2Input = Object.freeze({
       schemaVersion: 2,
@@ -2948,12 +2965,12 @@ describe("migrations", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.fromVersion).toBe(2);
-      expect(result.toVersion).toBe(9);
+      expect(result.toVersion).toBe(10);
       expect(result.migrated).toBe(true);
       expect(result.data).not.toBe(v2Input);
       expect(result.data).toEqual({
         ...snapshot,
-        schemaVersion: 9,
+        schemaVersion: 10,
         profile: {
           ...snapshot.profile,
           wardrobeTrack: "menswear",
@@ -3001,9 +3018,9 @@ describe("migrations", () => {
         },
       },
     };
-    const expectedV9FromMissingFormal = {
+    const expectedV10FromMissingFormal = {
       ...expectedV4FromMissingFormal,
-      schemaVersion: 9,
+      schemaVersion: 10,
       profile: {
         ...expectedV4FromMissingFormal.profile,
         wardrobeTrack: "menswear",
@@ -3021,9 +3038,9 @@ describe("migrations", () => {
     expect(pipelined).toEqual({
       ok: true,
       fromVersion: 3,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9FromMissingFormal,
+      data: expectedV10FromMissingFormal,
     });
     if (pipelined.ok) {
       expect(validateAppState(pipelined.data).ok).toBe(true);
@@ -3033,13 +3050,13 @@ describe("migrations", () => {
     const importedMissingFormal = importStateJson(rawMissingFormal);
     expect(importedMissingFormal).toEqual({
       ok: true,
-      state: expectedV9FromMissingFormal,
+      state: expectedV10FromMissingFormal,
     });
 
     window.localStorage.setItem(STORAGE_KEY, rawMissingFormal);
     const loadedMissingFormal = loadAppState();
     expect(loadedMissingFormal).toEqual({
-      state: expectedV9FromMissingFormal,
+      state: expectedV10FromMissingFormal,
       storageError: null,
     });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawMissingFormal);
@@ -3146,10 +3163,14 @@ describe("migrations", () => {
                 const v9Result = migrateV8ToV9(v8Result.state);
                 expect(v9Result.ok).toBe(true);
                 if (v9Result.ok) {
-                  const validated = validateAppState(v9Result.state);
-                  expect(validated.ok).toBe(false);
-                  if (!validated.ok) {
-                    expect(validated.error).toContain("formal");
+                  const v10Result = migrateV9ToV10(v9Result.state);
+                  expect(v10Result.ok).toBe(true);
+                  if (v10Result.ok) {
+                    const validated = validateAppState(v10Result.state);
+                    expect(validated.ok).toBe(false);
+                    if (!validated.ok) {
+                      expect(validated.error).toContain("formal");
+                    }
                   }
                 }
               }
@@ -3214,6 +3235,10 @@ describe("migrations", () => {
       ...expectedV8,
       schemaVersion: 9,
     };
+    const expectedV10 = {
+      ...expectedV9,
+      schemaVersion: 10,
+    };
     const backfilled = migrateV4ToV5(v4MissingTrack);
     expect(v4MissingTrack).toEqual(missingSnapshot);
     expect(backfilled).toEqual({ ok: true, state: expectedV5 });
@@ -3227,13 +3252,14 @@ describe("migrations", () => {
           const v8Result = migrateV7ToV8(v7Result.state);
           expect(v8Result).toEqual({ ok: true, state: expectedV8 });
           if (v8Result.ok) {
-            // Issue #125: the multi-hop chain extends through the sock
-            // taxonomy rename — migrateV8ToV9 only bumps the version for
-            // clothing-only wardrobes — and the v9 state validates.
             const v9Result = migrateV8ToV9(v8Result.state);
             expect(v9Result).toEqual({ ok: true, state: expectedV9 });
             if (v9Result.ok) {
-              expect(validateAppState(v9Result.state).ok).toBe(true);
+              const v10Result = migrateV9ToV10(v9Result.state);
+              expect(v10Result).toEqual({ ok: true, state: expectedV10 });
+              if (v10Result.ok) {
+                expect(validateAppState(v10Result.state).ok).toBe(true);
+              }
             }
           }
         }
@@ -3243,19 +3269,19 @@ describe("migrations", () => {
     expect(migrateAppState(v4MissingTrack)).toEqual({
       ok: true,
       fromVersion: 4,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const rawMissingTrack = JSON.stringify(v4MissingTrack);
     expect(importStateJson(rawMissingTrack)).toEqual({
       ok: true,
-      state: expectedV9,
+      state: expectedV10,
     });
 
     window.localStorage.setItem(STORAGE_KEY, rawMissingTrack);
-    expect(loadAppState()).toEqual({ state: expectedV9, storageError: null });
+    expect(loadAppState()).toEqual({ state: expectedV10, storageError: null });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawMissingTrack);
 
     // 2. Preserves explicit womenswear and gender-neutral tracks
@@ -3290,7 +3316,11 @@ describe("migrations", () => {
               const v9Result = migrateV8ToV9(v8Result.state);
               expect(v9Result.ok).toBe(true);
               if (v9Result.ok) {
-                expect(validateAppState(v9Result.state).ok).toBe(true);
+                const v10Result = migrateV9ToV10(v9Result.state);
+                expect(v10Result.ok).toBe(true);
+                if (v10Result.ok) {
+                  expect(validateAppState(v10Result.state).ok).toBe(true);
+                }
               }
             }
           }
@@ -3365,6 +3395,10 @@ describe("migrations", () => {
         ...expectedMigratedV8,
         schemaVersion: 9,
       };
+      const expectedMigratedV10 = {
+        ...expectedMigratedV9,
+        schemaVersion: 10,
+      };
 
       const stepResult = migrateV4ToV5(v4InvalidTrack);
       expect(stepResult).toEqual({
@@ -3384,20 +3418,24 @@ describe("migrations", () => {
               state: expectedMigratedV8,
             });
             if (v8Result.ok) {
-              // Issue #125: the tolerant backfill chain closes at v9 —
-              // migrateV8ToV9 bumps the version for clothing-only
-              // wardrobes — and the v9 state validates.
               const v9Result = migrateV8ToV9(v8Result.state);
               expect(v9Result).toEqual({
                 ok: true,
                 state: expectedMigratedV9,
               });
               if (v9Result.ok) {
-                const validated = validateAppState(v9Result.state);
-                expect(validated).toEqual({
+                const v10Result = migrateV9ToV10(v9Result.state);
+                expect(v10Result).toEqual({
                   ok: true,
-                  state: expectedMigratedV9,
+                  state: expectedMigratedV10,
                 });
+                if (v10Result.ok) {
+                  const validated = validateAppState(v10Result.state);
+                  expect(validated).toEqual({
+                    ok: true,
+                    state: expectedMigratedV10,
+                  });
+                }
               }
             }
           }
@@ -3406,12 +3444,12 @@ describe("migrations", () => {
 
       const rawV4 = JSON.stringify(v4InvalidTrack);
       const importedV4 = importStateJson(rawV4);
-      expect(importedV4).toEqual({ ok: true, state: expectedMigratedV9 });
+      expect(importedV4).toEqual({ ok: true, state: expectedMigratedV10 });
 
       window.localStorage.setItem(STORAGE_KEY, rawV4);
       const loadedV4 = loadAppState();
       expect(loadedV4).toEqual({
-        state: expectedMigratedV9,
+        state: expectedMigratedV10,
         storageError: null,
       });
       expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV4);
@@ -3468,6 +3506,10 @@ describe("migrations", () => {
       ...expectedV8,
       schemaVersion: 9,
     };
+    const expectedV10 = {
+      ...expectedV9,
+      schemaVersion: 10,
+    };
     const backfilled = migrateV5ToV6(v5MissingEngine);
     expect(v5MissingEngine).toEqual(missingSnapshot);
     expect(backfilled).toEqual({ ok: true, state: expectedV6 });
@@ -3478,11 +3520,14 @@ describe("migrations", () => {
         const v8Result = migrateV7ToV8(v7Result.state);
         expect(v8Result).toEqual({ ok: true, state: expectedV8 });
         if (v8Result.ok) {
-          // Issue #125: the chain closes at v9 and the v9 state validates.
           const v9Result = migrateV8ToV9(v8Result.state);
           expect(v9Result).toEqual({ ok: true, state: expectedV9 });
           if (v9Result.ok) {
-            expect(validateAppState(v9Result.state).ok).toBe(true);
+            const v10Result = migrateV9ToV10(v9Result.state);
+            expect(v10Result).toEqual({ ok: true, state: expectedV10 });
+            if (v10Result.ok) {
+              expect(validateAppState(v10Result.state).ok).toBe(true);
+            }
           }
         }
       }
@@ -3491,19 +3536,19 @@ describe("migrations", () => {
     expect(migrateAppState(v5MissingEngine)).toEqual({
       ok: true,
       fromVersion: 5,
-      toVersion: 9,
+      toVersion: 10,
       migrated: true,
-      data: expectedV9,
+      data: expectedV10,
     });
 
     const rawMissingEngine = JSON.stringify(v5MissingEngine);
     expect(importStateJson(rawMissingEngine)).toEqual({
       ok: true,
-      state: expectedV9,
+      state: expectedV10,
     });
 
     window.localStorage.setItem(STORAGE_KEY, rawMissingEngine);
-    expect(loadAppState()).toEqual({ state: expectedV9, storageError: null });
+    expect(loadAppState()).toEqual({ state: expectedV10, storageError: null });
     expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawMissingEngine);
 
     // 2. Preserves explicit valid search engines ("duckduckgo", "google", "amazon")
@@ -3535,7 +3580,11 @@ describe("migrations", () => {
             const v9Result = migrateV8ToV9(v8Result.state);
             expect(v9Result.ok).toBe(true);
             if (v9Result.ok) {
-              expect(validateAppState(v9Result.state).ok).toBe(true);
+              const v10Result = migrateV9ToV10(v9Result.state);
+              expect(v10Result.ok).toBe(true);
+              if (v10Result.ok) {
+                expect(validateAppState(v10Result.state).ok).toBe(true);
+              }
             }
           }
         }
@@ -3602,6 +3651,10 @@ describe("migrations", () => {
         ...expectedMigratedV8,
         schemaVersion: 9,
       };
+      const expectedMigratedV10 = {
+        ...expectedMigratedV9,
+        schemaVersion: 10,
+      };
 
       const stepResult = migrateV5ToV6(v5InvalidEngine);
       expect(stepResult).toEqual({
@@ -3618,19 +3671,24 @@ describe("migrations", () => {
             state: expectedMigratedV8,
           });
           if (v8Result.ok) {
-            // Issue #125: the tolerant backfill chain closes at v9 and
-            // the v9 state validates.
             const v9Result = migrateV8ToV9(v8Result.state);
             expect(v9Result).toEqual({
               ok: true,
               state: expectedMigratedV9,
             });
             if (v9Result.ok) {
-              const validated = validateAppState(v9Result.state);
-              expect(validated).toEqual({
+              const v10Result = migrateV9ToV10(v9Result.state);
+              expect(v10Result).toEqual({
                 ok: true,
-                state: expectedMigratedV9,
+                state: expectedMigratedV10,
               });
+              if (v10Result.ok) {
+                const validated = validateAppState(v10Result.state);
+                expect(validated).toEqual({
+                  ok: true,
+                  state: expectedMigratedV10,
+                });
+              }
             }
           }
         }
@@ -3638,12 +3696,12 @@ describe("migrations", () => {
 
       const rawV5 = JSON.stringify(v5InvalidEngine);
       const importedV5 = importStateJson(rawV5);
-      expect(importedV5).toEqual({ ok: true, state: expectedMigratedV9 });
+      expect(importedV5).toEqual({ ok: true, state: expectedMigratedV10 });
 
       window.localStorage.setItem(STORAGE_KEY, rawV5);
       const loadedV5 = loadAppState();
       expect(loadedV5).toEqual({
-        state: expectedMigratedV9,
+        state: expectedMigratedV10,
         storageError: null,
       });
       expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV5);
@@ -3747,13 +3805,13 @@ describe("migrations", () => {
     }
     expect(v6State).toEqual(snapshot);
 
-    // 2. Pipelines v6 -> v8 with migrated: true, validates cleanly, and keeps
+    // 2. Pipelines v6 -> v10 with migrated: true, validates cleanly, and keeps
     // provenance only on colorEdited: true items.
     const pipelined = migrateAppState(v6State);
     expect(pipelined.ok).toBe(true);
     if (pipelined.ok) {
       expect(pipelined.fromVersion).toBe(6);
-      expect(pipelined.toVersion).toBe(9);
+      expect(pipelined.toVersion).toBe(10);
       expect(pipelined.migrated).toBe(true);
       const validated = validateAppState(pipelined.data);
       expect(validated.ok).toBe(true);
@@ -3782,15 +3840,15 @@ describe("migrations", () => {
     });
   });
 
-  it("migrateAppState returns migrated: false for v9 inputs", () => {
-    const v9Input = makeSampleState();
-    const result = migrateAppState(v9Input);
+  it("migrateAppState returns migrated: false for v10 inputs", () => {
+    const v10Input = makeSampleState();
+    const result = migrateAppState(v10Input);
     expect(result).toEqual({
       ok: true,
-      fromVersion: 9,
-      toVersion: 9,
+      fromVersion: 10,
+      toVersion: 10,
       migrated: false,
-      data: v9Input,
+      data: v10Input,
     });
   });
 
@@ -3964,8 +4022,8 @@ describe("migrations", () => {
     }
   });
 
-  it("rejects newer schemaVersion values (10, 99) mentioning schemaVersion and preserves localStorage", () => {
-    for (const newerVersion of [10, 99]) {
+  it("rejects newer schemaVersion values (11, 99) mentioning schemaVersion and preserves localStorage", () => {
+    for (const newerVersion of [11, 99]) {
       const payload = { ...makeSampleState(), schemaVersion: newerVersion };
       const raw = JSON.stringify(payload);
 
@@ -4016,5 +4074,346 @@ describe("migrations", () => {
       expect(loaded.storageError).not.toBeNull();
       expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
     }
+  });
+
+  it("loads and validates v10-merge-metadata.json with migrated: false and read-only localStorage", () => {
+    const raw = readStorageFixture("v10-merge-metadata.json");
+    const parsed: unknown = JSON.parse(raw);
+
+    const migrated = migrateAppState(parsed);
+    expect(migrated).toEqual({
+      ok: true,
+      fromVersion: 10,
+      toVersion: 10,
+      migrated: false,
+      data: parsed,
+    });
+
+    const validated = validateAppState(parsed);
+    expect(validated.ok).toBe(true);
+    if (validated.ok) {
+      expect(validated.state.schemaVersion).toBe(10);
+      expect(validated.state.items[0]?.updatedAt).toBe(1735000000000);
+      expect("updatedAt" in (validated.state.items[1] ?? {})).toBe(false);
+      expect(validated.state.deletedItems).toEqual({
+        "v10-removed-jacket": 1734990000000,
+        "v10-removed-boots": 1734995000000,
+      });
+      expect(validated.state.profile.fieldUpdatedAt).toEqual({
+        activePaletteId: 1735000000000,
+        sizingNotes: 1735000050000,
+      });
+    }
+
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    if (imported.ok && validated.ok) {
+      expect(imported.state).toEqual(validated.state);
+    }
+
+    window.localStorage.setItem(STORAGE_KEY, raw);
+    const loaded = loadAppState();
+    expect(loaded.storageError).toBeNull();
+    if (validated.ok) {
+      expect(loaded.state).toEqual(validated.state);
+    }
+    expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+  });
+
+  it("validateAppState enforces strict v10 updatedAt, fieldUpdatedAt, and deletedItems contracts", () => {
+    const validWithMetadata = makeSampleState({
+      items: [
+        makeSampleItem({ updatedAt: 0 }),
+        makeSampleItem({ id: "item-2", updatedAt: 1735000000000 }),
+      ],
+      deletedItems: {
+        "deleted-item-1": 0,
+        "deleted-item-2": 1735000000123,
+      },
+      profile: {
+        ...makeSampleState().profile,
+        fieldUpdatedAt: {
+          activePaletteId: 0,
+          sizingNotes: 1735000000456,
+        },
+      },
+    });
+    expect(validateAppState(validWithMetadata)).toEqual({
+      ok: true,
+      state: validWithMetadata,
+    });
+    expect(importStateJson(exportStateJson(validWithMetadata))).toEqual({
+      ok: true,
+      state: validWithMetadata,
+    });
+    expect(saveAppState(validWithMetadata)).toEqual({ ok: true });
+    expect(loadAppState()).toEqual({
+      state: validWithMetadata,
+      storageError: null,
+    });
+
+    // Empty objects for fieldUpdatedAt and deletedItems are valid and preserved when explicitly present.
+    const withEmptyMetadata = makeSampleState({
+      deletedItems: {},
+      profile: {
+        ...makeSampleState().profile,
+        fieldUpdatedAt: {},
+      },
+    });
+    expect(validateAppState(withEmptyMetadata)).toEqual({
+      ok: true,
+      state: withEmptyMetadata,
+    });
+
+    // All PROFILE_SYNC_FIELDS keys are accepted.
+    const allFieldsTimestamped = Object.fromEntries(
+      PROFILE_SYNC_FIELDS.map((field, index) => [field, index]),
+    );
+    expect(
+      validateAppState({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          fieldUpdatedAt: allFieldsTimestamped,
+        },
+      }).ok,
+    ).toBe(true);
+
+    // Invalid item.updatedAt values are rejected (including non-safe integers like 2^53).
+    for (const badUpdatedAt of [
+      -1,
+      1.5,
+      Number.MAX_SAFE_INTEGER + 1,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      "1735000000000",
+      null,
+      {},
+      true,
+    ]) {
+      const res = validateAppState({
+        ...makeSampleState(),
+        items: [{ ...makeSampleItem(), updatedAt: badUpdatedAt }],
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain("updatedAt");
+      }
+    }
+
+    // Invalid profile.fieldUpdatedAt containers, keys, and values are rejected.
+    for (const badFieldUpdatedAt of [
+      null,
+      [],
+      "now",
+      123,
+      { unknownField: 100 },
+      { sockRules: 100 },
+      { fieldUpdatedAt: 100 },
+      { constructor: 100 },
+      { activePaletteId: -1 },
+      { activePaletteId: 1.5 },
+      { activePaletteId: Number.MAX_SAFE_INTEGER + 1 },
+      { activePaletteId: Number.NaN },
+      { activePaletteId: Number.POSITIVE_INFINITY },
+      { activePaletteId: "100" },
+      { activePaletteId: null },
+    ]) {
+      const res = validateAppState({
+        ...makeSampleState(),
+        profile: {
+          ...makeSampleState().profile,
+          fieldUpdatedAt: badFieldUpdatedAt,
+        },
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain("fieldUpdatedAt");
+      }
+    }
+
+    const protoFieldPayload: unknown = JSON.parse(
+      JSON.stringify({
+        ...makeSampleState(),
+        profile: { ...makeSampleState().profile, fieldUpdatedAt: {} },
+      }).replace('"fieldUpdatedAt":{}', '"fieldUpdatedAt":{"__proto__":100}'),
+    );
+    expect(validateAppState(protoFieldPayload).ok).toBe(false);
+
+    // Invalid state.deletedItems containers, keys, collisions, and values are rejected.
+    for (const badDeletedItems of [
+      null,
+      [],
+      "item-1",
+      123,
+      { "": 100 },
+      { "   ": 100 },
+      { "item-1": 100 }, // collides with live item-1
+      { "item-2": 100 }, // collides with live item-2
+      { "deleted-1": -1 },
+      { "deleted-1": 1.25 },
+      { "deleted-1": Number.MAX_SAFE_INTEGER + 1 },
+      { "deleted-1": Number.NaN },
+      { "deleted-1": Number.POSITIVE_INFINITY },
+      { "deleted-1": "100" },
+      { "deleted-1": null },
+      { "deleted-1": undefined },
+    ]) {
+      const res = validateAppState({
+        ...makeSampleState(),
+        deletedItems: badDeletedItems,
+      });
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.error).toContain("deletedItems");
+      }
+    }
+  });
+
+  it("migrateV9ToV10 is pure, never calls Date.now, keeps legacy entities unstamped, and strips invalid pre-v10 merge metadata", () => {
+    const dateNowSpy = vi.spyOn(Date, "now");
+    const sample = makeSampleState();
+    const v9Plain = Object.freeze({
+      schemaVersion: 9,
+      seeded: sample.seeded,
+      items: Object.freeze(
+        sample.items.map((item) => Object.freeze({ ...item })),
+      ),
+      profile: Object.freeze({ ...sample.profile }),
+    });
+    const snapshot = structuredClone(v9Plain);
+
+    const plainResult = migrateV9ToV10(v9Plain);
+    expect(v9Plain).toEqual(snapshot);
+    expect(dateNowSpy).not.toHaveBeenCalled();
+    expect(plainResult).toEqual({
+      ok: true,
+      state: {
+        ...snapshot,
+        schemaVersion: 10,
+      },
+    });
+    if (plainResult.ok) {
+      const validated = validateAppState(plainResult.state);
+      expect(validated.ok).toBe(true);
+      if (validated.ok) {
+        expect("deletedItems" in validated.state).toBe(false);
+        expect("fieldUpdatedAt" in validated.state.profile).toBe(false);
+        for (const item of validated.state.items) {
+          expect("updatedAt" in item).toBe(false);
+        }
+      }
+    }
+
+    // Preserves valid pre-v10 merge metadata while stripping invalid entries and omitting empty maps.
+    const dirtyPreV10 = Object.freeze({
+      schemaVersion: 9,
+      seeded: true,
+      items: Object.freeze([
+        Object.freeze({ ...makeSampleItem({ id: "live-1" }), updatedAt: 500 }),
+        Object.freeze({
+          ...makeSampleItem({ id: "live-2" }),
+          updatedAt: -10,
+        }),
+        Object.freeze({
+          ...makeSampleItem({ id: "live-3" }),
+          updatedAt: 12.34,
+        }),
+        Object.freeze({
+          ...makeSampleItem({ id: "live-4" }),
+          updatedAt: "500",
+        }),
+      ]),
+      deletedItems: Object.freeze({
+        "live-1": 900,
+        "": 900,
+        "   ": 900,
+        "bad-neg": -1,
+        "bad-float": 1.5,
+        "bad-str": "900",
+        "valid-tombstone": 800,
+      }),
+      profile: Object.freeze({
+        ...sample.profile,
+        fieldUpdatedAt: Object.freeze({
+          activePaletteId: 700,
+          sizingNotes: -5,
+          customRules: 1.5,
+          unknownKey: 700,
+          sockRules: 700,
+        }),
+      }),
+    });
+    const dirtySnapshot = structuredClone(dirtyPreV10);
+
+    const cleanedResult = migrateV9ToV10(dirtyPreV10);
+    expect(dirtyPreV10).toEqual(dirtySnapshot);
+    expect(dateNowSpy).not.toHaveBeenCalled();
+    expect(cleanedResult.ok).toBe(true);
+    if (cleanedResult.ok) {
+      expect(cleanedResult.state.schemaVersion).toBe(10);
+      expect(cleanedResult.state.deletedItems).toEqual({
+        "valid-tombstone": 800,
+      });
+      expect(
+        isRecord(cleanedResult.state.profile) &&
+          cleanedResult.state.profile.fieldUpdatedAt,
+      ).toEqual({ activePaletteId: 700 });
+      const items = cleanedResult.state.items as Array<Record<string, unknown>>;
+      expect(items[0]?.updatedAt).toBe(500);
+      expect(Object.hasOwn(items[1] ?? {}, "updatedAt")).toBe(false);
+      expect(Object.hasOwn(items[2] ?? {}, "updatedAt")).toBe(false);
+      expect(Object.hasOwn(items[3] ?? {}, "updatedAt")).toBe(false);
+      expect(validateAppState(cleanedResult.state).ok).toBe(true);
+    }
+
+    // Non-record or all-invalid deletedItems / fieldUpdatedAt are omitted completely.
+    const allInvalidMaps = {
+      schemaVersion: 9,
+      seeded: false,
+      items: [makeSampleItem({ id: "only-live" })],
+      deletedItems: { "only-live": 100, "  ": 200 },
+      profile: {
+        ...sample.profile,
+        fieldUpdatedAt: { unknownKey: 100, sizingNotes: -1 },
+      },
+    };
+    const emptiedResult = migrateV9ToV10(allInvalidMaps);
+    expect(emptiedResult.ok).toBe(true);
+    if (emptiedResult.ok) {
+      expect(Object.hasOwn(emptiedResult.state, "deletedItems")).toBe(false);
+      expect(
+        isRecord(emptiedResult.state.profile) &&
+          Object.hasOwn(emptiedResult.state.profile, "fieldUpdatedAt"),
+      ).toBe(false);
+      expect(validateAppState(emptiedResult.state).ok).toBe(true);
+    }
+
+    const nonRecordMaps = {
+      schemaVersion: 9,
+      seeded: false,
+      items: [],
+      deletedItems: ["bad"],
+      profile: {
+        ...sample.profile,
+        fieldUpdatedAt: "bad",
+      },
+    };
+    const strippedNonRecordResult = migrateV9ToV10(nonRecordMaps);
+    expect(strippedNonRecordResult.ok).toBe(true);
+    if (strippedNonRecordResult.ok) {
+      expect(Object.hasOwn(strippedNonRecordResult.state, "deletedItems")).toBe(
+        false,
+      );
+      expect(
+        isRecord(strippedNonRecordResult.state.profile) &&
+          Object.hasOwn(
+            strippedNonRecordResult.state.profile,
+            "fieldUpdatedAt",
+          ),
+      ).toBe(false);
+      expect(validateAppState(strippedNonRecordResult.state).ok).toBe(true);
+    }
+    expect(dateNowSpy).not.toHaveBeenCalled();
   });
 });

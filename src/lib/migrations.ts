@@ -3,6 +3,7 @@ import {
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
   type PaletteId,
+  PROFILE_SYNC_FIELDS,
   SCHEMA_VERSION,
   SEARCH_ENGINES,
   type SearchEngine,
@@ -12,6 +13,9 @@ import {
 
 const VALID_WARDROBE_TRACKS: ReadonlySet<string> = new Set(WARDROBE_TRACKS);
 const VALID_SEARCH_ENGINES: ReadonlySet<string> = new Set(SEARCH_ENGINES);
+const VALID_PROFILE_SYNC_FIELDS: ReadonlySet<string> = new Set(
+  PROFILE_SYNC_FIELDS,
+);
 
 function isWardrobeTrack(value: unknown): value is WardrobeTrack {
   return typeof value === "string" && VALID_WARDROBE_TRACKS.has(value);
@@ -19,6 +23,10 @@ function isWardrobeTrack(value: unknown): value is WardrobeTrack {
 
 function isSearchEngine(value: unknown): value is SearchEngine {
   return typeof value === "string" && VALID_SEARCH_ENGINES.has(value);
+}
+
+export function isNonNegativeInteger(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 export function isRecord(value: unknown): value is Record<string, unknown> {
@@ -359,6 +367,128 @@ export function migrateV8ToV9(
   return { ok: true, state: { ...state, schemaVersion: 9 } };
 }
 
+/**
+ * Tolerant v9→v10 migration (issue #19): never invents timestamps from a
+ * clock (legacy items/profile fields stay unstamped so merge treats them as
+ * epoch 0) and strips any invalid pre-v10 merge metadata before stamping
+ * schemaVersion: 10.
+ */
+export function migrateV9ToV10(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  let next: Record<string, unknown> = state;
+  let mutated = false;
+  const liveItemIds = new Set<string>();
+
+  if (Array.isArray(state.items)) {
+    let strippedItemTimestamps = false;
+    const items = state.items.map((item) => {
+      if (!isRecord(item)) {
+        return item;
+      }
+      if (typeof item.id === "string") {
+        liveItemIds.add(item.id);
+      }
+      if (
+        Object.hasOwn(item, "updatedAt") &&
+        !isNonNegativeInteger(item.updatedAt)
+      ) {
+        strippedItemTimestamps = true;
+        const normalized = { ...item };
+        delete normalized.updatedAt;
+        return normalized;
+      }
+      return item;
+    });
+    if (strippedItemTimestamps) {
+      next = { ...next, items };
+      mutated = true;
+    }
+  }
+
+  if (Object.hasOwn(state, "deletedItems")) {
+    if (!isRecord(state.deletedItems)) {
+      const copy = { ...next };
+      delete copy.deletedItems;
+      next = copy;
+      mutated = true;
+    } else {
+      const rawEntries = Object.entries(state.deletedItems);
+      const cleanDeleted: Record<string, number> = {};
+      let keptCount = 0;
+      for (const [key, value] of rawEntries) {
+        if (
+          key.trim().length > 0 &&
+          isNonNegativeInteger(value) &&
+          !liveItemIds.has(key)
+        ) {
+          Object.defineProperty(cleanDeleted, key, {
+            value,
+            enumerable: true,
+            writable: true,
+            configurable: true,
+          });
+          keptCount += 1;
+        }
+      }
+      if (keptCount === 0) {
+        const copy = { ...next };
+        delete copy.deletedItems;
+        next = copy;
+        mutated = true;
+      } else if (keptCount !== rawEntries.length) {
+        next = { ...next, deletedItems: cleanDeleted };
+        mutated = true;
+      }
+    }
+  }
+
+  if (
+    isRecord(state.profile) &&
+    Object.hasOwn(state.profile, "fieldUpdatedAt")
+  ) {
+    const rawFieldUpdatedAt = state.profile.fieldUpdatedAt;
+    if (!isRecord(rawFieldUpdatedAt)) {
+      const nextProfile = { ...state.profile };
+      delete nextProfile.fieldUpdatedAt;
+      next = { ...next, profile: nextProfile };
+      mutated = true;
+    } else {
+      const rawEntries = Object.entries(rawFieldUpdatedAt);
+      const cleanFieldUpdatedAt: Record<string, number> = {};
+      let keptCount = 0;
+      for (const [key, value] of rawEntries) {
+        if (VALID_PROFILE_SYNC_FIELDS.has(key) && isNonNegativeInteger(value)) {
+          cleanFieldUpdatedAt[key] = value;
+          keptCount += 1;
+        }
+      }
+      if (keptCount === 0) {
+        const nextProfile = { ...state.profile };
+        delete nextProfile.fieldUpdatedAt;
+        next = { ...next, profile: nextProfile };
+        mutated = true;
+      } else if (keptCount !== rawEntries.length) {
+        next = {
+          ...next,
+          profile: {
+            ...state.profile,
+            fieldUpdatedAt: cleanFieldUpdatedAt,
+          },
+        };
+        mutated = true;
+      }
+    }
+  }
+
+  return {
+    ok: true,
+    state: mutated
+      ? { ...next, schemaVersion: 10 }
+      : { ...state, schemaVersion: 10 },
+  };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -368,6 +498,7 @@ export const MIGRATIONS: MigrationRegistry = {
   6: migrateV6ToV7,
   7: migrateV7ToV8,
   8: migrateV8ToV9,
+  9: migrateV9ToV10,
 };
 
 export function runMigrationPipeline(
