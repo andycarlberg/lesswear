@@ -1074,6 +1074,58 @@ describe("expanded palette UI invariants", () => {
     ).toBe("true");
   });
 
+  it("keeps the load-bearing whitespace joins in Profile palette card names for all 8 palettes (#158 reflect)", () => {
+    const onUpdateProfile = vi.fn();
+    const baseState = createDefaultState("mid-cool");
+    const savedState = {
+      ...baseState,
+      seeded: true,
+      items: buildStarterCapsule("mid-cool"),
+      profile: {
+        ...baseState.profile,
+        activePaletteId: "mid-cool" as const,
+        colorAppetite: "balanced" as const,
+        paletteGuideAnswers: {
+          skinDepth: "deep" as const,
+          hairColor: "dark-black" as const,
+          eyeColor: "dark-brown" as const,
+          undertone: "warm" as const,
+          blackWhiteTest: "sharp" as const,
+          colorAppetite: "minimal" as const,
+        },
+      },
+    };
+
+    render(
+      createElement(ReferenceView, {
+        state: savedState,
+        onUpdateProfile,
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson: () => ({ ok: true as const, state: savedState }),
+      }),
+    );
+
+    // #158 reflect: the PaletteCard extraction dropped the {" "} joins that
+    // keep the name/badge cluster and the subtitle as separate words in the
+    // accessible name ("Classic CoolCool · Mid · Muted"), and only the
+    // /^Classic Cool\b/i pin caught it — boundary prefixes stay blind
+    // wherever adjacent characters are not both word characters. Pin the
+    // normalized join form for every card, badge-bearing (Deep Warm / Crisp
+    // Warm) and plain alike; raw textContent legitimately double-spaces on
+    // badge-less cards, so collapse runs before asserting.
+    const paletteGroup = screen.getByRole("group", { name: "Color palettes" });
+    for (const palette of PALETTES) {
+      const button = within(paletteGroup).getByRole("button", {
+        name: new RegExp(`^${palette.name}`, "i"),
+      });
+      const text = (button.textContent ?? "").replace(/\s+/g, " ").trim();
+      expect(text.startsWith(`${palette.name} `)).toBe(true);
+      expect(text.endsWith(` ${palette.subtitle}`)).toBe(true);
+    }
+  });
+
   it("preserves non-default vibrancy and harmony through App onboarding, routine sync, and re-seed", () => {
     window.localStorage.clear();
     try {

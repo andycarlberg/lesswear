@@ -12,14 +12,13 @@ import { OnboardingView } from "@/components/OnboardingView";
 import { ReferenceView } from "@/components/ReferenceView";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WardrobeView } from "@/components/WardrobeView";
-import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
+import { useActivePaletteContext } from "@/hooks/useActivePaletteContext";
 import { useStorageSync } from "@/hooks/useStorageSync";
 import {
   useWardrobeStore,
   type WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
-import { resolvePalette } from "@/lib/seeding";
 import { cn } from "@/lib/utils";
 import { getCuratedColorRanks } from "@/lib/wardrobeOrder";
 import {
@@ -135,14 +134,14 @@ function WardrobeApp() {
   const [triageQueueIds, setTriageQueueIds] = useState<string[]>([]);
   const [syncResetError, setSyncResetError] = useState<string | null>(null);
 
-  const activePalette = resolvePalette(
-    state.profile.activePaletteId,
-    state.profile.colorAppetite,
-    {
+  const { activePalette, activeTuning, activeColorAppetite, activeTrack } =
+    useActivePaletteContext({
+      paletteId: state.profile.activePaletteId,
+      colorAppetite: state.profile.colorAppetite,
       vibrancy: state.profile.paletteVibrancy,
       harmony: state.profile.paletteHarmony,
-    },
-  );
+      track: state.profile.wardrobeTrack,
+    });
 
   // Curated color ranks for the wardrobe grid sort (issue #67/#73): derived
   // once per generation context, never per item.
@@ -151,20 +150,16 @@ function WardrobeApp() {
       getCuratedColorRanks(
         state.profile.activePaletteId,
         state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE,
-        state.profile.colorAppetite ?? DEFAULT_COLOR_APPETITE,
-        {
-          vibrancy: state.profile.paletteVibrancy,
-          harmony: state.profile.paletteHarmony,
-        },
-        state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+        activeColorAppetite,
+        activeTuning,
+        activeTrack,
       ),
     [
       state.profile.activePaletteId,
       state.profile.starterRoutine,
-      state.profile.colorAppetite,
-      state.profile.paletteVibrancy,
-      state.profile.paletteHarmony,
-      state.profile.wardrobeTrack,
+      activeColorAppetite,
+      activeTuning,
+      activeTrack,
     ],
   );
   const showOnboarding = !state.seeded && state.items.length === 0;

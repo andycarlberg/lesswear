@@ -9,7 +9,9 @@ import {
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SiteFooter } from "@/components/SiteFooter";
+import { PaletteCard } from "@/components/ui/palette-card";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
+import { useActivePaletteContext } from "@/hooks/useActivePaletteContext";
 import { SWATCH_ROLE_LABEL } from "@/lib/color";
 import {
   clearOnboardingDraft,
@@ -40,7 +42,6 @@ import {
   type GarmentType,
   type PaletteHarmony,
   type PaletteId,
-  type PaletteMoodTuning,
   type PaletteVibrancy,
   type RecommenderAnswers,
   type StarterRoutine,
@@ -263,15 +264,14 @@ export function OnboardingView({
     routine,
   ]);
 
-  const activeTuning: PaletteMoodTuning = {
-    vibrancy: selectedVibrancy,
-    harmony: selectedHarmony,
-  };
-  const selectedPalette = resolvePalette(
-    selectedPaletteId,
-    selectedColorAppetite,
-    activeTuning,
-  );
+  const { activePalette: selectedPalette, activeTuning } =
+    useActivePaletteContext({
+      paletteId: selectedPaletteId,
+      colorAppetite: selectedColorAppetite,
+      vibrancy: selectedVibrancy,
+      harmony: selectedHarmony,
+      track: selectedTrack,
+    });
   const inspectedSwatchName = hoveredSwatchName ?? pinnedSwatchName;
   const inspectedSwatch =
     selectedPalette.swatches.find(
@@ -290,10 +290,10 @@ export function OnboardingView({
   // types would understate the seeded drawer (e.g. two dress-sock color
   // groups count as 2, not 1). Memoized on the PRIMITIVE seeding inputs:
   // the plan runs a full capsule build + allocation, which must not repeat
-  // per render (step-1 swatch hover re-renders constantly) — activeTuning/
-  // selectedPalette are per-render objects and would defeat the memo, so
-  // they are rebuilt inside from the keyed primitives. Only the routine
-  // step consumes it.
+  // per render (step-1 swatch hover re-renders constantly). activeTuning/
+  // selectedPalette are memoized by useActivePaletteContext, but this memo
+  // still keys on the primitives per the hook's contract for heavy memos.
+  // Only the routine step consumes it.
   const sockPlannedGroups = useMemo(
     () =>
       step !== "routine" || !hasActiveRoutineTier(routine)
@@ -709,43 +709,16 @@ export function OnboardingView({
                       selectedColorAppetite,
                       activeTuning,
                     );
-                    const isSelected = palette.id === selectedPaletteId;
                     return (
-                      <button
+                      <PaletteCard
                         key={palette.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => setSelectedPaletteId(palette.id)}
-                        className={cn(
-                          "flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors",
-                          isSelected
-                            ? "border-ink bg-surface shadow-xs"
-                            : "border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface",
-                        )}
-                      >
-                        <div className="flex w-full items-baseline justify-between gap-2">
-                          <span className="text-sm font-medium text-ink">
-                            {palette.name}
-                          </span>
-                          <span className="text-xs text-ink-muted">
-                            {palette.subtitle}
-                          </span>
-                        </div>
-
-                        <div
-                          className="flex h-6 w-full overflow-hidden rounded-md border border-ink/10"
-                          aria-hidden="true"
-                        >
-                          {palette.swatches.map((swatch) => (
-                            <span
-                              key={`${palette.id}-${swatch.name}`}
-                              title={`${swatch.name} · ${SWATCH_ROLE_LABEL[swatch.role]}`}
-                              className="h-full flex-1"
-                              style={{ backgroundColor: swatch.hex }}
-                            />
-                          ))}
-                        </div>
-                      </button>
+                        palette={palette}
+                        isSelected={palette.id === selectedPaletteId}
+                        onSelect={setSelectedPaletteId}
+                        selectedClassName="flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors border-ink bg-surface shadow-xs"
+                        unselectedClassName="flex min-h-11 flex-col items-start gap-3 rounded-xl border p-4 text-left transition-colors border-hairline bg-surface/65 hover:border-ink/35 hover:bg-surface"
+                        swatchBarClassName="flex h-6 w-full overflow-hidden rounded-md border border-ink/10"
+                      />
                     );
                   })}
                 </fieldset>
