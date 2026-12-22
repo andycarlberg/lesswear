@@ -1,16 +1,6 @@
 import { AlertTriangle, Check, Download, Upload } from "lucide-react";
 import { useId, useRef, useState } from "react";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
   Dialog,
   DialogContent,
   DialogDescription,
@@ -91,7 +81,6 @@ export function StorageSyncSection({
     error,
     metadata,
     remoteFiles,
-    conflict,
     online,
     isConfigured,
     syncStatus,
@@ -121,7 +110,7 @@ export function StorageSyncSection({
       case "remote-ahead":
         statusMessage = `The copy in Drive changed after your last save${
           fileName ? ` ("${fileName}")` : ""
-        }. Open it to keep those changes, or save to replace them.`;
+        }. Save to Drive to merge both copies, or open from Drive to replace this device.`;
         break;
       case "local-ahead":
         statusMessage = fileName
@@ -365,46 +354,6 @@ export function StorageSyncSection({
           </div>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog
-        open={conflict !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            sync.dismissConflict();
-          }
-        }}
-      >
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle
-                className="h-5 w-5 shrink-0 text-danger"
-                aria-hidden="true"
-              />
-              <span>Replace the copy in Drive?</span>
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              The copy in Drive was modified{" "}
-              {conflict
-                ? formatRelativeModifiedTime(conflict.remoteModifiedTime)
-                : "recently"}
-              —after your last save. Saving replaces those changes with the
-              wardrobe on this device.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-danger text-surface"
-              onClick={() => {
-                void sync.saveToProvider({ overwriteConflict: true });
-              }}
-            >
-              Save anyway
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </section>
   );
 }

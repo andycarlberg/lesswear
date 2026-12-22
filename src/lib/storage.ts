@@ -1,5 +1,6 @@
 import {
   formatInvalidValue,
+  isNonNegativeInteger,
   isRecord,
   migrateAppState,
 } from "@/lib/migrations";
@@ -23,6 +24,7 @@ import {
   type Climate,
   COLOR_APPETITES,
   type ColorAppetite,
+  type DeletedItemTombstones,
   DRESS_TIERS,
   EYE_COLORS,
   type EyeColor,
@@ -39,6 +41,8 @@ import {
   type PaletteHarmony,
   type PaletteId,
   type PaletteVibrancy,
+  PROFILE_SYNC_FIELDS,
+  type ProfileFieldTimestamps,
   type RecommenderAnswers,
   type ReferenceProfile,
   type RoutineCoverage,
@@ -84,6 +88,7 @@ const VALID_CLIMATES = new Set<string>(CLIMATES);
 const VALID_SIZABLE_CATEGORIES = new Set<string>(SIZABLE_CATEGORIES);
 const VALID_WARDROBE_TRACKS = new Set<string>(WARDROBE_TRACKS);
 const VALID_SEARCH_ENGINES = new Set<string>(SEARCH_ENGINES);
+const VALID_PROFILE_SYNC_FIELDS = new Set<string>(PROFILE_SYNC_FIELDS);
 
 export type ValidationResult =
   { ok: true; state: AppState } | { ok: false; error: string };
@@ -186,6 +191,13 @@ function validateItem(
     return {
       ok: false,
       error: `items[${index}].colorEdited must be a boolean`,
+    };
+  }
+
+  if (input.updatedAt !== undefined && !isNonNegativeInteger(input.updatedAt)) {
+    return {
+      ok: false,
+      error: `items[${index}].updatedAt must be a non-negative safe integer`,
     };
   }
 
@@ -296,6 +308,9 @@ function validateItem(
   };
   if (input.colorEdited !== undefined) {
     item.colorEdited = input.colorEdited;
+  }
+  if (input.updatedAt !== undefined) {
+    item.updatedAt = input.updatedAt;
   }
   if (sockOwnedCount !== undefined && sockTargetCount !== undefined) {
     item.ownedCount = sockOwnedCount;
@@ -452,6 +467,85 @@ function validateCategorySizes(
   return { ok: true, categorySizes };
 }
 
+function validateFieldUpdatedAt(
+  input: unknown,
+):
+  | { ok: true; fieldUpdatedAt: ProfileFieldTimestamps }
+  | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: "profile.fieldUpdatedAt must be an object" };
+  }
+
+  for (const key of Object.keys(input)) {
+    if (!VALID_PROFILE_SYNC_FIELDS.has(key)) {
+      return {
+        ok: false,
+        error: `Unknown profile.fieldUpdatedAt key: ${key}`,
+      };
+    }
+  }
+
+  const fieldUpdatedAt: ProfileFieldTimestamps = {};
+  for (const field of PROFILE_SYNC_FIELDS) {
+    if (Object.hasOwn(input, field)) {
+      const value = input[field];
+      if (value !== undefined) {
+        if (!isNonNegativeInteger(value)) {
+          return {
+            ok: false,
+            error: `profile.fieldUpdatedAt.${field} must be a non-negative safe integer (got ${formatInvalidValue(value)})`,
+          };
+        }
+        fieldUpdatedAt[field] = value;
+      }
+    }
+  }
+
+  return { ok: true, fieldUpdatedAt };
+}
+
+function validateDeletedItems(
+  input: unknown,
+  liveItemIds: ReadonlySet<string>,
+):
+  | { ok: true; deletedItems: DeletedItemTombstones }
+  | { ok: false; error: string } {
+  if (!isRecord(input)) {
+    return { ok: false, error: "deletedItems must be an object" };
+  }
+
+  const deletedItems: DeletedItemTombstones = {};
+  for (const key of Object.keys(input)) {
+    if (!isNonEmptyString(key)) {
+      return {
+        ok: false,
+        error: "deletedItems keys must be non-empty strings",
+      };
+    }
+    if (liveItemIds.has(key)) {
+      return {
+        ok: false,
+        error: `deletedItems key collides with live item id: ${key}`,
+      };
+    }
+    const value = input[key];
+    if (!isNonNegativeInteger(value)) {
+      return {
+        ok: false,
+        error: `deletedItems.${key} must be a non-negative safe integer (got ${formatInvalidValue(value)})`,
+      };
+    }
+    Object.defineProperty(deletedItems, key, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
+  }
+
+  return { ok: true, deletedItems };
+}
+
 function validateProfile(
   input: unknown,
 ): { ok: true; profile: ReferenceProfile } | { ok: false; error: string } {
@@ -573,6 +667,14 @@ function validateProfile(
     profile.categorySizes = sizesResult.categorySizes;
   }
 
+  if (input.fieldUpdatedAt !== undefined) {
+    const fieldUpdatedAtResult = validateFieldUpdatedAt(input.fieldUpdatedAt);
+    if (!fieldUpdatedAtResult.ok) {
+      return fieldUpdatedAtResult;
+    }
+    profile.fieldUpdatedAt = fieldUpdatedAtResult.fieldUpdatedAt;
+  }
+
   return {
     ok: true,
     profile,
@@ -636,14 +738,28 @@ export function validateAppState(input: unknown): ValidationResult {
     return profileResult;
   }
 
+  let deletedItems: DeletedItemTombstones | undefined;
+  if (input.deletedItems !== undefined) {
+    const deletedResult = validateDeletedItems(input.deletedItems, seenIds);
+    if (!deletedResult.ok) {
+      return deletedResult;
+    }
+    deletedItems = deletedResult.deletedItems;
+  }
+
+  const state: AppState = {
+    schemaVersion: SCHEMA_VERSION,
+    seeded: input.seeded,
+    items,
+    profile: profileResult.profile,
+  };
+  if (deletedItems !== undefined) {
+    state.deletedItems = deletedItems;
+  }
+
   return {
     ok: true,
-    state: {
-      schemaVersion: SCHEMA_VERSION,
-      seeded: input.seeded,
-      items,
-      profile: profileResult.profile,
-    },
+    state,
   };
 }
 

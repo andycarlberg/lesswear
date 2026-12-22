@@ -1473,14 +1473,12 @@ function createHardResetSyncStub(
     localDirty: false,
     metadata: null,
     remoteFiles: [],
-    conflict: null,
     connect: async () => {},
     disconnect: () => ({ ok: true }),
     saveToProvider: async () => {},
     openFromProvider: async () => {},
     refreshStatus: async () => {},
     clearError: () => {},
-    dismissConflict: () => {},
     ...overrides,
   };
 }

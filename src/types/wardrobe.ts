@@ -348,6 +348,7 @@ export interface WardrobeItem {
   targetCount?: number | undefined;
   targetEdited?: boolean | undefined;
   notesEdited?: boolean | undefined;
+  updatedAt?: number | undefined;
 }
 
 export type SwatchRole = "anchor" | "top" | "accent";
@@ -511,6 +512,25 @@ export interface RecommenderAnswers {
   readonly colorAppetite: ColorAppetite;
 }
 
+export const PROFILE_SYNC_FIELDS = [
+  "activePaletteId",
+  "wardrobeTrack",
+  "searchEngine",
+  "colorAppetite",
+  "paletteVibrancy",
+  "paletteHarmony",
+  "paletteGuideAnswers",
+  "categorySizes",
+  "sizingNotes",
+  "legacySockNotes",
+  "customRules",
+  "starterRoutine",
+] as const;
+
+export type ProfileSyncField = (typeof PROFILE_SYNC_FIELDS)[number];
+
+export type ProfileFieldTimestamps = Partial<Record<ProfileSyncField, number>>;
+
 export interface ReferenceProfile {
   activePaletteId: PaletteId;
   wardrobeTrack?: WardrobeTrack | undefined;
@@ -534,13 +554,17 @@ export interface ReferenceProfile {
   sockRules?: string | undefined;
   customRules: string;
   starterRoutine?: StarterRoutine | undefined;
+  fieldUpdatedAt?: ProfileFieldTimestamps | undefined;
 }
 
-export const SCHEMA_VERSION = 9 as const;
+export const SCHEMA_VERSION = 10 as const;
+
+export type DeletedItemTombstones = Record<string, number>;
 
 export interface AppState {
   schemaVersion: typeof SCHEMA_VERSION;
   seeded: boolean;
   items: WardrobeItem[];
   profile: ReferenceProfile;
+  deletedItems?: DeletedItemTombstones | undefined;
 }

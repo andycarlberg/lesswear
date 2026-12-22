@@ -1155,7 +1155,7 @@ describe("expanded palette UI invariants", () => {
         buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE, "balanced", {
           vibrancy: "vivid",
           harmony: "tonal",
-        }),
+        }).map((item) => ({ ...item, updatedAt: expect.any(Number) })),
       );
 
       // Navigate to Profile tab and switch to Crisp Cool + expand Smart Casual to trigger sync deficit
@@ -1228,7 +1228,7 @@ describe("expanded palette UI invariants", () => {
           afterSync.state.profile.starterRoutine,
           "balanced",
           { vibrancy: "vivid", harmony: "tonal" },
-        ),
+        ).map((item) => ({ ...item, updatedAt: expect.any(Number) })),
       );
 
       unmount();

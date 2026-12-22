@@ -1,5 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { SaveResult, ValidationResult } from "@/lib/storage";
+import type { ImportJsonResult } from "@/hooks/useWardrobeStore";
+import { mergeAppState, replayLocalChanges } from "@/lib/mergeState";
+import { readResetGeneration } from "@/lib/resetGeneration";
+import {
+  exportStateJson,
+  importStateJson,
+  type SaveResult,
+} from "@/lib/storage";
 import { DEFAULT_FILE_NAME, STORAGE_PROVIDERS } from "@/lib/storageProviders";
 import {
   detectRemoteConflict,
@@ -24,18 +31,12 @@ export type StorageSyncConnection = "idle" | "connecting" | "connected";
 
 export type StorageSyncBusyAction = "none" | "saving" | "opening" | "listing";
 
-export type SaveToProviderOptions = {
-  /** Skip the remote-conflict check when re-saving after an explicit confirm. */
-  overwriteConflict?: boolean;
-};
-
-export interface StorageSyncConflict {
-  readonly remoteModifiedTime: string;
-}
-
 export interface UseStorageSyncInput {
   exportJson: () => string;
-  importJson: (raw: string) => ValidationResult;
+  importJson: (
+    raw: string,
+    options?: { readonly preservePersistenceBlock?: boolean | undefined },
+  ) => ImportJsonResult;
   /** Defaults to the first registered provider; injectable for tests. */
   provider?: StorageProvider;
 }
@@ -56,14 +57,12 @@ export interface StorageSyncController {
   readonly localDirty: boolean;
   readonly metadata: SyncMetadata | null;
   readonly remoteFiles: readonly RemoteFileRef[] | null;
-  readonly conflict: StorageSyncConflict | null;
   connect(): Promise<void>;
   disconnect(): SaveResult;
-  saveToProvider(options?: SaveToProviderOptions): Promise<void>;
+  saveToProvider(): Promise<void>;
   openFromProvider(ref: RemoteFileRef): Promise<void>;
   refreshStatus(): Promise<void>;
   clearError(): void;
-  dismissConflict(): void;
 }
 
 const OFFLINE_ERROR: StorageProviderError = {
@@ -89,7 +88,6 @@ export function useStorageSync(
   const [remoteFiles, setRemoteFiles] = useState<
     readonly RemoteFileRef[] | null
   >(null);
-  const [conflict, setConflict] = useState<StorageSyncConflict | null>(null);
   const [online, setOnline] = useState<boolean>(() =>
     typeof navigator === "undefined" ? true : navigator.onLine,
   );
@@ -214,98 +212,275 @@ export function useStorageSync(
     }
   }, [online, provider]);
 
-  const saveToProvider = useCallback(
-    async (options: SaveToProviderOptions = {}): Promise<void> => {
-      if (provider === undefined) {
-        setError({
-          kind: "not-configured",
-          message: "No storage provider is available on this install.",
-        });
-        return;
-      }
-      if (!online) {
-        setError(OFFLINE_ERROR);
-        return;
-      }
-      if (busyAction !== "none") {
-        return;
-      }
-      setError(null);
-      setBusyAction("saving");
-      const json = exportJsonRef.current();
-      try {
-        const existingRef = metadataRef.current?.fileRef ?? null;
-        let saved: StorageResult<RemoteFileRef>;
-        if (existingRef !== null) {
-          // Refresh remote truth before overwriting a known file.
-          const list = await provider.listFiles();
-          if (!list.ok) {
-            reportError(list.error);
+  const saveToProvider = useCallback(async (): Promise<void> => {
+    if (provider === undefined) {
+      setError({
+        kind: "not-configured",
+        message: "No storage provider is available on this install.",
+      });
+      return;
+    }
+    if (!online) {
+      setError(OFFLINE_ERROR);
+      return;
+    }
+    if (busyAction !== "none") {
+      return;
+    }
+    setError(null);
+    setBusyAction("saving");
+    const startResetGeneration = readResetGeneration();
+    const isResetStale = (): boolean =>
+      readResetGeneration() !== startResetGeneration;
+    const json = exportJsonRef.current();
+    const baselineLocalJson = json;
+    let nextSnapshotJson = json;
+    let localReconciled = true;
+    try {
+      const existingRef = metadataRef.current?.fileRef ?? null;
+      let saved: StorageResult<RemoteFileRef>;
+      if (existingRef !== null) {
+        // Refresh remote truth before overwriting a known file.
+        const list = await provider.listFiles();
+        if (isResetStale()) {
+          snapshotPendingRef.current = false;
+          snapshotRef.current = null;
+          return;
+        }
+        if (!list.ok) {
+          reportError(list.error);
+          return;
+        }
+        setRemoteFiles(list.value);
+        const remoteEntry =
+          list.value.find((file) => file.id === existingRef.id) ?? null;
+        if (remoteEntry === null) {
+          // The linked file is gone from Drive (deleted, in the trash, or
+          // outside the list window). Never PATCH a file the list didn't
+          // return — create a fresh copy so local data is preserved.
+          saved = await provider.createFile(DEFAULT_FILE_NAME, json);
+        } else if (
+          detectRemoteConflict(
+            existingRef.modifiedTime,
+            remoteEntry.modifiedTime,
+          )
+        ) {
+          const baselineParsed = importStateJson(baselineLocalJson);
+          if (!baselineParsed.ok) {
+            setError({
+              kind: "provider",
+              message: `Failed to read local wardrobe for merge: ${baselineParsed.error}`,
+            });
             return;
           }
-          setRemoteFiles(list.value);
-          const remoteEntry =
-            list.value.find((file) => file.id === existingRef.id) ?? null;
-          if (remoteEntry === null) {
-            // The linked file is gone from Drive (deleted, in the trash, or
-            // outside the list window). Never PATCH a file the list didn't
-            // return — create a fresh copy so local data is preserved.
-            saved = await provider.createFile(DEFAULT_FILE_NAME, json);
-          } else if (
-            detectRemoteConflict(
-              existingRef.modifiedTime,
-              remoteEntry.modifiedTime,
-            ) &&
-            options.overwriteConflict !== true
-          ) {
-            setConflict({ remoteModifiedTime: remoteEntry.modifiedTime });
+          const baselineLocalState = baselineParsed.state;
+          const maxMergeAttempts = 2;
+          let targetEntry = remoteEntry;
+          let mergedState: ReturnType<typeof mergeAppState> | null = null;
+          let mergedJson = "";
+          let mergeSaved: StorageResult<RemoteFileRef> | null = null;
+
+          for (let attempt = 0; attempt < maxMergeAttempts; attempt += 1) {
+            const loaded = await provider.loadFile(targetEntry);
+            if (isResetStale()) {
+              snapshotPendingRef.current = false;
+              snapshotRef.current = null;
+              return;
+            }
+            if (!loaded.ok) {
+              reportError(loaded.error);
+              return;
+            }
+            const remoteParsed = importStateJson(loaded.value);
+            if (!remoteParsed.ok) {
+              setError({
+                kind: "invalid-file",
+                message: `That file isn't a valid Lesswear wardrobe backup: ${remoteParsed.error}`,
+              });
+              return;
+            }
+            const latestLocalJson = exportJsonRef.current();
+            const localParsed = importStateJson(latestLocalJson);
+            if (!localParsed.ok) {
+              setError({
+                kind: "provider",
+                message: `Failed to read local wardrobe for merge: ${localParsed.error}`,
+              });
+              return;
+            }
+            mergedState = mergeAppState(localParsed.state, remoteParsed.state);
+            mergedJson = exportStateJson(mergedState);
+
+            // Re-verify the remote revision after loadFile so a concurrent
+            // write during download/merge is merged rather than overwritten.
+            const recheckList = await provider.listFiles();
+            if (isResetStale()) {
+              snapshotPendingRef.current = false;
+              snapshotRef.current = null;
+              return;
+            }
+            if (!recheckList.ok) {
+              reportError(recheckList.error);
+              return;
+            }
+            setRemoteFiles(recheckList.value);
+            const recheckedEntry =
+              recheckList.value.find((file) => file.id === existingRef.id) ??
+              null;
+            if (recheckedEntry === null) {
+              mergeSaved = await provider.createFile(
+                DEFAULT_FILE_NAME,
+                mergedJson,
+              );
+              break;
+            }
+            if (recheckedEntry.modifiedTime !== targetEntry.modifiedTime) {
+              if (attempt < maxMergeAttempts - 1) {
+                targetEntry = recheckedEntry;
+                continue;
+              }
+              setError({
+                kind: "provider",
+                message:
+                  "The copy in Drive changed while merging. Save to Drive again to merge the latest changes.",
+              });
+              return;
+            }
+            mergeSaved = await provider.saveFile(targetEntry, mergedJson);
+            break;
+          }
+
+          if (mergeSaved === null || mergedState === null) {
             return;
+          }
+          saved = mergeSaved;
+          if (isResetStale()) {
+            snapshotPendingRef.current = false;
+            snapshotRef.current = null;
+            return;
+          }
+          if (!saved.ok) {
+            reportError(saved.error);
+            return;
+          }
+          nextSnapshotJson = mergedJson;
+          const currentLocalJson = exportJsonRef.current();
+          if (currentLocalJson === baselineLocalJson) {
+            const applied = importJsonRef.current(mergedJson, {
+              preservePersistenceBlock: true,
+            });
+            if (!applied.ok) {
+              localReconciled = false;
+              setError({
+                kind: "invalid-file",
+                message: `That file isn't a valid Lesswear wardrobe backup: ${applied.error}`,
+              });
+            } else if (applied.persisted === false) {
+              localReconciled = false;
+            } else {
+              snapshotPendingRef.current = true;
+            }
           } else {
-            saved = await provider.saveFile(existingRef, json);
+            const currentParsed = importStateJson(currentLocalJson);
+            if (!currentParsed.ok) {
+              localReconciled = false;
+              setError({
+                kind: "provider",
+                message: `Failed to read local wardrobe for merge: ${currentParsed.error}`,
+              });
+            } else {
+              const replayed = replayLocalChanges(
+                baselineLocalState,
+                currentParsed.state,
+                mergedState,
+              );
+              if (!replayed.ok) {
+                localReconciled = false;
+                setError({
+                  kind: "provider",
+                  message: replayed.error,
+                });
+              } else {
+                const replayedJson = exportStateJson(replayed.state);
+                const applied = importJsonRef.current(replayedJson, {
+                  preservePersistenceBlock: true,
+                });
+                if (!applied.ok) {
+                  localReconciled = false;
+                  setError({
+                    kind: "invalid-file",
+                    message: `That file isn't a valid Lesswear wardrobe backup: ${applied.error}`,
+                  });
+                } else if (applied.persisted === false) {
+                  localReconciled = false;
+                } else {
+                  snapshotPendingRef.current = replayedJson === mergedJson;
+                }
+              }
+            }
           }
         } else {
-          saved = await provider.createFile(DEFAULT_FILE_NAME, json);
+          saved = await provider.saveFile(existingRef, json);
         }
-        if (!saved.ok) {
-          reportError(saved.error);
-          return;
-        }
-        const savedRef: RemoteFileRef = saved.value;
-        const nextMetadata: SyncMetadata = {
-          syncSchemaVersion: SYNC_SCHEMA_VERSION,
-          providerId: provider.id,
-          fileRef: savedRef,
-        };
-        // Update the in-memory link and snapshot BEFORE persisting: the
-        // remote operation already succeeded, so the controller must track
-        // the new file identity even when the metadata write fails —
-        // otherwise a retry would create a second Drive file.
-        setMetadata(nextMetadata);
-        snapshotRef.current = json;
-        setConflict(null);
-        setRemoteFiles((previous) => {
-          if (previous === null) {
-            return [savedRef];
-          }
-          // Upsert: a freshly created file has a new id (or the list may be
-          // empty), so replace the matching entry when present, append when not.
-          return previous.some((file) => file.id === savedRef.id)
-            ? previous.map((file) =>
-                file.id === savedRef.id ? savedRef : file,
-              )
-            : [...previous, savedRef];
-        });
-        const persisted = saveSyncMetadata(nextMetadata);
-        if (!persisted.ok) {
-          setError({ kind: "provider", message: persisted.error });
-          return;
-        }
-      } finally {
-        setBusyAction("none");
+      } else {
+        saved = await provider.createFile(DEFAULT_FILE_NAME, json);
       }
-    },
-    [busyAction, online, provider, reportError],
-  );
+      if (isResetStale()) {
+        snapshotPendingRef.current = false;
+        snapshotRef.current = null;
+        return;
+      }
+      if (!saved.ok) {
+        reportError(saved.error);
+        return;
+      }
+      const savedRef: RemoteFileRef = saved.value;
+      // If local reconciliation failed after a successful remote save, retain
+      // the file identity without advancing modifiedTime so the next Save
+      // still detects remoteAhead and merges instead of overwriting.
+      const trackedRef: RemoteFileRef = localReconciled
+        ? savedRef
+        : {
+            id: savedRef.id,
+            name: savedRef.name,
+            modifiedTime:
+              existingRef !== null &&
+              existingRef.modifiedTime !== savedRef.modifiedTime
+                ? existingRef.modifiedTime
+                : "",
+          };
+      const nextMetadata: SyncMetadata = {
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: provider.id,
+        fileRef: trackedRef,
+      };
+      // Update the in-memory link and snapshot BEFORE persisting: the
+      // remote operation already succeeded, so the controller must track
+      // the new file identity even when the metadata write fails —
+      // otherwise a retry would create a second Drive file.
+      setMetadata(nextMetadata);
+      if (localReconciled) {
+        snapshotRef.current = nextSnapshotJson;
+      }
+      setRemoteFiles((previous) => {
+        if (previous === null) {
+          return [savedRef];
+        }
+        // Upsert: a freshly created file has a new id (or the list may be
+        // empty), so replace the matching entry when present, append when not.
+        return previous.some((file) => file.id === savedRef.id)
+          ? previous.map((file) => (file.id === savedRef.id ? savedRef : file))
+          : [...previous, savedRef];
+      });
+      const persisted = saveSyncMetadata(nextMetadata);
+      if (!persisted.ok) {
+        setError({ kind: "provider", message: persisted.error });
+        return;
+      }
+    } finally {
+      setBusyAction("none");
+    }
+  }, [busyAction, online, provider, reportError]);
 
   const openFromProvider = useCallback(
     async (ref: RemoteFileRef): Promise<void> => {
@@ -364,7 +539,6 @@ export function useStorageSync(
         // metadata write fails — otherwise the next save would overwrite the
         // previously linked file without a conflict check.
         setMetadata(nextMetadata);
-        setConflict(null);
         const persisted = saveSyncMetadata(nextMetadata);
         if (!persisted.ok) {
           setError({ kind: "provider", message: persisted.error });
@@ -389,7 +563,6 @@ export function useStorageSync(
     setConnection("idle");
     setMetadata(null);
     setRemoteFiles(null);
-    setConflict(null);
     snapshotRef.current = null;
     snapshotPendingRef.current = false;
     return cleared;
@@ -415,10 +588,6 @@ export function useStorageSync(
 
   const clearError = useCallback((): void => {
     setError(null);
-  }, []);
-
-  const dismissConflict = useCallback((): void => {
-    setConflict(null);
   }, []);
 
   const configured = provider?.isConfigured ?? false;
@@ -453,13 +622,11 @@ export function useStorageSync(
     localDirty,
     metadata,
     remoteFiles,
-    conflict,
     connect,
     disconnect,
     saveToProvider,
     openFromProvider,
     refreshStatus,
     clearError,
-    dismissConflict,
   };
 }

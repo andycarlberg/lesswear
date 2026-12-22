@@ -201,7 +201,9 @@ describe("color provenance (Option C tri-state)", () => {
     });
     expect(result.current.state.items).toEqual(
       before.map((item) =>
-        item.id === "a" ? { ...item, colorEdited: true } : item,
+        item.id === "a"
+          ? { ...item, colorEdited: true, updatedAt: expect.any(Number) }
+          : item,
       ),
     );
   });
