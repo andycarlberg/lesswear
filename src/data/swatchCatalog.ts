@@ -4,12 +4,34 @@ import type {
   SwatchChroma,
 } from "../types/wardrobe";
 
+export const RETAIL_COLOR_FAMILIES = [
+  "whites",
+  "knit-light-grays",
+  "woven-light-neutrals",
+  "dark-neutrals",
+  "leather-browns",
+  "dark-blues",
+  "shirting-blues",
+  "earth-greens",
+  "wine",
+  "purple",
+  "pink-rose",
+  "teal",
+  "accent-greens",
+  "bright-blues",
+  "earth-accents",
+  "citrus",
+] as const;
+
+export type RetailColorFamily = (typeof RETAIL_COLOR_FAMILIES)[number];
+
 export interface CatalogSwatch {
   readonly name: string;
   readonly hex: string;
   readonly temperature: ColorTemperature;
   readonly value: ColorValue;
   readonly chroma: SwatchChroma;
+  readonly retailFamily: RetailColorFamily;
 }
 
 /**
@@ -23,6 +45,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "dark-blues",
   },
   charcoal: {
     name: "Charcoal",
@@ -30,6 +53,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "dark",
     chroma: "muted",
+    retailFamily: "dark-neutrals",
   },
   black: {
     name: "Black",
@@ -37,6 +61,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "dark",
     chroma: "clear",
+    retailFamily: "dark-neutrals",
   },
   "cool-olive": {
     name: "Olive",
@@ -44,6 +69,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "muted",
+    retailFamily: "earth-greens",
   },
   "warm-olive": {
     name: "Olive",
@@ -51,6 +77,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "muted",
+    retailFamily: "earth-greens",
   },
   "dark-brown": {
     name: "Dark Brown",
@@ -58,6 +85,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "dark",
     chroma: "muted",
+    retailFamily: "leather-browns",
   },
   "chocolate-brown": {
     name: "Chocolate Brown",
@@ -65,6 +93,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "dark-neutrals",
   },
   espresso: {
     name: "Espresso",
@@ -72,6 +101,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "dark-neutrals",
   },
   "dark-indigo": {
     name: "Dark Indigo",
@@ -79,6 +109,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "muted",
+    retailFamily: "dark-blues",
   },
   "slate-blue": {
     name: "Slate Blue",
@@ -86,6 +117,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "muted",
+    retailFamily: "dark-blues",
   },
   khaki: {
     name: "Khaki",
@@ -93,6 +125,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "muted",
+    retailFamily: "woven-light-neutrals",
   },
   camel: {
     name: "Camel",
@@ -100,6 +133,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "woven-light-neutrals",
   },
   tan: {
     name: "Tan",
@@ -107,6 +141,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "leather-browns",
   },
   sand: {
     name: "Sand",
@@ -114,6 +149,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "woven-light-neutrals",
   },
   taupe: {
     name: "Taupe",
@@ -121,6 +157,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "mid",
     chroma: "muted",
+    retailFamily: "woven-light-neutrals",
   },
   "soft-white": {
     name: "Soft White",
@@ -128,6 +165,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "light",
     chroma: "muted",
+    retailFamily: "whites",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -135,6 +173,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "clear",
+    retailFamily: "whites",
   },
   white: {
     name: "White",
@@ -142,6 +181,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "light",
     chroma: "balanced",
+    retailFamily: "whites",
   },
   cream: {
     name: "Cream",
@@ -149,6 +189,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "whites",
   },
   ivory: {
     name: "Ivory",
@@ -156,6 +197,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "balanced",
+    retailFamily: "whites",
   },
   "off-white": {
     name: "Off-White",
@@ -163,6 +205,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "whites",
   },
   stone: {
     name: "Stone",
@@ -170,6 +213,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "light",
     chroma: "muted",
+    retailFamily: "woven-light-neutrals",
   },
   "light-gray": {
     name: "Light Gray",
@@ -177,6 +221,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "muted",
+    retailFamily: "knit-light-grays",
   },
   "warm-gray": {
     name: "Warm Gray",
@@ -184,6 +229,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "knit-light-grays",
   },
   "light-blue": {
     name: "Light Blue",
@@ -191,6 +237,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "balanced",
+    retailFamily: "shirting-blues",
   },
   "sky-blue": {
     name: "Sky Blue",
@@ -198,6 +245,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "balanced",
+    retailFamily: "shirting-blues",
   },
   "dusty-blue": {
     name: "Dusty Blue",
@@ -205,6 +253,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "muted",
+    retailFamily: "shirting-blues",
   },
   "chambray-blue": {
     name: "Chambray Blue",
@@ -212,6 +261,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "muted",
+    retailFamily: "shirting-blues",
   },
   "pine-green": {
     name: "Pine Green",
@@ -219,6 +269,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "muted",
+    retailFamily: "earth-greens",
   },
   "forest-green": {
     name: "Forest Green",
@@ -226,6 +277,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "earth-greens",
   },
   sage: {
     name: "Sage",
@@ -233,6 +285,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "mid",
     chroma: "muted",
+    retailFamily: "earth-greens",
   },
   burgundy: {
     name: "Burgundy",
@@ -240,6 +293,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "wine",
   },
   emerald: {
     name: "Emerald",
@@ -247,6 +301,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "clear",
+    retailFamily: "accent-greens",
   },
   "royal-blue": {
     name: "Royal Blue",
@@ -254,6 +309,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "clear",
+    retailFamily: "bright-blues",
   },
   terracotta: {
     name: "Terracotta",
@@ -261,6 +317,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "earth-accents",
   },
   rust: {
     name: "Rust",
@@ -268,6 +325,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "earth-accents",
   },
   mustard: {
     name: "Mustard",
@@ -275,6 +333,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "earth-accents",
   },
   amber: {
     name: "Amber",
@@ -282,6 +341,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "clear",
+    retailFamily: "earth-accents",
   },
   "dusty-teal": {
     name: "Dusty Teal",
@@ -289,6 +349,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "muted",
+    retailFamily: "teal",
   },
   "deep-teal": {
     name: "Deep Teal",
@@ -296,6 +357,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "balanced",
+    retailFamily: "teal",
   },
   teal: {
     name: "Teal",
@@ -303,6 +365,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "balanced",
+    retailFamily: "teal",
   },
   plum: {
     name: "Plum",
@@ -310,6 +373,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "muted",
+    retailFamily: "purple",
   },
   "electric-blue": {
     name: "Electric Blue",
@@ -317,6 +381,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "bright-blues",
   },
   "hyper-magenta": {
     name: "Hyper Magenta",
@@ -324,6 +389,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "pink-rose",
   },
   "bright-cyan": {
     name: "Bright Cyan",
@@ -331,6 +397,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "bright-blues",
   },
   "vivid-cobalt": {
     name: "Vivid Cobalt",
@@ -338,6 +405,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "bright-blues",
   },
   "acid-lime": {
     name: "Acid Lime",
@@ -345,6 +413,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "vivid",
+    retailFamily: "citrus",
   },
   "bright-tangerine": {
     name: "Bright Tangerine",
@@ -352,6 +421,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "citrus",
   },
   "kelly-green": {
     name: "Kelly Green",
@@ -359,6 +429,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "vivid",
+    retailFamily: "accent-greens",
   },
   "sun-yellow": {
     name: "Sun Yellow",
@@ -366,6 +437,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "vivid",
+    retailFamily: "citrus",
   },
   crimson: {
     name: "Crimson",
@@ -373,6 +445,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "clear",
+    retailFamily: "wine",
   },
   ochre: {
     name: "Ochre",
@@ -380,6 +453,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "clear",
+    retailFamily: "earth-accents",
   },
   cobalt: {
     name: "Cobalt",
@@ -387,6 +461,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "mid",
     chroma: "clear",
+    retailFamily: "bright-blues",
   },
   coral: {
     name: "Coral",
@@ -394,6 +469,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "mid",
     chroma: "clear",
+    retailFamily: "pink-rose",
   },
   violet: {
     name: "Violet",
@@ -401,6 +477,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "dark",
     chroma: "clear",
+    retailFamily: "purple",
   },
   pewter: {
     name: "Pewter",
@@ -408,6 +485,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "mid",
     chroma: "muted",
+    retailFamily: "knit-light-grays",
   },
   oatmeal: {
     name: "Oatmeal",
@@ -415,6 +493,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "knit-light-grays",
   },
   "ice-blue": {
     name: "Ice Blue",
@@ -422,6 +501,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "balanced",
+    retailFamily: "shirting-blues",
   },
   "soft-lavender": {
     name: "Soft Lavender",
@@ -429,6 +509,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "muted",
+    retailFamily: "purple",
   },
   "cool-mint": {
     name: "Cool Mint",
@@ -436,6 +517,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "muted",
+    retailFamily: "teal",
   },
   "powder-pink": {
     name: "Powder Pink",
@@ -443,6 +525,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "muted",
+    retailFamily: "pink-rose",
   },
   "butter-yellow": {
     name: "Butter Yellow",
@@ -450,6 +533,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "balanced",
+    retailFamily: "citrus",
   },
   "soft-peach": {
     name: "Soft Peach",
@@ -457,6 +541,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "balanced",
+    retailFamily: "citrus",
   },
   pistachio: {
     name: "Pistachio",
@@ -464,6 +549,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
+    retailFamily: "accent-greens",
   },
   "warm-aqua": {
     name: "Warm Aqua",
@@ -471,6 +557,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "balanced",
+    retailFamily: "teal",
   },
 } as const satisfies Record<string, CatalogSwatch>;
 

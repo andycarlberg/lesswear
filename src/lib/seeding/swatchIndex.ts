@@ -1,5 +1,17 @@
-import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
+import {
+  type RetailColorFamily,
+  SWATCH_CATALOG_LIST,
+} from "@/data/swatchCatalog";
 import type { ColorValue } from "@/types/wardrobe";
+
+export type { RetailColorFamily };
+
+export const RETAIL_FAMILY_BY_SWATCH_NAME: ReadonlyMap<
+  string,
+  RetailColorFamily
+> = new Map(
+  SWATCH_CATALOG_LIST.map((entry) => [entry.name, entry.retailFamily]),
+);
 
 export const CATALOG_VALUE_BY_HEX: ReadonlyMap<string, ColorValue> = new Map(
   SWATCH_CATALOG_LIST.map((entry) => [entry.hex.toUpperCase(), entry.value]),

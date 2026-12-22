@@ -2605,6 +2605,7 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
 
     const swatchIndexSource = readFileSync(SWATCH_INDEX_PATH, "utf8");
     for (const symbol of [
+      "RETAIL_FAMILY_BY_SWATCH_NAME",
       "CATALOG_VALUE_BY_HEX",
       "CATALOG_VALUE_BY_LOWER_NAME",
       "VIVID_CATALOG_NAMES",
@@ -2663,9 +2664,14 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
     const SWATCH_CATALOG_PATH = join(SRC_DIR, "data", "swatchCatalog.ts");
     const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
     const DERIVED_LOOKUP_DECL =
-      /\b(?:const|let|var)\s+(?:VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_HEX|CATALOG_VALUE_BY_LOWER_NAME|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/;
+      /\b(?:const|let|var)\s+(?:RETAIL_FAMILY_BY_SWATCH_NAME|VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_HEX|CATALOG_VALUE_BY_LOWER_NAME|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/;
 
     // Positive/negative controls (#134/#140 mold): keep the detector non-vacuous.
+    expect(
+      DERIVED_LOOKUP_DECL.test(
+        "const RETAIL_FAMILY_BY_SWATCH_NAME = new Map()",
+      ),
+    ).toBe(true);
     expect(
       DERIVED_LOOKUP_DECL.test("const CATALOG_VALUE_BY_HEX = new Map()"),
     ).toBe(true);

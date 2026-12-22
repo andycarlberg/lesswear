@@ -68,7 +68,7 @@ export const CASUAL_EARTH_NAMES: ReadonlySet<string> = new Set([
   ...CASUAL_EARTH_SUEDE_NAMES,
 ]);
 
-export const LIGHT_BASE_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
+export const LIGHT_MID_TWILL_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
   "Taupe",
   "Stone",
   "Sand",
@@ -77,43 +77,7 @@ export const LIGHT_BASE_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
   "Oatmeal",
   "Light Gray",
   "Warm Gray",
-]);
-
-export const LIGHT_MID_TWILL_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
-  ...LIGHT_BASE_NEUTRAL_NAMES,
   "Pewter",
-]);
-
-/**
- * Year-round heathered French-terry / fleece knit staples that read as
- * lounge-bottom fabric on BOTH `joggers` and `lounge-shorts`. Deliberately a
- * subset of `LIGHT_MID_TWILL_NEUTRAL_NAMES`, so every consumer must check
- * this knit set BEFORE the woven twill set; woven chino tones (Taupe, Khaki,
- * Sand, Tan, Camel) stay twill-only. Curated-set triage in the Issue #59
- * mold: which names read as knit vs woven is human judgment.
- */
-export const LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
-  "Light Gray",
-  "Warm Gray",
-  "Pewter",
-  "Oatmeal",
-]);
-
-/**
- * Warm-weather lounge-shorts-only light neutral (#116): `Stone` is a flat
- * light greige that reads as heathered French terry on short summer shorts
- * (preserving the frozen mid-cool Warm lounge-shorts contract in
- * tests/itemDefaults.test.ts, which pins that lead on Stone) while
- * full-length cold-weather `joggers` defer it to the woven `common` tier
- * behind the dark-blue and earth-green canon (preserving the frozen mid-cool
- * Warm joggers contract on Olive). Disjoint from
- * `LOUNGE_KNIT_LIGHT_NEUTRAL_NAMES`; both are subsets of
- * `LIGHT_MID_TWILL_NEUTRAL_NAMES`. Per-type curated triage in the Issue #59 /
- * Issue #66 asymmetry mold: the two lounge silhouettes deliberately disagree
- * on one swatch name.
- */
-export const WARM_LOUNGE_LIGHT_NEUTRAL_NAMES: ReadonlySet<string> = new Set([
-  "Stone",
 ]);
 
 export const SUEDE_NEUTRAL_NAMES: ReadonlySet<string> =
@@ -126,14 +90,6 @@ export const WHITE_SWATCH_NAMES: ReadonlySet<string> = new Set([
   "Cream",
   "Ivory",
   "Off-White",
-]);
-
-export const SHIRTING_BLUE_NAMES: ReadonlySet<string> = new Set([
-  "Light Blue",
-  "Sky Blue",
-  "Dusty Blue",
-  "Chambray Blue",
-  "Ice Blue",
 ]);
 
 export const DARK_BLUE_ANCHOR_NAMES: ReadonlySet<string> = new Set([
@@ -248,66 +204,6 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
   "Sun Yellow": "citrus",
   "Butter Yellow": "citrus",
   "Soft Peach": "citrus",
-};
-
-/**
- * Accent hue-family retail fit tiers per garment type. Flannels are almost
- * always plaids stocked in wine/red, green, teal, and blue families — a solid
- * plum flannel is a rare retail find. Green shirting (sage/olive/forest
- * greens) is mainstream flannel retail, while solid teal flannels are rare,
- * so the green/teal family splits: teal flannel demotes to niche and teal
- * henley drops to common. Linen camp / short-sleeve shirts skew blue, teal,
- * sage, and earth. Pink pastels and corals are standard warm-weather retail
- * on camp/linen shirts and polos but rare as pink/coral henleys and solid
- * pink/coral flannels, which is why `pink-rose` splits from purple. Plum (and
- * purple generally) stays canonical retail stock on knitwear, tees, and
- * dresses, which is exactly why those types sit outside this table.
- */
-export const ACCENT_HUE_FIT_TIER_BY_TYPE: Readonly<
-  Partial<
-    Record<GarmentType, Readonly<Record<AccentHueFamily, ShoppabilityTier>>>
-  >
-> = {
-  flannel: {
-    wine: "canonical",
-    "pink-rose": "niche",
-    purple: "niche",
-    green: "common",
-    teal: "niche",
-    blue: "common",
-    earth: "common",
-    citrus: "niche",
-  },
-  "short-sleeve-shirt": {
-    blue: "canonical",
-    green: "canonical",
-    teal: "canonical",
-    wine: "common",
-    "pink-rose": "common",
-    purple: "niche",
-    earth: "common",
-    citrus: "common",
-  },
-  polo: {
-    green: "canonical",
-    teal: "canonical",
-    blue: "canonical",
-    earth: "common",
-    citrus: "common",
-    wine: "common",
-    "pink-rose": "common",
-    purple: "common",
-  },
-  henley: {
-    green: "canonical",
-    teal: "common",
-    blue: "canonical",
-    earth: "common",
-    citrus: "common",
-    wine: "common",
-    "pink-rose": "niche",
-    purple: "common",
-  },
 };
 
 /** Signed weight a niche-family accent fit demotes to in `evaluateShoppability`. */
