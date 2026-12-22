@@ -1,6 +1,10 @@
 import {
   BRIGHT_POP_CATEGORY_ORDER,
+  CARRY_AND_EVENING_ACCESSORY_TYPES,
   EARTH_GREEN_TWILL_NAMES,
+  FLAGSHIP_OVERCOAT_LEAD_TYPES,
+  FORMAL_ACCESSORY_TYPES,
+  LOUNGE_BOTTOM_TYPES,
   MAX_VIVID_ITEMS,
   NAVY_TRIAD_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
@@ -18,6 +22,7 @@ import {
   type ShoppabilityTier,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
+  SOFT_SHOE_TYPES,
   VIVID_ELIGIBLE_GARMENT_TYPES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
@@ -89,38 +94,6 @@ const VIVID_CATALOG_HEX_TO_NAME: ReadonlyMap<string, string> = new Map(
     (entry) => [entry.hex.toUpperCase(), entry.name],
   ),
 );
-
-const FLAGSHIP_OVERCOAT_LEAD_TYPES: ReadonlySet<GarmentType> = new Set([
-  "coat",
-  "trench-coat",
-  "suit",
-]);
-
-const LOUNGE_BOTTOM_TYPES: ReadonlySet<GarmentType> = new Set([
-  "joggers",
-  "lounge-shorts",
-  "leggings",
-]);
-
-const SOFT_SHOE_TYPES: ReadonlySet<GarmentType> = new Set([
-  "loafers",
-  "flats",
-  "sandals",
-]);
-
-const FORMAL_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
-  "tie",
-  "pocket-square",
-  "scarf",
-]);
-
-const CARRY_AND_EVENING_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
-  "clutch",
-  "crossbody",
-  "tote",
-  "bag",
-  "sling",
-]);
 
 function isClothingCategory(category: Category): boolean {
   return category !== "Shoes" && category !== "Accessories";

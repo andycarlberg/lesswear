@@ -1057,6 +1057,34 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     expect(existsSync(join(SRC_DIR, "lib", "styleCoach.ts"))).toBe(false);
   });
 
+  // #141 reflect: the coach type sets relocated out of styleCoach.ts have a
+  // single home in the purified data table — a bad merge that restores a
+  // module-private copy compiles fine (different modules may share a name),
+  // so only this source scan catches the duplicate before the copies drift.
+  it("keeps the #141 coach type sets single-homed in src/data/garmentCoaching.ts", () => {
+    const COACH_TYPE_SET_HOME = join(DATA_DIR, "garmentCoaching.ts");
+    const COACH_TYPE_SET_NAMES = [
+      "CARRY_AND_EVENING_ACCESSORY_TYPES",
+      "FLAGSHIP_OVERCOAT_LEAD_TYPES",
+      "FORMAL_ACCESSORY_TYPES",
+      "LOUNGE_BOTTOM_TYPES",
+      "SOFT_SHOE_TYPES",
+    ];
+    const declarationPattern = new RegExp(
+      `\\bconst (?:${COACH_TYPE_SET_NAMES.join("|")})\\b`,
+    );
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === COACH_TYPE_SET_HOME) {
+        continue;
+      }
+      const content = readFileSync(file, "utf8");
+      expect(
+        content,
+        `${file}: re-declares a #141 coach type set — consume the single home in src/data/garmentCoaching.ts instead`,
+      ).not.toMatch(declarationPattern);
+    }
+  });
+
   it("restricts src/lib/seeding internal imports to the seeding façade and keeps seeding dependencies downward-only", () => {
     expect(
       collectSeedingBoundaryViolations(

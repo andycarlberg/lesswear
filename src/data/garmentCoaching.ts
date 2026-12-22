@@ -456,3 +456,30 @@ export const BRIGHT_POP_CATEGORY_ORDER: readonly Category[] = [
   "Shoes",
   "Accessories",
 ];
+
+export const FLAGSHIP_OVERCOAT_LEAD_TYPES: ReadonlySet<GarmentType> = new Set([
+  "coat",
+  "trench-coat",
+  "suit",
+]);
+
+export const LOUNGE_BOTTOM_TYPES: ReadonlySet<GarmentType> = new Set([
+  "joggers",
+  "lounge-shorts",
+  "leggings",
+]);
+
+export const SOFT_SHOE_TYPES: ReadonlySet<GarmentType> = new Set([
+  "loafers",
+  "flats",
+  "sandals",
+]);
+
+export const FORMAL_ACCESSORY_TYPES: ReadonlySet<GarmentType> = new Set([
+  "tie",
+  "pocket-square",
+  "scarf",
+]);
+
+export const CARRY_AND_EVENING_ACCESSORY_TYPES: ReadonlySet<GarmentType> =
+  new Set(["clutch", "crossbody", "tote", "bag", "sling"]);
