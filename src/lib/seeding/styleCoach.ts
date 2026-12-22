@@ -62,12 +62,20 @@ import {
 import { getFocalMultiplier, getGarmentPoolId } from "./silhouetteCoaching";
 import {
   countSameFocalPoolColor,
+  getRepeatableCanonicalState,
   hasNearDuplicateFocalSibling,
   isFocalSiblingType,
   isSwatchFeasibleForSlot,
   type ScoreSlotOptions,
   scoreSwatchForSlot,
 } from "./slotScoring";
+
+const COLD_FOCAL_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
+  "sweater",
+  "flannel",
+  "quarter-zip",
+  "overshirt",
+]);
 
 function narrowCandidates<T>(
   pool: readonly T[],
@@ -113,7 +121,26 @@ function pickBestSwatchForSlot(
         countSameFocalPoolColor(ledger, slot, swatchName),
       );
 
-    if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.has(slot.garmentType)) {
+    const repeatState = getRepeatableCanonicalState(ledger, slot, options);
+    if (repeatState !== null) {
+      const canonicalWithCapacity = pool.filter(
+        (c) =>
+          c.tier === "canonical" &&
+          effectiveSameCount(c.swatch.name) < repeatState.maxCopies,
+      );
+      if (canonicalWithCapacity.length > 0) {
+        pool = narrowCandidates(
+          canonicalWithCapacity,
+          (c) => effectiveSameCount(c.swatch.name) === 0,
+        );
+      } else {
+        pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+        pool = narrowCandidates(
+          pool,
+          (c) => effectiveSameCount(c.swatch.name) === 0,
+        );
+      }
+    } else if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.has(slot.garmentType)) {
       pool = narrowCandidates(pool, (c) => c.tier !== "niche");
       pool = narrowCandidates(
         pool,
@@ -345,6 +372,8 @@ function allocateSlotIndices(
   allowAccents: boolean,
   allowAccentFallback: boolean,
   results: (ColorSwatch | undefined)[],
+  totalSlotsByType: ReadonlyMap<GarmentType, number>,
+  hasColdFocalLayers: boolean,
   usePass4BTiers = false,
 ): void {
   for (const slotIndex of indices) {
@@ -355,10 +384,15 @@ function allocateSlotIndices(
     if (slot === undefined) {
       continue;
     }
+    const totalSlotsForType = totalSlotsByType.get(slot.garmentType);
     if (LOUNGE_BOTTOM_TYPES.has(slot.garmentType)) {
       const loungeChoice =
         pickLoungeAnchorSwatch(ledger, slot) ??
-        pickBestSwatchForSlot(ledger, slot, { allowAccents: false }) ??
+        pickBestSwatchForSlot(ledger, slot, {
+          allowAccents: false,
+          totalSlotsForType,
+          hasColdFocalLayers,
+        }) ??
         pickFallbackSwatch(ledger, slot);
       commitSlotAllocation(ledger, slotIndex, slot, loungeChoice, results);
       continue;
@@ -366,11 +400,15 @@ function allocateSlotIndices(
     let chosen = pickBestSwatchForSlot(ledger, slot, {
       allowAccents,
       usePass4BTiers,
+      totalSlotsForType,
+      hasColdFocalLayers,
     });
     if (chosen === null && !allowAccents && allowAccentFallback) {
       chosen = pickBestSwatchForSlot(ledger, slot, {
         allowAccents: true,
         usePass4BTiers,
+        totalSlotsForType,
+        hasColdFocalLayers,
       });
     }
     if (chosen === null) {
@@ -461,6 +499,24 @@ export function allocateWardrobeColors(
     length: slotsToFill.length,
   });
 
+  const hasColdFocalLayers =
+    slotsToFill.some((slot) => COLD_FOCAL_LAYER_TYPES.has(slot.garmentType)) ||
+    lockedItems.some((item) => COLD_FOCAL_LAYER_TYPES.has(item.garmentType));
+
+  const totalSlotsByType = new Map<GarmentType, number>();
+  for (const slot of slotsToFill) {
+    totalSlotsByType.set(
+      slot.garmentType,
+      (totalSlotsByType.get(slot.garmentType) ?? 0) + 1,
+    );
+  }
+  for (const item of lockedItems) {
+    totalSlotsByType.set(
+      item.garmentType,
+      (totalSlotsByType.get(item.garmentType) ?? 0) + 1,
+    );
+  }
+
   const indicesByType = new Map<GarmentType, number[]>();
   for (let index = 0; index < slotsToFill.length; index += 1) {
     const slot = slotsToFill[index];
@@ -490,7 +546,16 @@ export function allocateWardrobeColors(
     const indices = (indicesByType.get(garmentType) ?? []).filter(
       (idx) => slotsToFill[idx]?.ordinal === 0,
     );
-    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
+    allocateSlotIndices(
+      ledger,
+      slotsToFill,
+      indices,
+      false,
+      true,
+      results,
+      totalSlotsByType,
+      hasColdFocalLayers,
+    );
   }
 
   // Pass 1B: remaining bottoms, shoes, belt, watch. Secondary work-dress
@@ -500,13 +565,31 @@ export function allocateWardrobeColors(
     const indices = (indicesByType.get(garmentType) ?? []).filter(
       (idx) => results[idx] === undefined,
     );
-    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
+    allocateSlotIndices(
+      ledger,
+      slotsToFill,
+      indices,
+      false,
+      true,
+      results,
+      totalSlotsByType,
+      hasColdFocalLayers,
+    );
   }
 
   // Pass 2: Outer shells & tailoring
   for (const garmentType of PASS_2_ORDERED_TYPES) {
     const indices = indicesByType.get(garmentType) ?? [];
-    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
+    allocateSlotIndices(
+      ledger,
+      slotsToFill,
+      indices,
+      false,
+      true,
+      results,
+      totalSlotsByType,
+      hasColdFocalLayers,
+    );
   }
 
   // Pass 3: Utility Base Top Canvas
@@ -519,7 +602,16 @@ export function allocateWardrobeColors(
         isPass3UtilitySlot(slot, colorAppetite)
       );
     });
-    allocateSlotIndices(ledger, slotsToFill, indices, false, true, results);
+    allocateSlotIndices(
+      ledger,
+      slotsToFill,
+      indices,
+      false,
+      true,
+      results,
+      totalSlotsByType,
+      hasColdFocalLayers,
+    );
   }
 
   // Pass 4A: Authoritative ROI-Ranked Accent Budget
@@ -594,6 +686,8 @@ export function allocateWardrobeColors(
         forceAccentOnly: true,
         unusedAccentsOnly,
         accentUsagePenalty: 5.0,
+        totalSlotsForType: totalSlotsByType.get(slot.garmentType),
+        hasColdFocalLayers,
       });
       if (chosen !== null) {
         commitSlotAllocation(ledger, candidate.index, slot, chosen, results);
@@ -614,6 +708,8 @@ export function allocateWardrobeColors(
       false,
       true,
       results,
+      totalSlotsByType,
+      hasColdFocalLayers,
       true,
     );
   }
@@ -644,6 +740,8 @@ export function allocateWardrobeColors(
         allowAccents,
         true,
         results,
+        totalSlotsByType,
+        hasColdFocalLayers,
       );
     }
   }
@@ -651,7 +749,16 @@ export function allocateWardrobeColors(
   // Safety sweep for any unplaced slots
   for (let index = 0; index < slotsToFill.length; index += 1) {
     if (results[index] === undefined) {
-      allocateSlotIndices(ledger, slotsToFill, [index], false, true, results);
+      allocateSlotIndices(
+        ledger,
+        slotsToFill,
+        [index],
+        false,
+        true,
+        results,
+        totalSlotsByType,
+        hasColdFocalLayers,
+      );
     }
   }
 

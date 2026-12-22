@@ -151,7 +151,7 @@ const DRIFT_ROWS: readonly {
     id: "starter-light-cool-base-tops-crewneck-tee-4",
     title: "Dusty Teal Crewneck Tee",
     from: "Dusty Teal",
-    to: "Plum",
+    to: "Burgundy",
   },
   {
     id: "starter-light-cool-base-tops-flannel",
@@ -416,7 +416,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     // Five unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     unmount();
   });
 
@@ -512,7 +512,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     ).toBeNull();
     expect(
       within(singlePanel).getByRole("button", {
-        name: "Update color: Dusty Teal Crewneck Tee to Plum",
+        name: "Update color: Dusty Teal Crewneck Tee to Burgundy",
       }),
     ).toBeTruthy();
     expect(within(singlePanel).queryByText(/not your wardrobe/i)).toBeNull();
@@ -531,7 +531,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     const { panel } = expandSeedDriftDisclosure();
     const row = getSeedDriftRow(panel, "Dusty Teal Crewneck Tee");
     const updateButton = within(row).getByRole("button", {
-      name: "Update color: Dusty Teal Crewneck Tee to Plum",
+      name: "Update color: Dusty Teal Crewneck Tee to Burgundy",
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
 
@@ -541,9 +541,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Plum",
-        colorHex: hexFor("Plum"),
-        title: "Plum Crewneck Tee",
+        colorName: "Burgundy",
+        colorHex: hexFor("Burgundy"),
+        title: "Burgundy Crewneck Tee",
       },
     ]);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
@@ -645,7 +645,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     // matches neither "Update ..." nor "Keep ... as-is".
     expect(
       within(row).getByRole("button", {
-        name: "Update color: Dusty Teal Crewneck Tee to Plum",
+        name: "Update color: Dusty Teal Crewneck Tee to Burgundy",
       }),
     ).toBeTruthy();
     expect(
@@ -711,7 +711,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect((toggle.textContent ?? "").includes("1 Owned · 6 Need")).toBe(true);
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(6);
+    ).toHaveLength(5);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
     expect(within(panel).queryByText("Dusty Teal Crewneck Tee")).toBeNull();
 
@@ -924,7 +924,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Plum"],
+      ["Dusty Teal Crewneck Tee", "Dusty Teal", "Burgundy"],
       ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
       ["Dusty Blue Short-Sleeve Shirt", "Dusty Blue", "Dusty Teal"],
       ["Plum Sweater", "Plum", "Burgundy"],
@@ -970,8 +970,8 @@ describe("ReferenceView seed-drift disclosure", () => {
     ][] = [
       [
         "starter-light-cool-base-tops-crewneck-tee-4",
-        "Plum",
-        "Plum Crewneck Tee",
+        "Burgundy",
+        "Burgundy Crewneck Tee",
       ],
       [
         "starter-light-cool-base-tops-flannel",
@@ -1143,18 +1143,18 @@ describe("ReferenceView seed-drift disclosure", () => {
       // carries the current-capsule suggestion.
       expect(within(dialog).getByText(/Current capsule suggests/)).toBeTruthy();
       const useButton = within(dialog).getByRole("button", {
-        name: "Use Plum",
+        name: "Use Burgundy",
       });
       expect(useButton.classList.contains("min-h-11")).toBe(true);
 
       fireEvent.click(useButton);
 
-      // The suggestion applies to the draft: the color label reads Plum.
+      // The suggestion applies to the draft: the color label reads Burgundy.
       // (Save is intentionally not asserted here.)
       expect(
         within(dialog).getByText(
           (_content, element) =>
-            element?.tagName === "P" && element.textContent === "Plum",
+            element?.tagName === "P" && element.textContent === "Burgundy",
         ),
       ).toBeTruthy();
     } finally {
@@ -1310,7 +1310,9 @@ describe("ReferenceView seed-drift disclosure", () => {
       ) as HTMLInputElement;
       fireEvent.change(titleInput, { target: { value: "Weekend tee" } });
 
-      fireEvent.click(within(dialog).getByRole("button", { name: "Use Plum" }));
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Use Burgundy" }),
+      );
 
       // Custom titles are never overwritten by the suggestion's default
       // title conversion; the color still applies.
@@ -1318,7 +1320,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       expect(
         within(dialog).getByText(
           (_content, element) =>
-            element?.tagName === "P" && element.textContent === "Plum",
+            element?.tagName === "P" && element.textContent === "Burgundy",
         ),
       ).toBeTruthy();
     } finally {

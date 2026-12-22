@@ -45,7 +45,7 @@ import {
   resolveStatementCanonicalName,
   seasonsOverlap,
 } from "./rackLedger";
-import { evaluateShoppability } from "./shoppability";
+import { evaluateShoppability, getGarmentRepeatConfig } from "./shoppability";
 import { getGarmentPoolId } from "./silhouetteCoaching";
 
 export interface ScoreSlotOptions {
@@ -54,6 +54,8 @@ export interface ScoreSlotOptions {
   readonly unusedAccentsOnly?: boolean | undefined;
   readonly accentUsagePenalty?: number | undefined;
   readonly usePass4BTiers?: boolean | undefined;
+  readonly totalSlotsForType?: number | undefined;
+  readonly hasColdFocalLayers?: boolean | undefined;
   readonly swatchIndex: number;
 }
 
@@ -152,9 +154,21 @@ export function isSwatchFeasibleForSlot(
     // budget (a solid plum flannel is a rare retail find). This is a filter,
     // not a penalty — the slot is skipped without consuming budget, and the
     // swatch stays reachable on keeper silhouettes in later passes.
+    const shopTier = evaluateShoppability(
+      slot.garmentType,
+      swatch,
+      slot.ordinal,
+    ).tier;
+    if (shopTier === "niche") {
+      return false;
+    }
+    // Issue #173: when cold focal layers are in scope, keep common accents
+    // (Plum, Dusty Teal) off repeatable base tops in Pass 4A; warm/layerless
+    // routines stay open so rich users still receive accents on tees.
     if (
-      evaluateShoppability(slot.garmentType, swatch, slot.ordinal).tier ===
-      "niche"
+      options.hasColdFocalLayers === true &&
+      getGarmentRepeatConfig(slot.garmentType) !== undefined &&
+      shopTier !== "canonical"
     ) {
       return false;
     }
@@ -230,17 +244,82 @@ export interface SwatchScoreContribution {
   readonly delta: number;
 }
 
+/**
+ * Computes repeat capacity and canonical saturation for repeatable base tops
+ * (#173), shared by `scoreShoppabilityAndRepeat` and Pass 4B candidate narrowing.
+ */
+export function getRepeatableCanonicalState(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  options: Omit<ScoreSlotOptions, "swatchIndex">,
+): { readonly maxCopies: number; readonly allCanonicalPlaced: boolean } | null {
+  const repeatConfig = getGarmentRepeatConfig(slot.garmentType);
+  if (repeatConfig === undefined) {
+    return null;
+  }
+  const counts = ledger.typeColorCounts.get(slot.garmentType);
+  let canonicalPoolSize = 0;
+  let allCanonicalPlaced = true;
+  for (let idx = 0; idx < ledger.palette.swatches.length; idx += 1) {
+    const candidate = ledger.palette.swatches[idx];
+    if (candidate === undefined) {
+      continue;
+    }
+    if (
+      evaluateShoppability(slot.garmentType, candidate, slot.ordinal).tier !==
+      "canonical"
+    ) {
+      continue;
+    }
+    if (
+      !isSwatchFeasibleForSlot(ledger, slot, candidate, {
+        ...options,
+        swatchIndex: idx,
+      })
+    ) {
+      continue;
+    }
+    canonicalPoolSize += 1;
+    if ((counts?.get(candidate.name) ?? 0) < 1) {
+      allCanonicalPlaced = false;
+    }
+  }
+  const maxCopies = Math.max(
+    repeatConfig.maxCopiesPerSwatch,
+    Math.ceil(
+      (options.totalSlotsForType ?? 0) / Math.max(1, canonicalPoolSize),
+    ),
+  );
+  return {
+    maxCopies,
+    allCanonicalPlaced: canonicalPoolSize > 0 && allCanonicalPlaced,
+  };
+}
+
 function scoreShoppabilityAndRepeat(
+  ledger: RackLedger,
   shop: ShoppabilityEvaluation,
   slot: CoachSlotRequest,
+  options: ScoreSlotOptions,
   effectiveSameCount: number,
 ): readonly SwatchScoreContribution[] {
+  let repeatPenalty = 0;
+  if (effectiveSameCount > 0) {
+    const repeatState =
+      shop.tier === "canonical"
+        ? getRepeatableCanonicalState(ledger, slot, options)
+        : null;
+    repeatPenalty =
+      repeatState !== null &&
+      effectiveSameCount < repeatState.maxCopies &&
+      repeatState.allCanonicalPlaced
+        ? -0.6 * effectiveSameCount
+        : -effectiveSameCount * 2000;
+  }
   return [
     {
       rule: "shoppability-and-repeat",
-      delta:
-        shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) -
-        effectiveSameCount * 2000,
+      delta: shop.score * (slot.ordinal === 0 ? 1.4 : 1.0) + repeatPenalty,
     },
   ];
 }
@@ -652,7 +731,13 @@ function composeSwatchScoreRules(
     FLAGSHIP_OVERCOAT_LEAD_TYPES.has(slot.garmentType) && slot.ordinal === 0;
 
   return [
-    ...scoreShoppabilityAndRepeat(shop, slot, effectiveSameCount),
+    ...scoreShoppabilityAndRepeat(
+      ledger,
+      shop,
+      slot,
+      options,
+      effectiveSameCount,
+    ),
     ...scoreWarmSeasonDepth(slot, swatch, options, swatchOklch),
     ...scoreSiblingDistinctness(ledger, slot, swatchOklch),
     ...scoreCoWearContrast(

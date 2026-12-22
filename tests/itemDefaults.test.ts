@@ -320,7 +320,7 @@ describe("recommendNextColorForGarment", () => {
       wardrobeTrack: "menswear",
       colorAppetite: "balanced",
     });
-    expect(coldTeeAfterNavy.name).toBe("Olive");
+    expect(coldTeeAfterNavy.name).toBe("Slate Blue");
     expect(VALUE_BY_NAME.get(coldTeeAfterNavy.name.toLowerCase())).toBe("mid");
   });
 
@@ -623,25 +623,26 @@ describe("ItemDetailSheet smart defaults and controls", () => {
 
     renderSheet({ existingItems });
 
-    // Initial Base Tops -> Crewneck Tee skips Soft White (already owned) and selects Stone.
+    // Initial Base Tops -> Crewneck Tee skips Soft White (already owned) and selects Navy (#173 canonical dark-blue ahead of common Stone).
     const colorLabelInput = screen.getByLabelText(
       "Color label",
     ) as HTMLInputElement;
-    expect(colorLabelInput.value).toBe("Stone");
-    const stoneButton = getSwatchButton("Stone");
-    expect(stoneButton.getAttribute("aria-pressed")).toBe("true");
-    expect(within(stoneButton).getByText("Suggested")).toBeTruthy();
-    expect(screen.getAllByText("Suggested")).toHaveLength(1);
-
-    // Changing Season updates color & Suggested cue (Crewneck Tee + Cold -> Navy).
-    const seasonSelect = screen.getByLabelText("Season") as HTMLSelectElement;
-    fireEvent.change(seasonSelect, { target: { value: "Cold" } });
     expect(colorLabelInput.value).toBe("Navy");
     const navyButton = getSwatchButton("Navy");
     expect(navyButton.getAttribute("aria-pressed")).toBe("true");
     expect(within(navyButton).getByText("Suggested")).toBeTruthy();
+    expect(screen.getAllByText("Suggested")).toHaveLength(1);
 
-    // Switching Category/Silhouette updates color based on existingItems (Bottoms -> Jeans skips Navy -> Charcoal).
+    // Changing Season updates color & Suggested cue (Crewneck Tee + Warm -> Slate Blue, mid value).
+    const seasonSelect = screen.getByLabelText("Season") as HTMLSelectElement;
+    fireEvent.change(seasonSelect, { target: { value: "Warm" } });
+    expect(colorLabelInput.value).toBe("Slate Blue");
+    const slateBlueButton = getSwatchButton("Slate Blue");
+    expect(slateBlueButton.getAttribute("aria-pressed")).toBe("true");
+    expect(within(slateBlueButton).getByText("Suggested")).toBeTruthy();
+
+    // Switching Category/Silhouette updates color based on existingItems (Bottoms -> Jeans + Cold skips Navy -> Charcoal).
+    fireEvent.change(seasonSelect, { target: { value: "Cold" } });
     fireEvent.change(screen.getByLabelText("Category"), {
       target: { value: "Bottoms" },
     });
@@ -843,9 +844,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     // recommendation inputs.
     expect(titleInput.value).toBe("My Daily Tee");
     expect(colorLabelInput.value).toBe("Soft White");
-    expect(
-      within(getSwatchButton("Stone")).getByText("Suggested"),
-    ).toBeTruthy();
+    expect(within(getSwatchButton("Navy")).getByText("Suggested")).toBeTruthy();
 
     // Manually pick a color and verify a subsequent existingItems change preserves it.
     fireEvent.click(getSwatchButton("Navy"));
