@@ -1415,4 +1415,146 @@ describe("useStorageSync + StorageSyncSection", () => {
     });
     expect(provider.loadFile).toHaveBeenCalledTimes(2);
   });
+
+  it("captures the replay baseline before loadFile so edits made while loadFile is in flight are preserved", async () => {
+    const baselineItem: WardrobeItem = {
+      id: "shared-item",
+      title: "Base Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+      season: "Year-Round",
+      status: "Need",
+      notes: "initial",
+      updatedAt: 100,
+    };
+    const remoteItem: WardrobeItem = {
+      ...baselineItem,
+      notes: "remote edit",
+      updatedAt: 500,
+    };
+    const baselineState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [baselineItem],
+    };
+    const remoteState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [remoteItem],
+    };
+    const inFlightLocalState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [
+        { ...baselineItem, notes: "local during loadFile", updatedAt: 200 },
+      ],
+    };
+
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+
+    let resolveLoad!: (result: StorageResult<string>) => void;
+    const loadPromise = new Promise<StorageResult<string>>((resolve) => {
+      resolveLoad = resolve;
+    });
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: exportStateJson(remoteState) },
+      saveResult: { ok: true, value: FILE_A_SECOND },
+    });
+    vi.mocked(provider.loadFile).mockImplementationOnce(() => loadPromise);
+
+    const handles = renderHarness({
+      provider,
+      importOutcome: "ok",
+      initialJson: exportStateJson(baselineState),
+    });
+
+    await connectAndWait();
+
+    let savePromise!: Promise<void>;
+    act(() => {
+      savePromise = handles.getSync()?.saveToProvider() ?? Promise.resolve();
+    });
+
+    await waitFor(() => expect(provider.loadFile).toHaveBeenCalledTimes(1));
+    await handles.markMutated(exportStateJson(inFlightLocalState));
+
+    await act(async () => {
+      resolveLoad({ ok: true, value: exportStateJson(remoteState) });
+      await savePromise;
+    });
+
+    const finalParsed = importStateJson(handles.appliedRaw() ?? "");
+    expect(finalParsed.ok).toBe(true);
+    if (!finalParsed.ok) return;
+    expect(finalParsed.state.items[0]?.notes).toBe("local during loadFile");
+    expect(finalParsed.state.items[0]?.updatedAt).toBe(501);
+  });
+
+  it("retains pre-merge modifiedTime when persistenceBlocked prevents persisting the merged state", async () => {
+    window.localStorage.setItem(STORAGE_KEY, "{corrupt json");
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+
+    const remoteItem: WardrobeItem = {
+      id: "remote-only",
+      title: "Navy Trousers",
+      category: "Bottoms",
+      garmentType: "trousers",
+      colorName: "Navy",
+      colorHex: "#1E2A3A",
+      season: "Year-Round",
+      status: "Owned",
+      notes: "",
+      updatedAt: 500,
+    };
+    const remoteState: AppState = {
+      ...createDefaultState("mid-cool"),
+      seeded: true,
+      items: [remoteItem],
+    };
+
+    const provider = createFakeProvider({
+      listResult: { ok: true, value: [FILE_A_REMOTE_CHANGED] },
+      loadResult: { ok: true, value: exportStateJson(remoteState) },
+      saveResult: { ok: true, value: FILE_A_SECOND },
+    });
+
+    const refs: BlockedHarnessRefs = {
+      storeRef: { current: null },
+      syncRef: { current: null },
+    };
+    render(createElement(BlockedStoreSyncHarness, { provider, refs }));
+    await waitFor(() => expect(refs.syncRef.current?.isConfigured).toBe(true));
+
+    await act(async () => {
+      await refs.syncRef.current?.connect();
+    });
+    await act(async () => {
+      await refs.syncRef.current?.saveToProvider();
+    });
+
+    expect(provider.saveFile).toHaveBeenCalledTimes(1);
+    expect(refs.storeRef.current?.persistenceBlocked).toBe(true);
+    expect(readSyncMetadata()?.fileRef).toEqual({
+      id: FILE_A_SECOND.id,
+      name: FILE_A_SECOND.name,
+      modifiedTime: FILE_A_SAVED.modifiedTime,
+    });
+  });
 });

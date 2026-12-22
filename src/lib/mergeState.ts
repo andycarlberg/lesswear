@@ -601,6 +601,13 @@ export function replayLocalChanges(
       baseItem === undefined ||
       canonicalJson(baseItem) !== canonicalJson(currentItem)
     ) {
+      const existingMerged = replayedLive.get(id);
+      if (
+        existingMerged !== undefined &&
+        canonicalJson(existingMerged) === canonicalJson(currentItem)
+      ) {
+        continue;
+      }
       const nextTs = resolveReplayedTimestamp(currentItem.updatedAt ?? 0);
       if (nextTs === null) {
         return {
@@ -616,9 +623,11 @@ export function replayLocalChanges(
 
   for (const id of baselineItems.keys()) {
     if (!currentItems.has(id)) {
-      const nextTs = resolveReplayedTimestamp(
-        readTombstone(currentLocal.deletedItems, id) ?? 0,
-      );
+      const localDeletedTs = readTombstone(currentLocal.deletedItems, id) ?? 0;
+      if (!replayedLive.has(id) && replayedDeleted.get(id) === localDeletedTs) {
+        continue;
+      }
+      const nextTs = resolveReplayedTimestamp(localDeletedTs);
       if (nextTs === null) {
         return {
           ok: false,
@@ -686,16 +695,31 @@ export function replayLocalChanges(
   const fieldUpdatedAt: ProfileFieldTimestamps = {};
 
   for (const field of PROFILE_SYNC_FIELDS) {
-    const changed = !areProfileFieldValuesEqual(
+    const valueChanged = !areProfileFieldValuesEqual(
       baselineLocal.profile,
       currentLocal.profile,
       field,
     );
+    const localFieldTs = currentLocal.profile.fieldUpdatedAt?.[field] ?? 0;
+    const timestampChanged =
+      (baselineLocal.profile.fieldUpdatedAt?.[field] ?? 0) !== localFieldTs;
+    const changed = valueChanged || timestampChanged;
     if (changed) {
+      const mergedFieldTs = mergedState.profile.fieldUpdatedAt?.[field] ?? 0;
+      const alreadyMerged =
+        areProfileFieldValuesEqual(
+          mergedState.profile,
+          currentLocal.profile,
+          field,
+        ) && mergedFieldTs === localFieldTs;
       copyProfileField(replayedProfile, field, currentLocal.profile);
-      const nextTs = resolveReplayedTimestamp(
-        currentLocal.profile.fieldUpdatedAt?.[field] ?? 0,
-      );
+      if (alreadyMerged) {
+        if (mergedFieldTs > 0) {
+          fieldUpdatedAt[field] = mergedFieldTs;
+        }
+        continue;
+      }
+      const nextTs = resolveReplayedTimestamp(localFieldTs);
       if (nextTs === null) {
         return {
           ok: false,

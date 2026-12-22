@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ImportJsonResult } from "@/hooks/useWardrobeStore";
 import { mergeAppState, replayLocalChanges } from "@/lib/mergeState";
 import { readResetGeneration } from "@/lib/resetGeneration";
 import {
   exportStateJson,
   importStateJson,
   type SaveResult,
-  type ValidationResult,
 } from "@/lib/storage";
 import { DEFAULT_FILE_NAME, STORAGE_PROVIDERS } from "@/lib/storageProviders";
 import {
@@ -36,7 +36,7 @@ export interface UseStorageSyncInput {
   importJson: (
     raw: string,
     options?: { readonly preservePersistenceBlock?: boolean | undefined },
-  ) => ValidationResult;
+  ) => ImportJsonResult;
   /** Defaults to the first registered provider; injectable for tests. */
   provider?: StorageProvider;
 }
@@ -233,6 +233,7 @@ export function useStorageSync(
     const isResetStale = (): boolean =>
       readResetGeneration() !== startResetGeneration;
     const json = exportJsonRef.current();
+    const baselineLocalJson = json;
     let nextSnapshotJson = json;
     let localReconciled = true;
     try {
@@ -264,12 +265,19 @@ export function useStorageSync(
             remoteEntry.modifiedTime,
           )
         ) {
+          const baselineParsed = importStateJson(baselineLocalJson);
+          if (!baselineParsed.ok) {
+            setError({
+              kind: "provider",
+              message: `Failed to read local wardrobe for merge: ${baselineParsed.error}`,
+            });
+            return;
+          }
+          const baselineLocalState = baselineParsed.state;
           const maxMergeAttempts = 2;
           let targetEntry = remoteEntry;
           let mergedState: ReturnType<typeof mergeAppState> | null = null;
           let mergedJson = "";
-          let latestLocalJson = "";
-          let latestLocalState: ReturnType<typeof mergeAppState> | null = null;
           let mergeSaved: StorageResult<RemoteFileRef> | null = null;
 
           for (let attempt = 0; attempt < maxMergeAttempts; attempt += 1) {
@@ -291,7 +299,7 @@ export function useStorageSync(
               });
               return;
             }
-            latestLocalJson = exportJsonRef.current();
+            const latestLocalJson = exportJsonRef.current();
             const localParsed = importStateJson(latestLocalJson);
             if (!localParsed.ok) {
               setError({
@@ -300,7 +308,6 @@ export function useStorageSync(
               });
               return;
             }
-            latestLocalState = localParsed.state;
             mergedState = mergeAppState(localParsed.state, remoteParsed.state);
             mergedJson = exportStateJson(mergedState);
 
@@ -343,11 +350,7 @@ export function useStorageSync(
             break;
           }
 
-          if (
-            mergeSaved === null ||
-            mergedState === null ||
-            latestLocalState === null
-          ) {
+          if (mergeSaved === null || mergedState === null) {
             return;
           }
           saved = mergeSaved;
@@ -362,7 +365,7 @@ export function useStorageSync(
           }
           nextSnapshotJson = mergedJson;
           const currentLocalJson = exportJsonRef.current();
-          if (currentLocalJson === latestLocalJson) {
+          if (currentLocalJson === baselineLocalJson) {
             const applied = importJsonRef.current(mergedJson, {
               preservePersistenceBlock: true,
             });
@@ -372,6 +375,8 @@ export function useStorageSync(
                 kind: "invalid-file",
                 message: `That file isn't a valid Lesswear wardrobe backup: ${applied.error}`,
               });
+            } else if (applied.persisted === false) {
+              localReconciled = false;
             } else {
               snapshotPendingRef.current = true;
             }
@@ -385,7 +390,7 @@ export function useStorageSync(
               });
             } else {
               const replayed = replayLocalChanges(
-                latestLocalState,
+                baselineLocalState,
                 currentParsed.state,
                 mergedState,
               );
@@ -406,6 +411,8 @@ export function useStorageSync(
                     kind: "invalid-file",
                     message: `That file isn't a valid Lesswear wardrobe backup: ${applied.error}`,
                   });
+                } else if (applied.persisted === false) {
+                  localReconciled = false;
                 } else {
                   snapshotPendingRef.current = replayedJson === mergedJson;
                 }

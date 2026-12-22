@@ -285,7 +285,7 @@ function applyClockExhaustedError(
   return {
     ...current,
     storageError: TIMESTAMP_EXHAUSTED_ERROR,
-    shouldPersist: false,
+    shouldPersist: current.shouldPersist,
   };
 }
 
@@ -854,7 +854,10 @@ export function storeReducer(
     case "MARK_PERSISTED":
       return {
         ...current,
-        storageError: null,
+        storageError:
+          current.storageError === TIMESTAMP_EXHAUSTED_ERROR
+            ? current.storageError
+            : null,
         shouldPersist: false,
         hasPersistedOrLoaded: true,
       };

@@ -1,4 +1,4 @@
-import { useCallback, useReducer } from "react";
+import { useCallback, useReducer, useRef } from "react";
 import { useWardrobePersistence } from "@/hooks/useWardrobePersistence";
 import {
   clearOnboardingDraft,
@@ -37,6 +37,10 @@ import type {
 export type { ItemColorUpdate, WardrobeItemPatch } from "@/lib/wardrobeReducer";
 
 export type NewWardrobeItem = Omit<WardrobeItem, "id">;
+
+export type ImportJsonResult = ValidationResult & {
+  persisted?: boolean | undefined;
+};
 
 export interface ImportJsonOptions {
   readonly preservePersistenceBlock?: boolean | undefined;
@@ -126,6 +130,8 @@ function initStore(): StoreInternalState {
 
 export function useWardrobeStore() {
   const [store, dispatch] = useReducer(storeReducer, undefined, initStore);
+  const persistenceBlockedRef = useRef(store.persistenceBlocked);
+  persistenceBlockedRef.current = store.persistenceBlocked;
 
   useWardrobePersistence(store, dispatch, hasSavedStorageKey);
 
@@ -232,9 +238,12 @@ export function useWardrobeStore() {
   );
 
   const importJson = useCallback(
-    (raw: string, options?: ImportJsonOptions): ValidationResult => {
+    (raw: string, options?: ImportJsonOptions): ImportJsonResult => {
       const result = importStateJson(raw);
       if (result.ok) {
+        const persisted = !(
+          options?.preservePersistenceBlock && persistenceBlockedRef.current
+        );
         dispatch({
           type: "IMPORT_STATE",
           state: result.state,
@@ -243,6 +252,7 @@ export function useWardrobeStore() {
             ? { preservePersistenceBlock: true }
             : {}),
         });
+        return { ...result, persisted };
       }
       return result;
     },

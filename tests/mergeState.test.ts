@@ -1133,4 +1133,42 @@ describe("mergeAppState algebraic property tests", () => {
     );
     expect(exhausted.ok).toBe(false);
   });
+
+  it("replayLocalChanges detects timestamp-only profile field edits returned to the original value", () => {
+    const baseline = makeState({
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "M",
+        customRules: "",
+        fieldUpdatedAt: { sizingNotes: 100 },
+      },
+    });
+    const remote = makeState({
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "L",
+        customRules: "",
+        fieldUpdatedAt: { sizingNotes: 1000 },
+      },
+    });
+    const merged = mergeAppState(baseline, remote);
+    expect(merged.profile.sizingNotes).toBe("L");
+
+    // User edited sizingNotes from M -> XL -> M during upload, advancing fieldUpdatedAt to 200.
+    const currentLocal = makeState({
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "M",
+        customRules: "",
+        fieldUpdatedAt: { sizingNotes: 200 },
+      },
+    });
+
+    const replayed = replayLocalChanges(baseline, currentLocal, merged);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+
+    expect(replayed.state.profile.sizingNotes).toBe("M");
+    expect(replayed.state.profile.fieldUpdatedAt?.sizingNotes).toBe(1001);
+  });
 });

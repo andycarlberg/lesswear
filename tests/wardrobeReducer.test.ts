@@ -1734,4 +1734,41 @@ describe("wardrobeReducer — timestamps, tombstones, and fieldUpdatedAt", () =>
     expect(cleared.shouldPersist).toBe(true);
     expect(cleared.knownResetGeneration).toBe("gen-2");
   });
+
+  it("preserves pending shouldPersist and keeps TIMESTAMP_EXHAUSTED_ERROR visible across MARK_PERSISTED", () => {
+    const imported = storeReducer(makeState(), {
+      type: "IMPORT_STATE",
+      state: {
+        ...createDefaultState("mid-cool"),
+        seeded: true,
+        items: [
+          makeItem({ id: "i-1", updatedAt: Number.MAX_SAFE_INTEGER - 1 }),
+        ],
+      },
+      generation: null,
+    });
+
+    const accepted = storeReducer(imported, {
+      type: "UPDATE_ITEM",
+      id: "i-1",
+      updates: { notes: "Accepted before exhaustion" },
+      now: 100,
+    });
+    expect(accepted.shouldPersist).toBe(true);
+    expect(accepted.state.items[0]?.updatedAt).toBe(Number.MAX_SAFE_INTEGER);
+
+    const rejected = storeReducer(accepted, {
+      type: "UPDATE_ITEM",
+      id: "i-1",
+      updates: { notes: "Exhausted" },
+      now: 101,
+    });
+    expect(rejected.shouldPersist).toBe(true);
+    expect(rejected.storageError).toContain("Timestamp limit reached");
+    expect(rejected.state.items[0]?.notes).toBe("Accepted before exhaustion");
+
+    const persisted = storeReducer(rejected, { type: "MARK_PERSISTED" });
+    expect(persisted.shouldPersist).toBe(false);
+    expect(persisted.storageError).toContain("Timestamp limit reached");
+  });
 });
