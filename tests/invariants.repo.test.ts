@@ -3301,7 +3301,7 @@ describe("google auth broker boundaries (#45)", () => {
       apiSource,
     );
     expect(apiRefs.map((ref) => ref.specifier)).toEqual([
-      "../../../server/googleAuthBroker",
+      "../../../server/googleAuthBroker.js",
     ]);
     expect(apiSource).not.toMatch(
       /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/,
@@ -3670,5 +3670,235 @@ describe("google auth broker boundaries (#45)", () => {
         `Math.random found in ${file}; use Web Crypto (crypto.randomUUID / crypto.getRandomValues) instead`,
       ).not.toMatch(/\bMath\.random\b/);
     }
+  });
+});
+
+describe("auto-sync baseline and reset-session boundaries (#19 reflect)", () => {
+  const USE_STORAGE_SYNC_PATH = join(SRC_DIR, "hooks", "useStorageSync.ts");
+
+  function isMemberRef(
+    node: unknown,
+    objectName: string,
+    propertyName: string,
+  ): boolean {
+    if (node === null || typeof node !== "object") {
+      return false;
+    }
+    const record = node as Record<string, unknown>;
+    if (record.type !== "MemberExpression" || record.computed !== false) {
+      return false;
+    }
+    const obj = record.object as Record<string, unknown> | undefined;
+    const prop = record.property as Record<string, unknown> | undefined;
+    return (
+      obj?.type === "Identifier" &&
+      obj.name === objectName &&
+      prop?.type === "Identifier" &&
+      prop.name === propertyName
+    );
+  }
+
+  function subtreeHasIdentifier(node: unknown, targetName: string): boolean {
+    if (node === null || typeof node !== "object") {
+      return false;
+    }
+    if (Array.isArray(node)) {
+      return node.some((item) => subtreeHasIdentifier(item, targetName));
+    }
+    const record = node as Record<string, unknown>;
+    if (record.type === "Identifier" && record.name === targetName) {
+      return true;
+    }
+    return Object.values(record).some((value) =>
+      subtreeHasIdentifier(value, targetName),
+    );
+  }
+
+  function collectDeferredSnapshotViolations(
+    filename: string,
+    rawSource: string,
+  ): string[] {
+    const { program, errors } = parseSync(filename, rawSource);
+    if (errors.length > 0) {
+      throw new Error(
+        `Failed to parse ${filename} for snapshot baseline check: ${errors[0]?.message ?? "unknown parse error"}`,
+      );
+    }
+    const violations: string[] = [];
+
+    const visit = (node: unknown, inEffectCallback: boolean): void => {
+      if (node === null || typeof node !== "object") {
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          visit(item, inEffectCallback);
+        }
+        return;
+      }
+      const record = node as Record<string, unknown>;
+      if (
+        record.type === "Identifier" &&
+        record.name === "snapshotPendingRef"
+      ) {
+        violations.push(
+          `${filename}: deferred snapshotPendingRef is forbidden; record the exact imported/merged JSON synchronously`,
+        );
+      }
+      if (record.type === "CallExpression") {
+        const callee = record.callee as Record<string, unknown> | undefined;
+        const args = Array.isArray(record.arguments) ? record.arguments : [];
+        if (callee?.type === "Identifier" && callee.name === "useEffect") {
+          visit(callee, inEffectCallback);
+          if (args[0] !== undefined) {
+            visit(args[0], true);
+          }
+          for (const extraArg of args.slice(1)) {
+            visit(extraArg, inEffectCallback);
+          }
+          return;
+        }
+      }
+      if (
+        record.type === "AssignmentExpression" &&
+        isMemberRef(record.left, "snapshotRef", "current")
+      ) {
+        const right = record.right as Record<string, unknown> | undefined;
+        const isNullLiteral = right?.type === "Literal" && right.value === null;
+        if (inEffectCallback && !isNullLiteral) {
+          violations.push(
+            `${filename}: snapshotRef.current must not be assigned a non-null baseline inside useEffect`,
+          );
+        } else if (
+          right?.type === "CallExpression" &&
+          isMemberRef(right.callee, "exportJsonRef", "current")
+        ) {
+          violations.push(
+            `${filename}: snapshotRef.current must not read live exportJsonRef.current() directly`,
+          );
+        }
+      }
+      for (const value of Object.values(record)) {
+        visit(value, inEffectCallback);
+      }
+    };
+
+    visit(program, false);
+    return violations;
+  }
+
+  function collectUnguardedTimerViolations(
+    filename: string,
+    rawSource: string,
+  ): { readonly violations: string[]; readonly checkedTimers: number } {
+    const { program, errors } = parseSync(filename, rawSource);
+    if (errors.length > 0) {
+      throw new Error(
+        `Failed to parse ${filename} for timer reset-session check: ${errors[0]?.message ?? "unknown parse error"}`,
+      );
+    }
+    const violations: string[] = [];
+    let checkedTimers = 0;
+
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== "object") {
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          visit(item);
+        }
+        return;
+      }
+      const record = node as Record<string, unknown>;
+      if (record.type === "CallExpression") {
+        const callee = record.callee as Record<string, unknown> | undefined;
+        const isSetTimeout =
+          (callee?.type === "Identifier" && callee.name === "setTimeout") ||
+          isMemberRef(callee, "window", "setTimeout");
+        if (isSetTimeout) {
+          checkedTimers += 1;
+          const args = Array.isArray(record.arguments) ? record.arguments : [];
+          const callback = args[0];
+          if (
+            !subtreeHasIdentifier(callback, "readResetGeneration") ||
+            !subtreeHasIdentifier(callback, "sessionResetGenerationRef")
+          ) {
+            violations.push(
+              `${filename}: setTimeout callback must verify readResetGeneration() against sessionResetGenerationRef`,
+            );
+          }
+        }
+      }
+      for (const value of Object.values(record)) {
+        visit(value);
+      }
+    };
+
+    visit(program);
+    return { violations, checkedTimers };
+  }
+
+  it("keeps snapshotRef.current baseline writes synchronous and never captures live exportJson inside a useEffect (#19 reflect)", () => {
+    expect(
+      collectDeferredSnapshotViolations(
+        USE_STORAGE_SYNC_PATH,
+        [
+          "const snapshotPendingRef = useRef(false);",
+          "useEffect(() => {",
+          "  snapshotRef.current = exportJsonRef.current();",
+          "  snapshotRef.current = null;",
+          "});",
+          "function save() {",
+          "  snapshotRef.current = exportJsonRef.current();",
+          "  snapshotRef.current = nextSnapshotJson;",
+          "}",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      `${USE_STORAGE_SYNC_PATH}: deferred snapshotPendingRef is forbidden; record the exact imported/merged JSON synchronously`,
+      `${USE_STORAGE_SYNC_PATH}: snapshotRef.current must not be assigned a non-null baseline inside useEffect`,
+      `${USE_STORAGE_SYNC_PATH}: snapshotRef.current must not read live exportJsonRef.current() directly`,
+    ]);
+
+    const source = readFileSync(USE_STORAGE_SYNC_PATH, "utf8");
+    const violations = collectDeferredSnapshotViolations(
+      USE_STORAGE_SYNC_PATH,
+      source,
+    );
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("guards every setTimeout callback and cross-tab storage listener in useStorageSync against sessionResetGenerationRef (#19 reflect)", () => {
+    expect(
+      collectUnguardedTimerViolations(
+        USE_STORAGE_SYNC_PATH,
+        [
+          "const scheduledResetGen = readResetGeneration();",
+          "window.setTimeout(() => {",
+          "  if (readResetGeneration() !== scheduledResetGen) return;",
+          "}, 100);",
+          "window.setTimeout(() => {",
+          "  if (readResetGeneration() !== sessionResetGenerationRef.current) return;",
+          "}, 100);",
+        ].join("\n"),
+      ),
+    ).toEqual({
+      violations: [
+        `${USE_STORAGE_SYNC_PATH}: setTimeout callback must verify readResetGeneration() against sessionResetGenerationRef`,
+      ],
+      checkedTimers: 2,
+    });
+
+    const source = readFileSync(USE_STORAGE_SYNC_PATH, "utf8");
+    const timerCheck = collectUnguardedTimerViolations(
+      USE_STORAGE_SYNC_PATH,
+      source,
+    );
+    expect(timerCheck.checkedTimers).toBeGreaterThanOrEqual(1);
+    expect(timerCheck.violations, timerCheck.violations.join("\n")).toEqual([]);
+    expect(source).toMatch(/addEventListener\(\s*["']storage["']/);
+    expect(source).toContain("RESET_GENERATION_KEY");
+    expect(source).toContain("invalidateSessionForReset");
   });
 });

@@ -1,4 +1,4 @@
-import { handleGoogleAuthRequest } from "../../../server/googleAuthBroker";
+import { handleGoogleAuthRequest } from "../../../server/googleAuthBroker.js";
 
 export async function POST(request: Request): Promise<Response> {
   return handleGoogleAuthRequest(request, {

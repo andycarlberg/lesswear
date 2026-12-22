@@ -124,7 +124,11 @@ function WardrobeApp() {
     markColorEdited,
   } = useWardrobeStore();
 
-  const storageSync = useStorageSync({ exportJson, importJson });
+  const storageSync = useStorageSync({
+    exportJson,
+    importJson,
+    persistenceBlocked,
+  });
 
   const [activeTab, setActiveTab] = useState<AppTab>("wardrobe");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
