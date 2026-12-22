@@ -663,6 +663,10 @@ export function allocateWardrobeColors(
       focalSlots.length,
       Math.max(0, rawBudget - lockedClothingAccentCount),
     );
+    // Deliberately use rawBudget (not remaining accentBudget) so locked owned
+    // accents count against their own color's cap without shrinking the cap
+    // for other accents.
+    const maxPerAccent = Math.ceil(rawBudget / activeAccents.length);
 
     let accentsAssigned = 0;
     for (const candidate of focalSlots) {
@@ -688,6 +692,7 @@ export function allocateWardrobeColors(
         forceAccentOnly: true,
         unusedAccentsOnly,
         accentUsagePenalty: 5.0,
+        maxPerAccent,
         totalSlotsForType: totalSlotsByType.get(slot.garmentType),
         hasColdFocalLayers,
       });

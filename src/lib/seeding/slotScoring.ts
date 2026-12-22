@@ -56,6 +56,7 @@ export interface ScoreSlotOptions {
   readonly usePass4BTiers?: boolean | undefined;
   readonly totalSlotsForType?: number | undefined;
   readonly hasColdFocalLayers?: boolean | undefined;
+  readonly maxPerAccent?: number | undefined;
   readonly swatchIndex: number;
 }
 
@@ -194,6 +195,21 @@ export function isSwatchFeasibleForSlot(
             isSamePlacedColor(normalizedSwatchHex, entry),
         )
       ) {
+        return false;
+      }
+    }
+    if (options.maxPerAccent !== undefined) {
+      const normalizedSwatchHex = normalizeHex(swatch.hex);
+      let placedAccentCount = 0;
+      for (const entry of ledger.placed) {
+        if (
+          !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+          isSamePlacedColor(normalizedSwatchHex, entry)
+        ) {
+          placedAccentCount += 1;
+        }
+      }
+      if (placedAccentCount >= options.maxPerAccent) {
         return false;
       }
     }
