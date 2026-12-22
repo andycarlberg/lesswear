@@ -8,7 +8,6 @@ import {
   type StarterTemplate,
   WOMENSWEAR_TEMPLATES,
 } from "@/data/starterCapsule";
-import { isUntouchedSockGroup } from "@/lib/sockContract";
 import {
   type Climate,
   type ColorAppetite,
@@ -23,7 +22,6 @@ import {
   type PaletteId,
   type PaletteMoodTuning,
   type Season,
-  type SockGarmentType,
   type StarterRoutine,
   WARDROBE_TRACKS,
   type WardrobeItem,
@@ -43,13 +41,8 @@ import {
   getGarmentPoolId,
   selectCoachSilhouettes,
 } from "./silhouetteCoaching";
-import {
-  isSockGarmentType,
-  mintSockItem,
-  type PlannedSockGroup,
-  planSockGroups,
-  sockSeasonFor,
-} from "./sockItems";
+import { isSockGarmentType, mintSockItem, planSockGroups } from "./sockItems";
+import { planSockReconciliation, type SockTargetUpdate } from "./sockSync";
 import {
   allocateWardrobeColors,
   type CoachSlotRequest,
@@ -301,12 +294,7 @@ export interface RoutineSyncPlan {
    * sync action must be enabled when nothing but targets change) and so the
    * sync summary can acknowledge the adjustment.
    */
-  readonly sockTargetUpdates: readonly {
-    readonly id: string;
-    readonly targetCount: number;
-    /** Routine-derived season reconciled alongside the pair target. */
-    readonly season: WardrobeItem["season"];
-  }[];
+  readonly sockTargetUpdates: readonly SockTargetUpdate[];
   /** Per-silhouette delta ledger for the pending sync (issue #21). */
   readonly silhouetteBreakdown: readonly RoutineSyncSilhouetteBreakdown[];
   /** Per-pool delta ledger over each active pool's eligible members. */
@@ -606,124 +594,24 @@ export function planRoutineSync(
     );
   }
 
-  // Issue #109 follow-up: sock sync runs outside the fixed-count/pool engine
-  // — pair totals come from computeSockDemand alone, split into per-color
-  // groups planned from the bottoms that will exist AFTER this sync
-  // (surviving items plus this sync's clothing additions — a sync that adds
-  // jeans reconciles the sock groups in the same pass, so one sync lands
-  // the wardrobe the routine implies). Existing groups match planned groups
-  // by (garmentType, colorName, normalized colorHex) with protected
-  // (purchased/edited) groups preferred over untouched duplicates:
-  // unmatched planned groups mint; untouched zero-owned matches retarget;
-  // unmatched existing groups trim only when fully untouched
-  // (colorEdited = user picked the color: never auto-trim).
-  // Owned or targetEdited groups are never mutated or removed (the
-  // corrections surface via plan.sockTargetUpdates).
-  const plannedSockGroups = planSockGroups({
-    routine,
-    items: [...survivingItems, ...toAdd],
+  const sockPlan = planSockReconciliation({
+    currentItems,
+    postSyncClothing: [...survivingItems, ...toAdd],
     palette,
+    routine,
+    usedIds,
   });
-  const sockTargetUpdates: {
-    readonly id: string;
-    readonly targetCount: number;
-    readonly season: WardrobeItem["season"];
-  }[] = [];
-  const plannedTargetByType = new Map<SockGarmentType, number>();
-  for (const group of plannedSockGroups) {
-    plannedTargetByType.set(
-      group.garmentType,
-      (plannedTargetByType.get(group.garmentType) ?? 0) + group.targetCount,
+  toAdd.push(...sockPlan.toAdd);
+  toRemoveIds.push(...sockPlan.toRemoveIds);
+  protectedSurplusCount += sockPlan.protectedSurplusCount;
+  for (const [sockType, surplus] of sockPlan.protectedSurplusByType) {
+    protectedSurplusByType.set(
+      sockType,
+      (protectedSurplusByType.get(sockType) ?? 0) + surplus,
     );
   }
-  const matchedSockIds = new Set<string>();
-  /**
-   * Matching per sock family: no-show/boot/crew colors are flexible
-   * placeholders (the swatch exists for rendering), so they match by TYPE
-   * alone — an Owned no-show group re-attaches even when the palette's
-   * liner shade changed. Trouser-driven groups match on the actual SHADE
-   * (normalized hex): a renamed group re-attaches through its color, while
-   * a different-shade bottom correctly mints its own group instead of
-   * silently keeping the old shade.
-   */
-  const matchesPlannedGroup = (item: WardrobeItem, group: PlannedSockGroup) => {
-    if (item.garmentType !== group.garmentType) {
-      return false;
-    }
-    if (
-      item.garmentType === "no-show-socks" ||
-      item.garmentType === "boot-socks" ||
-      item.garmentType === "crew-socks"
-    ) {
-      return !matchedSockIds.has(item.id);
-    }
-    return (
-      item.colorHex.trim().toUpperCase() ===
-        group.colorHex.trim().toUpperCase() && !matchedSockIds.has(item.id)
-    );
-  };
-  for (const group of plannedSockGroups) {
-    // A protected (purchased or user-edited) group wins the match over an
-    // untouched duplicate of the same color: matching the untouched one
-    // first would retarget it and strand the protected group as surplus,
-    // doubling the shopping recommendation for the same planned pairs.
-    const match =
-      currentItems.find(
-        (item) =>
-          matchesPlannedGroup(item, group) && !isUntouchedSockGroup(item),
-      ) ?? currentItems.find((item) => matchesPlannedGroup(item, group));
-    if (match === undefined) {
-      toAdd.push(
-        mintSockItem({
-          garmentType: group.garmentType,
-          targetCount: group.targetCount,
-          colorName: group.colorName,
-          colorHex: group.colorHex,
-          paletteId: palette.id,
-          routine,
-          usedIds,
-        }),
-      );
-      continue;
-    }
-    matchedSockIds.add(match.id);
-    const plannedSeason = sockSeasonFor(group.garmentType, routine);
-    if (
-      // The retarget guard must match the trim guard exactly: a colorEdited
-      // zero-owned group is user-controlled (never trimmed) and must also
-      // never be retargeted or re-seasoned behind the user's back.
-      isUntouchedSockGroup(match) &&
-      (match.targetCount !== group.targetCount ||
-        match.season !== plannedSeason)
-    ) {
-      // Untouched zero-owned groups reconcile to the plan's pair target AND
-      // its routine-derived season (a climate change re-weights crew seasons
-      // without changing demand), keeping user-controlled or purchased
-      // groups untouched.
-      sockTargetUpdates.push({
-        id: match.id,
-        targetCount: group.targetCount,
-        season: plannedSeason,
-      });
-    }
-  }
-  for (const candidate of currentItems) {
-    if (!isSockGarmentType(candidate.garmentType)) {
-      continue;
-    }
-    if (matchedSockIds.has(candidate.id)) {
-      continue;
-    }
-    if (isUntouchedSockGroup(candidate)) {
-      toRemoveIds.push(candidate.id);
-    } else {
-      protectedSurplusCount += 1;
-      protectedSurplusByType.set(
-        candidate.garmentType,
-        (protectedSurplusByType.get(candidate.garmentType) ?? 0) + 1,
-      );
-    }
-  }
+  const sockTargetUpdates = sockPlan.sockTargetUpdates;
+  const plannedTargetByType = sockPlan.plannedTargetByType;
   // Surface minted adds in canonical wardrobe order — category
   // (GARMENT_CATEGORIES), then silhouette (GARMENT_TYPES) — instead of
   // starter-template file order, which interleaves categories and differs

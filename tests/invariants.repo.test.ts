@@ -1541,6 +1541,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
           'import { selectCoachSilhouettes } from "./silhouetteCoaching";',
           'import { getSwatchFinishAffinities } from "./shoppability";',
           'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { planSockReconciliation } from "./sockSync";',
           'import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
           'import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";',
           'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
@@ -1570,10 +1571,38 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/paletteCohesion",
       "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/itemDefaults",
       "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/wardrobeOrder",
+      "lib/seeding/capsuleAssembly.ts: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: @/lib/sockContract",
       "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
       "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from components/: @/components/ReferenceView",
       "lib/seeding/capsuleAssembly.ts: seeding modules must not import or re-export from storageProviders/: @/lib/storageProviders",
       "lib/seeding/capsuleAssembly.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/sockSync.ts",
+        join(SEEDING_DIR, "sockSync.ts"),
+        [
+          'import { isSockGarmentType, mintSockItem, type PlannedSockGroup, planSockGroups, sockSeasonFor } from "./sockItems";',
+          'import { allocateUniqueId } from "./idAllocation";',
+          'import { isUntouchedSockGroup } from "@/lib/sockContract";',
+          'import type { ColorPalette, GarmentType, SockGarmentType, StarterRoutine, WardrobeItem } from "@/types/wardrobe";',
+          'import { planRoutineSync } from "./capsuleAssembly";',
+          'import { planCoachNeedColors } from "./styleCoach";',
+          'import { normalizeHex } from "@/lib/color";',
+          'import { SKIN_DEPTH_OPTIONS } from "@/data/paletteRecommenderOptions";',
+          'import { useWardrobeStore } from "@/hooks/useWardrobeStore";',
+          'import { buildStarterCapsule as fromFacade } from "@/lib/seeding";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/sockSync.ts: Stage 4 sockSync must not import or re-export module outside the sock sync allowlist: ./capsuleAssembly",
+      "lib/seeding/sockSync.ts: Stage 4 sockSync must not import or re-export module outside the sock sync allowlist: ./styleCoach",
+      "lib/seeding/sockSync.ts: Stage 4 sockSync must not import or re-export module outside the sock sync allowlist: @/lib/color",
+      "lib/seeding/sockSync.ts: Stage 4 sockSync must not import or re-export module outside the sock sync allowlist: @/data/paletteRecommenderOptions",
+      "lib/seeding/sockSync.ts: seeding modules must not import or re-export from hooks/: @/hooks/useWardrobeStore",
+      "lib/seeding/sockSync.ts: internal seeding modules must not import or re-export the seeding façade: @/lib/seeding",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -1713,6 +1742,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "silhouetteCoaching",
       "shoppability",
       "sockItems",
+      "sockSync",
       "styleCoach",
       "capsuleAssembly",
     ]);
@@ -1721,6 +1751,40 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       expect(
         REGISTERED_SEEDING_MODULES.has(subpath),
         `unregistered seeding module without stage boundary rule: src/lib/seeding/${subpath}`,
+      ).toBe(true);
+    }
+
+    // Issue #140 reflect: registration alone does not classify a module —
+    // collectSeedingBoundaryViolations applies stage rules only inside
+    // explicit `sourceSubpath === "<name>"` branches, so a
+    // registered-but-branchless module silently rides the generic seeding
+    // rules alone, under which an upward ./capsuleAssembly import or a
+    // @/lib/color import passes the whole suite green. Every registered
+    // module therefore needs an explicit stage branch; what the branch
+    // allows stays per-module judgment in the #59 mold.
+    const boundaryAstSource = readFileSync(
+      join(ROOT_DIR, "tests", "helpers", "boundaryAst.ts"),
+      "utf8",
+    );
+    const branchedSeedingSubpaths = new Set(
+      [...boundaryAstSource.matchAll(/sourceSubpath\s*===\s*"([^"]+)"/g)].map(
+        (match) => match[1],
+      ),
+    );
+    // Positive control: the extraction must surface a literal when one is
+    // present, keeping this sweep from going vacuously green on a pattern
+    // edit (#107 reflect control pattern).
+    expect(
+      [
+        ...'if (sourceSubpath === "probeControl") {}'.matchAll(
+          /sourceSubpath\s*===\s*"([^"]+)"/g,
+        ),
+      ].map((match) => match[1]),
+    ).toEqual(["probeControl"]);
+    for (const subpath of REGISTERED_SEEDING_MODULES) {
+      expect(
+        branchedSeedingSubpaths.has(subpath),
+        `src/lib/seeding/${subpath} is registered but has no \`sourceSubpath === "${subpath}"\` stage branch in tests/helpers/boundaryAst.ts — add an explicit stage classification so the module never silently rides the generic seeding rules alone`,
       ).toBe(true);
     }
 
@@ -2266,10 +2330,12 @@ describe("hex normalization single-home boundaries (#139)", () => {
 
   it("the importable consumers consume the seam and the aliases are gone", () => {
     // The #78 Stage-4 seeding-isolation allowlist (tests/helpers/
-    // boundaryAst.ts) deliberately keeps capsuleAssembly and sockItems off
-    // @/lib/color, so their former helper sites stay inline
-    // trim+uppercase (byte-identical to the deleted helpers) — only these
-    // three unblocked files import the single home.
+    // boundaryAst.ts) deliberately keeps the Stage-4 trio (capsuleAssembly,
+    // sockItems, sockSync) off @/lib/color, so their helper sites stay
+    // inline trim+uppercase (byte-identical to the deleted helpers) —
+    // sockSync's residency is the #140 RELOCATION of the sock-pass
+    // comparison site, not a new site, and only these three unblocked
+    // files import the single home.
     const IMPORTABLE_CONSUMER_PATHS = CONSUMER_PATHS.slice(0, 3);
     // The named symbol is the contract (CodeRabbit #169): importing anything
     // else from @/lib/color does not satisfy "consume the seam".
@@ -2311,14 +2377,16 @@ describe("hex normalization single-home boundaries (#139)", () => {
     // The helper detector above is shape-keyed: it catches function-shaped
     // copies, not inline comparisons — and inline accretion is how every
     // former local copy began. The frozen inventory holds two kinds of
-    // resident: the Stage-4 pair (capsuleAssembly, sockItems — the #78
-    // allowlist in tests/helpers/boundaryAst.ts forbids their @/lib/color
-    // import, so inline trim+uppercase is the sanctioned residual, never a
-    // debt to re-extract) and the incidental trio (wardrobeReducer,
-    // itemDefaults, ReferenceView — pre-existing sites outside #139's
-    // five-file scope; a wave that owns one may consolidate it onto the
-    // seam). The contract is subset, not equality: the inventory may shrink
-    // via seam migration, never grow.
+    // resident: the Stage-4 trio (capsuleAssembly, sockItems, sockSync —
+    // the #78 allowlist in tests/helpers/boundaryAst.ts forbids their
+    // @/lib/color import, so inline trim+uppercase is the sanctioned
+    // residual, never a debt to re-extract; sockSync's residency is the
+    // #140 RELOCATION of the sock-pass comparison site, not a new site)
+    // and the incidental trio (wardrobeReducer, itemDefaults,
+    // ReferenceView — pre-existing sites outside #139's five-file scope; a
+    // wave that owns one may consolidate it onto the seam). The contract
+    // is subset, not equality: the inventory shrinks via seam migration
+    // and grows only by relocation.
     // Receiver forms covered (CodeRabbit #169): plain `hex.trim()`,
     // optional-chained `hex?.trim()`, non-null `hex!.trim()`, a
     // `String(hex).trim()` cast, and any hex-bearing identifier casing
@@ -2348,6 +2416,7 @@ describe("hex normalization single-home boundaries (#139)", () => {
     const FROZEN_INLINE_INVENTORY = new Set([
       "lib/seeding/capsuleAssembly.ts",
       "lib/seeding/sockItems.ts",
+      "lib/seeding/sockSync.ts",
       "lib/wardrobeReducer.ts",
       "lib/itemDefaults.ts",
       "components/ReferenceView.tsx",

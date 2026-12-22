@@ -1133,17 +1133,15 @@ export function collectSeedingBoundaryViolations(
         seedingSubpath === "styleCoach" ||
         // Issue #109: capsuleAssembly mints the dedicated sock pass through
         // the sockItems helper module.
-        seedingSubpath === "sockItems";
-      // Issue #135: capsuleAssembly consumes the sock quantity contract's
-      // untouched-group predicate (garmentPurpose precedent).
-      const allowedLibSubpath = libSubpath === "sockContract";
+        seedingSubpath === "sockItems" ||
+        // Issue #140: the sock reconciliation pass lives in sockSync.
+        seedingSubpath === "sockSync";
       const allowed =
         isFacadeImport ||
         isRestrictedDir ||
         (inData && allowedDataSubpath) ||
         (inSeeding && allowedSeedingSubpath) ||
-        (inTypes && typesSubpath === "wardrobe") ||
-        (inLib && !inSeeding && allowedLibSubpath);
+        (inTypes && typesSubpath === "wardrobe");
       if (!allowed) {
         violations.push(
           `${relFile}: Stage 4 capsuleAssembly must not import or re-export module outside Stage 4 allowlist: ${specifier}`,
@@ -1173,6 +1171,27 @@ export function collectSeedingBoundaryViolations(
       if (!allowed) {
         violations.push(
           `${relFile}: Stage 4 sockItems must not import or re-export module outside the sock seeding allowlist: ${specifier}`,
+        );
+      }
+    }
+
+    if (sourceSubpath === "sockSync") {
+      // Issue #140: the sock reconciliation pass reads the sock seeding
+      // helpers, the id allocator, and the quantity contract's
+      // untouched-group predicate — never capsuleAssembly (the seeding
+      // graph stays downward-only through idAllocation, ADR-0003).
+      const allowedSeedingSubpath =
+        seedingSubpath === "idAllocation" || seedingSubpath === "sockItems";
+      const allowedLibSubpath = libSubpath === "sockContract";
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inSeeding && allowedSeedingSubpath) ||
+        (inTypes && typesSubpath === "wardrobe") ||
+        (inLib && !inSeeding && allowedLibSubpath);
+      if (!allowed) {
+        violations.push(
+          `${relFile}: Stage 4 sockSync must not import or re-export module outside the sock sync allowlist: ${specifier}`,
         );
       }
     }
