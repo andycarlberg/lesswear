@@ -110,7 +110,9 @@ import {
 import {
   DEFAULT_PALETTE_HARMONY,
   DEFAULT_PALETTE_VIBRANCY,
+  resolvePaletteTuning,
 } from "../src/lib/paletteTuning";
+import { planSeedDrift, type SeedDriftItem } from "../src/lib/seedDrift";
 import {
   areZonesCoWearable,
   buildStarterCapsule,
@@ -137,6 +139,7 @@ import {
   type Category,
   CLIMATES,
   COLOR_APPETITES,
+  DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
@@ -145,6 +148,7 @@ import {
   GARMENT_TYPES,
   type GarmentType,
   PALETTE_IDS,
+  type ReferenceProfile,
   SEARCH_ENGINES,
   type StarterRoutine,
   TIER_COVERAGES,
@@ -2145,6 +2149,88 @@ describe("domain invariants", () => {
           }
         }
       }
+    }
+  });
+
+  it("keeps the seed-drift dual-path resolutions in sync: App's context resolution and the sheet fallback's own defaults compute identical plans (#160 reflect)", () => {
+    // #160 reflect: App's drift-plan memo resolves appetite/tuning through
+    // useActivePaletteContext (paletteTuning's private appetite default),
+    // while ItemDetailSheet's isolated-render fallback applies its own
+    // `colorAppetite ?? DEFAULT_COLOR_APPETITE` and passes raw tuning
+    // fields. Both call sites claim agreement only in comments, the
+    // pinning suites exercise the fallback path, and the full-App flow
+    // exercises the App path with different fixtures — so a default split
+    // would never redden any test. Pin the default equality, then the
+    // plan-level agreement for the same profile state.
+    expect(resolvePaletteTuning()).toEqual({
+      colorAppetite: DEFAULT_COLOR_APPETITE,
+      vibrancy: DEFAULT_PALETTE_VIBRANCY,
+      harmony: DEFAULT_PALETTE_HARMONY,
+    });
+
+    const driftItems: readonly SeedDriftItem[] = [
+      {
+        id: "reflect-drift-chinos",
+        title: "Charcoal Chinos",
+        garmentType: "chinos",
+        colorName: SWATCH_CATALOG.charcoal.name,
+        colorHex: SWATCH_CATALOG.charcoal.hex,
+        status: "Need",
+      },
+      {
+        id: "reflect-drift-tee",
+        title: "Navy Crewneck Tee",
+        garmentType: "crewneck-tee",
+        colorName: SWATCH_CATALOG.navy.name,
+        colorHex: SWATCH_CATALOG.navy.hex,
+        status: "Owned",
+      },
+    ];
+    const profiles: readonly Pick<
+      ReferenceProfile,
+      "colorAppetite" | "paletteVibrancy" | "paletteHarmony" | "wardrobeTrack"
+    >[] = [
+      // Untuned legacy profile: every default resolution engages.
+      {},
+      {
+        colorAppetite: "rich",
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+        wardrobeTrack: "gender-neutral",
+      },
+    ];
+    for (const profile of profiles) {
+      // App.tsx (#160): the memo consumes useActivePaletteContext values.
+      const contextTuning = resolvePaletteTuning({
+        colorAppetite: profile.colorAppetite,
+        paletteVibrancy: profile.paletteVibrancy,
+        paletteHarmony: profile.paletteHarmony,
+      });
+      const appShellPlan = planSeedDrift({
+        items: driftItems,
+        paletteId: DEFAULT_PALETTE_ID,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: contextTuning.colorAppetite,
+        tuning: {
+          vibrancy: contextTuning.vibrancy,
+          harmony: contextTuning.harmony,
+        },
+        track: profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+      });
+      // ItemDetailSheet (#160): raw profile fields with the sheet's own
+      // appetite default and raw (possibly undefined) tuning.
+      const sheetFallbackPlan = planSeedDrift({
+        items: driftItems,
+        paletteId: DEFAULT_PALETTE_ID,
+        routine: DEFAULT_STARTER_ROUTINE,
+        colorAppetite: profile.colorAppetite ?? DEFAULT_COLOR_APPETITE,
+        tuning: {
+          vibrancy: profile.paletteVibrancy,
+          harmony: profile.paletteHarmony,
+        },
+        track: profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
+      });
+      expect(sheetFallbackPlan).toEqual(appShellPlan);
     }
   });
 });

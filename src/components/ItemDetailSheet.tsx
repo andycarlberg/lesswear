@@ -1,12 +1,5 @@
 import { Check, ExternalLink, Search } from "lucide-react";
-import {
-  type FormEvent,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -18,6 +11,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { PairStepper } from "@/components/ui/pair-stepper";
 import {
   Sheet,
   SheetContent,
@@ -26,6 +20,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
+import { useItemDraft } from "@/hooks/useItemDraft";
 import type {
   NewWardrobeItem,
   WardrobeItemPatch,
@@ -38,11 +33,9 @@ import {
 } from "@/lib/itemDefaults";
 import {
   buildItemPayload,
-  createDraft,
   getFirstGarmentType,
   getVisibleSilhouettes,
   type ItemDraft,
-  type ValidationError,
 } from "@/lib/itemPayload";
 import {
   buildItemSearchUrl,
@@ -53,13 +46,9 @@ import {
   isItemInPalette,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
-import { planSeedDrift } from "@/lib/seedDrift";
+import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import { updateDefaultItemTitle } from "@/lib/seeding";
-import {
-  isLegacySeededNote,
-  resolveColorRackCue,
-  resolveGarmentGuide,
-} from "@/lib/shoppingGuide";
+import { resolveColorRackCue, resolveGarmentGuide } from "@/lib/shoppingGuide";
 import {
   clampSockOwned,
   SOCK_TARGET_COUNT_MAX,
@@ -103,6 +92,13 @@ export interface ItemDetailSheetProps {
   searchEngine?: SearchEngine | undefined;
   /** The active starter routine, enabling the #110 drift suggestion chip. */
   starterRoutine?: StarterRoutine | undefined;
+  /**
+   * App-computed drift plan (issue #160): when present, the drift chip
+   * resolves its row from this plan instead of re-running planSeedDrift.
+   * Absent (add-mode launches, isolated renders), the sheet keeps its local
+   * self-computation.
+   */
+  seedDriftPlan?: SeedDriftPlan | undefined;
   triagePosition?:
     | {
         readonly current: number;
@@ -140,6 +136,7 @@ export function ItemDetailSheet({
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
   starterRoutine,
+  seedDriftPlan,
   triagePosition,
   onSaveNew,
   onUpdateItem,
@@ -149,33 +146,39 @@ export function ItemDetailSheet({
   onSetSockTarget,
   onDeleteItem,
 }: ItemDetailSheetProps) {
-  const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
-  const [prevResetKey, setPrevResetKey] = useState(resetKey);
-  const [draft, setDraft] = useState<ItemDraft>(() =>
-    createDraft(
-      item,
-      activePalette,
-      wardrobeTrack,
-      existingItems,
-      colorAppetite,
-      paletteMood,
-      isLegacySeededNote,
-    ),
-  );
-  const [validationError, setValidationError] =
-    useState<ValidationError | null>(null);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
-  const [showAllStyles, setShowAllStyles] = useState(false);
-  const [seasonTouched, setSeasonTouched] = useState(false);
-  const [colorTouched, setColorTouched] = useState(false);
-  /** Issue #109 review: draft provenance — user-touched target/notes mark
-   * the saved sock group as user-owned content that sync never retargets
-   * or trims (mirrors SET_SOCK_TARGET's stamping on the live path). */
-  const [targetTouched, setTargetTouched] = useState(false);
-  const [notesTouched, setNotesTouched] = useState(false);
-  /** Raw target-pairs input text; null shows the last valid target. */
-  const [targetInputValue, setTargetInputValue] = useState<string | null>(null);
+  // Issue #142: draft lifecycle (draft, reset key, touched flags, and the
+  // reset sweep) lives in useItemDraft; handler-applied smart defaults
+  // (#133) stay in this component's selection handlers.
+  const {
+    draft,
+    setDraft,
+    validationError,
+    setValidationError,
+    deleteDialogOpen,
+    setDeleteDialogOpen,
+    colorPickerOpen,
+    setColorPickerOpen,
+    showAllStyles,
+    setShowAllStyles,
+    seasonTouched,
+    setSeasonTouched,
+    colorTouched,
+    setColorTouched,
+    targetTouched,
+    setTargetTouched,
+    notesTouched,
+    setNotesTouched,
+    targetInputValue,
+    setTargetInputValue,
+  } = useItemDraft({
+    open,
+    item,
+    activePalette,
+    wardrobeTrack,
+    existingItems,
+    colorAppetite,
+    paletteMood,
+  });
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
   const pendingTriageFocusRef = useRef(false);
@@ -187,31 +190,6 @@ export function ItemDetailSheet({
       titleInputRef.current?.focus();
     }
   }, [open, currentItemId]);
-
-  if (resetKey !== prevResetKey) {
-    setPrevResetKey(resetKey);
-    if (open) {
-      const nextDraft = createDraft(
-        item,
-        activePalette,
-        wardrobeTrack,
-        existingItems,
-        colorAppetite,
-        paletteMood,
-        isLegacySeededNote,
-      );
-      setDraft(nextDraft);
-      setValidationError(null);
-      setDeleteDialogOpen(false);
-      setColorPickerOpen(item === null);
-      setShowAllStyles(false);
-      setSeasonTouched(false);
-      setColorTouched(false);
-      setTargetTouched(false);
-      setNotesTouched(false);
-      setTargetInputValue(null);
-    }
-  }
 
   const fieldIdPrefix = useId();
   const titleId = `${fieldIdPrefix}-title`;
@@ -299,10 +277,11 @@ export function ItemDetailSheet({
           { colorAppetite, tuning: paletteMood, wardrobeTrack },
         )
       : null;
-  // Issue #110: in-palette drift suggestion. planSeedDrift regenerates the
-  // whole starter capsule, so it is memoized to stay off the keystroke path.
-  // The guard mirrors the off-palette chip's edit-mode/item gates, but keeps
-  // only in-palette drafts — the two chips are mutually exclusive.
+  // Issue #110: in-palette drift suggestion. The App shell passes the plan
+  // it computes once per state change (issue #160); the local planSeedDrift
+  // run stays only as the fallback for launches without one. The guard
+  // mirrors the off-palette chip's edit-mode/item gates, but keeps only
+  // in-palette drafts — the two chips are mutually exclusive.
   const driftedItemId = item?.id;
   const driftedItemGarmentType = item?.garmentType;
   // biome-ignore lint/correctness/useExhaustiveDependencies: draft.colorHex is a signal-only dependency — the plan reads the stored wardrobe, not the draft; it keys the chip to draft recolors (#110)
@@ -319,15 +298,17 @@ export function ItemDetailSheet({
     ) {
       return null;
     }
-    const plan = planSeedDrift({
-      items: existingItems ?? [],
-      paletteId: activePalette.id,
-      routine: starterRoutine,
-      // Mirrors the App-level drift plan's appetite resolution.
-      colorAppetite: colorAppetite ?? DEFAULT_COLOR_APPETITE,
-      tuning: paletteMood,
-      track: wardrobeTrack,
-    });
+    const plan =
+      seedDriftPlan ??
+      planSeedDrift({
+        items: existingItems ?? [],
+        paletteId: activePalette.id,
+        routine: starterRoutine,
+        // Mirrors the App-level drift plan's appetite resolution.
+        colorAppetite: colorAppetite ?? DEFAULT_COLOR_APPETITE,
+        tuning: paletteMood,
+        track: wardrobeTrack,
+      });
     const row = plan.suggestions.find(
       (candidate) =>
         candidate.item.id === driftedItemId && !candidate.informational,
@@ -344,6 +325,7 @@ export function ItemDetailSheet({
     isEditMode,
     isDraftInPalette,
     starterRoutine,
+    seedDriftPlan,
     existingItems,
     activePalette.id,
     colorAppetite,
@@ -709,50 +691,13 @@ export function ItemDetailSheet({
                 <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
                   Sock pairs
                 </legend>
-                <div className="flex items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-muted p-1">
-                  <button
-                    type="button"
-                    aria-disabled={sockOwnedCount <= 0}
-                    aria-label={`Remove a pair of ${sockLabel}`}
-                    onClick={() => {
-                      // aria-disabled keeps the button focusable at the
-                      // limit, so the handler guards the bound.
-                      if (sockOwnedCount <= 0) {
-                        return;
-                      }
-                      handleAdjustSock(-1);
-                    }}
-                    className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-md text-base font-medium text-ink transition-colors enabled:hover:bg-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
-                  >
-                    −
-                  </button>
-                  {/* Live region: stepper clicks change the count without
-                      moving focus, so the result announces politely. */}
-                  <span
-                    role="status"
-                    aria-live="polite"
-                    className="min-w-16 text-center text-xs font-medium text-ink"
-                  >
-                    {sockOwnedCount} of {sockTargetCount} pairs
-                    <span className="sr-only">
-                      {` — ${sockLabel}: ${sockOwnedCount} of ${sockTargetCount} pairs owned`}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    aria-disabled={sockOwnedCount >= sockTargetCount}
-                    aria-label={`Add a pair of ${sockLabel}`}
-                    onClick={() => {
-                      if (sockOwnedCount >= sockTargetCount) {
-                        return;
-                      }
-                      handleAdjustSock(1);
-                    }}
-                    className="inline-flex min-h-11 min-w-11 flex-1 items-center justify-center rounded-md text-base font-medium text-ink transition-colors enabled:hover:bg-surface aria-disabled:cursor-not-allowed aria-disabled:opacity-45"
-                  >
-                    +
-                  </button>
-                </div>
+                <PairStepper
+                  variant="fieldset"
+                  label={sockLabel}
+                  ownedCount={sockOwnedCount}
+                  targetCount={sockTargetCount}
+                  onChange={handleAdjustSock}
+                />
                 <div className="space-y-1">
                   <label
                     htmlFor={targetId}

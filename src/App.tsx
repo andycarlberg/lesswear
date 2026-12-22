@@ -15,16 +15,14 @@ import { WardrobeView } from "@/components/WardrobeView";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { useActivePaletteContext } from "@/hooks/useActivePaletteContext";
 import { useStorageSync } from "@/hooks/useStorageSync";
-import {
-  useWardrobeStore,
-  type WardrobeItemPatch,
-} from "@/hooks/useWardrobeStore";
+import { useTriageQueue } from "@/hooks/useTriageQueue";
+import { useWardrobeStore } from "@/hooks/useWardrobeStore";
+import { planSeedDrift } from "@/lib/seedDrift";
 import { cn } from "@/lib/utils";
 import { getCuratedColorRanks } from "@/lib/wardrobeOrder";
 import {
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
-  type WardrobeItem,
 } from "@/types/wardrobe";
 
 type AppTab = "wardrobe" | "profile";
@@ -131,8 +129,25 @@ function WardrobeApp() {
   const [activeTab, setActiveTab] = useState<AppTab>("wardrobe");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [sheetMode, setSheetMode] = useState<SheetMode>("closed");
-  const [triageQueueIds, setTriageQueueIds] = useState<string[]>([]);
   const [syncResetError, setSyncResetError] = useState<string | null>(null);
+
+  const {
+    triagePosition,
+    clearQueue: clearTriageQueue,
+    handleSelectItem,
+    handleSelectOffPaletteItem,
+    handleAddItem,
+    handleSheetOpenChange,
+    handleSaveAndNext,
+  } = useTriageQueue({
+    items: state.items,
+    selectedItemId,
+    updateItem,
+    setSelectedItemId,
+    openSheetEdit: () => setSheetMode("edit"),
+    openSheetCreate: () => setSheetMode("create"),
+    closeSheet: () => setSheetMode("closed"),
+  });
 
   const { activePalette, activeTuning, activeColorAppetite, activeTrack } =
     useActivePaletteContext({
@@ -162,6 +177,33 @@ function WardrobeApp() {
       activeTrack,
     ],
   );
+  // Issue #160: the seed-drift plan is computed once per state change here
+  // and shared by Profile's disclosure and the edit sheet's drift chip;
+  // activeColorAppetite matches the sheet fallback's own
+  // `colorAppetite ?? DEFAULT_COLOR_APPETITE` resolution.
+  const seedDriftPlan = useMemo(
+    () =>
+      planSeedDrift({
+        items: state.items,
+        paletteId: state.profile.activePaletteId,
+        routine: state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE,
+        colorAppetite: activeColorAppetite,
+        tuning: {
+          vibrancy: activeTuning.vibrancy,
+          harmony: activeTuning.harmony,
+        },
+        track: activeTrack,
+      }),
+    [
+      state.items,
+      state.profile.activePaletteId,
+      state.profile.starterRoutine,
+      activeColorAppetite,
+      activeTuning.vibrancy,
+      activeTuning.harmony,
+      activeTrack,
+    ],
+  );
   const showOnboarding = !state.seeded && state.items.length === 0;
 
   const selectedItem =
@@ -171,64 +213,6 @@ function WardrobeApp() {
 
   const isSheetOpen =
     sheetMode === "create" || (sheetMode === "edit" && selectedItem !== null);
-
-  const activeTriageQueue = triageQueueIds.filter((id) =>
-    state.items.some((entry) => entry.id === id),
-  );
-  const currentTriageIndex =
-    selectedItemId !== null ? activeTriageQueue.indexOf(selectedItemId) : -1;
-  const nextTriageItemId =
-    currentTriageIndex >= 0
-      ? (activeTriageQueue[currentTriageIndex + 1] ?? null)
-      : null;
-  const triagePosition =
-    currentTriageIndex >= 0
-      ? {
-          current: currentTriageIndex + 1,
-          total: activeTriageQueue.length,
-          hasNext: nextTriageItemId !== null,
-        }
-      : undefined;
-
-  function handleSelectItem(item: WardrobeItem) {
-    setSelectedItemId(item.id);
-    setSheetMode("edit");
-    setTriageQueueIds([]);
-  }
-
-  function handleSelectOffPaletteItem(
-    item: WardrobeItem,
-    queueIds?: readonly string[],
-  ) {
-    setSelectedItemId(item.id);
-    setSheetMode("edit");
-    setTriageQueueIds(queueIds ? [...queueIds] : []);
-  }
-
-  function handleAddItem() {
-    setSelectedItemId(null);
-    setSheetMode("create");
-    setTriageQueueIds([]);
-  }
-
-  function handleSheetOpenChange(open: boolean) {
-    if (!open) {
-      setSheetMode("closed");
-      setSelectedItemId(null);
-      setTriageQueueIds([]);
-    }
-  }
-
-  function handleSaveAndNext(id: string, updates: WardrobeItemPatch) {
-    updateItem(id, updates);
-    if (nextTriageItemId !== null) {
-      setSelectedItemId(nextTriageItemId);
-    } else {
-      setSheetMode("closed");
-      setSelectedItemId(null);
-      setTriageQueueIds([]);
-    }
-  }
 
   function handleSelectTab(nextTab: AppTab) {
     if (nextTab === activeTab) {
@@ -265,7 +249,7 @@ function WardrobeApp() {
     setActiveTab("wardrobe");
     setSheetMode("closed");
     setSelectedItemId(null);
-    setTriageQueueIds([]);
+    clearTriageQueue();
     window.scrollTo(0, 0);
     return true;
   }
@@ -406,6 +390,7 @@ function WardrobeApp() {
               onSelectItem={handleSelectOffPaletteItem}
               onRecolorItems={recolorItems}
               onMarkColorEdited={markColorEdited}
+              seedDriftPlan={seedDriftPlan}
               storageSync={storageSync}
             />
           </div>
@@ -428,6 +413,7 @@ function WardrobeApp() {
         wardrobeTrack={state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK}
         searchEngine={state.profile.searchEngine ?? DEFAULT_SEARCH_ENGINE}
         starterRoutine={state.profile.starterRoutine ?? DEFAULT_STARTER_ROUTINE}
+        seedDriftPlan={seedDriftPlan}
         categorySizes={state.profile.categorySizes}
         triagePosition={triagePosition}
         onSaveNew={addItem}

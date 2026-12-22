@@ -27,6 +27,7 @@ import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { investedSockGroupCount } from "@/lib/investedGroups";
 import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
 import { formatSyncStatus } from "@/lib/routineSyncCopy";
+import type { SeedDriftPlan } from "@/lib/seedDrift";
 import {
   hasActiveRoutineTier,
   PALETTES,
@@ -70,6 +71,11 @@ export interface ReferenceViewProps {
   onRecolorItems?: ((updates: readonly ItemColorUpdate[]) => void) | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
   onMarkColorEdited?: ((id: string) => void) | undefined;
+  /**
+   * App-computed drift plan (issue #160), present in the app shell; isolated
+   * renders omit it and the seed-drift disclosure falls back to its own memo.
+   */
+  seedDriftPlan?: SeedDriftPlan | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
   storageSync?: StorageSyncController;
 }
@@ -145,6 +151,7 @@ export function ReferenceView({
   onSelectItem,
   onRecolorItems,
   onMarkColorEdited,
+  seedDriftPlan,
   storageSync,
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
@@ -474,6 +481,7 @@ export function ReferenceView({
           vibrancy={activeVibrancy}
           harmony={activeHarmony}
           track={activeTrack}
+          seedDriftPlan={seedDriftPlan}
           fieldIdPrefix={fieldIdPrefix}
           toggleRef={seedDriftToggleRef}
           headingRef={paletteHeadingRef}

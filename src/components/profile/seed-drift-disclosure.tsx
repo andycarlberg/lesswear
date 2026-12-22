@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { normalizeHex } from "@/lib/color";
-import { planSeedDrift } from "@/lib/seedDrift";
+import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import { cn } from "@/lib/utils";
 import type {
   ColorAppetite,
@@ -67,6 +67,12 @@ export interface SeedDriftDisclosureProps {
   readonly vibrancy: PaletteVibrancy;
   readonly harmony: PaletteHarmony;
   readonly track: WardrobeTrack;
+  /**
+   * App-computed plan (issue #160): consumed instead of the local memo when
+   * present, so the full-capsule run happens once per state change in the
+   * App shell. Isolated renders omit it and keep the local fallback.
+   */
+  readonly seedDriftPlan?: SeedDriftPlan | undefined;
   /** Keys the controlled panel DOM id: `${fieldIdPrefix}-seed-drift-panel`. */
   readonly fieldIdPrefix: string;
   /**
@@ -94,6 +100,7 @@ export function SeedDriftDisclosure({
   vibrancy,
   harmony,
   track,
+  seedDriftPlan,
   fieldIdPrefix,
   toggleRef,
   headingRef,
@@ -113,8 +120,11 @@ export function SeedDriftDisclosure({
     "All" | ItemStatus
   >("All");
 
-  const seedDriftPlan = useMemo(
+  // Issue #160: the App shell passes the plan it computes once per state
+  // change; the local memo stays only as the isolated-render fallback.
+  const effectiveSeedDriftPlan = useMemo(
     () =>
+      seedDriftPlan ??
       planSeedDrift({
         items,
         paletteId,
@@ -123,9 +133,18 @@ export function SeedDriftDisclosure({
         tuning: { vibrancy, harmony },
         track,
       }),
-    [items, paletteId, routine, colorAppetite, vibrancy, harmony, track],
+    [
+      seedDriftPlan,
+      items,
+      paletteId,
+      routine,
+      colorAppetite,
+      vibrancy,
+      harmony,
+      track,
+    ],
   );
-  const seedDriftSuggestions = [...seedDriftPlan.suggestions].sort(
+  const seedDriftSuggestions = [...effectiveSeedDriftPlan.suggestions].sort(
     (first, second) =>
       OFF_PALETTE_STATUS_ORDER.indexOf(first.item.status) -
       OFF_PALETTE_STATUS_ORDER.indexOf(second.item.status),
@@ -134,7 +153,9 @@ export function SeedDriftDisclosure({
     (row) => !row.informational,
   );
   const seedDriftActionableCount = seedDriftActionableRows.length;
-  const seedDriftGapCopy = formatCoverageGapCopy(seedDriftPlan.coverageGaps);
+  const seedDriftGapCopy = formatCoverageGapCopy(
+    effectiveSeedDriftPlan.coverageGaps,
+  );
   const seedDriftPanelId = `${fieldIdPrefix}-seed-drift-panel`;
   const seedDriftSwatches: string[] = [];
   const seenSeedDriftHexes = new Set<string>();
@@ -175,7 +196,7 @@ export function SeedDriftDisclosure({
   const seedDriftCount = seedDriftStatusById.size;
   const hasSeedDriftDisclosure = seedDriftCount > 0;
   const hasSeedDriftGapsOnly =
-    seedDriftCount === 0 && seedDriftPlan.coverageGaps.length > 0;
+    seedDriftCount === 0 && effectiveSeedDriftPlan.coverageGaps.length > 0;
   // Status pills (#110): the same filter contract as the off-palette panel.
   // Filtering drives the rendered rows and the triage queue only — header
   // counts and swatch dots always reflect the unfiltered plan.
