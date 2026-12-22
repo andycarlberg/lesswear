@@ -2515,7 +2515,7 @@ describe("rack ledger seam single-homing (#145)", () => {
       styleCoachSource,
       "issue #145: the RackLedger + vivid subsystem is single-homed in rackLedger.ts — a restored private copy in styleCoach compiles fine and would drift",
     ).not.toMatch(
-      /interface RackLedger\b|interface PlacedRackEntry\b|interface VividTracker\b|interface CoachSlotRequest\b|function createRackLedger\b|function createVividTracker\b|function isStatementAllowed\b|function resolveStatementCanonicalName\b|function recordSwatchInVividTracker\b|function isClothingCategory\b|function seasonsOverlap\b|function getTanBeltBoost\b|function isSamePlacedColor\b|function computeCoWearContrastScore\b|function computeSandwichScore\b/,
+      /interface RackLedger\b|interface PlacedRackEntry\b|interface VividTracker\b|interface CoachSlotRequest\b|function createRackLedger\b|function createVividTracker\b|function isStatementAllowed\b|function resolveStatementCanonicalName\b|function recordSwatchInVividTracker\b|function isClothingCategory\b|function seasonsOverlap\b|function getTanBeltBoost\b|function isSamePlacedColor\b|function computeCoWearContrastScore\b|function computeSandwichScore\b|function getSharedTierWeight\b|function shareCommonDressTier\b|function isCanonicalNavyTriadPair\b|function isChinosLoafersLeadPair\b|const VIVID_CATALOG_NAMES\b|const VIVID_CATALOG_HEX_TO_NAME\b/,
     );
   });
 
@@ -2524,9 +2524,27 @@ describe("rack ledger seam single-homing (#145)", () => {
       join(SRC_DIR, "lib", "seeding", "index.ts"),
       "utf8",
     );
+    // `[^}]*` anchors the match to one export block, so a symbol dropped from
+    // the ./rackLedger block cannot pass by lingering in another block.
+    const rackLedgerFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/rackLedger"/)?.[0] ?? "";
     expect(
-      indexSource,
-      "issue #145: the façade must re-source the moved symbols",
-    ).toContain('from "./rackLedger"');
+      rackLedgerFacadeExport,
+      "issue #145: the façade must re-source the moved symbols via a ./rackLedger export block",
+    ).not.toBe("");
+    for (const symbol of [
+      "CoachSlotRequest",
+      "createVividTracker",
+      "isStatementAllowed",
+      "PlacedRackEntry",
+      "RackLedger",
+      "resolveStatementCanonicalName",
+      "VividTracker",
+    ]) {
+      expect(
+        rackLedgerFacadeExport,
+        `issue #145: the façade must re-source ${symbol} from ./rackLedger`,
+      ).toContain(symbol);
+    }
   });
 });
