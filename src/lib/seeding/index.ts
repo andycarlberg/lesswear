@@ -12,7 +12,6 @@ export {
   type RoutineSyncPlan,
   type RoutineSyncPoolBreakdown,
   type RoutineSyncSilhouetteBreakdown,
-  resolveGeneratedNotes,
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
 export { type SelectionOption, toOptionList } from "./options";

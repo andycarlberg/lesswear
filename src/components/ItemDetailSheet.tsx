@@ -56,6 +56,11 @@ import {
 import { planSeedDrift } from "@/lib/seedDrift";
 import { updateDefaultItemTitle } from "@/lib/seeding";
 import {
+  isLegacySeededNote,
+  resolveColorRackCue,
+  resolveGarmentGuide,
+} from "@/lib/shoppingGuide";
+import {
   clampSockOwned,
   SOCK_TARGET_COUNT_MAX,
   SOCK_TARGET_COUNT_MIN,
@@ -154,6 +159,7 @@ export function ItemDetailSheet({
       existingItems,
       colorAppetite,
       paletteMood,
+      isLegacySeededNote,
     ),
   );
   const [validationError, setValidationError] =
@@ -192,6 +198,7 @@ export function ItemDetailSheet({
         existingItems,
         colorAppetite,
         paletteMood,
+        isLegacySeededNote,
       );
       setDraft(nextDraft);
       setValidationError(null);
@@ -230,6 +237,12 @@ export function ItemDetailSheet({
   const savedCategorySize = getCategorySize(categorySizes, draft.category);
   const wearPurposeSummary = formatGarmentDressTiers(
     draft.garmentType,
+    wardrobeTrack,
+  );
+  const colorRackCue = resolveColorRackCue(draft.colorHex, draft.colorName);
+  const garmentGuide = resolveGarmentGuide(
+    draft.garmentType,
+    draft.colorName,
     wardrobeTrack,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
@@ -612,6 +625,63 @@ export function ItemDetailSheet({
     onOpenChange(false);
   }
 
+  const guideAndNotesSection = (
+    <>
+      {colorRackCue !== null || garmentGuide !== null ? (
+        <div className="rounded-lg border border-hairline bg-canvas px-3 py-2.5 space-y-1.5">
+          <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+            Shopping guide
+          </p>
+          {colorRackCue !== null ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              <span className="font-medium text-ink">Color: </span>
+              {colorRackCue}
+            </p>
+          ) : null}
+          {garmentGuide !== null ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              <span className="font-medium text-ink">Fabric &amp; fit: </span>
+              {garmentGuide}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="space-y-1.5">
+        <label
+          htmlFor={notesId}
+          className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
+        >
+          Notes
+        </label>
+        <textarea
+          id={notesId}
+          rows={3}
+          value={draft.notes}
+          onChange={(event) => {
+            // Issue #109 review: user-typed notes mark the saved sock
+            // group as user content (notesEdited). In add mode ANY
+            // typing counts — the notes may precede the silhouette
+            // switch to a sock (typing on the default non-sock
+            // silhouette, then converting). Edit-mode saves get the
+            // same stamp from the UPDATE_ITEM reducer on any notes
+            // change, plus the payload's conversion case below for
+            // carried notes on a non-sock→sock switch.
+            if (!isEditMode) {
+              setNotesTouched(true);
+            }
+            setDraft((prev) => ({
+              ...prev,
+              notes: event.target.value,
+            }));
+          }}
+          placeholder="Brand, size, fit notes, or where you bought it…"
+          className="w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
+        />
+      </div>
+    </>
+  );
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent>
@@ -803,6 +873,8 @@ export function ItemDetailSheet({
                 </a>
               ) : null}
             </div>
+
+            {isEditMode ? guideAndNotesSection : null}
 
             <div className="space-y-1.5">
               <label
@@ -1173,38 +1245,7 @@ export function ItemDetailSheet({
               ) : null}
             </fieldset>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor={notesId}
-                className="block text-xs font-medium tracking-wide text-ink-muted uppercase"
-              >
-                Notes
-              </label>
-              <textarea
-                id={notesId}
-                rows={3}
-                value={draft.notes}
-                onChange={(event) => {
-                  // Issue #109 review: user-typed notes mark the saved sock
-                  // group as user content (notesEdited). In add mode ANY
-                  // typing counts — the notes may precede the silhouette
-                  // switch to a sock (typing on the default non-sock
-                  // silhouette, then converting). Edit-mode saves get the
-                  // same stamp from the UPDATE_ITEM reducer on any notes
-                  // change, plus the payload's conversion case below for
-                  // carried notes on a non-sock→sock switch.
-                  if (!isEditMode) {
-                    setNotesTouched(true);
-                  }
-                  setDraft((prev) => ({
-                    ...prev,
-                    notes: event.target.value,
-                  }));
-                }}
-                placeholder="Fit, fabric, brand, or replacement notes…"
-                className="w-full rounded-md border border-border-control bg-surface px-3 py-2.5 text-sm leading-relaxed text-ink placeholder:text-ink-muted"
-              />
-            </div>
+            {!isEditMode ? guideAndNotesSection : null}
 
             {validationError !== null ? (
               <p id={errorId} role="alert" className="text-sm text-danger">

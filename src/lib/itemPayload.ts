@@ -135,6 +135,13 @@ export function createDraft(
   existingItems: readonly WardrobeItem[],
   colorAppetite: ColorAppetite | undefined,
   paletteMood: PaletteMoodTuning | undefined,
+  isLegacyNote?:
+    | ((
+        garmentType: GarmentType,
+        note: string,
+        track: WardrobeTrack,
+      ) => boolean)
+    | undefined,
 ): ItemDraft {
   if (item !== null) {
     return {
@@ -145,7 +152,11 @@ export function createDraft(
       colorHex: item.colorHex,
       season: item.season,
       status: item.status,
-      notes: item.notes,
+      notes:
+        item.notesEdited !== true &&
+        isLegacyNote?.(item.garmentType, item.notes, wardrobeTrack)
+          ? ""
+          : item.notes,
     };
   }
 

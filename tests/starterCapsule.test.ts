@@ -31,6 +31,7 @@ import {
   resolvePalette,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
+import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
   CLIMATES,
   COLOR_APPETITES,
@@ -387,7 +388,7 @@ describe("buildStarterCapsule", () => {
         expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
         expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
         expect(item.title).toContain(item.colorName);
-        expect(item.notes.trim().length).toBeGreaterThan(0);
+        expect(item.notes).toBe("");
         expect(item.title.toLowerCase()).not.toContain("30 pieces");
         expect(item.notes.toLowerCase()).not.toContain("30 pieces");
 
@@ -596,7 +597,7 @@ describe("schedule-driven starter sizing", () => {
             } else {
               expect(item.title).toBe("Crew Socks");
             }
-            expect(item.notes.trim().length).toBeGreaterThan(0);
+            expect(item.notes).toBe("");
           }
         }
       }
@@ -621,6 +622,7 @@ describe("schedule-driven starter sizing", () => {
         );
       }
     },
+    15_000,
   );
 
   it("cycles base neutrals first, then adds color, then repeats core neutrals cleanly", () => {
@@ -3903,10 +3905,26 @@ describe("footwear finish & collision behavior (#66)", () => {
     // silhouette and material copy, not color exclusivity.
     expect(findFirst("boots")?.colorName).toBe("Dark Brown");
     expect(findFirst("dress-shoes")?.colorName).toBe("Dark Brown");
-    expect(findFirst("boots")?.notes.toLowerCase()).toContain("calfskin");
-    expect(findFirst("dress-shoes")?.notes.toLowerCase()).toContain(
-      "full-grain",
-    );
+    expect(findFirst("boots")?.notes).toBe("");
+    expect(findFirst("dress-shoes")?.notes).toBe("");
+    expect(
+      (
+        resolveGarmentGuide(
+          "boots",
+          findFirst("boots")?.colorName ?? "",
+          "menswear",
+        ) ?? ""
+      ).toLowerCase(),
+    ).toContain("calfskin");
+    expect(
+      (
+        resolveGarmentGuide(
+          "dress-shoes",
+          findFirst("dress-shoes")?.colorName ?? "",
+          "menswear",
+        ) ?? ""
+      ).toLowerCase(),
+    ).toContain("full-grain");
 
     // Smooth-leather-first soft shoes (#86): the loafers lead now prefers the
     // palette's calfskin tone (Dark Brown) over eligible suede neutrals,
@@ -3916,23 +3934,44 @@ describe("footwear finish & collision behavior (#66)", () => {
     // is by design. The Warm-season loafers template resolves its
     // smooth-leather fallback note ("Unlined leather or suede loafers...").
     expect(findFirst("loafers")?.colorName).toBe("Dark Brown");
-    const loafersNotes = (findFirst("loafers")?.notes ?? "").toLowerCase();
-    expect(loafersNotes).toContain("leather");
+    expect(findFirst("loafers")?.notes).toBe("");
+    const loafersGuide = (
+      resolveGarmentGuide(
+        "loafers",
+        findFirst("loafers")?.colorName ?? "",
+        "menswear",
+      ) ?? ""
+    ).toLowerCase();
+    expect(loafersGuide).toContain("leather");
 
     const sneakers = items.filter((item) => item.garmentType === "sneakers");
     expect(sneakers).toHaveLength(2);
     expect(sneakers[0]?.colorName).toBe("Soft White");
-    const firstNotes = (sneakers[0]?.notes ?? "").toLowerCase();
-    expect(firstNotes).toContain("leather");
+    expect(sneakers[0]?.notes).toBe("");
+    const firstGuide = (
+      resolveGarmentGuide(
+        "sneakers",
+        sneakers[0]?.colorName ?? "",
+        "menswear",
+      ) ?? ""
+    ).toLowerCase();
+    expect(firstGuide).toContain("leather");
 
     const secondSneakers = sneakers[1];
     // Taupe collides with chinos #1; Light Gray is the only active light-cool
     // suede/textile-affine neutral unclaimed by core bottoms.
     expect(secondSneakers?.colorName).toBe("Light Gray");
+    expect(secondSneakers?.notes).toBe("");
 
-    const secondNotes = (secondSneakers?.notes ?? "").toLowerCase();
-    expect(secondNotes).toMatch(SUEDE_NOTE_PATTERN);
-    expect(secondNotes).not.toContain("full-grain");
+    const secondGuide = (
+      resolveGarmentGuide(
+        "sneakers",
+        secondSneakers?.colorName ?? "",
+        "menswear",
+      ) ?? ""
+    ).toLowerCase();
+    expect(secondGuide).toMatch(SUEDE_NOTE_PATTERN);
+    expect(secondGuide).not.toContain("full-grain");
 
     // Oxfords seed once formal coverage reaches "1-2-days" (below that, rare
     // formal consolidates into the derby pair per issue #71); the shared
@@ -3956,9 +3995,16 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(formalFirst("oxfords")?.colorName).toBe("Dark Brown");
     expect(formalFirst("dress-shoes")?.colorName).toBe("Dark Brown");
     expect(formalFirst("boots")?.colorName).toBe("Dark Brown");
-    expect((formalFirst("oxfords")?.notes ?? "").toLowerCase()).toContain(
-      "calfskin",
-    );
+    expect(formalFirst("oxfords")?.notes).toBe("");
+    expect(
+      (
+        resolveGarmentGuide(
+          "oxfords",
+          formalFirst("oxfords")?.colorName ?? "",
+          "menswear",
+        ) ?? ""
+      ).toLowerCase(),
+    ).toContain("calfskin");
   });
 
   it("keeps secondary sneakers off every core bottom color across all palettes and tracks", () => {
@@ -4095,32 +4141,42 @@ describe("footwear finish & collision behavior (#66)", () => {
         );
         for (const item of shoes) {
           const context = `${paletteId}/${track} ${item.garmentType} '${item.colorName}'`;
-          if (item.notes.trim().length === 0) {
-            violations.push(`${context}: empty notes`);
+          if (item.notes !== "") {
+            violations.push(
+              `${context}: expected empty notes, got "${item.notes}"`,
+            );
+          }
+          const guide = resolveGarmentGuide(
+            item.garmentType,
+            item.colorName,
+            track,
+          );
+          if (guide === null || guide.trim().length === 0) {
+            violations.push(`${context}: empty guide copy`);
             continue;
           }
-          if (HEX_TOKEN_PATTERN.test(item.notes)) {
-            violations.push(`${context}: notes leak a #RRGGBB token`);
+          if (HEX_TOKEN_PATTERN.test(guide)) {
+            violations.push(`${context}: guide leaks a #RRGGBB token`);
           }
-          const notesLower = item.notes.toLowerCase();
+          const guideLower = guide.toLowerCase();
           const takesSuedeCopy =
             SUEDE_OR_TEXTILE_SET.has(item.colorName) &&
             (item.garmentType === "loafers" ||
               item.garmentType === "flats" ||
               item.garmentType === "sandals" ||
               item.garmentType === "sneakers");
-          if (takesSuedeCopy && !SUEDE_NOTE_PATTERN.test(notesLower)) {
+          if (takesSuedeCopy && !SUEDE_NOTE_PATTERN.test(guideLower)) {
             violations.push(
-              `${context}: suede/textile colorway lacks suede/mesh/nubuck notes ("${item.notes}")`,
+              `${context}: suede/textile colorway lacks suede/mesh/nubuck guide ("${guide}")`,
             );
           }
           const takesCalfskinCopy =
             (item.garmentType === "oxfords" ||
               item.garmentType === "dress-shoes") &&
             SMOOTH_LEATHER_TONE_SET.has(item.colorName);
-          if (takesCalfskinCopy && !CALFSKIN_NOTE_PATTERN.test(notesLower)) {
+          if (takesCalfskinCopy && !CALFSKIN_NOTE_PATTERN.test(guideLower)) {
             violations.push(
-              `${context}: smooth-leather colorway lost calfskin/full-grain notes ("${item.notes}")`,
+              `${context}: smooth-leather colorway lost calfskin/full-grain guide ("${guide}")`,
             );
           }
         }

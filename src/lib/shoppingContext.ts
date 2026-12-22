@@ -7,10 +7,17 @@ import {
 } from "@/lib/paletteTuning";
 import { resolvePalette } from "@/lib/seeding";
 import {
+  isLegacySeededNote,
+  resolveColorRackCue,
+  resolveGarmentGuide,
+} from "@/lib/shoppingGuide";
+import {
   type AppState,
+  DEFAULT_WARDROBE_TRACK,
   SIZABLE_CATEGORIES,
   SOCK_GARMENT_TYPES,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 function formatRuleBullet(label: string, rawValue: string): string | null {
@@ -64,23 +71,49 @@ function formatSockPairGapLine(
   return `- **${item.title}${countSuffix}**${colorSegment} — buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
 }
 
-function formatShoppingItem(item: WardrobeItem, countSuffix = ""): string {
+function formatShoppingItem(
+  item: WardrobeItem,
+  countSuffix = "",
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): string {
   if (SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
     return formatSockPairGapLine(item, countSuffix);
   }
   const base = `- **${item.title}${countSuffix}** (${item.category}) — ${item.colorName} · ${item.season}`;
-  const trimmedNotes = item.notes.trim();
-  return trimmedNotes ? `${base} — ${trimmedNotes}` : base;
+  const garmentGuide = resolveGarmentGuide(
+    item.garmentType,
+    item.colorName,
+    track,
+  );
+  const trimmedNotes =
+    item.notesEdited !== true &&
+    isLegacySeededNote(item.garmentType, item.notes, track)
+      ? ""
+      : item.notes.trim();
+
+  if (garmentGuide && trimmedNotes) {
+    return `${base} — ${garmentGuide} · Notes: ${trimmedNotes}`;
+  }
+  if (garmentGuide) {
+    return `${base} — ${garmentGuide}`;
+  }
+  if (trimmedNotes) {
+    return `${base} — ${trimmedNotes}`;
+  }
+  return base;
 }
 
 /**
  * Renders a Need/Upgrade list, merging duplicate-title bullets: when a title
  * occurs N > 1 times and every grouped item renders an identical base bullet
- * (same category, colorName, season, and notes), the group collapses into a
- * single `- **<title> ×N**` bullet in first-appearance order (audit P2-6).
- * Titles whose bullets differ stay unmerged; header counts stay raw.
+ * (same category, colorName, season, garment guide, and user notes), the group
+ * collapses into a single `- **<title> ×N**` bullet in first-appearance order
+ * (audit P2-6). Titles whose bullets differ stay unmerged; header counts stay raw.
  */
-function formatShoppingItems(items: readonly WardrobeItem[]): string[] {
+function formatShoppingItems(
+  items: readonly WardrobeItem[],
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): string[] {
   // Sock groups never merge and live in their own key namespace: two groups
   // can share title, color label, season, and counts while differing in
   // shade (hex) — an ×N collapse would fold two real purchases into one
@@ -103,25 +136,30 @@ function formatShoppingItems(items: readonly WardrobeItem[]): string[] {
 
   const lines: string[] = [];
   for (const group of groupsByTitle.values()) {
-    const [first, ...rest] = group;
+    const first = group[0];
     if (first === undefined) {
       continue;
     }
     if (SOCK_GARMENT_TYPE_SET.has(first.garmentType)) {
       // One bullet per sock group — see the namespace comment above.
-      lines.push(formatShoppingItem(first));
+      lines.push(formatShoppingItem(first, "", track));
       continue;
     }
-    const firstBullet = formatShoppingItem(first);
-    const allBulletsIdentical = rest.every(
-      (item) => formatShoppingItem(item) === firstBullet,
+    if (group.length === 1) {
+      lines.push(formatShoppingItem(first, "", track));
+      continue;
+    }
+    const renderedBullets = group.map((item) =>
+      formatShoppingItem(item, "", track),
     );
-    if (group.length > 1 && allBulletsIdentical) {
-      lines.push(formatShoppingItem(first, ` ×${group.length}`));
+    const firstBullet = renderedBullets[0];
+    if (
+      firstBullet !== undefined &&
+      renderedBullets.every((bullet) => bullet === firstBullet)
+    ) {
+      lines.push(formatShoppingItem(first, ` ×${group.length}`, track));
     } else {
-      for (const item of group) {
-        lines.push(formatShoppingItem(item));
-      }
+      lines.push(...renderedBullets);
     }
   }
   return lines;
@@ -160,6 +198,13 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     }
   }
 
+  const rackMatchLines = palette.swatches
+    .map((swatch) => {
+      const cue = resolveColorRackCue(swatch.hex, swatch.name);
+      return cue === null ? null : `- **${swatch.name}:** ${cue}`;
+    })
+    .filter((line): line is string => line !== null);
+
   const sections: string[] = [
     "# Lesswear Shopping Context",
     [
@@ -171,6 +216,9 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       `- **Tops & Layers:** ${palette.topsAndLayers.join(", ")}`,
       `- **Accents:** ${palette.accents.join(", ")}`,
       `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
+      ...(rackMatchLines.length > 0
+        ? ["### Rack-Match Guide", ...rackMatchLines]
+        : []),
     ].join("\n"),
   ];
 
@@ -191,6 +239,7 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     sections.push(["## Sizing & Rules", ...ruleBullets].join("\n"));
   }
 
+  const track = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const needItems = state.items.filter((item) => item.status === "Need");
   const upgradeItems = state.items.filter((item) => item.status === "Upgrade");
 
@@ -203,13 +252,13 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     if (needItems.length > 0) {
       listLines.push(
         `### Need (${needItems.length})`,
-        ...formatShoppingItems(needItems),
+        ...formatShoppingItems(needItems, track),
       );
     }
     if (upgradeItems.length > 0) {
       listLines.push(
         `### Upgrade (${upgradeItems.length})`,
-        ...formatShoppingItems(upgradeItems),
+        ...formatShoppingItems(upgradeItems, track),
       );
     }
     sections.push(listLines.join("\n"));

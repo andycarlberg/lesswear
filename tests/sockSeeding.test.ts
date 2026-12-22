@@ -21,6 +21,7 @@ import {
   summarizeSockPairs,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
+import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
   CLIMATES,
   type Climate,
@@ -974,7 +975,7 @@ describe("buildSeededCloset sock groups", () => {
     expect(crewGroup?.targetCount).toBe(6);
   });
 
-  it("seeds titles and notes from the resolved swatch name (never a hex)", () => {
+  it("seeds titles from the resolved swatch name with blank notes and derives guide copy without hexes", () => {
     for (const item of sockItems) {
       // No-show and crew colors are flexible, so their titles stay bare
       // while the color fields stay populated for swatch rendering
@@ -985,8 +986,12 @@ describe("buildSeededCloset sock groups", () => {
           ? GARMENT_LABEL_BY_TYPE[item.garmentType]
           : `${item.colorName} ${GARMENT_LABEL_BY_TYPE[item.garmentType]}`;
       expect(item.title).toBe(expectedTitle);
-      expect(item.notes).not.toContain("#");
+      expect(item.notes).toBe("");
       expect(item.colorHex).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      const guide = resolveGarmentGuide(item.garmentType, item.colorName);
+      expect(guide).not.toBeNull();
+      expect(guide).not.toContain("#");
+      expect(guide).not.toContain("{color}");
       // The no-show and crew notes intentionally omit the color placeholder
       // (both colors are flexible — issue #109/#125; boot copy is
       // material-only).
@@ -994,16 +999,22 @@ describe("buildSeededCloset sock groups", () => {
         item.garmentType === "casual-dress-socks" ||
         item.garmentType === "dress-socks"
       ) {
-        expect(item.notes).toContain(item.colorName);
+        expect(guide).toContain(item.colorName);
       }
     }
     const noShow = sockItemByType(sockItems, "no-show-socks");
     expect(noShow?.title).toBe("No-Show Socks");
     expect(noShow?.colorName).toBeTruthy();
-    expect(noShow?.notes).toContain("Color is flexible");
+    expect(noShow?.notes).toBe("");
+    expect(
+      resolveGarmentGuide("no-show-socks", noShow?.colorName ?? ""),
+    ).toContain("Color is flexible");
     const crew = sockItemByType(sockItems, "crew-socks");
     expect(crew?.title).toBe("Crew Socks");
-    expect(crew?.notes).toContain("color is flexible");
+    expect(crew?.notes).toBe("");
+    expect(resolveGarmentGuide("crew-socks", crew?.colorName ?? "")).toContain(
+      "color is flexible",
+    );
   });
 
   it("resolves mid-cool colors and seasons per planned group", () => {
@@ -1109,7 +1120,7 @@ describe("buildSeededCloset sock groups", () => {
 });
 
 describe("mintSockItem", () => {
-  it("replaces the {color} placeholder with the planned color name", () => {
+  it("initializes blank notes while resolveGarmentGuide supplies the color-interpolated sock copy", () => {
     const item = mintSockItem({
       garmentType: "casual-dress-socks",
       targetCount: 4,
@@ -1119,8 +1130,11 @@ describe("mintSockItem", () => {
       routine: DEFAULT_STARTER_ROUTINE,
       usedIds: new Set<string>(),
     });
-    expect(item.notes).toContain("anchored in Charcoal");
-    expect(item.notes).not.toContain("{color}");
+    expect(item.notes).toBe("");
+    const guide = resolveGarmentGuide(item.garmentType, item.colorName);
+    expect(guide).toContain("anchored in Charcoal");
+    expect(guide).not.toContain("{color}");
+    expect(guide).not.toContain("#");
     expect(item.id).toBe("starter-mid-cool-accessories-casual-dress-socks");
     expect(item.colorName).toBe("Charcoal");
     expect(item.colorHex).toBe("#363B40");
