@@ -17,10 +17,14 @@ import {
   type StorageProviderId,
 } from "../src/types/storage";
 import {
+  collectModuleBoundaryReferences,
   collectSeedingBoundaryViolations,
   collectStorageProviderBoundaryViolations,
+  getGlobStaticPrefix,
   getRelativePathWithin,
+  isWithinOrEqualDir,
   normalizeTsSubpath,
+  resolveSrcImportTarget,
 } from "./helpers/boundaryAst";
 import { collectSourceFiles } from "./helpers/sourceScan";
 
@@ -3003,5 +3007,653 @@ describe("storage guard single-homing (#148, #146)", () => {
         `raw window.localStorage access in ${rel ?? file} — consume the guarded getStorage() seam from "@/lib/utils" instead (issue #148); new residency requires deliberate triage, never accretion (brain.md #146/#148)`,
       ).toBe(true);
     }
+  });
+});
+
+// Issue #45: explicit stateless OAuth broker exception to client-side network
+// confinement; token exchange/refresh/revoke is isolated to server/googleAuthBroker.ts.
+describe("google auth broker boundaries (#45)", () => {
+  const SERVER_DIR = join(ROOT_DIR, "server");
+  const API_DIR = join(ROOT_DIR, "api");
+  const BROKER_PATH = join(SERVER_DIR, "googleAuthBroker.ts");
+  const API_ENTRYPOINT_PATH = join(API_DIR, "auth", "google", "[action].ts");
+  const ALLOWED_BROKER_HTTPS_URLS = new Set([
+    "https://oauth2.googleapis.com/token",
+    "https://oauth2.googleapis.com/revoke",
+    "https://www.googleapis.com/auth/drive.file",
+  ]);
+  const HTTPS_URL_PATTERN = /https:\/\/[^\s"'`<>]+/g;
+
+  function collectServerBoundaryViolations(
+    fromFile: string,
+    rawSource: string,
+    serverDir: string,
+  ): string[] {
+    const violations: string[] = [];
+    for (const ref of collectModuleBoundaryReferences(fromFile, rawSource)) {
+      if (ref.isGlobImport) {
+        violations.push(
+          `${fromFile}: server modules must not use import.meta.glob(): ${ref.statement}`,
+        );
+        continue;
+      }
+      const candidate = ref.specifier ?? ref.dynamicPrefix ?? null;
+      if (candidate === null) {
+        violations.push(
+          `${fromFile}: server modules must not use non-static dynamic import(): ${ref.statement}`,
+        );
+        continue;
+      }
+      if (
+        candidate.startsWith("@/") ||
+        (!candidate.startsWith("./") && !candidate.startsWith("../"))
+      ) {
+        violations.push(
+          `${fromFile}: server modules may only use relative ./ imports (no src/, @/, or external packages): ${candidate}`,
+        );
+        continue;
+      }
+      const resolvedTarget = resolve(fromFile, "..", candidate);
+      if (
+        !isWithinOrEqualDir(resolvedTarget, serverDir) ||
+        isWithinOrEqualDir(resolvedTarget, SRC_DIR)
+      ) {
+        violations.push(
+          `${fromFile}: server import escapes server/ boundary: ${candidate}`,
+        );
+      }
+    }
+    return violations;
+  }
+
+  function collectSrcServerApiBoundaryViolations(
+    fromFile: string,
+    rawSource: string,
+    serverDir: string,
+    apiDir: string,
+  ): string[] {
+    const violations: string[] = [];
+    for (const ref of collectModuleBoundaryReferences(fromFile, rawSource)) {
+      const candidate = ref.isGlobImport
+        ? ref.specifier !== null
+          ? getGlobStaticPrefix(ref.specifier)
+          : null
+        : (ref.specifier ?? ref.dynamicPrefix ?? null);
+      if (candidate === null) {
+        continue;
+      }
+      const resolvedTarget = resolveSrcImportTarget(fromFile, candidate);
+      const targetsServerOrApi =
+        (resolvedTarget !== null &&
+          (isWithinOrEqualDir(resolvedTarget, serverDir) ||
+            isWithinOrEqualDir(resolvedTarget, apiDir))) ||
+        /^(?:server|api)(?:\/|$)/.test(candidate);
+      if (targetsServerOrApi) {
+        violations.push(
+          `${fromFile}: src/ must not import from server/ or api/: ${ref.specifier ?? candidate}`,
+        );
+      }
+    }
+    return violations;
+  }
+
+  function collectDisallowedBrokerHttpsUrls(
+    filename: string,
+    rawSource: string,
+  ): string[] {
+    const { program, errors } = parseSync(filename, rawSource);
+    if (errors.length > 0) {
+      throw new Error(
+        `Failed to parse ${filename} for HTTPS URL literal check: ${errors[0]?.message ?? "unknown parse error"}`,
+      );
+    }
+    const disallowed: string[] = [];
+
+    const checkText = (text: string): void => {
+      for (const match of text.matchAll(HTTPS_URL_PATTERN)) {
+        const url = match[0];
+        if (url && !ALLOWED_BROKER_HTTPS_URLS.has(url)) {
+          disallowed.push(url);
+        }
+      }
+    };
+
+    const visit = (node: unknown): void => {
+      if (node === null || typeof node !== "object") {
+        return;
+      }
+      if (Array.isArray(node)) {
+        for (const item of node) {
+          visit(item);
+        }
+        return;
+      }
+      const record = node as Record<string, unknown>;
+      if (record.type === "Literal" && typeof record.value === "string") {
+        checkText(record.value);
+      } else if (
+        record.type === "TemplateLiteral" &&
+        Array.isArray(record.quasis)
+      ) {
+        for (const quasi of record.quasis) {
+          if (quasi !== null && typeof quasi === "object") {
+            const value = (quasi as Record<string, unknown>).value as
+              | Record<string, unknown>
+              | undefined;
+            const text =
+              typeof value?.cooked === "string"
+                ? value.cooked
+                : typeof value?.raw === "string"
+                  ? value.raw
+                  : null;
+            if (text !== null) {
+              checkText(text);
+            }
+          }
+        }
+      }
+      for (const value of Object.values(record)) {
+        visit(value);
+      }
+    };
+
+    visit(program);
+    return disallowed;
+  }
+
+  it("keeps server/ free of src/, @/, and external npm imports and zero runtime dependencies (#45)", () => {
+    const probePath = join(SERVER_DIR, "googleAuthBroker.ts");
+    expect(
+      collectServerBoundaryViolations(
+        probePath,
+        [
+          'import { helper } from "./helpers";',
+          'import { color } from "../src/lib/color";',
+          'import { sneaky } from "./../src/lib/color";',
+          'import { alias } from "@/lib/color";',
+          'import { z } from "zod";',
+          'import { readFileSync } from "node:fs";',
+          'import type { AppState } from "@/types/wardrobe";',
+          'const dyn = () => import("zod");',
+        ].join("\n"),
+        SERVER_DIR,
+      ),
+    ).toEqual([
+      `${probePath}: server import escapes server/ boundary: ../src/lib/color`,
+      `${probePath}: server import escapes server/ boundary: ./../src/lib/color`,
+      `${probePath}: server modules may only use relative ./ imports (no src/, @/, or external packages): @/lib/color`,
+      `${probePath}: server modules may only use relative ./ imports (no src/, @/, or external packages): zod`,
+      `${probePath}: server modules may only use relative ./ imports (no src/, @/, or external packages): node:fs`,
+      `${probePath}: server modules may only use relative ./ imports (no src/, @/, or external packages): @/types/wardrobe`,
+      `${probePath}: server modules may only use relative ./ imports (no src/, @/, or external packages): zod`,
+    ]);
+
+    if (existsSync(SERVER_DIR)) {
+      const serverPkgPath = join(SERVER_DIR, "package.json");
+      if (existsSync(serverPkgPath)) {
+        const pkg = JSON.parse(readFileSync(serverPkgPath, "utf8")) as {
+          dependencies?: Record<string, unknown>;
+        };
+        expect(
+          Object.keys(pkg.dependencies ?? {}),
+          "server/package.json must declare zero runtime dependencies",
+        ).toEqual([]);
+      }
+
+      const violations: string[] = [];
+      for (const file of collectSourceFiles(SERVER_DIR)) {
+        violations.push(
+          ...collectServerBoundaryViolations(
+            file,
+            readFileSync(file, "utf8"),
+            SERVER_DIR,
+          ),
+        );
+      }
+      expect(violations, violations.join("\n")).toEqual([]);
+    }
+  });
+
+  it("forbids src/ files from importing from server/ or api/ (#45)", () => {
+    const probePath = join(
+      SRC_DIR,
+      "lib",
+      "storageProviders",
+      "googleDrive.ts",
+    );
+    expect(
+      collectSrcServerApiBoundaryViolations(
+        probePath,
+        [
+          'import { STORAGE_PROVIDERS } from "@/lib/storageProviders";',
+          'const BROKER_PATH = "/api/auth/google";',
+          'import { handleGoogleAuthRequest } from "../../../server/googleAuthBroker";',
+          'import handler from "../../../api/auth/google/[...action]";',
+          'import "server/googleAuthBroker";',
+          'import type { GoogleAuthBrokerEnv } from "../../../server/googleAuthBroker";',
+          'const load = () => import("../../../api/auth/google/exchange");',
+        ].join("\n"),
+        SERVER_DIR,
+        API_DIR,
+      ),
+    ).toEqual([
+      `${probePath}: src/ must not import from server/ or api/: ../../../server/googleAuthBroker`,
+      `${probePath}: src/ must not import from server/ or api/: ../../../api/auth/google/[...action]`,
+      `${probePath}: src/ must not import from server/ or api/: server/googleAuthBroker`,
+      `${probePath}: src/ must not import from server/ or api/: ../../../server/googleAuthBroker`,
+      `${probePath}: src/ must not import from server/ or api/: ../../../api/auth/google/exchange`,
+    ]);
+
+    const violations: string[] = [];
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      violations.push(
+        ...collectSrcServerApiBoundaryViolations(
+          file,
+          readFileSync(file, "utf8"),
+          SERVER_DIR,
+          API_DIR,
+        ),
+      );
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("restricts https:// URL literals in server/googleAuthBroker.ts to Google token, revoke, and drive.file scope (#45)", () => {
+    expect(
+      collectDisallowedBrokerHttpsUrls(
+        BROKER_PATH,
+        [
+          "// Comment mention of https://www.googleapis.com/drive is ignored",
+          'const TOKEN = "https://oauth2.googleapis.com/token";',
+          'const REVOKE = "https://oauth2.googleapis.com/revoke";',
+          'const SCOPE = "https://www.googleapis.com/auth/drive.file";',
+          'const TRUNCATED = "https://oauth2.googleapis.com/token)unexpected";',
+          'const DRIVE_API = "https://www.googleapis.com/drive/v3/files";',
+          // biome-ignore lint/suspicious/noTemplateCurlyInString: intentional test fixture probing template literal URL
+          "const EVIL = `https://evil.example/${action}`;",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      "https://oauth2.googleapis.com/token)unexpected",
+      "https://www.googleapis.com/drive/v3/files",
+      "https://evil.example/",
+    ]);
+
+    if (existsSync(BROKER_PATH)) {
+      const disallowed = collectDisallowedBrokerHttpsUrls(
+        BROKER_PATH,
+        readFileSync(BROKER_PATH, "utf8"),
+      );
+      expect(
+        disallowed,
+        `disallowed https:// URL literals in server/googleAuthBroker.ts: ${disallowed.join(", ")}`,
+      ).toEqual([]);
+    }
+  });
+
+  it("confines the broker API entrypoint and server transport to the single stateless OAuth route (#45)", () => {
+    expect(collectSourceFiles(API_DIR)).toEqual([API_ENTRYPOINT_PATH]);
+    expect(collectSourceFiles(SERVER_DIR)).toEqual([BROKER_PATH]);
+
+    const apiSource = readFileSync(API_ENTRYPOINT_PATH, "utf8");
+    const apiRefs = collectModuleBoundaryReferences(
+      API_ENTRYPOINT_PATH,
+      apiSource,
+    );
+    expect(apiRefs.map((ref) => ref.specifier)).toEqual([
+      "../../../server/googleAuthBroker",
+    ]);
+    expect(apiSource).not.toMatch(
+      /\b(fetch|XMLHttpRequest|WebSocket|EventSource|sendBeacon)\b/,
+    );
+
+    const brokerSource = readFileSync(BROKER_PATH, "utf8");
+    expect(brokerSource).not.toMatch(
+      /\b(XMLHttpRequest|WebSocket|EventSource|sendBeacon|localStorage|sessionStorage|indexedDB)\b|\bdocument\.cookie\b/,
+    );
+    expect(brokerSource).not.toMatch(/http:\/\//);
+  });
+
+  it("bounds broker upstream and client requests (headers + body reads) with server timeout strictly below browser timeout (#45)", () => {
+    const GOOGLE_DRIVE_PATH = join(
+      SRC_DIR,
+      "lib",
+      "storageProviders",
+      "googleDrive.ts",
+    );
+
+    const extractNumericConstValue = (
+      filename: string,
+      rawSource: string,
+      constName: string,
+    ): number | null => {
+      const { program, errors } = parseSync(filename, rawSource);
+      if (errors.length > 0) {
+        throw new Error(
+          `Failed to parse ${filename} for timeout constant check: ${errors[0]?.message ?? "unknown parse error"}`,
+        );
+      }
+      let found: number | null = null;
+      const visit = (node: unknown): void => {
+        if (found !== null || node === null || typeof node !== "object") {
+          return;
+        }
+        if (Array.isArray(node)) {
+          for (const item of node) {
+            visit(item);
+          }
+          return;
+        }
+        const record = node as Record<string, unknown>;
+        if (record.type === "VariableDeclarator") {
+          const id = record.id as Record<string, unknown> | undefined;
+          const init = record.init as Record<string, unknown> | undefined;
+          if (
+            id?.type === "Identifier" &&
+            id.name === constName &&
+            init?.type === "Literal" &&
+            typeof init.value === "number"
+          ) {
+            found = init.value;
+            return;
+          }
+        }
+        for (const value of Object.values(record)) {
+          visit(value);
+        }
+      };
+      visit(program);
+      return found;
+    };
+
+    const subtreeReferencesIdentifier = (
+      node: unknown,
+      targetName: string,
+    ): boolean => {
+      if (node === null || typeof node !== "object") {
+        return false;
+      }
+      if (Array.isArray(node)) {
+        return node.some((item) =>
+          subtreeReferencesIdentifier(item, targetName),
+        );
+      }
+      const record = node as Record<string, unknown>;
+      if (record.type === "Identifier") {
+        return record.name === targetName;
+      }
+      if (record.type === "MemberExpression" && record.computed === false) {
+        return subtreeReferencesIdentifier(record.object, targetName);
+      }
+      if (record.type === "Property" && record.computed === false) {
+        return subtreeReferencesIdentifier(record.value, targetName);
+      }
+      return Object.values(record).some((value) =>
+        subtreeReferencesIdentifier(value, targetName),
+      );
+    };
+
+    const collectUnboundedFetchAndBodyReadViolations = (
+      filename: string,
+      rawSource: string,
+      options: {
+        readonly timeoutWrapperName: string;
+        readonly fetchCalleeNames: ReadonlySet<string>;
+        readonly scopedFunctionNames: ReadonlySet<string>;
+        readonly bodyReadHelperNames: ReadonlySet<string>;
+        readonly bodyReadMethods: ReadonlySet<string>;
+        readonly checkFetchFileWide: boolean;
+      },
+    ): { readonly violations: string[]; readonly checkedFetches: number } => {
+      const { program, errors } = parseSync(filename, rawSource);
+      if (errors.length > 0) {
+        throw new Error(
+          `Failed to parse ${filename} for timeout boundary check: ${errors[0]?.message ?? "unknown parse error"}`,
+        );
+      }
+      const violations: string[] = [];
+      let checkedFetches = 0;
+
+      const visit = (
+        node: unknown,
+        inScopedFunction: boolean,
+        inTimeoutWrapper: boolean,
+      ): void => {
+        if (node === null || typeof node !== "object") {
+          return;
+        }
+        if (Array.isArray(node)) {
+          for (const item of node) {
+            visit(item, inScopedFunction, inTimeoutWrapper);
+          }
+          return;
+        }
+        const record = node as Record<string, unknown>;
+        if (record.type === "FunctionDeclaration") {
+          const id = record.id as Record<string, unknown> | undefined;
+          const nextScoped =
+            inScopedFunction ||
+            (id?.type === "Identifier" &&
+              typeof id.name === "string" &&
+              options.scopedFunctionNames.has(id.name));
+          visit(record.body, nextScoped, inTimeoutWrapper);
+          return;
+        }
+        if (record.type === "VariableDeclarator") {
+          const id = record.id as Record<string, unknown> | undefined;
+          const init = record.init as Record<string, unknown> | undefined;
+          const isNamedFunction =
+            id?.type === "Identifier" &&
+            typeof id.name === "string" &&
+            options.scopedFunctionNames.has(id.name) &&
+            (init?.type === "ArrowFunctionExpression" ||
+              init?.type === "FunctionExpression");
+          visit(
+            record.init,
+            isNamedFunction ? true : inScopedFunction,
+            inTimeoutWrapper,
+          );
+          return;
+        }
+        if (record.type === "CallExpression") {
+          const callee = record.callee as Record<string, unknown> | undefined;
+          const args = Array.isArray(record.arguments) ? record.arguments : [];
+          if (
+            callee?.type === "Identifier" &&
+            callee.name === options.timeoutWrapperName
+          ) {
+            visit(callee, inScopedFunction, inTimeoutWrapper);
+            if (args[0] !== undefined) {
+              visit(args[0], inScopedFunction, true);
+            }
+            for (const extraArg of args.slice(1)) {
+              visit(extraArg, inScopedFunction, inTimeoutWrapper);
+            }
+            return;
+          }
+          if (
+            callee?.type === "Identifier" &&
+            typeof callee.name === "string" &&
+            options.fetchCalleeNames.has(callee.name) &&
+            (options.checkFetchFileWide || inScopedFunction)
+          ) {
+            checkedFetches += 1;
+            if (!inTimeoutWrapper) {
+              violations.push(
+                `${filename}: ${callee.name}() called outside ${options.timeoutWrapperName}()`,
+              );
+            } else if (!subtreeReferencesIdentifier(args[1], "signal")) {
+              violations.push(
+                `${filename}: ${callee.name}() inside ${options.timeoutWrapperName}() must forward signal`,
+              );
+            }
+          } else if (
+            callee?.type === "Identifier" &&
+            typeof callee.name === "string" &&
+            options.bodyReadHelperNames.has(callee.name) &&
+            inScopedFunction &&
+            !inTimeoutWrapper
+          ) {
+            violations.push(
+              `${filename}: ${callee.name}() called outside ${options.timeoutWrapperName}()`,
+            );
+          } else if (
+            callee?.type === "MemberExpression" &&
+            callee.computed === false &&
+            inScopedFunction &&
+            !inTimeoutWrapper
+          ) {
+            const prop = callee.property as Record<string, unknown> | undefined;
+            if (
+              prop?.type === "Identifier" &&
+              typeof prop.name === "string" &&
+              options.bodyReadMethods.has(prop.name)
+            ) {
+              violations.push(
+                `${filename}: .${prop.name}() called outside ${options.timeoutWrapperName}()`,
+              );
+            }
+          }
+        }
+        for (const value of Object.values(record)) {
+          visit(value, inScopedFunction, inTimeoutWrapper);
+        }
+      };
+
+      visit(program, false, false);
+      return { violations, checkedFetches };
+    };
+
+    // Positive controls: underscored constants, unbounded fetch, post-header body read, and missing signal.
+    expect(
+      extractNumericConstValue(
+        BROKER_PATH,
+        "export const UPSTREAM_REQUEST_TIMEOUT_MS = 8_000;",
+        "UPSTREAM_REQUEST_TIMEOUT_MS",
+      ),
+    ).toBe(8000);
+    expect(
+      collectUnboundedFetchAndBodyReadViolations(
+        BROKER_PATH,
+        [
+          "async function postTokenEndpoint(fetchFn: typeof fetch) {",
+          '  const res = await runWithUpstreamTimeout((signal) => fetchFn("https://oauth2.googleapis.com/token", { method: "POST", signal }));',
+          "  return res.json();",
+          "}",
+          "async function handleRevoke(fetchFn: typeof fetch) {",
+          '  await fetchFn("https://oauth2.googleapis.com/revoke", { method: "POST" });',
+          "}",
+        ].join("\n"),
+        {
+          timeoutWrapperName: "runWithUpstreamTimeout",
+          fetchCalleeNames: new Set(["fetchFn"]),
+          scopedFunctionNames: new Set(["postTokenEndpoint", "handleRevoke"]),
+          bodyReadHelperNames: new Set(),
+          bodyReadMethods: new Set(["json", "text"]),
+          checkFetchFileWide: true,
+        },
+      ).violations,
+    ).toEqual([
+      `${BROKER_PATH}: .json() called outside runWithUpstreamTimeout()`,
+      `${BROKER_PATH}: fetchFn() called outside runWithUpstreamTimeout()`,
+    ]);
+    expect(
+      collectUnboundedFetchAndBodyReadViolations(
+        GOOGLE_DRIVE_PATH,
+        [
+          "async function postBrokerRevoke(fetchImpl: typeof fetch, url: string) {",
+          "  return runWithBrokerTimeout((signal) => fetchImpl(url, { method: 'POST', signal }));",
+          "}",
+          "async function disconnect(fetchImpl: typeof fetch, url: string) {",
+          "  const res = await postBrokerRevoke(fetchImpl, url);",
+          "  return parseJsonBody(res);",
+          "}",
+          "async function requestBrokerToken(fetchImpl: typeof fetch, url: string, init: RequestInit) {",
+          "  return runWithBrokerTimeout(() => fetchImpl(url, { ...init, ...(init.signal ? {} : {}) }));",
+          "}",
+        ].join("\n"),
+        {
+          timeoutWrapperName: "runWithBrokerTimeout",
+          fetchCalleeNames: new Set(["fetchImpl"]),
+          scopedFunctionNames: new Set([
+            "requestBrokerToken",
+            "postBrokerRevoke",
+            "disconnect",
+          ]),
+          bodyReadHelperNames: new Set(["parseJsonBody"]),
+          bodyReadMethods: new Set(["json", "text"]),
+          checkFetchFileWide: false,
+        },
+      ).violations,
+    ).toEqual([
+      `${GOOGLE_DRIVE_PATH}: parseJsonBody() called outside runWithBrokerTimeout()`,
+      `${GOOGLE_DRIVE_PATH}: fetchImpl() inside runWithBrokerTimeout() must forward signal`,
+    ]);
+
+    const brokerSource = readFileSync(BROKER_PATH, "utf8");
+    const driveSource = readFileSync(GOOGLE_DRIVE_PATH, "utf8");
+
+    const upstreamTimeoutMs = extractNumericConstValue(
+      BROKER_PATH,
+      brokerSource,
+      "UPSTREAM_REQUEST_TIMEOUT_MS",
+    );
+    const browserTimeoutMs = extractNumericConstValue(
+      GOOGLE_DRIVE_PATH,
+      driveSource,
+      "BROKER_REQUEST_TIMEOUT_MS",
+    );
+    expect(upstreamTimeoutMs).not.toBeNull();
+    expect(browserTimeoutMs).not.toBeNull();
+    expect(upstreamTimeoutMs ?? 0).toBeGreaterThan(0);
+    expect(
+      upstreamTimeoutMs ?? Number.POSITIVE_INFINITY,
+      "server UPSTREAM_REQUEST_TIMEOUT_MS must stay strictly below browser BROKER_REQUEST_TIMEOUT_MS so revoke cookie-deletion responses arrive before client timeout (#45)",
+    ).toBeLessThan(browserTimeoutMs ?? 0);
+
+    const serverCheck = collectUnboundedFetchAndBodyReadViolations(
+      BROKER_PATH,
+      brokerSource,
+      {
+        timeoutWrapperName: "runWithUpstreamTimeout",
+        fetchCalleeNames: new Set(["fetchFn"]),
+        scopedFunctionNames: new Set([
+          "postTokenEndpoint",
+          "handleExchange",
+          "handleRefresh",
+          "handleRevoke",
+        ]),
+        bodyReadHelperNames: new Set(),
+        bodyReadMethods: new Set(["json", "text"]),
+        checkFetchFileWide: true,
+      },
+    );
+    expect(serverCheck.checkedFetches).toBeGreaterThanOrEqual(2);
+    expect(serverCheck.violations, serverCheck.violations.join("\n")).toEqual(
+      [],
+    );
+
+    const clientCheck = collectUnboundedFetchAndBodyReadViolations(
+      GOOGLE_DRIVE_PATH,
+      driveSource,
+      {
+        timeoutWrapperName: "runWithBrokerTimeout",
+        fetchCalleeNames: new Set(["fetchImpl"]),
+        scopedFunctionNames: new Set([
+          "requestBrokerToken",
+          "postBrokerRevoke",
+          "restoreSession",
+          "connect",
+          "disconnect",
+        ]),
+        bodyReadHelperNames: new Set(["parseJsonBody"]),
+        bodyReadMethods: new Set(["json", "text"]),
+        checkFetchFileWide: false,
+      },
+    );
+    expect(clientCheck.checkedFetches).toBeGreaterThanOrEqual(2);
+    expect(clientCheck.violations, clientCheck.violations.join("\n")).toEqual(
+      [],
+    );
   });
 });

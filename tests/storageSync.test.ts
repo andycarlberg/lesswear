@@ -57,6 +57,7 @@ const FILE_OTHER: RemoteFileRef = {
 
 interface FakeProviderOptions {
   connectResult?: StorageResult<null>;
+  restoreSession?: () => Promise<StorageResult<null>>;
   listResult?: StorageResult<readonly RemoteFileRef[]>;
   createResult?: StorageResult<RemoteFileRef>;
   saveResult?: StorageResult<RemoteFileRef>;
@@ -73,6 +74,9 @@ function createFakeProvider(
     connect: vi.fn(
       async () => options.connectResult ?? { ok: true as const, value: null },
     ),
+    ...(options.restoreSession !== undefined
+      ? { restoreSession: vi.fn(options.restoreSession) }
+      : {}),
     disconnect: vi.fn(),
     listFiles: vi.fn(
       async () =>
@@ -616,5 +620,163 @@ describe("useStorageSync + StorageSyncSection", () => {
     await connectAndWait();
 
     expect(screen.getByText(/aren't saved to/)).toBeTruthy();
+  });
+
+  it("silently restores a session on mount when a file is linked and online", async () => {
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    const provider = createFakeProvider({
+      restoreSession: async () => ({ ok: true, value: null }),
+    });
+    const handles = renderHarness({ provider, importOutcome: "ok" });
+
+    await screen.findByRole("button", { name: "Save to Drive" });
+    expect(provider.restoreSession).toHaveBeenCalledTimes(1);
+    expect(handles.getSync()?.connection).toBe("connected");
+    expect(handles.getSync()?.error).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays idle without an error banner when silent restoreSession fails on mount", async () => {
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    const provider = createFakeProvider({
+      restoreSession: async () => ({
+        ok: false,
+        error: { kind: "auth", message: "Refresh session expired." },
+      }),
+    });
+    const handles = renderHarness({ provider, importOutcome: "ok" });
+
+    await waitFor(() =>
+      expect(provider.restoreSession).toHaveBeenCalledTimes(1),
+    );
+    expect(handles.getSync()?.connection).toBe("idle");
+    expect(handles.getSync()?.error).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Connect Google Drive" }),
+    ).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("does not call restoreSession on mount when no file is linked or while offline", () => {
+    const restoreNoFile = vi.fn(async () => ({
+      ok: true as const,
+      value: null,
+    }));
+    renderHarness({
+      provider: createFakeProvider({ restoreSession: restoreNoFile }),
+      importOutcome: "ok",
+    });
+    expect(restoreNoFile).not.toHaveBeenCalled();
+
+    cleanup();
+
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(false);
+    const restoreOffline = vi.fn(async () => ({
+      ok: true as const,
+      value: null,
+    }));
+    renderHarness({
+      provider: createFakeProvider({ restoreSession: restoreOffline }),
+      importOutcome: "ok",
+    });
+    expect(restoreOffline).not.toHaveBeenCalled();
+  });
+
+  it("ignores a late restoreSession() success if disconnect() ran while restore was in flight", async () => {
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    let resolveRestore: (res: StorageResult<null>) => void = () => {};
+    const provider = createFakeProvider({
+      restoreSession: () =>
+        new Promise<StorageResult<null>>((resolve) => {
+          resolveRestore = resolve;
+        }),
+    });
+    const handles = renderHarness({ provider, importOutcome: "ok" });
+
+    await waitFor(() =>
+      expect(provider.restoreSession).toHaveBeenCalledTimes(1),
+    );
+
+    act(() => {
+      handles.getSync()?.disconnect();
+    });
+    expect(provider.disconnect).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveRestore({ ok: true, value: null });
+      await Promise.resolve();
+    });
+
+    expect(handles.getSync()?.connection).toBe("idle");
+    expect(
+      screen.getByRole("button", { name: "Connect Google Drive" }),
+    ).toBeTruthy();
+  });
+
+  it("retries silent restoreSession when transitioning from offline startup to online", async () => {
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: false,
+    });
+    window.localStorage.setItem(
+      SYNC_STORAGE_KEY,
+      JSON.stringify({
+        syncSchemaVersion: SYNC_SCHEMA_VERSION,
+        providerId: "google-drive",
+        fileRef: FILE_A_SAVED,
+      }),
+    );
+    const restoreSession = vi.fn(async () => ({
+      ok: true as const,
+      value: null,
+    }));
+    const handles = renderHarness({
+      provider: createFakeProvider({ restoreSession }),
+      importOutcome: "ok",
+    });
+
+    expect(restoreSession).not.toHaveBeenCalled();
+
+    Object.defineProperty(window.navigator, "onLine", {
+      configurable: true,
+      value: true,
+    });
+    act(() => {
+      window.dispatchEvent(new Event("online"));
+    });
+
+    await waitFor(() => expect(restoreSession).toHaveBeenCalledTimes(1));
+    await waitFor(() =>
+      expect(handles.getSync()?.connection).toBe("connected"),
+    );
   });
 });
