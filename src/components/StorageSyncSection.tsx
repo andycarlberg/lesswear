@@ -84,10 +84,12 @@ export function StorageSyncSection({
     online,
     isConfigured,
     syncStatus,
+    autoPushPaused = false,
   } = sync;
 
   const isBusy = busyAction !== "none";
-  const showRemoteWarning = syncStatus === "remote-ahead";
+  const showRemoteWarning =
+    syncStatus === "remote-ahead" && busyAction !== "syncing";
   // Opening replaces the entire local wardrobe, saved or not — the
   // acknowledgment is required on every remote-over-local open.
   const fileButtonsDisabled = isBusy || !openAcknowledged;
@@ -103,7 +105,9 @@ export function StorageSyncSection({
     statusMessage = "Connecting to Google Drive…";
   } else if (connection !== "connected") {
     statusMessage =
-      "Connect to keep a copy of your wardrobe in your own Google Drive. Everything still works offline—Drive is only touched when you choose Save or Open.";
+      "Connect to sync your wardrobe with your own Google Drive. Everything still works offline—Drive is only used while connected.";
+  } else if (busyAction === "syncing") {
+    statusMessage = "Syncing with Drive…";
   } else {
     const fileName = metadata?.fileRef?.name ?? null;
     switch (syncStatus) {
@@ -114,12 +118,14 @@ export function StorageSyncSection({
         break;
       case "local-ahead":
         statusMessage = fileName
-          ? `Changes on this device aren't saved to "${fileName}" yet.`
+          ? autoPushPaused
+            ? `Automatic sync is paused—changes on this device have not synced to "${fileName}" yet.`
+            : `Changes on this device will sync to "${fileName}" shortly.`
           : "No wardrobe copy in Drive yet. Save a copy to get started.";
         break;
       case "synced":
         statusMessage = fileName
-          ? `Saved to Drive as "${fileName}".`
+          ? `Synced with Drive ("${fileName}").`
           : "Connected to Google Drive. Save a copy to get started.";
         break;
       default:
@@ -159,9 +165,9 @@ export function StorageSyncSection({
           Google Drive
         </h2>
         <p className="mt-1 text-sm text-ink-muted">
-          Save a copy to your Google Drive or open a wardrobe from Drive. Your
-          wardrobe still lives on this device—Drive is only touched when you
-          choose Save or Open.
+          Keep a copy of your wardrobe in your own Google Drive. Everything
+          still lives on this device and works offline—changes sync
+          automatically while connected.
         </p>
       </div>
 

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTO_PULL_MIN_INTERVAL_MS,
+  AUTO_SYNC_DEBOUNCE_MS,
+  type AutoPullPolicyInput,
+  type AutoPushPolicyInput,
   detectRemoteConflict,
   evaluateSyncStatus,
   type SyncStatus,
+  shouldRunAutoPull,
+  shouldScheduleAutoPush,
 } from "@/lib/syncEngine";
 
 interface StatusInput {
@@ -144,5 +150,170 @@ describe("detectRemoteConflict", () => {
         "2026-12-07T10:00:01.000Z",
       ),
     ).toBe(true);
+  });
+});
+
+function makeAutoPullInput(
+  overrides: Partial<AutoPullPolicyInput> = {},
+): AutoPullPolicyInput {
+  return {
+    configured: true,
+    online: true,
+    connected: true,
+    hasRemoteFile: true,
+    persistenceBlocked: false,
+    busy: false,
+    trigger: "visibility",
+    nowMs: 100_000,
+    lastSyncCompletedAtMs: null,
+    ...overrides,
+  };
+}
+
+function makeAutoPushInput(
+  overrides: Partial<AutoPushPolicyInput> = {},
+): AutoPushPolicyInput {
+  return {
+    configured: true,
+    online: true,
+    connected: true,
+    hasRemoteFile: true,
+    persistenceBlocked: false,
+    busy: false,
+    localDirty: true,
+    initialSyncSettled: true,
+    failedForCurrentPayload: false,
+    ...overrides,
+  };
+}
+
+describe("auto-sync policy constants", () => {
+  it("exports expected timing constants", () => {
+    expect(AUTO_SYNC_DEBOUNCE_MS).toBe(2_000);
+    expect(AUTO_PULL_MIN_INTERVAL_MS).toBe(15_000);
+  });
+});
+
+describe("shouldRunAutoPull", () => {
+  it("returns false when any boolean prerequisite fails", () => {
+    const blockedCases: Array<Partial<AutoPullPolicyInput>> = [
+      { configured: false },
+      { online: false },
+      { connected: false },
+      { hasRemoteFile: false },
+      { persistenceBlocked: true },
+      { busy: true },
+    ];
+
+    for (const trigger of ["connect", "visibility", "online"] as const) {
+      for (const override of blockedCases) {
+        expect(
+          shouldRunAutoPull(makeAutoPullInput({ trigger, ...override })),
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("allows visibility trigger when lastSyncCompletedAtMs is null", () => {
+    expect(
+      shouldRunAutoPull(
+        makeAutoPullInput({
+          trigger: "visibility",
+          lastSyncCompletedAtMs: null,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("blocks visibility trigger within AUTO_PULL_MIN_INTERVAL_MS", () => {
+    const lastSyncCompletedAtMs = 50_000;
+    expect(
+      shouldRunAutoPull(
+        makeAutoPullInput({
+          trigger: "visibility",
+          lastSyncCompletedAtMs,
+          nowMs: lastSyncCompletedAtMs,
+        }),
+      ),
+    ).toBe(false);
+    expect(
+      shouldRunAutoPull(
+        makeAutoPullInput({
+          trigger: "visibility",
+          lastSyncCompletedAtMs,
+          nowMs: lastSyncCompletedAtMs + AUTO_PULL_MIN_INTERVAL_MS - 1,
+        }),
+      ),
+    ).toBe(false);
+  });
+
+  it("allows visibility trigger once AUTO_PULL_MIN_INTERVAL_MS has elapsed", () => {
+    const lastSyncCompletedAtMs = 50_000;
+    expect(
+      shouldRunAutoPull(
+        makeAutoPullInput({
+          trigger: "visibility",
+          lastSyncCompletedAtMs,
+          nowMs: lastSyncCompletedAtMs + AUTO_PULL_MIN_INTERVAL_MS,
+        }),
+      ),
+    ).toBe(true);
+    expect(
+      shouldRunAutoPull(
+        makeAutoPullInput({
+          trigger: "visibility",
+          lastSyncCompletedAtMs,
+          nowMs: lastSyncCompletedAtMs + AUTO_PULL_MIN_INTERVAL_MS + 10_000,
+        }),
+      ),
+    ).toBe(true);
+  });
+
+  it("bypasses visibility cooldown for connect and online triggers", () => {
+    const lastSyncCompletedAtMs = 50_000;
+    for (const trigger of ["connect", "online"] as const) {
+      expect(
+        shouldRunAutoPull(
+          makeAutoPullInput({
+            trigger,
+            lastSyncCompletedAtMs,
+            nowMs: lastSyncCompletedAtMs,
+          }),
+        ),
+      ).toBe(true);
+      expect(
+        shouldRunAutoPull(
+          makeAutoPullInput({
+            trigger,
+            lastSyncCompletedAtMs,
+            nowMs: lastSyncCompletedAtMs + AUTO_PULL_MIN_INTERVAL_MS - 1,
+          }),
+        ),
+      ).toBe(true);
+    }
+  });
+});
+
+describe("shouldScheduleAutoPush", () => {
+  it("returns true when all prerequisites and dirty state hold", () => {
+    expect(shouldScheduleAutoPush(makeAutoPushInput())).toBe(true);
+  });
+
+  it("returns false when any required flag is unmet or blocker is set", () => {
+    const blockedCases: Array<Partial<AutoPushPolicyInput>> = [
+      { configured: false },
+      { online: false },
+      { connected: false },
+      { hasRemoteFile: false },
+      { persistenceBlocked: true },
+      { busy: true },
+      { localDirty: false },
+      { initialSyncSettled: false },
+      { failedForCurrentPayload: true },
+    ];
+
+    for (const override of blockedCases) {
+      expect(shouldScheduleAutoPush(makeAutoPushInput(override))).toBe(false);
+    }
   });
 });

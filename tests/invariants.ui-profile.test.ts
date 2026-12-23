@@ -1615,7 +1615,7 @@ describe("hard reset and async-race boundaries (#48)", () => {
     expect(screen.queryByText(/Could not read backup file/)).toBeNull();
   });
 
-  it("blocks Reset all data across every storageSync.busyAction (saving, opening, listing) on both trigger and open AlertDialog", () => {
+  it("blocks Reset all data across every storageSync.busyAction (saving, opening, listing, syncing) on both trigger and open AlertDialog", () => {
     const baseState = createDefaultState("mid-cool");
     const state: AppState = {
       ...baseState,
@@ -1641,7 +1641,12 @@ describe("hard reset and async-race boundaries (#48)", () => {
       }),
     );
 
-    for (const busyAction of ["saving", "opening", "listing"] as const) {
+    for (const busyAction of [
+      "saving",
+      "opening",
+      "listing",
+      "syncing",
+    ] as const) {
       rerender(
         createElement(ReferenceView, {
           ...baseProps,
@@ -1682,7 +1687,12 @@ describe("hard reset and async-race boundaries (#48)", () => {
     }) as HTMLButtonElement;
     expect(confirmButton.disabled).toBe(false);
 
-    for (const busyAction of ["saving", "opening", "listing"] as const) {
+    for (const busyAction of [
+      "saving",
+      "opening",
+      "listing",
+      "syncing",
+    ] as const) {
       rerender(
         createElement(ReferenceView, {
           ...baseProps,
@@ -1756,12 +1766,14 @@ describe("hard reset and async-race boundaries (#48)", () => {
         ok: true,
         value: [remoteFile],
       });
-      vi.spyOn(provider, "loadFile").mockImplementation(
-        () =>
-          new Promise<StorageResult<string>>((resolve) => {
-            resolveLoad = resolve;
-          }),
-      );
+      vi.spyOn(provider, "loadFile")
+        .mockResolvedValueOnce({ ok: true, value: initialJson })
+        .mockImplementationOnce(
+          () =>
+            new Promise<StorageResult<string>>((resolve) => {
+              resolveLoad = resolve;
+            }),
+        );
       const disconnectSpy = vi.spyOn(provider, "disconnect");
 
       render(createElement(App));
