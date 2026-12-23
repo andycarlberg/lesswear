@@ -51,6 +51,7 @@ import {
   importStateJson,
   LEGACY_STORAGE_KEY,
   STORAGE_KEY,
+  type ValidationResult,
 } from "../src/lib/storage";
 import { STORAGE_PROVIDERS } from "../src/lib/storageProviders";
 import { SYNC_STORAGE_KEY } from "../src/lib/syncSettings";
@@ -1909,6 +1910,253 @@ describe("hard reset and async-race boundaries (#48)", () => {
     expect(confirmButton.disabled).toBe(false);
     fireEvent.click(confirmButton);
     expect(onResetAllData).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("portability feedback is ephemeral (copy button + JSON import)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(window.navigator, "clipboard");
+  });
+
+  function stubClipboardWrite(writeText: (text: string) => Promise<void>) {
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+  }
+
+  async function flushMicrotasks() {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+
+  function makeInstantJsonFile(name: string, json: string): File {
+    const file = new File([json], name, { type: "application/json" });
+    Object.defineProperty(file, "text", {
+      value: () => Promise.resolve(json),
+    });
+    return file;
+  }
+
+  function renderPortabilityHarness(
+    overrides: {
+      onImportJson?: (raw: string) => ValidationResult;
+      onResetAllData?: () => boolean;
+    } = {},
+  ) {
+    const baseState = createDefaultState("mid-cool");
+    return render(
+      createElement(ReferenceView, {
+        state: baseState,
+        onUpdateProfile: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+        onExportJson: () => "{}",
+        onImportJson:
+          overrides.onImportJson ??
+          (() => ({ ok: true as const, state: baseState })),
+        onResetAllData: overrides.onResetAllData,
+      }),
+    );
+  }
+
+  it("reverts the copy button to Copy Shopping List two seconds after a successful copy", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    renderPortabilityHarness();
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy Shopping List" }));
+    await flushMicrotasks();
+
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(screen.getByText("Copied shopping list to clipboard.")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(screen.queryByText("Copied shopping list to clipboard.")).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping List" }),
+    ).toBeTruthy();
+  });
+
+  it("restarts the copy revert window on every click while Copied is showing", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    renderPortabilityHarness();
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy Shopping List" }));
+    await flushMicrotasks();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    // Re-click during the confirmation window restarts the 2s revert timer.
+    fireEvent.click(screen.getByRole("button", { name: "Copied" }));
+    await flushMicrotasks();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping List" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps copy errors on screen past the success revert window", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi
+        .fn<(text: string) => Promise<void>>()
+        .mockRejectedValue(new Error("denied")),
+    );
+    renderPortabilityHarness();
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy Shopping List" }));
+    await flushMicrotasks();
+
+    expect(
+      screen.getByText("Could not copy shopping list: denied"),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(
+      screen.getByText("Could not copy shopping list: denied"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping List" }),
+    ).toBeTruthy();
+  });
+
+  it("clears the JSON import success message two seconds after a successful import", async () => {
+    vi.useFakeTimers();
+    const baseState = createDefaultState("mid-cool");
+    const importedState: AppState = {
+      ...baseState,
+      items: buildStarterCapsule("mid-cool").slice(0, 2),
+    };
+    renderPortabilityHarness({
+      onImportJson: () => ({ ok: true as const, state: importedState }),
+    });
+    const fileInput = screen.getByLabelText("Import wardrobe backup JSON");
+
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          makeInstantJsonFile("backup.json", exportStateJson(importedState)),
+        ],
+      },
+    });
+    await flushMicrotasks();
+
+    expect(screen.getByText("Imported 2 items from backup.")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+
+    expect(screen.queryByText(/Imported \d+ items? from backup\./)).toBeNull();
+  });
+
+  it("keeps JSON import errors on screen past the success revert window", async () => {
+    vi.useFakeTimers();
+    renderPortabilityHarness({
+      onImportJson: () => ({
+        ok: false as const,
+        error: "Backup schema unsupported",
+      }),
+    });
+    const fileInput = screen.getByLabelText("Import wardrobe backup JSON");
+
+    fireEvent.change(fileInput, {
+      target: {
+        files: [makeInstantJsonFile("backup.json", '{"schemaVersion":1}')],
+      },
+    });
+    await flushMicrotasks();
+
+    expect(screen.getByText("Backup schema unsupported")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(screen.getByText("Backup schema unsupported")).toBeTruthy();
+  });
+
+  it("clears a stale import success message immediately when Reset all data commits", async () => {
+    vi.useFakeTimers();
+    const baseState = createDefaultState("mid-cool");
+    const importedState: AppState = {
+      ...baseState,
+      items: buildStarterCapsule("mid-cool").slice(0, 2),
+    };
+    const onResetAllData = vi.fn(() => true);
+    renderPortabilityHarness({
+      onImportJson: () => ({ ok: true as const, state: importedState }),
+      onResetAllData,
+    });
+    const fileInput = screen.getByLabelText("Import wardrobe backup JSON");
+
+    fireEvent.change(fileInput, {
+      target: {
+        files: [
+          makeInstantJsonFile("backup.json", exportStateJson(importedState)),
+        ],
+      },
+    });
+    await flushMicrotasks();
+    expect(screen.getByText("Imported 2 items from backup.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reset all data" }));
+    const resetDialog = screen.getByRole("alertdialog");
+    fireEvent.click(
+      within(resetDialog).getByRole("checkbox", {
+        name: /permanently clears all local Lesswear data/i,
+      }),
+    );
+    fireEvent.click(
+      within(resetDialog).getByRole("button", { name: "Reset all data" }),
+    );
+    expect(onResetAllData).toHaveBeenCalledTimes(1);
+
+    expect(screen.queryByText(/Imported \d+ items? from backup\./)).toBeNull();
+  });
+
+  it("discards the pending copy revert timer on unmount", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    const { unmount } = renderPortabilityHarness();
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy Shopping List" }));
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    unmount();
+    expect(() => {
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+    }).not.toThrow();
   });
 });
 
