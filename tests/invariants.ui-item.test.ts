@@ -3107,22 +3107,24 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     });
   }
 
+  function briefSheetElement(item: WardrobeItem | null, open = true) {
+    return createElement(ItemDetailSheet, {
+      open,
+      onOpenChange: () => {},
+      item,
+      activePalette,
+      wardrobeTrack: "menswear",
+      onSaveNew: () => {},
+      onUpdateItem: () => {},
+      onSetStatus: () => {},
+      onAdjustSockOwned: () => {},
+      onSetSockTarget: () => {},
+      onDeleteItem: () => {},
+    });
+  }
+
   function renderBriefSheet(item: WardrobeItem | null) {
-    return render(
-      createElement(ItemDetailSheet, {
-        open: true,
-        onOpenChange: () => {},
-        item,
-        activePalette,
-        wardrobeTrack: "menswear",
-        onSaveNew: () => {},
-        onUpdateItem: () => {},
-        onSetStatus: () => {},
-        onAdjustSockOwned: () => {},
-        onSetSockTarget: () => {},
-        onDeleteItem: () => {},
-      }),
-    );
+    return render(briefSheetElement(item));
   }
 
   it("shows the Copy Shopping Brief button next to the Search link for edit-mode Need and Upgrade clothing, and hides both for Owned items and add mode", () => {
@@ -3404,7 +3406,12 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     await flushMicrotasks();
     expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
 
+    const timersBeforeUnmount = vi.getTimerCount();
     unmount();
+    // React 18 swallows post-unmount state updates silently, so assert the
+    // revert timer itself was cancelled: the only timer this test arms is
+    // the 2s revert, so the pending count must strictly decrease.
+    expect(vi.getTimerCount()).toBeLessThan(timersBeforeUnmount);
     expect(() => {
       act(() => {
         vi.advanceTimersByTime(5000);
@@ -3461,7 +3468,107 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     ).toBeNull();
   });
 
-  it("threads App profile sizingNotes and customRules into the copied brief", async () => {
+  it("clears Copied and error feedback when triage swaps the edited item without closing the sheet", async () => {
+    stubClipboardWrite(vi.fn(async () => {}));
+    const itemA = makeBriefItem({ id: "brief-session-a" });
+    const itemB = makeBriefItem({ id: "brief-session-b" });
+    const itemC = makeBriefItem({ id: "brief-session-c" });
+    const { rerender } = render(briefSheetElement(itemA));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    // "Save & next" swaps the item while the sheet stays open; neither the
+    // success confirmation nor a persistent copy error may describe item B.
+    rerender(briefSheetElement(itemB));
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+
+    stubClipboardWrite(
+      vi.fn(async () => {
+        throw new Error("denied");
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(
+      screen.getByText("Could not copy shopping brief: denied"),
+    ).toBeTruthy();
+
+    rerender(briefSheetElement(itemC));
+    expect(
+      screen.queryByText("Could not copy shopping brief: denied"),
+    ).toBeNull();
+  });
+
+  it("does not report an in-flight clipboard write into a reopened sheet session", async () => {
+    let resolveWrite: (() => void) | undefined;
+    stubClipboardWrite(
+      vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveWrite = resolve;
+          }),
+      ),
+    );
+    const { rerender } = render(briefSheetElement(makeBriefItem()));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    // The handler is parked on the unresolved write; close and reopen
+    // before it settles — its completion belongs to no live session.
+    rerender(briefSheetElement(makeBriefItem(), false));
+    rerender(briefSheetElement(makeBriefItem(), true));
+
+    await act(async () => {
+      resolveWrite?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+  });
+
+  it("does not report an in-flight clipboard rejection into the next item's session", async () => {
+    let rejectWrite: ((reason: Error) => void) | undefined;
+    stubClipboardWrite(
+      vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectWrite = reject;
+          }),
+      ),
+    );
+    const { rerender } = render(briefSheetElement(makeBriefItem()));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    rerender(briefSheetElement(makeBriefItem({ id: "brief-next-item" })));
+
+    await act(async () => {
+      rejectWrite?.(new Error("denied"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.queryByText("Could not copy shopping brief: denied"),
+    ).toBeNull();
+  });
+
+  it("threads App profile sizingNotes and customRules into the copied brief and gates Climate on the stored routine", async () => {
     const scrollToSpy = vi
       .spyOn(window, "scrollTo")
       .mockImplementation(() => {});
@@ -3502,6 +3609,12 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
 
       expect(copiedText).toContain("Brief-threading sizing note");
       expect(copiedText).toContain("Brief-threading style rule");
+      // createDefaultState carries no stored starterRoutine, so the brief
+      // must omit Climate/Wear Mix exactly like the list export — App's
+      // chip-side DEFAULT_STARTER_ROUTINE fallback must not leak in.
+      expect(copiedText).toContain("- **Wardrobe Track:** Menswear");
+      expect(copiedText).not.toContain("**Climate:**");
+      expect(copiedText).not.toContain("**Wear Mix:**");
       appRender.unmount();
     } finally {
       scrollToSpy.mockRestore();

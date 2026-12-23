@@ -96,6 +96,12 @@ export interface ItemDetailSheetProps {
   searchEngine?: SearchEngine | undefined;
   /** The active starter routine, enabling the #110 drift suggestion chip. */
   starterRoutine?: StarterRoutine | undefined;
+  /**
+   * The profile's STORED starter routine, threaded raw so the brief's
+   * Climate/Wear Mix lines match the list export for routine-less
+   * profiles; the defaulted `starterRoutine` prop above stays chip-only.
+   */
+  storedStarterRoutine?: StarterRoutine | undefined;
   /** Profile portability fields the Copy Shopping Brief consumes; optional so isolated renders omit them. */
   sizingNotes?: string | undefined;
   customRules?: string | undefined;
@@ -143,6 +149,7 @@ export function ItemDetailSheet({
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
   starterRoutine,
+  storedStarterRoutine,
   sizingNotes,
   customRules,
   seedDriftPlan,
@@ -194,13 +201,6 @@ export function ItemDetailSheet({
     reportError: reportBriefCopyError,
     clear: clearBriefCopyFeedback,
   } = useEphemeralFeedback();
-  // Issue #187: the sheet body stays mounted while closed - drop stale
-  // "Copied" state on close; the hook cancels its own timer on unmount.
-  useEffect(() => {
-    if (!open) {
-      clearBriefCopyFeedback();
-    }
-  }, [open, clearBriefCopyFeedback]);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
   const pendingTriageFocusRef = useRef(false);
@@ -212,6 +212,19 @@ export function ItemDetailSheet({
       titleInputRef.current?.focus();
     }
   }, [open, currentItemId]);
+
+  // Issue #187: the sheet body stays mounted across closes and triage
+  // "Save & next" swaps, so each open/item change starts a new brief
+  // session: stale "Copied"/error state drops (errors have no auto-clear)
+  // and any in-flight clipboard write is invalidated so its completion
+  // cannot report into the next session. The hook still cancels its own
+  // revert timer on unmount.
+  const briefSessionEpochRef = useRef(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: open/currentItemId are session-boundary triggers, not reads — the epoch must bump exactly when the sheet closes or triage swaps items (#187)
+  useEffect(() => {
+    briefSessionEpochRef.current += 1;
+    clearBriefCopyFeedback();
+  }, [open, currentItemId, clearBriefCopyFeedback]);
 
   const fieldIdPrefix = useId();
   const titleId = `${fieldIdPrefix}-title`;
@@ -635,6 +648,7 @@ export function ItemDetailSheet({
     // Mirrors UPDATE_ITEM's save-time provenance stamping: in edit mode the
     // reducer stamps colorEdited on a hex (case-insensitive) or name change,
     // so the live draft must too.
+    const sessionEpoch = briefSessionEpochRef.current;
     const briefItem: WardrobeItem = {
       id: item?.id ?? "draft",
       title: draft.title,
@@ -667,7 +681,7 @@ export function ItemDetailSheet({
       categorySizes,
       sizingNotes: sizingNotes ?? "",
       customRules: customRules ?? "",
-      starterRoutine,
+      starterRoutine: storedStarterRoutine,
     };
     const markdown = buildItemShoppingContextMarkdown(briefItem, briefProfile);
     if (
@@ -680,8 +694,16 @@ export function ItemDetailSheet({
     }
     try {
       await navigator.clipboard.writeText(markdown);
+      // A close or triage item swap started a new session while the write
+      // was in flight; its completion must not report into it.
+      if (briefSessionEpochRef.current !== sessionEpoch) {
+        return;
+      }
       reportBriefCopySuccess("Copied shopping brief to clipboard.");
     } catch (error) {
+      if (briefSessionEpochRef.current !== sessionEpoch) {
+        return;
+      }
       const detail = error instanceof Error ? error.message : "Unknown error";
       reportBriefCopyError(`Could not copy shopping brief: ${detail}`);
     }

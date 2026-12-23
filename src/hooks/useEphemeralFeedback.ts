@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export interface FeedbackMessage {
   kind: "success" | "error";
@@ -45,13 +45,18 @@ export function useEphemeralFeedback() {
 
   useEffect(() => () => cancelFeedbackResetTimer(resetTimerRef), []);
 
+  // Stable identity so sheet-level effects (session reset on close/item
+  // change) can list `clear` in their dependency arrays without re-running
+  // every render.
+  const clear = useCallback(() => {
+    cancelFeedbackResetTimer(resetTimerRef);
+    setFeedback(null);
+  }, []);
+
   return {
     feedback,
     reportSuccess,
     reportError,
-    clear: () => {
-      cancelFeedbackResetTimer(resetTimerRef);
-      setFeedback(null);
-    },
+    clear,
   } as const;
 }

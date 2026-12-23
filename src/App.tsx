@@ -421,6 +421,7 @@ function WardrobeApp() {
         categorySizes={state.profile.categorySizes}
         sizingNotes={state.profile.sizingNotes}
         customRules={state.profile.customRules}
+        storedStarterRoutine={state.profile.starterRoutine}
         triagePosition={triagePosition}
         onSaveNew={addItem}
         onUpdateItem={updateItem}
