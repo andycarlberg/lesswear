@@ -3,11 +3,16 @@ import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { getCategorySize, isSizableCategory } from "@/lib/categorySizing";
 import { buildSeededCloset, resolvePalette } from "@/lib/seeding";
-import { buildShoppingContextMarkdown } from "@/lib/shoppingContext";
+import {
+  buildItemShoppingContextMarkdown,
+  buildShoppingContextMarkdown,
+} from "@/lib/shoppingContext";
 import * as shoppingGuide from "@/lib/shoppingGuide";
 import { exportStateJson } from "@/lib/storage";
 import {
   type AppState,
+  GARMENT_LABEL_BY_TYPE,
+  type ReferenceProfile,
   SCHEMA_VERSION,
   type WardrobeItem,
 } from "@/types/wardrobe";
@@ -1515,6 +1520,325 @@ describe("buildShoppingContextMarkdown", () => {
       expect("rackCue" in item).toBe(false);
     }
     expect(exportedJson).not.toContain("rackCue");
+  });
+});
+
+describe("buildItemShoppingContextMarkdown", () => {
+  function makeBriefItem(overrides: Partial<WardrobeItem>): WardrobeItem {
+    return {
+      id: "brief-ocbd",
+      title: "Soft White OCBD",
+      category: "Base Tops",
+      garmentType: "ocbd",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ...overrides,
+    };
+  }
+
+  function makeBriefProfile(
+    overrides: Partial<ReferenceProfile> = {},
+  ): ReferenceProfile {
+    return {
+      activePaletteId: "mid-cool",
+      wardrobeTrack: "menswear",
+      sizingNotes: "",
+      customRules: "",
+      ...overrides,
+    };
+  }
+
+  const briefCoverage = {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "1-2-days",
+    "business-casual": "rarely",
+    formal: "never",
+  } as const;
+
+  it("renders the full single-item brief for a clothing item with zero hex leakage", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        notes: "Try Uniqlo first\r\n\nthen check J.Crew sales",
+      }),
+      makeBriefProfile({
+        starterRoutine: { coverage: briefCoverage, climate: "four-season" },
+        categorySizes: {
+          "Base Tops": '  L · 22.5" pit-to-pit  ',
+          Bottoms: "32×30",
+        },
+        sizingNotes:
+          "Athletic thighs, prefer mid-rise; size up in Italian knitwear",
+        customRules: "Natural fibers only; skip dry-clean-only casual shirts",
+      }),
+    );
+
+    // Leading/trailing whitespace on the saved size proves getCategorySize
+    // trimming flows through; only the item's own category size renders.
+    expect(md).toBe(
+      `# Lesswear Shopping Brief: Soft White OCBD
+
+## Item
+- **Status:** Need
+- **Type:** Base Tops · OCBD Shirt
+- **Color:** Soft White — Off-white, bone, natural, or ecru (skip stark white).
+- **Season:** Year-Round
+- **Fabric & Fit:** Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.
+- **Notes:**
+  - Try Uniqlo first
+  - then check J.Crew sales
+
+## Sizing & Rules
+- **Wardrobe Track:** Menswear
+- **Climate:** Four-Season
+- **Wear Mix:** Lounge 1–2 days · Everyday 3–5 days · Smart Casual 1–2 days · Business Casual Rarely
+- **Base Tops Size:** L · 22.5" pit-to-pit
+- **Sizing:** Athletic thighs, prefer mid-rise; size up in Italian knitwear
+- **Personal Style Rules:** Natural fibers only; skip dry-clean-only casual shirts
+
+## Palette Guardrails: Classic Cool (Cool · Mid · Muted)
+- **Pairs With:** Navy, Charcoal, Olive, Dark Brown (anchors) · Soft White, Stone, Light Blue, Pine Green (tops & layers)
+- **Avoid:** Stark Optic White, Jet Black, Warm Rust / Mustard / Camel, Neons
+- **Metal Tone:** Silver & White Gold
+- **Leather Tone:** Dark Brown`,
+    );
+    expect(md).toContain(
+      "- **Notes:**\n  - Try Uniqlo first\n  - then check J.Crew sales",
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("renders an unedited no-show sock brief with pair-gap status, suppressed color, and sock guidance", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-noshow",
+        title: "Black No-Show Socks",
+        category: "Accessories",
+        garmentType: "no-show-socks",
+        colorName: "Black",
+        colorHex: "#1C1E21",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+        ownedCount: 3,
+        targetCount: 4,
+      }),
+      makeBriefProfile({
+        starterRoutine: { coverage: briefCoverage, climate: "four-season" },
+      }),
+    );
+
+    expect(md).toContain("# Lesswear Shopping Brief: Black No-Show Socks");
+    expect(md).toContain(
+      "- **Status:** Need — buy 1 more pair (3 owned / 4 target)",
+    );
+    expect(md).toContain("- **Type:** Accessories · No-Show Socks");
+    // The unedited no-show placeholder shade is not a shopping requirement.
+    expect(md).not.toContain("- **Color:**");
+    expect(md).not.toContain("**Accessories Size:**");
+    expect(md).toContain(
+      `- **Fabric & Fit:** ${SOCK_NOTE_BY_TYPE["no-show-socks"]}`,
+    );
+    expect(md).not.toContain("**Notes:**");
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("renders the color requirement for a user-picked (colorEdited) no-show shade", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-noshow-edited",
+        title: "Black No-Show Socks",
+        category: "Accessories",
+        garmentType: "no-show-socks",
+        colorName: "Black",
+        colorHex: "#1C1E21",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+        colorEdited: true,
+        ownedCount: 0,
+        targetCount: 2,
+      }),
+      makeBriefProfile(),
+    );
+
+    expect(md).toContain(
+      `- **Color:** Black — ${SWATCH_CATALOG.black.rackCue}`,
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("keeps the plain status for Upgrade items", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({ status: "Upgrade" }),
+      makeBriefProfile(),
+    );
+    expect(md).toContain("- **Status:** Upgrade");
+    expect(md).not.toContain("buy ");
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("falls back to the garment label for a blank title", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({ title: "   " }),
+      makeBriefProfile(),
+    );
+    expect(md).toContain(
+      `# Lesswear Shopping Brief: ${GARMENT_LABEL_BY_TYPE.ocbd}`,
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("filters unedited legacy seeded notes and keeps notesEdited text as user content", () => {
+    const legacyNote = shoppingGuide.resolveGarmentGuide(
+      "sweater",
+      "Charcoal",
+      "menswear",
+    );
+    expect(legacyNote).not.toBeNull();
+    const legacySweater = (overrides: Partial<WardrobeItem> = {}) =>
+      makeBriefItem({
+        id: "brief-legacy-sweater",
+        title: "Legacy Charcoal Sweater",
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        season: "Cold",
+        status: "Need",
+        notes: legacyNote ?? "",
+        ...overrides,
+      });
+
+    const uneditedMd = buildItemShoppingContextMarkdown(
+      legacySweater(),
+      makeBriefProfile(),
+    );
+    expect(uneditedMd).not.toContain("**Notes:**");
+
+    const editedMd = buildItemShoppingContextMarkdown(
+      legacySweater({ notesEdited: true }),
+      makeBriefProfile(),
+    );
+    expect(editedMd).toContain(`- **Notes:** ${legacyNote}`);
+    expect(uneditedMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(uneditedMd).not.toMatch(/Wear for:/i);
+    expect(editedMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(editedMd).not.toMatch(/Wear for:/i);
+  });
+
+  it("omits profile-driven bullets per the omission matrix while Sizing & Rules always renders", () => {
+    const noRoutineMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({}),
+      makeBriefProfile(),
+    );
+    expect(noRoutineMd).toContain("- **Wardrobe Track:** Menswear");
+    expect(noRoutineMd).not.toContain("**Climate:**");
+    expect(noRoutineMd).not.toContain("**Wear Mix:**");
+
+    const allNeverMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({}),
+      makeBriefProfile({
+        starterRoutine: {
+          coverage: {
+            lounge: "never",
+            everyday: "never",
+            "smart-casual": "never",
+            "business-casual": "never",
+            formal: "never",
+          },
+          climate: "four-season",
+        },
+      }),
+    );
+    expect(allNeverMd).toContain("**Climate:** Four-Season");
+    expect(allNeverMd).not.toContain("**Wear Mix:**");
+
+    const blankRulesMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({}),
+      makeBriefProfile({ sizingNotes: "  ", customRules: "" }),
+    );
+    expect(blankRulesMd).toContain("- **Wardrobe Track:** Menswear");
+    expect(blankRulesMd).not.toContain("**Sizing:**");
+    expect(blankRulesMd).not.toContain("**Personal Style Rules:**");
+
+    const defaultTuningMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({}),
+      makeBriefProfile(),
+    );
+    expect(defaultTuningMd).not.toContain("**Color Feel:**");
+
+    const vividMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({}),
+      makeBriefProfile({
+        paletteVibrancy: "vivid",
+        paletteHarmony: "contrast",
+      }),
+    );
+    expect(vividMd).toContain(
+      "- **Color Feel:** Bright pop · Playful contrast",
+    );
+
+    for (const matrixMd of [
+      noRoutineMd,
+      allNeverMd,
+      blankRulesMd,
+      defaultTuningMd,
+      vividMd,
+    ]) {
+      expect(matrixMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(matrixMd).not.toMatch(/Wear for:/i);
+    }
+  });
+
+  it("renders off-palette colors with catalog cues and uncataloged custom colors without a trailing dash", () => {
+    // Issue #187: the spec named Tan/#946D46 as cue-less, but
+    // SWATCH_CATALOG.tan.hex is exactly #946D46 — the live table wins, so
+    // Tan renders with its catalog cue (same as the parent list).
+    const tanMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({ colorName: "Tan", colorHex: "#946D46" }),
+      makeBriefProfile(),
+    );
+    expect(tanMd).toContain(
+      "- **Color:** Tan — Cognac, saddle leather, or warm medium brown.",
+    );
+
+    // The approved null-cue branch: an uncataloged custom color renders the
+    // bare label with no trailing " — " and no invented cue copy.
+    const customMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({ colorName: "Sea Glass", colorHex: "#7FB3A8" }),
+      makeBriefProfile(),
+    );
+    expect(customMd).toContain("- **Color:** Sea Glass\n");
+    expect(customMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(customMd).not.toMatch(/Wear for:/i);
+    expect(tanMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(tanMd).not.toMatch(/Wear for:/i);
+  });
+
+  it("throws on a Need sock item missing owned/target counts", () => {
+    expect(() =>
+      buildItemShoppingContextMarkdown(
+        makeBriefItem({
+          id: "brief-crew",
+          category: "Accessories",
+          garmentType: "crew-socks",
+          colorName: "Charcoal",
+          colorHex: "#363B40",
+          ownedCount: undefined,
+          targetCount: undefined,
+        }),
+        makeBriefProfile(),
+      ),
+    ).toThrow(/missing owned\/target counts/);
   });
 });
 

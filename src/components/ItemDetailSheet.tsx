@@ -1,4 +1,4 @@
-import { Check, ExternalLink, Search } from "lucide-react";
+import { Check, Copy, ExternalLink, Search } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -20,12 +20,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
+import { useEphemeralFeedback } from "@/hooks/useEphemeralFeedback";
 import { useItemDraft } from "@/hooks/useItemDraft";
 import type {
   NewWardrobeItem,
   WardrobeItemPatch,
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
+import { normalizeHex } from "@/lib/color";
 import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
@@ -48,6 +50,7 @@ import {
 } from "@/lib/paletteCohesion";
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import { updateDefaultItemTitle } from "@/lib/seeding";
+import { buildItemShoppingContextMarkdown } from "@/lib/shoppingContext";
 import { resolveColorRackCue, resolveGarmentGuide } from "@/lib/shoppingGuide";
 import {
   clampSockOwned,
@@ -70,6 +73,7 @@ import {
   ITEM_STATUSES,
   type ItemStatus,
   type PaletteMoodTuning,
+  type ReferenceProfile,
   SEASONS,
   type SearchEngine,
   type Season,
@@ -92,6 +96,9 @@ export interface ItemDetailSheetProps {
   searchEngine?: SearchEngine | undefined;
   /** The active starter routine, enabling the #110 drift suggestion chip. */
   starterRoutine?: StarterRoutine | undefined;
+  /** Profile portability fields the Copy Shopping Brief consumes; optional so isolated renders omit them. */
+  sizingNotes?: string | undefined;
+  customRules?: string | undefined;
   /**
    * App-computed drift plan (issue #160): when present, the drift chip
    * resolves its row from this plan instead of re-running planSeedDrift.
@@ -136,6 +143,8 @@ export function ItemDetailSheet({
   wardrobeTrack = DEFAULT_WARDROBE_TRACK,
   searchEngine = DEFAULT_SEARCH_ENGINE,
   starterRoutine,
+  sizingNotes,
+  customRules,
   seedDriftPlan,
   triagePosition,
   onSaveNew,
@@ -179,6 +188,19 @@ export function ItemDetailSheet({
     colorAppetite,
     paletteMood,
   });
+  const {
+    feedback: briefCopyFeedback,
+    reportSuccess: reportBriefCopySuccess,
+    reportError: reportBriefCopyError,
+    clear: clearBriefCopyFeedback,
+  } = useEphemeralFeedback();
+  // Issue #187: the sheet body stays mounted while closed - drop stale
+  // "Copied" state on close; the hook cancels its own timer on unmount.
+  useEffect(() => {
+    if (!open) {
+      clearBriefCopyFeedback();
+    }
+  }, [open, clearBriefCopyFeedback]);
   const titleInputRef = useRef<HTMLInputElement>(null);
   const colorNameInputRef = useRef<HTMLInputElement>(null);
   const pendingTriageFocusRef = useRef(false);
@@ -607,6 +629,64 @@ export function ItemDetailSheet({
     onOpenChange(false);
   }
 
+  async function handleCopyShoppingBrief() {
+    // Issue #187: both brief inputs build at click time so unsaved draft
+    // edits (title, color, sock targets, notes) are reflected immediately.
+    // Mirrors UPDATE_ITEM's save-time provenance stamping: in edit mode the
+    // reducer stamps colorEdited on a hex (case-insensitive) or name change,
+    // so the live draft must too.
+    const briefItem: WardrobeItem = {
+      id: item?.id ?? "draft",
+      title: draft.title,
+      category: draft.category,
+      garmentType: draft.garmentType,
+      colorName: draft.colorName.trim(),
+      colorHex: draft.colorHex,
+      season: draft.season,
+      status: effectiveStatus,
+      notes: draft.notes,
+      ...(isDraftSock
+        ? { ownedCount: sockOwnedCount, targetCount: sockTargetCount }
+        : {}),
+      ...(item?.notesEdited === true || notesTouched
+        ? { notesEdited: true }
+        : {}),
+      ...(item?.colorEdited === true ||
+      (item !== null &&
+        (normalizeHex(draft.colorHex) !== normalizeHex(item.colorHex) ||
+          draft.colorName.trim() !== item.colorName))
+        ? { colorEdited: true }
+        : {}),
+    };
+    const briefProfile: ReferenceProfile = {
+      activePaletteId: activePalette.id,
+      wardrobeTrack,
+      colorAppetite,
+      paletteVibrancy: paletteMood?.vibrancy,
+      paletteHarmony: paletteMood?.harmony,
+      categorySizes,
+      sizingNotes: sizingNotes ?? "",
+      customRules: customRules ?? "",
+      starterRoutine,
+    };
+    const markdown = buildItemShoppingContextMarkdown(briefItem, briefProfile);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.clipboard ||
+      typeof navigator.clipboard.writeText !== "function"
+    ) {
+      reportBriefCopyError("Clipboard access is unavailable in this browser.");
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(markdown);
+      reportBriefCopySuccess("Copied shopping brief to clipboard.");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown error";
+      reportBriefCopyError(`Could not copy shopping brief: ${detail}`);
+    }
+  }
+
   const guideAndNotesSection = (
     <>
       {colorRackCue !== null || garmentGuide !== null ? (
@@ -795,22 +875,62 @@ export function ItemDetailSheet({
                   {wearPurposeSummary}
                 </span>
               </p>
-              {itemSearchUrl !== null ? (
-                <a
-                  href={itemSearchUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="mt-3.5 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control bg-surface px-4 text-sm font-medium text-ink shadow-xs transition-colors hover:bg-surface-muted"
-                >
-                  <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>Search on {getSearchEngineLabel(searchEngine)}</span>
-                  <ExternalLink
-                    className="h-3.5 w-3.5 shrink-0 text-ink-muted"
-                    aria-hidden="true"
-                  />
-                  <span className="sr-only"> (opens in new tab)</span>
-                </a>
+              {showItemSearch ? (
+                <div className="mt-3.5 flex flex-wrap justify-center gap-2">
+                  {itemSearchUrl !== null ? (
+                    <a
+                      href={itemSearchUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control bg-surface px-4 text-sm font-medium text-ink shadow-xs transition-colors hover:bg-surface-muted"
+                    >
+                      <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span>
+                        Search on {getSearchEngineLabel(searchEngine)}
+                      </span>
+                      <ExternalLink
+                        className="h-3.5 w-3.5 shrink-0 text-ink-muted"
+                        aria-hidden="true"
+                      />
+                      <span className="sr-only"> (opens in new tab)</span>
+                    </a>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void handleCopyShoppingBrief();
+                    }}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-border-control bg-surface px-4 text-sm font-medium text-ink shadow-xs transition-colors hover:bg-surface-muted"
+                  >
+                    {briefCopyFeedback?.kind === "success" ? (
+                      <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    )}
+                    <span>
+                      {briefCopyFeedback?.kind === "success"
+                        ? "Copied"
+                        : "Copy Shopping Brief"}
+                    </span>
+                  </button>
+                </div>
               ) : null}
+              <div aria-live="polite" aria-atomic="true">
+                {briefCopyFeedback ? (
+                  <p
+                    role={
+                      briefCopyFeedback.kind === "error" ? "alert" : "status"
+                    }
+                    className={
+                      briefCopyFeedback.kind === "error"
+                        ? "mt-2 text-center text-xs text-danger"
+                        : "mt-2 text-center text-xs text-ink-muted"
+                    }
+                  >
+                    {briefCopyFeedback.text}
+                  </p>
+                ) : null}
+              </div>
             </div>
 
             {isEditMode ? guideAndNotesSection : null}

@@ -8,7 +8,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { PwaInstallSection } from "@/components/PwaInstallSection";
@@ -22,6 +22,7 @@ import { DestructiveConfirmDialog } from "@/components/ui/destructive-confirm-di
 import { PaletteCard } from "@/components/ui/palette-card";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { useActivePaletteContext } from "@/hooks/useActivePaletteContext";
+import { useEphemeralFeedback } from "@/hooks/useEphemeralFeedback";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { investedSockGroupCount } from "@/lib/investedGroups";
@@ -78,62 +79,6 @@ export interface ReferenceViewProps {
   seedDriftPlan?: SeedDriftPlan | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
   storageSync?: StorageSyncController;
-}
-
-interface FeedbackMessage {
-  kind: "success" | "error";
-  text: string;
-}
-
-// Success feedback (copy confirmation, import confirmation) is transient —
-// long enough to register, short enough not to read as a persistent state
-// change. Errors persist until the next report or a destructive invalidation.
-const FEEDBACK_AUTO_CLEAR_MS = 2000;
-
-function cancelFeedbackResetTimer(resetTimerRef: {
-  current: ReturnType<typeof setTimeout> | null;
-}) {
-  if (resetTimerRef.current !== null) {
-    clearTimeout(resetTimerRef.current);
-    resetTimerRef.current = null;
-  }
-}
-
-/**
- * Ephemeral feedback for a portability action: success messages auto-clear
- * after FEEDBACK_AUTO_CLEAR_MS, error messages persist. Every write cancels
- * any pending reset, so an armed timer can only ever clear the message it was
- * armed for — a later error or explicit clear can never be wiped early.
- */
-function useEphemeralFeedback() {
-  const [feedback, setFeedback] = useState<FeedbackMessage | null>(null);
-  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  function reportSuccess(text: string) {
-    cancelFeedbackResetTimer(resetTimerRef);
-    setFeedback({ kind: "success", text });
-    resetTimerRef.current = setTimeout(() => {
-      resetTimerRef.current = null;
-      setFeedback(null);
-    }, FEEDBACK_AUTO_CLEAR_MS);
-  }
-
-  function reportError(text: string) {
-    cancelFeedbackResetTimer(resetTimerRef);
-    setFeedback({ kind: "error", text });
-  }
-
-  useEffect(() => () => cancelFeedbackResetTimer(resetTimerRef), []);
-
-  return {
-    feedback,
-    reportSuccess,
-    reportError,
-    clear: () => {
-      cancelFeedbackResetTimer(resetTimerRef);
-      setFeedback(null);
-    },
-  } as const;
 }
 
 type RuleField = "customRules";
