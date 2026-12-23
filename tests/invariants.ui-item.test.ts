@@ -7,7 +7,7 @@ import {
   screen,
   within,
 } from "@testing-library/react";
-import { createElement } from "react";
+import { createElement, useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
@@ -55,7 +55,10 @@ import {
   resolvePalette,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
-import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
+import {
+  buildItemShoppingContextMarkdown,
+  buildShoppingContextMarkdown,
+} from "../src/lib/shoppingContext";
 import {
   resolveColorRackCue,
   resolveGarmentGuide,
@@ -80,6 +83,7 @@ import {
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
+  SCHEMA_VERSION,
   SEARCH_ENGINES,
   SEASONS,
   SIZABLE_CATEGORIES,
@@ -2646,6 +2650,12 @@ describe("garment dress-tier purpose invariants (#55)", () => {
       expect(buildShoppingContextMarkdown(seededState)).not.toMatch(
         /Wear for:/i,
       );
+      expect(
+        buildItemShoppingContextMarkdown(
+          seededState.items[0] as WardrobeItem,
+          seededState.profile,
+        ),
+      ).not.toMatch(/Wear for:/i);
 
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(seededState));
       const appRender = render(createElement(App));
@@ -3022,5 +3032,593 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
     ];
     expect(payload.notes).toBe(legacySockNote);
     expect(payload.notesEdited).toBe(true);
+  });
+});
+
+const BRIEF_PALETTE = resolvePalette("mid-cool", "balanced");
+
+function makeBriefItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+  return {
+    id: "brief-item-1",
+    title: "Oxford Shirt",
+    category: "Base Tops",
+    garmentType: "ocbd",
+    colorName: "Soft White",
+    colorHex: SWATCH_CATALOG["soft-white"].hex,
+    season: "Year-Round",
+    status: "Need",
+    notes: "",
+    ...overrides,
+  };
+}
+
+/** Stateful harness: holds the sock item in useState so a target change
+ * lands on the store-item path the sheet reads live counts from. */
+function SockTargetHarness() {
+  const [item, setItem] = useState<WardrobeItem>(
+    makeBriefItem({
+      id: "sock-target-live",
+      title: "Navy Crew Socks",
+      category: "Accessories",
+      garmentType: "crew-socks",
+      colorName: "Navy",
+      colorHex: SWATCH_CATALOG.navy.hex,
+      status: "Need",
+      ownedCount: 0,
+      targetCount: 3,
+    }),
+  );
+  return createElement(ItemDetailSheet, {
+    open: true,
+    onOpenChange: () => {},
+    item,
+    activePalette: BRIEF_PALETTE,
+    wardrobeTrack: "menswear",
+    onSaveNew: () => {},
+    onUpdateItem: () => {},
+    onSetStatus: () => {},
+    onAdjustSockOwned: () => {},
+    onSetSockTarget: (_id: string, targetCount: number) => {
+      setItem((prev) => ({ ...prev, targetCount }));
+    },
+    onDeleteItem: () => {},
+  });
+}
+
+describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
+  const activePalette = BRIEF_PALETTE;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    Reflect.deleteProperty(window.navigator, "clipboard");
+  });
+
+  function stubClipboardWrite(writeText: (text: string) => Promise<void>) {
+    Object.defineProperty(window.navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+  }
+
+  async function flushMicrotasks() {
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+  }
+
+  function briefSheetElement(item: WardrobeItem | null, open = true) {
+    return createElement(ItemDetailSheet, {
+      open,
+      onOpenChange: () => {},
+      item,
+      activePalette,
+      wardrobeTrack: "menswear",
+      onSaveNew: () => {},
+      onUpdateItem: () => {},
+      onSetStatus: () => {},
+      onAdjustSockOwned: () => {},
+      onSetSockTarget: () => {},
+      onDeleteItem: () => {},
+    });
+  }
+
+  function renderBriefSheet(item: WardrobeItem | null) {
+    return render(briefSheetElement(item));
+  }
+
+  it("shows the Copy Shopping Brief button next to the Search link for edit-mode Need and Upgrade clothing, and hides both for Owned items and add mode", () => {
+    for (const status of ["Need", "Upgrade"] as const) {
+      const { unmount } = renderBriefSheet(makeBriefItem({ status }));
+      const copyButton = screen.getByRole("button", {
+        name: "Copy Shopping Brief",
+      });
+      expect(copyButton.classList.contains("min-h-11")).toBe(true);
+      expect(screen.getByRole("link", { name: /Search on/i })).toBeTruthy();
+      unmount();
+    }
+
+    const ownedRender = renderBriefSheet(makeBriefItem({ status: "Owned" }));
+    expect(
+      screen.queryByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /Search on/i })).toBeNull();
+    ownedRender.unmount();
+
+    renderBriefSheet(null);
+    expect(
+      screen.queryByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeNull();
+    expect(screen.queryByRole("link", { name: /Search on/i })).toBeNull();
+  });
+
+  it("shows the Copy Shopping Brief button for a Need sock group and hides it once the group is stepped to Owned", () => {
+    const needSockRender = renderBriefSheet(
+      makeBriefItem({
+        id: "sock-group-need",
+        title: "Charcoal Dress Socks",
+        category: "Accessories",
+        garmentType: "dress-socks",
+        colorName: "Charcoal",
+        colorHex: SWATCH_CATALOG.charcoal.hex,
+        status: "Need",
+        ownedCount: 0,
+        targetCount: 4,
+      }),
+    );
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeTruthy();
+    needSockRender.unmount();
+
+    renderBriefSheet(
+      makeBriefItem({
+        id: "sock-group-owned",
+        title: "Charcoal Dress Socks",
+        category: "Accessories",
+        garmentType: "dress-socks",
+        colorName: "Charcoal",
+        colorHex: SWATCH_CATALOG.charcoal.hex,
+        status: "Need",
+        ownedCount: 4,
+        targetCount: 4,
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeNull();
+  });
+
+  it("copies the LIVE draft (title + picked swatch color) with the rack cue and no hex codes", async () => {
+    let copiedText = "";
+    stubClipboardWrite(
+      vi.fn(async (text: string) => {
+        copiedText = text;
+      }),
+    );
+    renderBriefSheet(makeBriefItem());
+
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: "Linen Shirt" },
+    });
+    const pickedSwatch = activePalette.swatches.find(
+      (swatch) => swatch.name !== "Soft White",
+    );
+    if (!pickedSwatch) {
+      throw new Error("Expected a non-Soft-White swatch in mid-cool palette");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: pickedSwatch.name }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(copiedText).toContain("# Lesswear Shopping Brief: Linen Shirt");
+    expect(copiedText).toContain("- **Status:** Need");
+    expect(copiedText).toContain(pickedSwatch.name);
+    const pickedCue = resolveColorRackCue(pickedSwatch.hex, pickedSwatch.name);
+    expect(pickedCue).not.toBeNull();
+    if (pickedCue !== null) {
+      expect(copiedText).toContain(pickedCue);
+    }
+    expect(copiedText).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("omits the Color line for an unedited no-show group and stamps colorEdited live once a swatch is picked", async () => {
+    let copiedText = "";
+    stubClipboardWrite(
+      vi.fn(async (text: string) => {
+        copiedText = text;
+      }),
+    );
+    renderBriefSheet(
+      makeBriefItem({
+        id: "no-show-unedited",
+        title: "No-Show Socks",
+        category: "Accessories",
+        garmentType: "no-show-socks",
+        colorName: "Soft White",
+        colorHex: SWATCH_CATALOG["soft-white"].hex,
+        status: "Need",
+        ownedCount: 0,
+        targetCount: 4,
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(copiedText).not.toContain("- **Color:**");
+
+    const pickedSwatch = activePalette.swatches.find(
+      (swatch) =>
+        swatch.name !== "Soft White" &&
+        resolveColorRackCue(swatch.hex, swatch.name) !== null,
+    );
+    if (!pickedSwatch) {
+      throw new Error("Expected a cue-bearing non-Soft-White swatch");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(screen.getByRole("button", { name: pickedSwatch.name }));
+    // The first copy's success feedback may still be showing; the copy
+    // control answers to either label.
+    fireEvent.click(
+      screen.getByRole("button", { name: /^(Copy Shopping Brief|Copied)$/ }),
+    );
+    await flushMicrotasks();
+    expect(copiedText).toContain(`- **Color:** ${pickedSwatch.name} — `);
+  });
+
+  it("reflects the live sock target count in the copied pair-gap phrase", async () => {
+    let copiedText = "";
+    stubClipboardWrite(
+      vi.fn(async (text: string) => {
+        copiedText = text;
+      }),
+    );
+
+    render(createElement(SockTargetHarness));
+
+    fireEvent.change(screen.getByLabelText("Target pairs"), {
+      target: { value: "5" },
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(copiedText).toContain(
+      "- **Status:** Need — buy 5 more pairs (0 owned / 5 target)",
+    );
+  });
+
+  it("reverts the copy button two seconds after a successful copy and restarts the window on re-click", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    renderBriefSheet(makeBriefItem());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    expect(
+      screen.getByText("Copied shopping brief to clipboard."),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeTruthy();
+
+    // Restart window while "Copied" shows (mirrors the ReferenceView test).
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Copied" }));
+    await flushMicrotasks();
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+    act(() => {
+      vi.advanceTimersByTime(800);
+    });
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeTruthy();
+  });
+
+  it("keeps copy errors on screen past the success revert window", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi
+        .fn<(text: string) => Promise<void>>()
+        .mockRejectedValue(new Error("denied")),
+    );
+    renderBriefSheet(makeBriefItem());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(
+      screen.getByText("Could not copy shopping brief: denied"),
+    ).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(5000);
+    });
+
+    expect(
+      screen.getByText("Could not copy shopping brief: denied"),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    ).toBeTruthy();
+  });
+
+  it("reports unavailable clipboard access when the Clipboard API is absent", async () => {
+    stubClipboardWrite(
+      vi.fn(async () => {
+        throw new Error("stub should not be reached");
+      }),
+    );
+    Reflect.deleteProperty(window.navigator, "clipboard");
+    renderBriefSheet(makeBriefItem());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(
+      screen.getByText("Clipboard access is unavailable in this browser."),
+    ).toBeTruthy();
+  });
+
+  it("discards the pending revert timer on unmount without throwing", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    const { unmount } = renderBriefSheet(makeBriefItem());
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    const timersBeforeUnmount = vi.getTimerCount();
+    unmount();
+    // React 18 swallows post-unmount state updates silently, so assert the
+    // revert timer itself was cancelled: the only timer this test arms is
+    // the 2s revert, so the pending count must strictly decrease.
+    expect(vi.getTimerCount()).toBeLessThan(timersBeforeUnmount);
+    expect(() => {
+      act(() => {
+        vi.advanceTimersByTime(5000);
+      });
+    }).not.toThrow();
+  });
+
+  it("clears the Copied feedback immediately when the sheet closes before the timer fires", async () => {
+    vi.useFakeTimers();
+    stubClipboardWrite(
+      vi.fn<(text: string) => Promise<void>>().mockResolvedValue(undefined),
+    );
+    const { rerender } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: makeBriefItem(),
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: false,
+        onOpenChange: () => {},
+        item: makeBriefItem(),
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+  });
+
+  it("clears Copied and error feedback when triage swaps the edited item without closing the sheet", async () => {
+    stubClipboardWrite(vi.fn(async () => {}));
+    const itemA = makeBriefItem({ id: "brief-session-a" });
+    const itemB = makeBriefItem({ id: "brief-session-b" });
+    const itemC = makeBriefItem({ id: "brief-session-c" });
+    const { rerender } = render(briefSheetElement(itemA));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(screen.getByRole("button", { name: "Copied" })).toBeTruthy();
+
+    // "Save & next" swaps the item while the sheet stays open; neither the
+    // success confirmation nor a persistent copy error may describe item B.
+    rerender(briefSheetElement(itemB));
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+
+    stubClipboardWrite(
+      vi.fn(async () => {
+        throw new Error("denied");
+      }),
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+    expect(
+      screen.getByText("Could not copy shopping brief: denied"),
+    ).toBeTruthy();
+
+    rerender(briefSheetElement(itemC));
+    expect(
+      screen.queryByText("Could not copy shopping brief: denied"),
+    ).toBeNull();
+  });
+
+  it("does not report an in-flight clipboard write into a reopened sheet session", async () => {
+    let resolveWrite: (() => void) | undefined;
+    stubClipboardWrite(
+      vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resolveWrite = resolve;
+          }),
+      ),
+    );
+    const { rerender } = render(briefSheetElement(makeBriefItem()));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    // The handler is parked on the unresolved write; close and reopen
+    // before it settles — its completion belongs to no live session.
+    rerender(briefSheetElement(makeBriefItem(), false));
+    rerender(briefSheetElement(makeBriefItem(), true));
+
+    await act(async () => {
+      resolveWrite?.();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(
+      screen.queryByText("Copied shopping brief to clipboard."),
+    ).toBeNull();
+  });
+
+  it("does not report an in-flight clipboard rejection into the next item's session", async () => {
+    let rejectWrite: ((reason: Error) => void) | undefined;
+    stubClipboardWrite(
+      vi.fn(
+        () =>
+          new Promise<void>((_resolve, reject) => {
+            rejectWrite = reject;
+          }),
+      ),
+    );
+    const { rerender } = render(briefSheetElement(makeBriefItem()));
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    rerender(briefSheetElement(makeBriefItem({ id: "brief-next-item" })));
+
+    await act(async () => {
+      rejectWrite?.(new Error("denied"));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(
+      screen.queryByText("Could not copy shopping brief: denied"),
+    ).toBeNull();
+  });
+
+  it("threads App profile sizingNotes and customRules into the copied brief and gates Climate on the stored routine", async () => {
+    const scrollToSpy = vi
+      .spyOn(window, "scrollTo")
+      .mockImplementation(() => {});
+    window.localStorage.clear();
+
+    try {
+      const baseState = createDefaultState("mid-cool");
+      const threadedState = {
+        schemaVersion: SCHEMA_VERSION,
+        seeded: true,
+        profile: {
+          ...baseState.profile,
+          sizingNotes: "Brief-threading sizing note",
+          customRules: "Brief-threading style rule",
+        },
+        items: [makeBriefItem({ id: "brief-thread-item" })],
+      };
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(threadedState));
+
+      const appRender = render(createElement(App));
+      const cardButton = screen.getByText("Oxford Shirt").closest("button");
+      expect(cardButton).not.toBeNull();
+      if (!cardButton) {
+        return;
+      }
+      fireEvent.click(cardButton);
+
+      let copiedText = "";
+      stubClipboardWrite(
+        vi.fn(async (text: string) => {
+          copiedText = text;
+        }),
+      );
+      fireEvent.click(
+        screen.getByRole("button", { name: "Copy Shopping Brief" }),
+      );
+      await flushMicrotasks();
+
+      expect(copiedText).toContain("Brief-threading sizing note");
+      expect(copiedText).toContain("Brief-threading style rule");
+      // createDefaultState carries no stored starterRoutine, so the brief
+      // must omit Climate/Wear Mix exactly like the list export — App's
+      // chip-side DEFAULT_STARTER_ROUTINE fallback must not leak in.
+      expect(copiedText).toContain("- **Wardrobe Track:** Menswear");
+      expect(copiedText).not.toContain("**Climate:**");
+      expect(copiedText).not.toContain("**Wear Mix:**");
+      appRender.unmount();
+    } finally {
+      scrollToSpy.mockRestore();
+      window.localStorage.clear();
+    }
   });
 });

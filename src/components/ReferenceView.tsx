@@ -8,7 +8,7 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
+import { type ChangeEvent, useEffect, useId, useRef } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { PwaInstallSection } from "@/components/PwaInstallSection";
@@ -22,6 +22,7 @@ import { DestructiveConfirmDialog } from "@/components/ui/destructive-confirm-di
 import { PaletteCard } from "@/components/ui/palette-card";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
 import { useActivePaletteContext } from "@/hooks/useActivePaletteContext";
+import { useEphemeralFeedback } from "@/hooks/useEphemeralFeedback";
 import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { investedSockGroupCount } from "@/lib/investedGroups";
@@ -78,11 +79,6 @@ export interface ReferenceViewProps {
   seedDriftPlan?: SeedDriftPlan | undefined;
   /** Present in the app shell; optional so isolated renders (tests) omit it. */
   storageSync?: StorageSyncController;
-}
-
-interface FeedbackMessage {
-  kind: "success" | "error";
-  text: string;
 }
 
 type RuleField = "customRules";
@@ -165,12 +161,17 @@ export function ReferenceView({
   const seedDriftToggleRef = useRef<HTMLButtonElement>(null);
   const isMountedRef = useRef(true);
   const importEpochRef = useRef(0);
-  const [copyFeedback, setCopyFeedback] = useState<FeedbackMessage | null>(
-    null,
-  );
-  const [importFeedback, setImportFeedback] = useState<FeedbackMessage | null>(
-    null,
-  );
+  const {
+    feedback: copyFeedback,
+    reportSuccess: reportCopySuccess,
+    reportError: reportCopyError,
+  } = useEphemeralFeedback();
+  const {
+    feedback: importFeedback,
+    reportSuccess: reportImportSuccess,
+    reportError: reportImportError,
+    clear: clearImportFeedback,
+  } = useEphemeralFeedback();
 
   const totalItemCount = state.items.length;
   const ownedItemCount = state.items.filter(
@@ -251,25 +252,16 @@ export function ReferenceView({
       !navigator.clipboard ||
       typeof navigator.clipboard.writeText !== "function"
     ) {
-      setCopyFeedback({
-        kind: "error",
-        text: "Clipboard access is unavailable in this browser.",
-      });
+      reportCopyError("Clipboard access is unavailable in this browser.");
       return;
     }
 
     try {
       await navigator.clipboard.writeText(markdown);
-      setCopyFeedback({
-        kind: "success",
-        text: "Copied shopping list to clipboard.",
-      });
+      reportCopySuccess("Copied shopping list to clipboard.");
     } catch (error) {
       const detail = error instanceof Error ? error.message : "Unknown error";
-      setCopyFeedback({
-        kind: "error",
-        text: `Could not copy shopping list: ${detail}`,
-      });
+      reportCopyError(`Could not copy shopping list: ${detail}`);
     }
   }
 
@@ -318,6 +310,9 @@ export function ReferenceView({
     const didReset = onResetAllData?.();
     if (didReset !== false) {
       importEpochRef.current += 1;
+      // The reset destroys the imported wardrobe this message describes;
+      // clear it now instead of waiting out its revert timer.
+      clearImportFeedback();
     }
   }
 
@@ -344,25 +339,16 @@ export function ReferenceView({
       if (result.ok) {
         const count = result.state.items.length;
         const noun = count === 1 ? "item" : "items";
-        setImportFeedback({
-          kind: "success",
-          text: `Imported ${count} ${noun} from backup.`,
-        });
+        reportImportSuccess(`Imported ${count} ${noun} from backup.`);
       } else {
-        setImportFeedback({
-          kind: "error",
-          text: result.error,
-        });
+        reportImportError(result.error);
       }
     } catch (error) {
       if (!isImportStillValid()) {
         return;
       }
       const detail = error instanceof Error ? error.message : "Unknown error";
-      setImportFeedback({
-        kind: "error",
-        text: `Could not read backup file: ${detail}`,
-      });
+      reportImportError(`Could not read backup file: ${detail}`);
     }
   }
 
@@ -451,6 +437,9 @@ export function ReferenceView({
             actionLabel="Re-seed starter capsule"
             onConfirm={() => {
               importEpochRef.current += 1;
+              // Same invalidation as Reset: the re-seed destroys the imported
+              // wardrobe a lingering import message would still describe.
+              clearImportFeedback();
               onResetAndReseed(activePalette.id);
             }}
             isSyncBusy={false}

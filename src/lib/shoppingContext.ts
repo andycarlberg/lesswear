@@ -1,3 +1,9 @@
+import { LEATHER_LABEL } from "@/data/paletteRecommenderOptions";
+import {
+  CLIMATE_OPTION_BY_VALUE,
+  DRESS_TIER_LABEL_BY_TIER,
+  TIER_COVERAGE_OPTION_BY_VALUE,
+} from "@/data/routineOptions";
 import { getCategorySize } from "@/lib/categorySizing";
 import {
   DEFAULT_PALETTE_HARMONY,
@@ -5,20 +11,51 @@ import {
   PALETTE_HARMONY_OPTIONS,
   PALETTE_VIBRANCY_OPTIONS,
 } from "@/lib/paletteTuning";
-import { resolvePalette } from "@/lib/seeding";
+import {
+  getStarterTemplateForGarment,
+  hasActiveRoutineTier,
+  resolvePalette,
+} from "@/lib/seeding";
 import {
   isLegacySeededNote,
   resolveColorRackCue,
   resolveGarmentGuide,
 } from "@/lib/shoppingGuide";
 import {
+  getMetalToneGuidance,
+  getWardrobeTrackLabel,
+} from "@/lib/wardrobeTracks";
+import {
   type AppState,
   DEFAULT_WARDROBE_TRACK,
+  DRESS_TIERS,
+  GARMENT_LABEL_BY_TYPE,
+  type GarmentType,
+  type ReferenceProfile,
+  type RoutineCoverage,
   SIZABLE_CATEGORIES,
   SOCK_GARMENT_TYPES,
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+
+/**
+ * Continuation lines for a multiline bullet value, normalized so Markdown
+ * list structure survives: CRLF folded to LF, line ends trimmed, blank
+ * interior lines dropped (a blank line would terminate the list item), and
+ * each remaining line indented under the parent bullet. `linePrefix` turns
+ * the lines into nested sub-bullets ("- ") so renderers keep the breaks
+ * instead of collapsing them into one paragraph.
+ */
+function indentContinuationLines(rawValue: string, linePrefix = ""): string {
+  return rawValue
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim().length > 0)
+    .map((line) => `  ${linePrefix}${line}`)
+    .join("\n");
+}
 
 function formatRuleBullet(label: string, rawValue: string): string | null {
   const trimmed = rawValue.trim();
@@ -30,45 +67,163 @@ function formatRuleBullet(label: string, rawValue: string): string | null {
     return `- **${label}:** ${trimmed}`;
   }
 
-  const indentedLines = trimmed
-    .split("\n")
-    .map((line) => `  ${line.trimEnd()}`)
-    .join("\n");
-  return `- **${label}:**\n${indentedLines}`;
+  return `- **${label}:**\n${indentContinuationLines(trimmed)}`;
+}
+
+/** Appends user notes to a bullet: inline for single-line, nested sub-bullets for multiline. */
+function formatNotesSegment(trimmedNotes: string): string {
+  if (!trimmedNotes.includes("\n")) {
+    return ` · Notes: ${trimmedNotes}`;
+  }
+  return ` · Notes:\n${indentContinuationLines(trimmedNotes, "- ")}`;
+}
+
+/** Standalone-bullet form of the notes segment; null omits the bullet entirely. */
+function formatNotesBullet(trimmedNotes: string): string | null {
+  if (trimmedNotes === "") {
+    return null;
+  }
+  if (!trimmedNotes.includes("\n")) {
+    return `- **Notes:** ${trimmedNotes}`;
+  }
+  return `- **Notes:**\n${indentContinuationLines(trimmedNotes, "- ")}`;
 }
 
 const SOCK_GARMENT_TYPE_SET: ReadonlySet<string> = new Set(SOCK_GARMENT_TYPES);
 
 /**
- * Sock items represent a homogeneous group of pairs, so the shopping list
- * surfaces the owned-vs-target pair gap instead of the generic item line.
- * Color and season ride along so same-title groups in different seasons or
- * colors (user-renamed titles drop the color prefix) keep distinct bullets
- * and never merge into one ×N line; notes stay off the shopping copy (seeded
- * guidance is not shopping text). The storage validator guarantees integer
- * counts on every sock item (ownedCount < targetCount for Need); a missing
- * count means corrupt in-memory state and should fail loudly rather than
- * render NaN.
+ * True when the item's color is a real shopping requirement. No-show color
+ * is flexible by design (mintSockItem populates the shade only for swatch
+ * rendering), so the placeholder shade never presents as a shopping
+ * requirement — UNLESS the user explicitly picked the color (colorEdited),
+ * in which case their chosen shade is a real requirement.
  */
-function formatSockPairGapLine(
+function isUserPickedColor(item: WardrobeItem): boolean {
+  return item.garmentType !== "no-show-socks" || item.colorEdited === true;
+}
+
+/**
+ * Returns user-authored notes, dropping unmodified legacy seeded template
+ * notes the same way for clothing and socks: a notesEdited flag or any
+ * non-template text marks real user content.
+ */
+function resolveUserNotes(item: WardrobeItem, track: WardrobeTrack): string {
+  return item.notesEdited !== true &&
+    isLegacySeededNote(item.garmentType, item.notes, track, item.colorName)
+    ? ""
+    : item.notes.trim();
+}
+
+/**
+ * Silhouette label words that never appear in common item titles: the
+ * crewneck-tee label "T-Shirt" shares no word with seeded/standard
+ * "... Crewneck Tee" titles, so an explicit alias keeps them covered.
+ */
+const SILHOUETTE_ALIAS_WORDS_BY_TYPE: Partial<
+  Record<GarmentType, readonly string[]>
+> = {
+  "crewneck-tee": ["tee"],
+};
+
+/**
+ * Returns GARMENT_LABEL_BY_TYPE for the item only when its title shares no
+ * word with the garment label, the track's starter titleSuffix, or the
+ * type's alias words — i.e. when the user renamed the item and dropped
+ * every recognizable silhouette word an AI shopping agent would need.
+ */
+function resolveSilhouetteLabel(
   item: WardrobeItem,
-  countSuffix: string,
-): string {
+  track: WardrobeTrack,
+): string | null {
+  const label = GARMENT_LABEL_BY_TYPE[item.garmentType];
+  const titleWords = new Set(
+    item.title
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((word) => word.length > 0),
+  );
+  const candidates = [
+    label,
+    getStarterTemplateForGarment(item.garmentType, track)?.titleSuffix,
+    ...(SILHOUETTE_ALIAS_WORDS_BY_TYPE[item.garmentType] ?? []),
+  ];
+  for (const candidate of candidates) {
+    if (candidate === undefined) {
+      continue;
+    }
+    for (const word of candidate.toLowerCase().split(/\s+/)) {
+      if (word.length > 0 && titleWords.has(word)) {
+        return null;
+      }
+    }
+  }
+  return label;
+}
+
+function titleCaseWords(value: string): string {
+  return value
+    .split(" ")
+    .map((word) =>
+      word === "" ? word : word.charAt(0).toUpperCase() + word.slice(1),
+    )
+    .join(" ");
+}
+
+/** Formats active (non-"never") dress-tier coverages in canonical tier order. */
+function formatWearMix(coverage: RoutineCoverage): string {
+  return DRESS_TIERS.filter((tier) => coverage[tier] !== "never")
+    .map(
+      (tier) =>
+        `${DRESS_TIER_LABEL_BY_TIER[tier]} ${
+          TIER_COVERAGE_OPTION_BY_VALUE[coverage[tier]].label
+        }`,
+    )
+    .join(" · ");
+}
+
+/**
+ * Sock items represent a homogeneous group of pairs, so the shopping list
+ * surfaces the owned-vs-target pair gap plus the seeded guidance (height,
+ * weave, cushion, and silicone-grip specs are directly actionable when
+ * shopping). Color rides along unless it is a suppressed no-show placeholder
+ * shade; user notes render like clothing notes. Sock groups never merge, so
+ * same-title groups in different seasons or colors (user-renamed titles drop
+ * the color prefix) keep distinct bullets. The storage validator guarantees
+ * integer counts on every sock item (ownedCount < targetCount for Need); a
+ * missing count means corrupt in-memory state and should fail loudly rather
+ * than render NaN.
+ */
+function formatSockPairGapPhrase(item: WardrobeItem): string {
   if (item.ownedCount === undefined || item.targetCount === undefined) {
     throw new Error(`Sock item "${item.id}" is missing owned/target counts`);
   }
   const gap = item.targetCount - item.ownedCount;
   const pairNoun = gap === 1 ? "pair" : "pairs";
-  // No-show color is flexible by design (mintSockItem populates the shade
-  // only for swatch rendering), so the placeholder shade never presents as
-  // a shopping requirement — UNLESS the user explicitly picked the color
-  // (colorEdited), in which case their chosen shade is a real requirement.
-  const userPickedColor =
-    item.garmentType !== "no-show-socks" || item.colorEdited === true;
-  const colorSegment = userPickedColor
-    ? ` (${item.colorName} · ${item.season})`
-    : ` (${item.season})`;
-  return `- **${item.title}${countSuffix}**${colorSegment} — buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
+  return `buy ${gap} more ${pairNoun} (${item.ownedCount} owned / ${item.targetCount} target)`;
+}
+
+function formatSockPairGapLine(
+  item: WardrobeItem,
+  countSuffix: string,
+  track: WardrobeTrack,
+): string {
+  const pairGapPhrase = formatSockPairGapPhrase(item);
+  const silhouette = resolveSilhouetteLabel(item, track);
+  const segmentParts = [
+    ...(silhouette === null ? [] : [silhouette]),
+    ...(isUserPickedColor(item) ? [item.colorName] : []),
+    item.season,
+  ];
+  const guide = resolveGarmentGuide(item.garmentType, item.colorName);
+  const trimmedNotes = resolveUserNotes(item, track);
+  let line = `- **${item.title}${countSuffix}** (${segmentParts.join(" · ")}) — ${pairGapPhrase}`;
+  if (guide !== null) {
+    line += ` · ${guide}`;
+  }
+  if (trimmedNotes !== "") {
+    line += formatNotesSegment(trimmedNotes);
+  }
+  return line;
 }
 
 function formatShoppingItem(
@@ -77,30 +232,30 @@ function formatShoppingItem(
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): string {
   if (SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
-    return formatSockPairGapLine(item, countSuffix);
+    return formatSockPairGapLine(item, countSuffix, track);
   }
-  const base = `- **${item.title}${countSuffix}** (${item.category}) — ${item.colorName} · ${item.season}`;
+  const silhouette = resolveSilhouetteLabel(item, track);
+  const base = `- **${item.title}${countSuffix}** (${item.category}${silhouette === null ? "" : ` · ${silhouette}`}) — ${item.colorName} · ${item.season}`;
   const garmentGuide = resolveGarmentGuide(
     item.garmentType,
     item.colorName,
     track,
   );
-  const trimmedNotes =
-    item.notesEdited !== true &&
-    isLegacySeededNote(item.garmentType, item.notes, track, item.colorName)
-      ? ""
-      : item.notes.trim();
+  const trimmedNotes = resolveUserNotes(item, track);
 
-  if (garmentGuide && trimmedNotes) {
-    return `${base} — ${garmentGuide} · Notes: ${trimmedNotes}`;
+  if (garmentGuide === null && trimmedNotes === "") {
+    return base;
   }
-  if (garmentGuide) {
+  if (garmentGuide === null) {
+    // No guide: notes take the guide slot after a bare em-dash.
+    return trimmedNotes.includes("\n")
+      ? `${base} —\n${indentContinuationLines(trimmedNotes, "- ")}`
+      : `${base} — ${trimmedNotes}`;
+  }
+  if (trimmedNotes === "") {
     return `${base} — ${garmentGuide}`;
   }
-  if (trimmedNotes) {
-    return `${base} — ${trimmedNotes}`;
-  }
-  return base;
+  return `${base} — ${garmentGuide}${formatNotesSegment(trimmedNotes)}`;
 }
 
 /**
@@ -165,6 +320,34 @@ function formatShoppingItems(
   return lines;
 }
 
+/** Non-default vibrancy/harmony mood labels in vibrancy-then-harmony order. */
+function resolvePaletteTuningLabels(profile: ReferenceProfile): string[] {
+  const tuningLabels: string[] = [];
+  if (
+    profile.paletteVibrancy !== undefined &&
+    profile.paletteVibrancy !== DEFAULT_PALETTE_VIBRANCY
+  ) {
+    const vibrancyLabel = PALETTE_VIBRANCY_OPTIONS.find(
+      (option) => option.value === profile.paletteVibrancy,
+    )?.label;
+    if (vibrancyLabel) {
+      tuningLabels.push(vibrancyLabel);
+    }
+  }
+  if (
+    profile.paletteHarmony !== undefined &&
+    profile.paletteHarmony !== DEFAULT_PALETTE_HARMONY
+  ) {
+    const harmonyLabel = PALETTE_HARMONY_OPTIONS.find(
+      (option) => option.value === profile.paletteHarmony,
+    )?.label;
+    if (harmonyLabel) {
+      tuningLabels.push(harmonyLabel);
+    }
+  }
+  return tuningLabels;
+}
+
 export function buildShoppingContextMarkdown(state: AppState): string {
   const palette = resolvePalette(
     state.profile.activePaletteId,
@@ -174,39 +357,53 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       harmony: state.profile.paletteHarmony,
     },
   );
-  const tuningLabels: string[] = [];
-  if (
-    state.profile.paletteVibrancy !== undefined &&
-    state.profile.paletteVibrancy !== DEFAULT_PALETTE_VIBRANCY
-  ) {
-    const vibrancyLabel = PALETTE_VIBRANCY_OPTIONS.find(
-      (option) => option.value === state.profile.paletteVibrancy,
-    )?.label;
-    if (vibrancyLabel) {
-      tuningLabels.push(vibrancyLabel);
-    }
-  }
-  if (
-    state.profile.paletteHarmony !== undefined &&
-    state.profile.paletteHarmony !== DEFAULT_PALETTE_HARMONY
-  ) {
-    const harmonyLabel = PALETTE_HARMONY_OPTIONS.find(
-      (option) => option.value === state.profile.paletteHarmony,
-    )?.label;
-    if (harmonyLabel) {
-      tuningLabels.push(harmonyLabel);
-    }
-  }
+  const tuningLabels = resolvePaletteTuningLabels(state.profile);
 
-  const rackMatchLines = palette.swatches
-    .map((swatch) => {
-      const cue = resolveColorRackCue(swatch.hex, swatch.name);
-      return cue === null ? null : `- **${swatch.name}:** ${cue}`;
-    })
-    .filter((line): line is string => line !== null);
+  const track = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const routine = state.profile.starterRoutine;
+  const needItems = state.items.filter((item) => item.status === "Need");
+  const upgradeItems = state.items.filter((item) => item.status === "Upgrade");
+
+  // Rack cues: palette swatches first, then off-palette shopping-list item
+  // colors in first-appearance order (Need then Upgrade). Name-keyed so a
+  // same-name different-hex variant (e.g. cool vs warm Olive) never renders
+  // two identically-labeled cue lines — the palette's cue wins; suppressed
+  // no-show placeholder shades and Owned-only colors never enter the map.
+  const rackCueByName = new Map<string, string>();
+  for (const swatch of palette.swatches) {
+    const cue = resolveColorRackCue(swatch.hex, swatch.name);
+    if (cue !== null) {
+      rackCueByName.set(swatch.name, cue);
+    }
+  }
+  for (const item of [...needItems, ...upgradeItems]) {
+    if (!isUserPickedColor(item) || rackCueByName.has(item.colorName)) {
+      continue;
+    }
+    const cue = resolveColorRackCue(item.colorHex, item.colorName);
+    if (cue !== null) {
+      rackCueByName.set(item.colorName, cue);
+    }
+  }
+  const rackMatchLines = [...rackCueByName].map(
+    ([name, cue]) => `- **${name}:** ${cue}`,
+  );
+
+  const profileBullets = [
+    `- **Wardrobe Track:** ${getWardrobeTrackLabel(track)}`,
+    ...(routine === undefined
+      ? []
+      : [
+          `- **Climate:** ${CLIMATE_OPTION_BY_VALUE[routine.climate].label}`,
+          ...(hasActiveRoutineTier(routine)
+            ? [`- **Wear Mix:** ${formatWearMix(routine.coverage)}`]
+            : []),
+        ]),
+  ];
 
   const sections: string[] = [
     "# Lesswear Shopping Context",
+    ["## Wardrobe Profile", ...profileBullets].join("\n"),
     [
       `## Active Palette: ${palette.name} (${palette.subtitle})`,
       ...(tuningLabels.length > 0
@@ -216,8 +413,14 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       `- **Tops & Layers:** ${palette.topsAndLayers.join(", ")}`,
       `- **Accents:** ${palette.accents.join(", ")}`,
       `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
+      `- **Metal Tone:** ${getMetalToneGuidance(
+        palette.characteristics.temperature,
+      )}`,
+      `- **Leather Tone:** ${titleCaseWords(
+        LEATHER_LABEL[palette.characteristics.leatherTone],
+      )}`,
       ...(rackMatchLines.length > 0
-        ? ["### Rack-Match Guide", ...rackMatchLines]
+        ? ["", "### Rack-Match Guide", ...rackMatchLines]
         : []),
     ].join("\n"),
   ];
@@ -232,16 +435,12 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   const ruleBullets = [
     ...categorySizeBullets,
     formatRuleBullet("Sizing", state.profile.sizingNotes),
-    formatRuleBullet("Custom Rules", state.profile.customRules),
+    formatRuleBullet("Personal Style Rules", state.profile.customRules),
   ].filter((line): line is string => line !== null);
 
   if (ruleBullets.length > 0) {
     sections.push(["## Sizing & Rules", ...ruleBullets].join("\n"));
   }
-
-  const track = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
-  const needItems = state.items.filter((item) => item.status === "Need");
-  const upgradeItems = state.items.filter((item) => item.status === "Upgrade");
 
   if (needItems.length === 0 && upgradeItems.length === 0) {
     sections.push(
@@ -265,4 +464,96 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   }
 
   return sections.join("\n\n");
+}
+
+/**
+ * Issue #187: single-item shopping brief — one garment's buy sheet sharing
+ * the list export's palette/rule guardrails (reusing the same helpers, so
+ * the two surfaces can't drift). Hexes never render; Need sock groups put
+ * their pair gap in the Status bullet via the shared phrase helper.
+ */
+export function buildItemShoppingContextMarkdown(
+  item: WardrobeItem,
+  profile: ReferenceProfile,
+): string {
+  const palette = resolvePalette(
+    profile.activePaletteId,
+    profile.colorAppetite,
+    {
+      vibrancy: profile.paletteVibrancy,
+      harmony: profile.paletteHarmony,
+    },
+  );
+  const tuningLabels = resolvePaletteTuningLabels(profile);
+  const track = profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const routine = profile.starterRoutine;
+  const briefTitle =
+    item.title.trim() || GARMENT_LABEL_BY_TYPE[item.garmentType];
+
+  const itemBullets: string[] = [
+    SOCK_GARMENT_TYPE_SET.has(item.garmentType) && item.status === "Need"
+      ? `- **Status:** Need — ${formatSockPairGapPhrase(item)}`
+      : `- **Status:** ${item.status}`,
+    // Always the full garment label: a brief is read without title context,
+    // so silhouette-inference (resolveSilhouetteLabel) would be lossy here.
+    `- **Type:** ${item.category} · ${GARMENT_LABEL_BY_TYPE[item.garmentType]}`,
+  ];
+  if (isUserPickedColor(item) && item.colorName.trim() !== "") {
+    const trimmedColorName = item.colorName.trim();
+    const cue = resolveColorRackCue(item.colorHex, item.colorName);
+    itemBullets.push(
+      cue === null
+        ? `- **Color:** ${trimmedColorName}`
+        : `- **Color:** ${trimmedColorName} — ${cue}`,
+    );
+  }
+  itemBullets.push(`- **Season:** ${item.season}`);
+  const guide = resolveGarmentGuide(item.garmentType, item.colorName, track);
+  if (guide !== null) {
+    itemBullets.push(`- **Fabric & Fit:** ${guide}`);
+  }
+  const notesBullet = formatNotesBullet(resolveUserNotes(item, track));
+  if (notesBullet !== null) {
+    itemBullets.push(notesBullet);
+  }
+
+  const categorySize = getCategorySize(profile.categorySizes, item.category);
+  const ruleBullets = [
+    `- **Wardrobe Track:** ${getWardrobeTrackLabel(track)}`,
+    ...(routine === undefined
+      ? []
+      : [
+          `- **Climate:** ${CLIMATE_OPTION_BY_VALUE[routine.climate].label}`,
+          ...(hasActiveRoutineTier(routine)
+            ? [`- **Wear Mix:** ${formatWearMix(routine.coverage)}`]
+            : []),
+        ]),
+    ...(categorySize === null
+      ? []
+      : [formatRuleBullet(`${item.category} Size`, categorySize)]),
+    formatRuleBullet("Sizing", profile.sizingNotes),
+    formatRuleBullet("Personal Style Rules", profile.customRules),
+  ].filter((line): line is string => line !== null);
+
+  const paletteBullets = [
+    ...(tuningLabels.length > 0
+      ? [`- **Color Feel:** ${tuningLabels.join(" · ")}`]
+      : []),
+    `- **Pairs With:** ${palette.anchors.join(", ")} (anchors) · ${palette.topsAndLayers.join(", ")} (tops & layers)`,
+    `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
+    `- **Metal Tone:** ${getMetalToneGuidance(palette.characteristics.temperature)}`,
+    `- **Leather Tone:** ${titleCaseWords(
+      LEATHER_LABEL[palette.characteristics.leatherTone],
+    )}`,
+  ];
+
+  return [
+    `# Lesswear Shopping Brief: ${briefTitle}`,
+    ["## Item", ...itemBullets].join("\n"),
+    ["## Sizing & Rules", ...ruleBullets].join("\n"),
+    [
+      `## Palette Guardrails: ${palette.name} (${palette.subtitle})`,
+      ...paletteBullets,
+    ].join("\n"),
+  ].join("\n\n");
 }
