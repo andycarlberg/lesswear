@@ -1078,10 +1078,10 @@ describe("buildSeededCloset sock groups", () => {
         (item) => `${item.garmentType}:${item.colorName}:${item.targetCount}`,
       );
     expect(sockGroups).toEqual([
-      "dress-socks:Charcoal:3",
+      "dress-socks:Light Gray:3",
       "casual-dress-socks:Charcoal:2",
-      "casual-dress-socks:Slate Blue:2",
-      "casual-dress-socks:Taupe:1",
+      "casual-dress-socks:Light Gray:2",
+      "casual-dress-socks:Slate Blue:1",
       "crew-socks:Light Gray:10",
       "no-show-socks:Soft White:9",
       "boot-socks:Charcoal:3",

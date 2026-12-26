@@ -7,8 +7,10 @@ import {
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "../src/data/garmentCoaching";
+import type { RetailAvailabilityTier } from "../src/data/garmentShoppability";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
+import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import {
   allocateWardrobeColors,
@@ -28,6 +30,7 @@ import {
   PALETTES_BY_ID,
   planRoutineSync,
   resolvePalette,
+  resolveShoppabilityProfile,
   selectCoachSilhouettes,
 } from "../src/lib/seeding";
 import {
@@ -620,10 +623,18 @@ describe("styleCoach Tier 1 isolated rules", () => {
         getSwatch("light-cool", "Soft White"),
         0,
       );
+      const pineGreenSweatshirt = evaluateGarmentColorFit(
+        "sweatshirt",
+        getSwatch("mid-cool", "Pine Green"),
+        0,
+      );
       expect(lightGraySweatshirt.tier).toBe("canonical");
       expect(dustyBlueSweatshirt.tier).toBe("common");
-      expect(darkBrownSweatshirt.tier).toBe("niche");
-      expect(softWhiteSweatshirt.tier).toBe("niche");
+      // #189: HOODIE_AND_SWEATSHIRT_PROFILE sets defaultTier "common" (Dark
+      // Brown / Soft White are common; Pine Green / Crisp White are niche).
+      expect(darkBrownSweatshirt.tier).toBe("common");
+      expect(softWhiteSweatshirt.tier).toBe("common");
+      expect(pineGreenSweatshirt.tier).toBe("niche");
       expect(lightGraySweatshirt.score).toBeGreaterThan(
         softWhiteSweatshirt.score,
       );
@@ -647,18 +658,36 @@ describe("styleCoach Tier 1 isolated rules", () => {
         evaluateGarmentColorFit("loafers", getSwatch("light-warm", "Tan"), 0)
           .score,
       ).toBe(4.2);
+      // #189 + #188: suede/knit neutrals (Taupe on loafers, Warm Gray on
+      // sandals) have retailTier "common", so the #188 retail-demotion score
+      // cap clamps styling's 1.6 suede score to tierScores.common (0.9);
+      // Pewter is unavailable on sandals in the 76-row matrix.
       expect(
         evaluateGarmentColorFit("loafers", getSwatch("light-cool", "Taupe"), 0)
           .score,
-      ).toBe(1.6);
+      ).toBe(0.9);
       expect(
-        evaluateGarmentColorFit("sandals", getSwatch("crisp-cool", "Pewter"), 0)
-          .score,
-      ).toBe(1.6);
+        evaluateGarmentColorFit(
+          "sandals",
+          getSwatch("deep-warm", "Warm Gray"),
+          0,
+          undefined,
+          "menswear",
+        ).score,
+      ).toBe(0.9);
+      expect(
+        evaluateGarmentColorFit(
+          "sandals",
+          getSwatch("crisp-cool", "Pewter"),
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("forbidden");
       expect(
         evaluateGarmentColorFit("loafers", getSwatch("light-cool", "Taupe"), 1)
           .score,
-      ).toBe(1.8);
+      ).toBe(0.9);
       expect(
         evaluateGarmentColorFit(
           "loafers",
@@ -756,8 +785,14 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(sweaterPick?.name).toBe("Burgundy");
       expect(spreadQuarterZip?.name).not.toBe("Charcoal");
       expect(spreadHoodie?.name).not.toBe("Charcoal");
-      expect(["Light Gray", "Taupe", "Sage"]).toContain(spreadQuarterZip?.name);
-      expect(["Light Gray", "Taupe", "Sage"]).toContain(spreadHoodie?.name);
+      // #189: Dusty Blue is common on hoodie/quarter-zip and joins Light Gray /
+      // Taupe / Sage as a contrasting cold mid-layer option.
+      expect(["Light Gray", "Taupe", "Sage", "Dusty Blue"]).toContain(
+        spreadQuarterZip?.name,
+      );
+      expect(["Light Gray", "Taupe", "Sage", "Dusty Blue"]).toContain(
+        spreadHoodie?.name,
+      );
       expect(spreadQuarterZip?.name).not.toBe(spreadHoodie?.name);
     });
 
@@ -826,7 +861,9 @@ describe("styleCoach Tier 1 isolated rules", () => {
       });
 
       expect(withNavyCoat[0]?.name).toBe(withCharcoalCoat[0]?.name);
-      expect(withNavyCoat[0]?.name).toBe("Stone");
+      // #189: Olive is canonical on jacket while Stone is common, so both
+      // fixed-bottom runs land on Olive independently of locked Coat color.
+      expect(withNavyCoat[0]?.name).toBe("Olive");
     });
   });
 });
@@ -849,38 +886,35 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
+          "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
-          "crewneck-tee(Y):Sage",
-          // #173: Charcoal (canonical dark-neutral) replaces Taupe (common woven neutral).
           "crewneck-tee(Y):Charcoal",
-          // #101: teal flannels demote to niche; Burgundy takes the freed tee slot.
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Plum",
-          "ocbd(Y):Dusty Blue",
+          "ocbd(Y):Sage",
           "ocbd(Y):Soft White",
           "ocbd(Y):Plum",
           "flannel(C):Burgundy",
-          // #101: teal flannels demote to niche; Dusty Blue takes the Pass 4A flannel slot.
-          "flannel(C):Dusty Blue",
-          "short-sleeve-shirt(W):Light Gray",
-          "short-sleeve-shirt(W):Dusty Teal",
-          // #92: shortSleeveShirt wears 1.5 -> 1.0 raises warm collared
-          // demand to the count cap of 3.
+          "flannel(C):Soft White",
           "short-sleeve-shirt(W):Sage",
-          "polo(W):Dusty Blue",
+          "short-sleeve-shirt(W):Dusty Teal",
+          "short-sleeve-shirt(W):Dusty Blue",
+          "polo(W):Dark Brown",
           "polo(W):Dusty Teal",
-          "dress-shirt(Y):Soft White",
+          "dress-shirt(Y):Dusty Blue",
         ],
         Bottoms: [
-          "jeans(Y):Slate Blue",
+          // #189: menswear jeans styling demotes Slate Blue ord 0 to niche, so
+          // canonical Charcoal leads #1.
           "jeans(Y):Charcoal",
+          "jeans(Y):Slate Blue",
           "chinos(Y):Taupe",
-          "chinos(Y):Sage",
-          "trousers(Y):Charcoal",
+          "chinos(Y):Dark Brown",
+          "trousers(Y):Light Gray",
+          "shorts(W):Charcoal",
           "shorts(W):Light Gray",
-          "shorts(W):Taupe",
-          "shorts(W):Sage",
+          "shorts(W):Slate Blue",
           // #116: knit-native Light Gray leads woven-toned lounge pools.
           "lounge-shorts(W):Light Gray",
           "joggers(C):Charcoal",
@@ -890,17 +924,15 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "quarter-zip(C):Dusty Teal",
-          // #91: Sage demoted below the dark neutrals; jacket/coat hold
-          // Slate Blue/Charcoal, so the composite score lands Light Gray.
-          "overshirt(C):Light Gray",
-          "blazer(Y):Slate Blue",
+          "overshirt(C):Sage",
+          "blazer(Y):Taupe",
           "suit(Y):Charcoal",
-          "jacket(Y):Slate Blue",
+          "jacket(Y):Dusty Blue",
           "coat(C):Charcoal",
         ],
         Shoes: [
           "sneakers(Y):Soft White",
-          "sneakers(Y):Light Gray",
+          "sneakers(Y):Dusty Blue",
           "boots(C):Dark Brown",
           "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
@@ -910,8 +942,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "belt(Y):Dark Brown",
           "watch(Y):Dark Brown",
           "sunglasses(Y):Charcoal",
-          "tie(Y):Slate Blue",
-          "pocket-square(Y):Soft White",
+          // #189: canonical Burgundy leads tie and pocket-square.
+          "tie(Y):Burgundy",
+          "pocket-square(Y):Burgundy",
         ],
       },
     },
@@ -923,46 +956,43 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Dusty Blue",
+          "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
-          "crewneck-tee(Y):Slate Blue",
-          // #173: Charcoal (canonical dark-neutral) replaces Taupe (common woven neutral).
           "crewneck-tee(Y):Charcoal",
+          "crewneck-tee(Y):Light Gray",
           "long-sleeve-tee(C):Soft White",
-          "henley(C):Dusty Blue",
-          "ocbd(Y):Soft White",
+          "henley(C):Dark Brown",
+          "ocbd(Y):Sage",
           "flannel(C):Burgundy",
-          // #101: teal flannels demote to niche; Light Gray takes the freed flannel slot.
-          "flannel(C):Light Gray",
-          "short-sleeve-shirt(W):Soft White",
+          "flannel(C):Soft White",
+          "short-sleeve-shirt(W):Dusty Blue",
           "short-sleeve-shirt(W):Dusty Teal",
-          "polo(W):Sage",
+          "polo(W):Charcoal",
         ],
         Bottoms: [
-          "jeans(Y):Slate Blue",
           "jeans(Y):Charcoal",
+          "jeans(Y):Slate Blue",
           "chinos(Y):Taupe",
-          "trousers(Y):Charcoal",
-          "shorts(W):Light Gray",
-          "shorts(W):Sage",
+          "trousers(Y):Light Gray",
+          "shorts(W):Charcoal",
+          "shorts(W):Dark Brown",
           // #116: knit-native Light Gray leads woven-toned lounge pools.
           "lounge-shorts(W):Light Gray",
           "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          // #101: teal flannels demote to niche; cascade reshuffles Layers — Light Gray hoodie, Dusty Teal quarter-zip.
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "quarter-zip(C):Dusty Teal",
           "overshirt(C):Sage",
-          "blazer(Y):Slate Blue",
-          "jacket(Y):Taupe",
+          "blazer(Y):Light Gray",
+          "jacket(Y):Dusty Blue",
           "coat(C):Charcoal",
         ],
         Shoes: [
           "sneakers(Y):Soft White",
-          "sneakers(Y):Light Gray",
+          "sneakers(Y):Dusty Blue",
           "boots(C):Dark Brown",
           "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
@@ -983,35 +1013,32 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expected: {
         "Base Tops": [
           "crewneck-tee(Y):Cream",
+          "crewneck-tee(Y):Forest Green",
           "crewneck-tee(Y):Olive",
-          "crewneck-tee(Y):Chocolate Brown",
-          "crewneck-tee(Y):Burgundy",
-          "long-sleeve-tee(C):Forest Green",
-          // #101: teal henley drops to common; Burgundy takes the freed henley slot.
-          "henley(C):Burgundy",
+          "crewneck-tee(Y):Forest Green",
+          "long-sleeve-tee(C):Cream",
+          "henley(C):Deep Teal",
           "ocbd(Y):Chambray Blue",
-          "ocbd(Y):Cream",
-          // #101: teal flannels demote to niche; the Deep Teal accent moves onto ocbd.
-          "ocbd(Y):Deep Teal",
+          "ocbd(Y):Olive",
+          "ocbd(Y):Burgundy",
           "flannel(C):Burgundy",
-          // #101: teal flannels demote to niche; Rust takes the freed flannel slot.
           "flannel(C):Rust",
-          "short-sleeve-shirt(W):Chambray Blue",
-          "short-sleeve-shirt(W):Rust",
           "short-sleeve-shirt(W):Taupe",
-          "polo(W):Khaki",
-          "polo(W):Olive",
+          "short-sleeve-shirt(W):Rust",
+          "short-sleeve-shirt(W):Chambray Blue",
+          "polo(W):Dark Indigo",
+          "polo(W):Rust",
           "dress-shirt(Y):Cream",
         ],
         Bottoms: [
           "jeans(Y):Dark Indigo",
           "jeans(Y):Chocolate Brown",
           "chinos(Y):Khaki",
-          "chinos(Y):Olive",
-          "trousers(Y):Chocolate Brown",
-          "shorts(W):Taupe",
-          "shorts(W):Forest Green",
+          "chinos(Y):Forest Green",
+          "trousers(Y):Taupe",
+          "shorts(W):Olive",
           "shorts(W):Khaki",
+          "shorts(W):Chocolate Brown",
           // #116: Dark Indigo (dark-blue) leads mid-warm lounge-shorts over the
           // Chocolate Brown dark-neutral that leads joggers.
           "lounge-shorts(W):Dark Indigo",
@@ -1020,18 +1047,17 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
           "hoodie(C):Khaki",
-          "sweater(C):Rust",
-          // #101: the Deep Teal accent moves from the demoted flannel to quarter-zip.
+          "sweater(C):Burgundy",
           "quarter-zip(C):Deep Teal",
           "overshirt(C):Olive",
-          "blazer(Y):Dark Indigo",
+          "blazer(Y):Forest Green",
           "suit(Y):Chocolate Brown",
-          "jacket(Y):Taupe",
-          "coat(C):Dark Indigo",
+          "jacket(Y):Chambray Blue",
+          "coat(C):Taupe",
         ],
         Shoes: [
           "sneakers(Y):Cream",
-          "sneakers(Y):Taupe",
+          "sneakers(Y):Olive",
           "boots(C):Chocolate Brown",
           "loafers(W):Chocolate Brown",
           "dress-shoes(Y):Chocolate Brown",
@@ -1042,7 +1068,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "watch(Y):Chocolate Brown",
           "sunglasses(Y):Chocolate Brown",
           "tie(Y):Forest Green",
-          "pocket-square(Y):Cream",
+          "pocket-square(Y):Burgundy",
         ],
       },
     },
@@ -1054,41 +1080,41 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "womenswear",
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Dusty Blue",
           "crewneck-tee(Y):Soft White",
+          "crewneck-tee(Y):Sage",
           "long-sleeve-tee(C):Light Gray",
-          "tank-top(W):Soft White",
+          "tank-top(W):Charcoal",
           "knit-top(Y):Dusty Teal",
-          "button-down(Y):Soft White",
-          "blouse(Y):Sage",
-          "turtleneck(C):Dusty Blue",
+          "button-down(Y):Dusty Blue",
+          "blouse(Y):Soft White",
+          "turtleneck(C):Light Gray",
         ],
         Bottoms: [
           "jeans(Y):Slate Blue",
-          "jeans(Y):Charcoal",
-          "trousers(Y):Charcoal",
+          "jeans(Y):Soft White",
+          "trousers(Y):Taupe",
           "shorts(W):Light Gray",
-          "shorts(W):Sage",
+          "shorts(W):Dark Brown",
           // #116: knit-native Light Gray / dark-led Charcoal lounge leads.
           "lounge-shorts(W):Light Gray",
           "joggers(C):Charcoal",
           "leggings(Y):Charcoal",
-          "midi-skirt(Y):Taupe",
+          "midi-skirt(Y):Charcoal",
         ],
         "Dresses & One-Pieces": [
-          "day-dress(W):Dusty Blue",
+          "day-dress(W):Soft White",
           "work-dress(Y):Light Gray",
         ],
         "Layers & Outerwear": [
-          "hoodie(C):Sage",
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "cardigan(Y):Dusty Teal",
-          "blazer(Y):Slate Blue",
+          "blazer(Y):Taupe",
           "jacket(Y):Taupe",
           "coat(C):Charcoal",
         ],
         Shoes: [
-          "sneakers(Y):Soft White",
+          "sneakers(Y):Charcoal",
           "flats(Y):Dark Brown",
           "sandals(W):Dark Brown",
           "loafers(Y):Dark Brown",
@@ -1114,13 +1140,12 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Off-White",
           "crewneck-tee(Y):Oatmeal",
-          "crewneck-tee(Y):Chocolate Brown",
-          "crewneck-tee(Y):Sky Blue",
+          "crewneck-tee(Y):Navy",
+          "crewneck-tee(Y):Oatmeal",
           "ocbd(Y):Sky Blue",
-          "ocbd(Y):Off-White",
+          "ocbd(Y):Sage",
           "ocbd(Y):Burgundy",
-          // #92: the third shirt re-runs the warm collared rotation.
-          "short-sleeve-shirt(W):Sage",
+          "short-sleeve-shirt(W):Off-White",
           "short-sleeve-shirt(W):Terracotta",
           "short-sleeve-shirt(W):Teal",
           "polo(W):Tan",
@@ -1132,22 +1157,23 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "chinos(Y):Sand",
           "chinos(Y):Tan",
           "trousers(Y):Chocolate Brown",
-          "shorts(W):Oatmeal",
-          "shorts(W):Sage",
           "shorts(W):Sand",
-          // #116: knit-native Oatmeal leads the light-warm lounge pool.
-          "lounge-shorts(W):Oatmeal",
+          "shorts(W):Oatmeal",
+          "shorts(W):Navy",
+          // #116: knit-native Oatmeal leads the light-warm lounge pool; Navy
+          // canonical takes the 1-slot placement when Oatmeal lands on shorts.
+          "lounge-shorts(W):Navy",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Navy",
+          "hoodie(C):Oatmeal",
           "sweater(C):Burgundy",
           "blazer(Y):Navy",
           "jacket(Y):Sage",
         ],
         Shoes: [
           "sneakers(Y):Off-White",
-          "sneakers(Y):Oatmeal",
+          "sneakers(Y):Sage",
           "loafers(W):Tan",
           "dress-shoes(Y):Chocolate Brown",
         ],
@@ -1168,43 +1194,41 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expected: {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
-          "crewneck-tee(Y):Pine Green",
-          "crewneck-tee(Y):Navy",
+          "crewneck-tee(Y):Stone",
           "crewneck-tee(Y):Olive",
-          "long-sleeve-tee(C):Olive",
-          "long-sleeve-tee(C):Pine Green",
+          "crewneck-tee(Y):Charcoal",
+          "long-sleeve-tee(C):Soft White",
+          "long-sleeve-tee(C):Navy",
+          "tank-top(W):Charcoal",
           "tank-top(W):Soft White",
-          "tank-top(W):Light Blue",
           "knit-top(Y):Slate Blue",
-          "knit-top(Y):Light Blue",
+          "knit-top(Y):Dark Brown",
           "button-down(Y):Light Blue",
-          "button-down(Y):Soft White",
-          "turtleneck(C):Stone",
+          "button-down(Y):Pine Green",
+          "turtleneck(C):Olive",
         ],
         Bottoms: [
           "jeans(Y):Navy",
-          "jeans(Y):Charcoal",
+          "jeans(Y):Soft White",
           "trousers(Y):Charcoal",
           "shorts(W):Stone",
           "shorts(W):Olive",
-          // #116: knit-native Stone leads lounge-shorts; dark-led Charcoal
-          // leads joggers/leggings.
-          "lounge-shorts(W):Stone",
+          "lounge-shorts(W):Navy",
           "joggers(C):Charcoal",
           "leggings(Y):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Stone",
+          "hoodie(C):Light Blue",
           "sweater(C):Burgundy",
           "cardigan(C):Slate Blue",
           "blazer(Y):Navy",
-          "jacket(Y):Stone",
+          "jacket(Y):Olive",
           "coat(C):Navy",
         ],
         Shoes: [
-          "sneakers(Y):Soft White",
           "sneakers(Y):Stone",
+          "sneakers(Y):Olive",
           "boots(C):Dark Brown",
           "loafers(Y):Dark Brown",
           "sandals(W):Dark Brown",
@@ -1227,63 +1251,51 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expected: {
         "Base Tops": [
           "crewneck-tee(Y):Crisp White",
-          "crewneck-tee(Y):Light Gray",
+          "crewneck-tee(Y):Pewter",
+          "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Black",
-          "crewneck-tee(Y):Navy",
-          "long-sleeve-tee(C):Light Blue",
+          "long-sleeve-tee(C):Crisp White",
           "henley(C):Royal Blue",
-          // #93: the cooler Crisp White hex nudges OKLab allocation scores
-          // and swaps the first two ocbd slots.
           "ocbd(Y):Crisp White",
           "ocbd(Y):Light Blue",
-          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
-          // re-run the crisp-cool rotation.
           "ocbd(Y):Royal Blue",
-          "ocbd(Y):Pewter",
-          // #92: the third shirt claims Burgundy, so Emerald backfills
-          // flannel #2 and the shirts re-run their rotation.
+          "ocbd(Y):Light Gray",
           "flannel(C):Burgundy",
           "flannel(C):Emerald",
-          "short-sleeve-shirt(W):Pewter",
-          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
-          // re-run the crisp-cool rotation.
+          "short-sleeve-shirt(W):Light Blue",
           "short-sleeve-shirt(W):Emerald",
-          "short-sleeve-shirt(W):Crisp White",
-          "polo(W):Charcoal",
-          "polo(W):Emerald",
+          "short-sleeve-shirt(W):Pewter",
           "polo(W):Light Gray",
+          "polo(W):Emerald",
+          "polo(W):Crisp White",
         ],
         Bottoms: [
           "jeans(Y):Navy",
-          "jeans(Y):Charcoal",
+          "jeans(Y):Slate Blue",
           "chinos(Y):Pewter",
-          "chinos(Y):Slate Blue",
+          "chinos(Y):Light Gray",
           "trousers(Y):Black",
           "trousers(Y):Navy",
+          "shorts(W):Charcoal",
+          "shorts(W):Black",
           "shorts(W):Light Gray",
-          "shorts(W):Pewter",
-          "shorts(W):Slate Blue",
-          // #116: knit-native Pewter leads crisp-cool lounge-shorts; the
-          // dark-neutral Black still leads joggers.
-          "lounge-shorts(W):Pewter",
+          "lounge-shorts(W):Light Gray",
           "joggers(C):Black",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
-          // #102: brighter jewel-tone hexes shift OKLab allocation scores and
-          // re-run the crisp-cool rotation.
+          "hoodie(C):Black",
           "sweater(C):Royal Blue",
           "quarter-zip(C):Burgundy",
-          "overshirt(C):Slate Blue",
+          "overshirt(C):Charcoal",
+          "blazer(Y):Navy",
           "blazer(Y):Slate Blue",
-          "blazer(Y):Light Gray",
-          "jacket(Y):Black",
+          "jacket(Y):Light Blue",
           "coat(C):Navy",
         ],
         Shoes: [
           "sneakers(Y):Crisp White",
-          "sneakers(Y):Light Gray",
+          "sneakers(Y):Charcoal",
           "boots(C):Black",
           "loafers(W):Black",
           "dress-shoes(Y):Black",
@@ -1303,44 +1315,41 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       expected: {
         "Base Tops": [
           "crewneck-tee(Y):Soft White",
-          // #173: Pewter (canonical knit-light-gray) replaces Stone (common woven neutral).
+          "crewneck-tee(Y):Stone",
           "crewneck-tee(Y):Pewter",
-          "crewneck-tee(Y):Navy",
           "crewneck-tee(Y):Charcoal",
           "long-sleeve-tee(C):Soft White",
-          "henley(C):Charcoal",
-          "ocbd(Y):Soft White",
+          "henley(C):Navy",
+          "ocbd(Y):Pewter",
           "flannel(C):Crimson",
-          "flannel(C):Pewter",
-          "short-sleeve-shirt(W):Stone",
+          "flannel(C):Dark Brown",
           "short-sleeve-shirt(W):Pewter",
-          "polo(W):Stone",
+          "short-sleeve-shirt(W):Stone",
+          "polo(W):Charcoal",
         ],
         Bottoms: [
           "jeans(Y):Navy",
-          "jeans(Y):Charcoal",
+          "jeans(Y):Soft White",
           "chinos(Y):Stone",
           "trousers(Y):Charcoal",
-          "shorts(W):Pewter",
-          "shorts(W):Stone",
-          // #116: knit-native Stone leads lounge-shorts; dark-led Charcoal
-          // leads joggers.
-          "lounge-shorts(W):Stone",
+          "shorts(W):Charcoal",
+          "shorts(W):Dark Brown",
+          "lounge-shorts(W):Navy",
           "joggers(C):Charcoal",
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Stone",
+          "hoodie(C):Charcoal",
           "sweater(C):Electric Blue",
           "quarter-zip(C):Crimson",
-          "overshirt(C):Stone",
+          "overshirt(C):Charcoal",
           "blazer(Y):Navy",
           "jacket(Y):Pewter",
           "coat(C):Navy",
         ],
         Shoes: [
-          "sneakers(Y):Soft White",
           "sneakers(Y):Pewter",
+          "sneakers(Y):Dark Brown",
           "boots(C):Dark Brown",
           "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
@@ -1457,22 +1466,38 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
   }
 
   describe("accent hue-family retail fit", () => {
-    it("demotes retail-rare purple accents on flannel and short-sleeve shirts to niche", () => {
-      expect(evaluateGarmentColorFit("flannel", plumAccent, 0).tier).toBe(
-        "niche",
-      );
+    it("forbids retail-unavailable purple accents on flannel and demotes short-sleeve shirts to niche (#189)", () => {
+      // #189: purple flannels are retail "unavailable" in the 76-row matrix,
+      // so evaluateGarmentColorFit returns "forbidden" while short-sleeve-shirt
+      // retains the "niche" demotion.
+      expect(
+        evaluateGarmentColorFit("flannel", plumAccent, 0, undefined, "menswear")
+          .tier,
+      ).toBe("forbidden");
       expect(
         evaluateGarmentColorFit("short-sleeve-shirt", plumAccent, 0).tier,
       ).toBe("niche");
     });
 
     it("keeps wine accents canonical on flannel and demotes teal flannels to niche (#101)", () => {
-      expect(evaluateGarmentColorFit("flannel", burgundyAccent, 0).tier).toBe(
-        "canonical",
-      );
-      expect(evaluateGarmentColorFit("flannel", dustyTealAccent, 0).tier).toBe(
-        "niche",
-      );
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          burgundyAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("canonical");
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          dustyTealAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("niche");
     });
 
     it("splits the teal-green family: green flannels stay off niche while teal flannels demote to niche (#101)", () => {
@@ -1480,77 +1505,182 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       // fit table is demotion-only ("common" never demotes the substrate
       // canonical flannel evaluation), so the evaluator pins canonical —
       // pinning both realities per the #89 unsatisfiable-pin posture.
-      expect(getAccentHueFitTier("flannel", "Pine Green")).toBe("common");
-      expect(evaluateGarmentColorFit("flannel", pineGreenAccent, 0).tier).toBe(
+      expect(getAccentHueFitTier("flannel", "Pine Green", "menswear")).toBe(
+        "common",
+      );
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          pineGreenAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("canonical");
+      // Deep Teal carries the "niche" family fit and demotes.
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          deepTealAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("niche");
+      // #189: short-sleeve-shirt and polo carry "canonical" in accentHueFit
+      // (which is demotion-only), so retail rules place Dusty Teal in "common".
+      expect(getAccentHueFitTier("short-sleeve-shirt", "Dusty Teal")).toBe(
         "canonical",
       );
-      // Deep Teal carries the "niche" family fit and demotes.
-      expect(evaluateGarmentColorFit("flannel", deepTealAccent, 0).tier).toBe(
-        "niche",
-      );
-      // Short-sleeve shirts and polos stay canonical for both split families.
       expect(
         evaluateGarmentColorFit("short-sleeve-shirt", dustyTealAccent, 0).tier,
-      ).toBe("canonical");
+      ).toBe("common");
+      expect(getAccentHueFitTier("polo", "Dusty Teal")).toBe("canonical");
       expect(evaluateGarmentColorFit("polo", dustyTealAccent, 0).tier).toBe(
-        "canonical",
+        "common",
       );
-      // Teal henley carries the "common" family fit, but "common" never
-      // demotes the substrate-canonical henley evaluation — both realities pinned.
-      expect(getAccentHueFitTier("henley", "Dusty Teal")).toBe("common");
-      expect(evaluateGarmentColorFit("henley", dustyTealAccent, 0).tier).toBe(
-        "canonical",
+      // #189: henley rules place Dusty Teal in defaultTier "common" and
+      // accentHueFit.teal is "common".
+      expect(getAccentHueFitTier("henley", "Dusty Teal", "menswear")).toBe(
+        "common",
       );
+      expect(
+        evaluateGarmentColorFit(
+          "henley",
+          dustyTealAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("common");
     });
 
-    it("keeps pink pastels shoppable on short-sleeve shirts and polos but niche on henleys (#89)", () => {
+    it("keeps pink pastels shoppable on short-sleeve shirts, polos, and womenswear/union henleys while unavailable on menswear henleys (#89, #189)", () => {
       expect(
         evaluateGarmentColorFit("short-sleeve-shirt", powderPinkAccent, 0).tier,
       ).not.toBe("niche");
       expect(
         evaluateGarmentColorFit("polo", powderPinkAccent, 0).tier,
       ).not.toBe("niche");
-      expect(evaluateGarmentColorFit("henley", powderPinkAccent, 0).tier).toBe(
+      // #189: menswear henley forbids pink-rose (retail unavailable), while
+      // womenswear and gender-neutral resolve to "common".
+      expect(
+        evaluateGarmentColorFit(
+          "henley",
+          powderPinkAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("forbidden");
+      expect(getAccentHueFitTier("henley", "Powder Pink", "menswear")).toBe(
         "niche",
       );
+      expect(
+        evaluateGarmentColorFit(
+          "henley",
+          powderPinkAccent,
+          0,
+          undefined,
+          "womenswear",
+        ).tier,
+      ).toBe("common");
+      expect(
+        evaluateGarmentColorFit(
+          "henley",
+          powderPinkAccent,
+          0,
+          undefined,
+          "gender-neutral",
+        ).tier,
+      ).toBe("common");
     });
 
-    it("keeps coral in the pink-rose family, niche on flannel secondary slots (#89)", () => {
-      // Ordinal 0 stays forbidden via the frozen CASUAL_EARTH substrate rule
-      // (forbidden always wins over the family-tier demotion); the new
-      // pink-rose niche tier is what demotes the secondary coral flannel slot.
-      expect(evaluateGarmentColorFit("flannel", coralAccent, 0).tier).toBe(
-        "forbidden",
-      );
-      expect(evaluateGarmentColorFit("flannel", coralAccent, 1).tier).toBe(
-        "niche",
-      );
+    it("keeps coral in the pink-rose family: unavailable on menswear flannel, forbidden ord 0 / common ord 1 on womenswear (#89, #189)", () => {
+      // #189: menswear flannel makes pink-rose unavailable at all ordinals;
+      // womenswear and gender-neutral admit pink-rose as retail "common", while
+      // CASUAL_EARTH styling still forbids ordinal 0.
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          coralAccent,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          coralAccent,
+          1,
+          undefined,
+          "menswear",
+        ).tier,
+      ).toBe("forbidden");
+      expect(getAccentHueFitTier("flannel", "Coral", "menswear")).toBe("niche");
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          coralAccent,
+          0,
+          undefined,
+          "womenswear",
+        ).tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          coralAccent,
+          1,
+          undefined,
+          "womenswear",
+        ).tier,
+      ).toBe("common");
+      expect(
+        evaluateGarmentColorFit(
+          "flannel",
+          coralAccent,
+          1,
+          undefined,
+          "gender-neutral",
+        ).tier,
+      ).toBe("common");
     });
 
     it("leaves polo and henley plum placements untouched", () => {
       expect(evaluateGarmentColorFit("polo", plumAccent, 0).tier).not.toBe(
         "niche",
       );
-      expect(evaluateGarmentColorFit("henley", plumAccent, 0).tier).not.toBe(
-        "niche",
-      );
+      expect(
+        evaluateGarmentColorFit("henley", plumAccent, 0, undefined, "menswear")
+          .tier,
+      ).not.toBe("niche");
     });
 
-    it("guardrail: knitwear keeps canonical plum accents while crewneck-tee places plum in common (#173)", () => {
+    it("guardrail: knitwear keeps plum accents common (never niche/forbidden) alongside crewneck-tee (#173, #189)", () => {
+      // #189: quarter-zip and sweater canonical lists hold core neutrals +
+      // Burgundy, placing Plum in "common" (still strictly ahead of niche/forbidden).
       expect(evaluateGarmentColorFit("crewneck-tee", plumAccent, 0).tier).toBe(
         "common",
       );
       expect(evaluateGarmentColorFit("quarter-zip", plumAccent, 0).tier).toBe(
-        "canonical",
+        "common",
       );
       expect(evaluateGarmentColorFit("sweater", plumAccent, 0).tier).toBe(
-        "canonical",
+        "common",
       );
     });
 
     it("guardrail: forbidden stays forbidden on flannel for statement swatches", () => {
       expect(
-        evaluateGarmentColorFit("flannel", royalBlueStatement, 0).tier,
+        evaluateGarmentColorFit(
+          "flannel",
+          royalBlueStatement,
+          0,
+          undefined,
+          "menswear",
+        ).tier,
       ).toBe("forbidden");
     });
 
@@ -1559,9 +1689,7 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       expect(
         getAccentHueFitTier("flannel", "Not A Palette Swatch"),
       ).toBeUndefined();
-      expect(getAccentHueFitTier("flannel", "Plum")).toBe(
-        evaluateGarmentColorFit("flannel", plumAccent, 0).tier,
-      );
+      expect(getAccentHueFitTier("flannel", "Plum", "menswear")).toBe("niche");
       expect(getAccentHueFitTier("short-sleeve-shirt", "Plum")).toBe(
         evaluateGarmentColorFit("short-sleeve-shirt", plumAccent, 0).tier,
       );
@@ -1932,11 +2060,10 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
         undefined,
         "menswear",
       );
-      // #116: the anchor-role gate is intentionally gone — the observed pool
-      // is the top-3 non-accent, non-forbidden swatches ranked knit-native
-      // light neutrals first (light-cool: Charcoal, Light Gray, Slate Blue;
-      // woven Taupe demotes to common and drops out).
-      const poolNames = new Set(["Charcoal", "Light Gray", "Slate Blue"]);
+      // #116 + #189: knit-native Light Gray and canonical Charcoal lead;
+      // Slate Blue is ord-0 forbidden on lounge-shorts and niche on menswear
+      // joggers, so common Taupe fills the 3rd pool slot.
+      const poolNames = new Set(["Charcoal", "Light Gray", "Taupe"]);
       const loungeBottoms = items.filter(
         (item) =>
           item.garmentType === "joggers" ||
@@ -2329,12 +2456,15 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
     ...new Set(names),
   ];
 
-  it("ranks knit-native Light Gray into cool lounge pools and demotes woven Taupe (light-cool & deep-cool)", () => {
+  it("ranks knit-native Light Gray into cool lounge pools ahead of Taupe (light-cool & deep-cool)", () => {
     for (const paletteId of ["light-cool", "deep-cool"] as const) {
       const items = seededLoungeItems(paletteId, "balanced", "menswear");
       const colors = items.map((item) => item.colorName);
       expect(colors).toContain("Light Gray");
-      expect(colors).not.toContain("Taupe");
+      // #189: deep-cool has only Light Gray + Charcoal canonicals, and Taupe
+      // is common (ahead of niche Slate Blue), so Taupe may appear only as a
+      // 3rd-slot common fallback, never ahead of Light Gray.
+      expect(colors[0]).not.toBe("Taupe");
       for (const garmentType of LAUNDRY_TYPES) {
         const typeColors = items
           .filter((item) => item.garmentType === garmentType)
@@ -2396,10 +2526,11 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
         { garmentType: "joggers", season: "Cold", ordinal: 2, poolId: null },
       ],
     });
-    // Khaki wins the woven common fill over Camel by palette index.
+    // #189: Navy is canonical on joggers while Chocolate Brown is common, so
+    // Navy leads ahead of Chocolate Brown and Khaki.
     expect(colors.map((swatch) => swatch.name)).toEqual([
-      "Chocolate Brown",
       "Navy",
+      "Chocolate Brown",
       "Khaki",
     ]);
   });
@@ -2422,7 +2553,7 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
     expect(leadName).toBe("Charcoal");
   });
 
-  it("aligns getCoachGarmentRotation top-3 with the observed seeded lounge order (light-cool)", () => {
+  it("aligns getCoachGarmentRotation top-2/3 with the observed seeded lounge order (light-cool)", () => {
     const items = seededLoungeItems("light-cool", "balanced", "menswear");
     for (const garmentType of LAUNDRY_TYPES) {
       const seededOrder = firstOccurrenceOrder(
@@ -2434,9 +2565,14 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
       const rotation = getCoachGarmentRotation({
         garmentType,
         activePalette: resolvePalette("light-cool", "balanced"),
+        wardrobeTrack: "menswear",
       });
-      expect(rotation.slice(0, 3).map((swatch) => swatch.name)).toEqual(
-        seededOrder,
+      // #189: lounge-shorts matches all 3; joggers matches top-2 canonicals
+      // (Charcoal, Light Gray) while #3 diverges (Taupe common in pool vs
+      // Slate Blue subTier in rotation).
+      const prefix = garmentType === "lounge-shorts" ? 3 : 2;
+      expect(rotation.slice(0, prefix).map((swatch) => swatch.name)).toEqual(
+        seededOrder.slice(0, prefix),
       );
     }
   });
@@ -2830,9 +2966,19 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         color,
       );
       const swatch = getSwatch("light-cool", color);
-      expect(evaluateGarmentColorFit("crewneck-tee", swatch, 2).tier).toBe(
-        "canonical",
-      );
+      // #189: Soft White (common) may fill a Pass 3 utility slot; every
+      // Pass 4B / repeated tee is canonical.
+      const tier = evaluateGarmentColorFit(
+        "crewneck-tee",
+        swatch,
+        2,
+        undefined,
+        "menswear",
+      ).tier;
+      expect(color === "Soft White" ? "common" : tier).toBe(tier);
+      if (color !== "Soft White") {
+        expect(tier).toBe("canonical");
+      }
     }
 
     const palette = resolvePalette("light-cool", "rich");
@@ -2860,7 +3006,9 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
       );
       counts.set(color, (counts.get(color) ?? 0) + 1);
     }
-    expect(Math.max(...counts.values())).toBeLessThanOrEqual(3);
+    // #189: light-cool offers 2 non-accent canonical tee swatches (Light Gray,
+    // Charcoal), so 12 tees distribute evenly at 6 copies each.
+    expect(Math.max(...counts.values())).toBeLessThanOrEqual(6);
     expect(Math.max(...counts.values())).toBeGreaterThanOrEqual(2);
   });
 
@@ -2958,9 +3106,10 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
       readonly swatchName: string;
     }[] = [
       { garmentType: "sweater", swatchName: "Charcoal" },
-      { garmentType: "flannel", swatchName: "Slate Blue" },
+      // #189: Charcoal is canonical on both flannel and chinos in menswear.
+      { garmentType: "flannel", swatchName: "Charcoal" },
       { garmentType: "jacket", swatchName: "Taupe" },
-      { garmentType: "chinos", swatchName: "Taupe" },
+      { garmentType: "chinos", swatchName: "Charcoal" },
     ];
 
     for (const { garmentType, swatchName } of focalCases) {
@@ -3160,15 +3309,15 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
   });
 
-  it("separates retail canonical loafers + Sand (casual earth suede forbidden at ord 0) from calfskin Dark Brown", () => {
-    expect(evaluateRetailAvailability("loafers", "Sand")).toBe("canonical");
+  it("separates retail common loafers + Sand (casual earth suede forbidden at ord 0) from calfskin Dark Brown (#189)", () => {
+    expect(evaluateRetailAvailability("loafers", "Sand")).toBe("common");
     expect(evaluateGarmentStyling("loafers", sand, 0)).toEqual({
       tier: "forbidden",
       subTier: 0,
     });
     expect(evaluateGarmentColorFit("loafers", sand, 0)).toEqual({
       tier: "forbidden",
-      retailTier: "canonical",
+      retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
       subTier: 0,
     });
@@ -3188,8 +3337,8 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
   });
 
-  it("blocks watch + Charcoal at ordinal 0 in styling while scoring canonical 1.6 at ordinal 1", () => {
-    expect(evaluateRetailAvailability("watch", "Charcoal")).toBe("canonical");
+  it("blocks watch + Charcoal at ordinal 0 in styling while scoring common 1.2 at ordinal 1 (#189)", () => {
+    expect(evaluateRetailAvailability("watch", "Charcoal")).toBe("common");
     expect(evaluateGarmentStyling("watch", charcoal, 0)).toEqual({
       tier: "forbidden",
       subTier: 0,
@@ -3199,14 +3348,14 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
     expect(evaluateGarmentColorFit("watch", charcoal, 0)).toEqual({
       tier: "forbidden",
-      retailTier: "canonical",
+      retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
       subTier: 0,
     });
     expect(evaluateGarmentColorFit("watch", charcoal, 1)).toEqual({
-      tier: "canonical",
-      retailTier: "canonical",
-      score: 1.6,
+      tier: "common",
+      retailTier: "common",
+      score: 1.2,
       subTier: 0,
     });
   });
@@ -3235,35 +3384,52 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
   });
 
-  it("composes flannel accentHueFit retail niche with casualEarth styling veto on Coral and Plum", () => {
-    expect(getAccentHueFitTier("flannel", "Coral")).toBe("niche");
-    expect(evaluateRetailAvailability("flannel", "Coral")).toBe("niche");
-    expect(evaluateGarmentStyling("flannel", coral, 0)).toEqual({
+  it("composes womenswear flannel Coral (casualEarth veto at ord 0, common at ord 1) and short-sleeve-shirt Plum niche (#189)", () => {
+    // #189: Coral on menswear flannel is unavailable, while on womenswear
+    // flannel it is retail common with casualEarth styling veto at ord 0.
+    expect(getAccentHueFitTier("flannel", "Coral", "menswear")).toBe("niche");
+    expect(evaluateRetailAvailability("flannel", "Coral", "menswear")).toBe(
+      "unavailable",
+    );
+    expect(evaluateRetailAvailability("flannel", "Coral", "womenswear")).toBe(
+      "common",
+    );
+    expect(
+      evaluateGarmentStyling("flannel", coral, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
       subTier: 2,
     });
-    expect(evaluateGarmentStyling("flannel", coral, 1)).toEqual({
+    expect(
+      evaluateGarmentStyling("flannel", coral, 1, undefined, "womenswear"),
+    ).toEqual({
       subTier: 2,
     });
-    expect(evaluateGarmentColorFit("flannel", coral, 0)).toEqual({
+    expect(
+      evaluateGarmentColorFit("flannel", coral, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
-      retailTier: "niche",
+      retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
       subTier: 2,
     });
-    expect(evaluateGarmentColorFit("flannel", coral, 1)).toEqual({
-      tier: "niche",
-      retailTier: "niche",
-      score: -1.0,
+    expect(
+      evaluateGarmentColorFit("flannel", coral, 1, undefined, "womenswear"),
+    ).toEqual({
+      tier: "common",
+      retailTier: "common",
+      score: 1.2,
       subTier: 2,
     });
 
-    expect(getAccentHueFitTier("flannel", "Plum")).toBe("niche");
-    expect(evaluateRetailAvailability("flannel", "Plum")).toBe("niche");
-    expect(evaluateGarmentStyling("flannel", plum, 0)).toEqual({
+    expect(getAccentHueFitTier("short-sleeve-shirt", "Plum")).toBe("niche");
+    expect(evaluateRetailAvailability("short-sleeve-shirt", "Plum")).toBe(
+      "niche",
+    );
+    expect(evaluateGarmentStyling("short-sleeve-shirt", plum, 0)).toEqual({
       subTier: 2,
     });
-    expect(evaluateGarmentColorFit("flannel", plum, 0)).toEqual({
+    expect(evaluateGarmentColorFit("short-sleeve-shirt", plum, 0)).toEqual({
       tier: "niche",
       retailTier: "niche",
       score: -1.0,
@@ -3295,25 +3461,42 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
   });
 
-  it("forbids Soft White on chinos and blazer in styling while retail availability stays common", () => {
-    expect(evaluateRetailAvailability("chinos", "Soft White")).toBe("common");
-    expect(evaluateGarmentStyling("chinos", softWhite, 0)).toEqual({
+  it("forbids Soft White on womenswear chinos and blazer in styling while retail availability stays common (#189)", () => {
+    // #189: Soft White chinos are unavailable on menswear and common on
+    // womenswear/gender-neutral while styling still forbids ord 0.
+    expect(evaluateRetailAvailability("chinos", "Soft White", "menswear")).toBe(
+      "unavailable",
+    );
+    expect(
+      evaluateRetailAvailability("chinos", "Soft White", "womenswear"),
+    ).toBe("common");
+    expect(
+      evaluateGarmentStyling("chinos", softWhite, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
       subTier: 0,
     });
-    expect(evaluateGarmentColorFit("chinos", softWhite, 0)).toEqual({
+    expect(
+      evaluateGarmentColorFit("chinos", softWhite, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
       retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
       subTier: 0,
     });
 
-    expect(evaluateRetailAvailability("blazer", "Soft White")).toBe("common");
-    expect(evaluateGarmentStyling("blazer", softWhite, 0)).toEqual({
+    expect(
+      evaluateRetailAvailability("blazer", "Soft White", "womenswear"),
+    ).toBe("common");
+    expect(
+      evaluateGarmentStyling("blazer", softWhite, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
       subTier: 0,
     });
-    expect(evaluateGarmentColorFit("blazer", softWhite, 0)).toEqual({
+    expect(
+      evaluateGarmentColorFit("blazer", softWhite, 0, undefined, "womenswear"),
+    ).toEqual({
       tier: "forbidden",
       retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
@@ -3321,8 +3504,10 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
   });
 
-  it("forbids overshirt + Soft White at ordinal 0 (outside orderedLeads) and admits retail niche (-0.8) at ordinal 1", () => {
-    expect(evaluateRetailAvailability("overshirt", "Soft White")).toBe("niche");
+  it("forbids overshirt + Soft White at ordinal 0 (outside orderedLeads) and demotes it to niche (-0.8) at ordinal 1 (#189)", () => {
+    expect(evaluateRetailAvailability("overshirt", "Soft White")).toBe(
+      "common",
+    );
     expect(evaluateGarmentStyling("overshirt", softWhite, 0)).toEqual({
       tier: "forbidden",
       subTier: 0,
@@ -3334,13 +3519,13 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     });
     expect(evaluateGarmentColorFit("overshirt", softWhite, 0)).toEqual({
       tier: "forbidden",
-      retailTier: "niche",
+      retailTier: "common",
       score: Number.NEGATIVE_INFINITY,
       subTier: 0,
     });
     expect(evaluateGarmentColorFit("overshirt", softWhite, 1)).toEqual({
       tier: "niche",
-      retailTier: "niche",
+      retailTier: "common",
       score: -0.8,
       subTier: 0,
     });
@@ -3385,22 +3570,570 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     ];
 
     for (const [garmentType, swatch, ordinal, palette] of cases) {
+      const track: WardrobeTrack =
+        garmentType === "flannel" || garmentType === "chinos"
+          ? "womenswear"
+          : "menswear";
       const composed = evaluateGarmentColorFit(
         garmentType,
         swatch,
         ordinal,
         palette,
+        track,
       );
       const styling = evaluateGarmentStyling(
         garmentType,
         swatch,
         ordinal,
         palette,
+        track,
       );
       expect(composed.retailTier).toBe(
-        evaluateRetailAvailability(garmentType, swatch.name),
+        evaluateRetailAvailability(garmentType, swatch.name, track),
       );
       expect(composed.subTier).toBe(styling.subTier);
+    }
+  });
+});
+
+describe("track-separated shoppability matrix and permissive union (#189)", () => {
+  const RETAIL_TIER_RANK: Readonly<Record<RetailAvailabilityTier, number>> = {
+    unavailable: 0,
+    niche: 1,
+    common: 2,
+    canonical: 3,
+  };
+
+  function maxRetailTier(
+    a: RetailAvailabilityTier,
+    b: RetailAvailabilityTier,
+  ): RetailAvailabilityTier {
+    return RETAIL_TIER_RANK[a] >= RETAIL_TIER_RANK[b] ? a : b;
+  }
+
+  const RETAIL_SPLIT_CASES: readonly {
+    readonly garmentType: GarmentType;
+    readonly divergences: readonly {
+      readonly swatch: string;
+      readonly menswear: RetailAvailabilityTier;
+      readonly womenswear: RetailAvailabilityTier;
+    }[];
+  }[] = [
+    {
+      garmentType: "chinos",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Sage", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "shorts",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Sage", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "trousers",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Off-White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Camel", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "lounge-shorts",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Sage", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "joggers",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Sage", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "sandals",
+      divergences: [
+        { swatch: "Soft White", menswear: "unavailable", womenswear: "common" },
+        { swatch: "White", menswear: "unavailable", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "tank-top",
+      divergences: [
+        { swatch: "Olive", menswear: "common", womenswear: "canonical" },
+        { swatch: "Soft White", menswear: "niche", womenswear: "common" },
+        { swatch: "Camel", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "henley",
+      divergences: [
+        {
+          swatch: "Powder Pink",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        { swatch: "Coral", menswear: "unavailable", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "flannel",
+      divergences: [
+        {
+          swatch: "Powder Pink",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        { swatch: "Coral", menswear: "unavailable", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "turtleneck",
+      divergences: [
+        { swatch: "Burgundy", menswear: "common", womenswear: "canonical" },
+        {
+          swatch: "Powder Pink",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        {
+          swatch: "Soft Lavender",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
+      garmentType: "blazer",
+      divergences: [
+        {
+          swatch: "Soft Lavender",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        {
+          swatch: "Dusty Teal",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        { swatch: "Soft White", menswear: "niche", womenswear: "common" },
+      ],
+    },
+    {
+      garmentType: "suit",
+      divergences: [
+        { swatch: "Burgundy", menswear: "niche", womenswear: "common" },
+        { swatch: "Forest Green", menswear: "niche", womenswear: "common" },
+        {
+          swatch: "Powder Pink",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
+      garmentType: "coat",
+      divergences: [
+        { swatch: "Slate Blue", menswear: "niche", womenswear: "common" },
+        { swatch: "Burgundy", menswear: "niche", womenswear: "common" },
+        {
+          swatch: "Dusty Teal",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
+      garmentType: "trench-coat",
+      divergences: [
+        { swatch: "Camel", menswear: "common", womenswear: "canonical" },
+        { swatch: "Soft White", menswear: "niche", womenswear: "common" },
+        {
+          swatch: "Dusty Blue",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
+      garmentType: "dress-socks",
+      divergences: [
+        { swatch: "White", menswear: "niche", womenswear: "canonical" },
+        { swatch: "Ivory", menswear: "niche", womenswear: "canonical" },
+        { swatch: "Soft White", menswear: "niche", womenswear: "common" },
+        { swatch: "Burgundy", menswear: "common", womenswear: "niche" },
+      ],
+    },
+    {
+      garmentType: "casual-dress-socks",
+      divergences: [
+        { swatch: "Navy", menswear: "canonical", womenswear: "common" },
+        { swatch: "Burgundy", menswear: "canonical", womenswear: "common" },
+        {
+          swatch: "Soft White",
+          menswear: "niche",
+          womenswear: "canonical",
+        },
+        { swatch: "Oatmeal", menswear: "common", womenswear: "canonical" },
+      ],
+    },
+  ];
+
+  it("diverges menswear vs womenswear across all 16 retail-split garments and resolves gender-neutral to maxRetailTier across SWATCH_CATALOG_LIST", () => {
+    expect(RETAIL_SPLIT_CASES).toHaveLength(16);
+
+    for (const { garmentType, divergences } of RETAIL_SPLIT_CASES) {
+      expect(resolveShoppabilityProfile(garmentType, "menswear").kind).toBe(
+        "single",
+      );
+      expect(resolveShoppabilityProfile(garmentType, "womenswear").kind).toBe(
+        "single",
+      );
+      expect(
+        resolveShoppabilityProfile(garmentType, "gender-neutral").kind,
+      ).toBe("union");
+
+      for (const { swatch, menswear, womenswear } of divergences) {
+        expect(
+          evaluateRetailAvailability(garmentType, swatch, "menswear"),
+        ).toBe(menswear);
+        expect(
+          evaluateRetailAvailability(garmentType, swatch, "womenswear"),
+        ).toBe(womenswear);
+        expect(
+          evaluateRetailAvailability(garmentType, swatch, "gender-neutral"),
+        ).toBe(maxRetailTier(menswear, womenswear));
+      }
+
+      for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+        const mTier = evaluateRetailAvailability(
+          garmentType,
+          catalogSwatch.name,
+          "menswear",
+        );
+        const wTier = evaluateRetailAvailability(
+          garmentType,
+          catalogSwatch.name,
+          "womenswear",
+        );
+        const gTier = evaluateRetailAvailability(
+          garmentType,
+          catalogSwatch.name,
+          "gender-neutral",
+        );
+        expect(gTier).toBe(maxRetailTier(mTier, wTier));
+      }
+    }
+
+    for (const type of ["henley", "flannel"] as const) {
+      expect(getAccentHueFitTier(type, "Powder Pink", "menswear")).toBe(
+        "niche",
+      );
+      expect(getAccentHueFitTier(type, "Powder Pink", "womenswear")).toBe(
+        "common",
+      );
+      expect(getAccentHueFitTier(type, "Powder Pink", "gender-neutral")).toBe(
+        "common",
+      );
+    }
+  });
+
+  it("keeps jeans (17th split) retail common across tracks while diverging styling on Slate Blue ord 0 and Soft White ord 1", () => {
+    const slateBlue = getSwatch("light-cool", "Slate Blue");
+    const softWhite = getSwatch("light-cool", "Soft White");
+
+    expect(resolveShoppabilityProfile("jeans", "gender-neutral").kind).toBe(
+      "single",
+    );
+    for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+      const mTier = evaluateRetailAvailability(
+        "jeans",
+        catalogSwatch.name,
+        "menswear",
+      );
+      expect(
+        evaluateRetailAvailability("jeans", catalogSwatch.name, "womenswear"),
+      ).toBe(mTier);
+      expect(
+        evaluateRetailAvailability(
+          "jeans",
+          catalogSwatch.name,
+          "gender-neutral",
+        ),
+      ).toBe(mTier);
+    }
+
+    for (const track of WARDROBE_TRACKS) {
+      expect(evaluateRetailAvailability("jeans", "Slate Blue", track)).toBe(
+        "common",
+      );
+      expect(evaluateRetailAvailability("jeans", "Soft White", track)).toBe(
+        "common",
+      );
+    }
+
+    expect(
+      evaluateGarmentStyling("jeans", slateBlue, 0, undefined, "menswear").tier,
+    ).toBe("niche");
+    expect(
+      evaluateGarmentColorFit("jeans", slateBlue, 0, undefined, "menswear")
+        .tier,
+    ).toBe("niche");
+    for (const track of ["womenswear", "gender-neutral"] as const) {
+      expect(
+        evaluateGarmentStyling("jeans", slateBlue, 0, undefined, track).tier,
+      ).toBe("common");
+      expect(
+        evaluateGarmentColorFit("jeans", slateBlue, 0, undefined, track).tier,
+      ).toBe("common");
+    }
+
+    expect(
+      evaluateGarmentStyling("jeans", softWhite, 1, undefined, "menswear"),
+    ).toMatchObject({ tier: "niche", score: -0.8 });
+    expect(
+      evaluateGarmentColorFit("jeans", softWhite, 1, undefined, "menswear"),
+    ).toMatchObject({ tier: "niche", retailTier: "common", score: -0.8 });
+    for (const track of ["womenswear", "gender-neutral"] as const) {
+      expect(
+        evaluateGarmentStyling("jeans", softWhite, 1, undefined, track).tier,
+      ).toBeUndefined();
+      expect(
+        evaluateGarmentColorFit("jeans", softWhite, 1, undefined, track),
+      ).toMatchObject({ tier: "common", retailTier: "common", score: 1.3 });
+    }
+  });
+
+  it("splits optic-whites vs soft-whites across formal shirting and base tees", () => {
+    const opticWhites = ["White", "Crisp White"] as const;
+    const softWhites = ["Soft White", "Off-White", "Ivory", "Cream"] as const;
+
+    for (const type of ["dress-shirt", "ocbd", "polo"] as const) {
+      for (const swatch of opticWhites) {
+        expect(evaluateRetailAvailability(type, swatch)).toBe("canonical");
+      }
+      for (const swatch of softWhites) {
+        expect(evaluateRetailAvailability(type, swatch)).toBe("niche");
+      }
+    }
+
+    for (const type of ["crewneck-tee", "long-sleeve-tee"] as const) {
+      for (const swatch of opticWhites) {
+        expect(evaluateRetailAvailability(type, swatch)).toBe("canonical");
+      }
+      for (const swatch of softWhites) {
+        expect(evaluateRetailAvailability(type, swatch)).toBe("common");
+      }
+    }
+  });
+
+  it("caps blazer Dark Indigo and Slate Blue via #188 retail-demotion score cap so canonical Navy stays strictly ahead", () => {
+    const navy = getSwatch("mid-cool", "Navy");
+    const darkIndigo = getSwatch("mid-warm", "Dark Indigo");
+    const slateBlue = getSwatch("light-cool", "Slate Blue");
+
+    for (const track of WARDROBE_TRACKS) {
+      expect(evaluateRetailAvailability("blazer", "Navy", track)).toBe(
+        "canonical",
+      );
+      expect(evaluateRetailAvailability("blazer", "Dark Indigo", track)).toBe(
+        "common",
+      );
+      expect(evaluateRetailAvailability("blazer", "Slate Blue", track)).toBe(
+        "common",
+      );
+
+      expect(
+        evaluateGarmentStyling("blazer", darkIndigo, 0, undefined, track).score,
+      ).toBe(3.4);
+      expect(
+        evaluateGarmentStyling("blazer", slateBlue, 0, undefined, track).score,
+      ).toBe(3.4);
+
+      const navyFit = evaluateGarmentColorFit(
+        "blazer",
+        navy,
+        0,
+        undefined,
+        track,
+      );
+      const darkIndigoFit = evaluateGarmentColorFit(
+        "blazer",
+        darkIndigo,
+        0,
+        undefined,
+        track,
+      );
+      const slateBlueFit = evaluateGarmentColorFit(
+        "blazer",
+        slateBlue,
+        0,
+        undefined,
+        track,
+      );
+
+      expect(navyFit).toMatchObject({
+        tier: "canonical",
+        retailTier: "canonical",
+        score: 3.4,
+      });
+      expect(darkIndigoFit).toMatchObject({
+        tier: "common",
+        retailTier: "common",
+        score: 1.3,
+      });
+      expect(slateBlueFit).toMatchObject({
+        tier: "common",
+        retailTier: "common",
+        score: 1.3,
+      });
+      expect(navyFit.score).toBeGreaterThan(darkIndigoFit.score);
+      expect(navyFit.score).toBeGreaterThan(slateBlueFit.score);
+    }
+  });
+
+  it("preserves styling guards where retail availability was loosened (#189)", () => {
+    // dress-shirt: Black/Navy/Charcoal/Soft Lavender/Powder Pink are retail
+    // common yet styling forbids them at ordinal 0.
+    const dressShirtCases: readonly ColorSwatch[] = [
+      getSwatch("crisp-cool", "Black"),
+      getSwatch("mid-cool", "Navy"),
+      getSwatch("light-cool", "Charcoal"),
+      getResolvedSwatch(
+        "light-cool",
+        "balanced",
+        { vibrancy: "pastel", harmony: "balanced" },
+        "Soft Lavender",
+      ),
+      getResolvedSwatch(
+        "light-cool",
+        "rich",
+        { vibrancy: "pastel", harmony: "balanced" },
+        "Powder Pink",
+      ),
+    ];
+    for (const swatch of dressShirtCases) {
+      expect(evaluateRetailAvailability("dress-shirt", swatch.name)).toBe(
+        "common",
+      );
+      expect(evaluateGarmentStyling("dress-shirt", swatch, 0).tier).toBe(
+        "forbidden",
+      );
+      expect(evaluateGarmentColorFit("dress-shirt", swatch, 0)).toMatchObject({
+        tier: "forbidden",
+        retailTier: "common",
+      });
+      expect(evaluateGarmentColorFit("dress-shirt", swatch, 1)).toMatchObject({
+        tier: "common",
+        retailTier: "common",
+      });
+    }
+
+    // tie and pocket-square: zero unavailable across the entire catalog, yet
+    // TIE_AND_POCKET_SQUARE_GUARDS remain enforced at ordinals 0-1.
+    const statementSwatch = getResolvedSwatch(
+      "mid-cool",
+      "balanced",
+      { vibrancy: "vivid", harmony: "balanced" },
+      "Electric Blue",
+    );
+    const pastelSwatch = getResolvedSwatch(
+      "light-cool",
+      "balanced",
+      { vibrancy: "pastel", harmony: "balanced" },
+      "Soft Lavender",
+    );
+    const casualEarthSwatch = getSwatch("light-warm", "Sand");
+    for (const type of ["tie", "pocket-square"] as const) {
+      for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+        expect(evaluateRetailAvailability(type, catalogSwatch.name)).not.toBe(
+          "unavailable",
+        );
+      }
+      expect(evaluateGarmentColorFit(type, statementSwatch, 0).tier).toBe(
+        "forbidden",
+      );
+      expect(evaluateGarmentColorFit(type, statementSwatch, 2).tier).toBe(
+        "forbidden",
+      );
+      for (const guardedSwatch of [pastelSwatch, casualEarthSwatch]) {
+        expect(evaluateGarmentColorFit(type, guardedSwatch, 0).tier).toBe(
+          "forbidden",
+        );
+        expect(evaluateGarmentColorFit(type, guardedSwatch, 1).tier).toBe(
+          "forbidden",
+        );
+        expect(evaluateGarmentColorFit(type, guardedSwatch, 2).tier).toBe(
+          "niche",
+        );
+      }
+    }
+
+    // sunglasses: all non-canonical swatches are retail common (zero
+    // unavailable/niche), yet non-frame swatches and Tan stay styling-forbidden
+    // at ordinal 0.
+    for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+      expect(
+        evaluateRetailAvailability("sunglasses", catalogSwatch.name),
+      ).not.toBe("unavailable");
+      expect(
+        evaluateRetailAvailability("sunglasses", catalogSwatch.name),
+      ).not.toBe("niche");
+    }
+    const tan = getSwatch("light-warm", "Tan");
+    const navy = getSwatch("mid-cool", "Navy");
+    expect(evaluateRetailAvailability("sunglasses", "Tan")).toBe("common");
+    expect(evaluateRetailAvailability("sunglasses", "Navy")).toBe("common");
+    expect(evaluateGarmentColorFit("sunglasses", tan, 0).tier).toBe(
+      "forbidden",
+    );
+    expect(evaluateGarmentColorFit("sunglasses", navy, 0).tier).toBe(
+      "forbidden",
+    );
+    expect(evaluateGarmentColorFit("sunglasses", tan, 1)).toMatchObject({
+      tier: "common",
+      retailTier: "common",
+      score: 1.0,
+    });
+
+    // boot-socks: canonical/niche/common, zero unavailable.
+    const bootCanonical = [
+      "Black",
+      "Charcoal",
+      "Light Gray",
+      "Warm Gray",
+      "Oatmeal",
+      "Dark Brown",
+      "Olive",
+    ] as const;
+    for (const name of bootCanonical) {
+      expect(evaluateRetailAvailability("boot-socks", name)).toBe("canonical");
+    }
+    for (const name of ["Slate Blue", "Sage"] as const) {
+      expect(evaluateRetailAvailability("boot-socks", name)).toBe("niche");
+    }
+    for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+      expect(
+        evaluateRetailAvailability("boot-socks", catalogSwatch.name),
+      ).not.toBe("unavailable");
+    }
+
+    // crew-socks and no-show-socks: unrestricted (only canonical or common).
+    for (const type of ["crew-socks", "no-show-socks"] as const) {
+      for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+        const tier = evaluateRetailAvailability(type, catalogSwatch.name);
+        expect(["canonical", "common"]).toContain(tier);
+      }
+      expect(
+        evaluateGarmentColorFit(type, getSwatch("mid-cool", "Navy"), 0).tier,
+      ).not.toBe("forbidden");
     }
   });
 });

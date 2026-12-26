@@ -375,8 +375,6 @@ describe("planNeedRecolor", () => {
     const navy = SWATCH_CATALOG.navy;
     const espresso = SWATCH_CATALOG.espresso;
     const cream = SWATCH_CATALOG.cream;
-    const stone = SWATCH_CATALOG.stone;
-    const coolOlive = SWATCH_CATALOG["cool-olive"];
 
     const inPaletteNeed = Object.freeze(
       makeItem({
@@ -442,10 +440,10 @@ describe("planNeedRecolor", () => {
       "off-palette-need-1",
       "off-palette-need-2",
     ]);
-    // Highest-priority missing curated slots for chinos in mid-cool (skipping Navy already in-palette)
-    expect(plan[0]?.targetSwatch.hex).toBe(stone.hex);
-    expect(plan[0]?.nextTitle).toBe("Stone Chinos");
-    expect(plan[1]?.targetSwatch.hex).toBe(coolOlive.hex);
+    // #189: Charcoal leads canonical chinos in mid-cool (skipping Navy already in-palette).
+    expect(plan[0]?.targetSwatch.name).toBe("Charcoal");
+    expect(plan[0]?.nextTitle).toBe("Charcoal Chinos");
+    expect(plan[1]?.targetSwatch.name).toBe("Stone");
     expect(plan[1]?.nextTitle).toBeUndefined();
     for (const change of plan) {
       expect(midCoolPalette.swatches).toContain(change.targetSwatch);
@@ -1268,6 +1266,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
     // color, not just the surviving wardrobe's claims.
     const lightCool = resolvePalette("light-cool");
     const softWhite = SWATCH_CATALOG["soft-white"];
+    const charcoal = SWATCH_CATALOG.charcoal;
 
     const retainedSneaker = makeItem({
       id: "retained-soft-white-sneaker",
@@ -1277,6 +1276,17 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
       colorName: softWhite.name,
       colorHex: softWhite.hex,
       status: "Need",
+    });
+    // Hold Charcoal on a retained pair of chinos so offPaletteChinos recolors
+    // to Taupe — the finish-eligible color that otherwise wins the sneaker slot.
+    const retainedCharcoalChinos = makeItem({
+      id: "retained-charcoal-chinos",
+      title: "Charcoal Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: charcoal.name,
+      colorHex: charcoal.hex,
+      status: "Owned",
     });
     const offPaletteChinos = makeItem({
       id: "off-palette-chinos",
@@ -1292,8 +1302,21 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
       "sneakers",
     );
 
+    // Control: without the newly recolored Taupe chinos, the sneaker picks Taupe.
+    const controlChanges = planNeedRecolor(
+      [retainedSneaker, retainedCharcoalChinos, offPaletteSneaker],
+      lightCool,
+      { wardrobeTrack: "menswear", colorAppetite: "balanced" },
+    );
+    expect(controlChanges[0]?.targetSwatch.name).toBe("Taupe");
+
     const changes = planNeedRecolor(
-      [retainedSneaker, offPaletteChinos, offPaletteSneaker],
+      [
+        retainedSneaker,
+        retainedCharcoalChinos,
+        offPaletteChinos,
+        offPaletteSneaker,
+      ],
       lightCool,
       { wardrobeTrack: "menswear", colorAppetite: "balanced" },
     );

@@ -2898,6 +2898,7 @@ describe("retail shoppability vs. styling rules seam (#188)", () => {
       "evaluateRetailAvailability",
       "getAccentHueFitTier",
       "getSwatchFinishAffinities",
+      "resolveShoppabilityProfile",
     ]) {
       expect(
         shoppabilityFacadeExport,

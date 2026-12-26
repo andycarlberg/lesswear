@@ -10,16 +10,38 @@ import {
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import {
+  type GarmentShoppabilityProfile,
   type RetailAvailabilityMatcher,
   type RetailAvailabilityTier,
   type RetailMaterialTrait,
   SHOPPABILITY_PROFILES_BY_GARMENT_TYPE,
 } from "@/data/garmentShoppability";
-import type { GarmentType } from "@/types/wardrobe";
+import {
+  DEFAULT_WARDROBE_TRACK,
+  type GarmentType,
+  type WardrobeTrack,
+} from "@/types/wardrobe";
 import {
   RETAIL_FAMILY_BY_SWATCH_NAME,
   type RetailColorFamily,
 } from "./swatchIndex";
+
+const RETAIL_TIER_RANK: Readonly<Record<RetailAvailabilityTier, number>> = {
+  unavailable: 0,
+  niche: 1,
+  common: 2,
+  canonical: 3,
+};
+
+export type ResolvedShoppabilityProfile =
+  | { readonly kind: "single"; readonly profile: GarmentShoppabilityProfile }
+  | {
+      readonly kind: "union";
+      readonly profiles: readonly [
+        GarmentShoppabilityProfile,
+        GarmentShoppabilityProfile,
+      ];
+    };
 
 /** Affinity list for a swatch name; empty when the name is not finish-eligible. */
 export function getSwatchFinishAffinities(
@@ -31,20 +53,59 @@ export function getSwatchFinishAffinities(
 }
 
 /**
- * Returns the hue-family retail fit tier for a `(GarmentType, swatchName)`
- * pair, or `undefined` when either the garment type has no fit table or the
- * swatch name has no hue-family entry.
+ * Resolves the shoppability profile(s) for `(GarmentType, track)`.
+ * `gender-neutral` inherits the permissive union of `menswear` and
+ * `womenswear` unless an explicit override profile is provided.
+ */
+export function resolveShoppabilityProfile(
+  type: GarmentType,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): ResolvedShoppabilityProfile {
+  const entry = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[type];
+  if (entry.kind === "shared") {
+    return { kind: "single", profile: entry.profile };
+  }
+  if (track === "menswear") {
+    return { kind: "single", profile: entry.menswear };
+  }
+  if (track === "womenswear") {
+    return { kind: "single", profile: entry.womenswear };
+  }
+  const override = entry["gender-neutral"];
+  if (override !== undefined) {
+    return { kind: "single", profile: override };
+  }
+  return { kind: "union", profiles: [entry.menswear, entry.womenswear] };
+}
+
+/**
+ * Returns the hue-family retail fit tier for a `(GarmentType, swatchName, track)`
+ * triple, or `undefined` when no resolved profile defines a fit entry for the
+ * swatch's hue family. Unions return the higher-ranked tier.
  */
 export function getAccentHueFitTier(
   type: GarmentType,
   swatchName: string,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): Exclude<RetailAvailabilityTier, "unavailable"> | undefined {
-  const familyTiers = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[type].accentHueFit;
-  if (familyTiers === undefined) {
+  const family = ACCENT_HUE_FAMILY_BY_NAME[swatchName];
+  if (family === undefined) {
     return undefined;
   }
-  const family = ACCENT_HUE_FAMILY_BY_NAME[swatchName];
-  return family === undefined ? undefined : familyTiers[family];
+  const resolved = resolveShoppabilityProfile(type, track);
+  if (resolved.kind === "single") {
+    return resolved.profile.accentHueFit?.[family];
+  }
+  const [first, second] = resolved.profiles;
+  const tierA = first.accentHueFit?.[family];
+  const tierB = second.accentHueFit?.[family];
+  if (tierA === undefined) {
+    return tierB;
+  }
+  if (tierB === undefined) {
+    return tierA;
+  }
+  return RETAIL_TIER_RANK[tierA] >= RETAIL_TIER_RANK[tierB] ? tierA : tierB;
 }
 
 function hasMaterialTrait(
@@ -97,15 +158,11 @@ function matchesRetailRule(
   );
 }
 
-/**
- * Evaluates pure retail availability for a `(GarmentType, swatchName)` pair.
- */
-export function evaluateRetailAvailability(
-  type: GarmentType,
+function evaluateSingleProfile(
+  profile: GarmentShoppabilityProfile,
   swatchName: string,
+  family: RetailColorFamily | undefined,
 ): RetailAvailabilityTier {
-  const profile = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[type];
-  const family = RETAIL_FAMILY_BY_SWATCH_NAME.get(swatchName);
   let tier: RetailAvailabilityTier = profile.defaultTier;
   for (const rule of profile.rules) {
     if (matchesRetailRule(rule.when, swatchName, family)) {
@@ -113,11 +170,34 @@ export function evaluateRetailAvailability(
       break;
     }
   }
-  if (
-    tier !== "unavailable" &&
-    getAccentHueFitTier(type, swatchName) === "niche"
-  ) {
-    return "niche";
+  if (tier !== "unavailable" && profile.accentHueFit !== undefined) {
+    const hueFamily = ACCENT_HUE_FAMILY_BY_NAME[swatchName];
+    if (
+      hueFamily !== undefined &&
+      profile.accentHueFit[hueFamily] === "niche"
+    ) {
+      return "niche";
+    }
   }
   return tier;
+}
+
+/**
+ * Evaluates pure retail availability for a `(GarmentType, swatchName, track)`
+ * triple. On permissive-union entries, returns the highest-ranked tier.
+ */
+export function evaluateRetailAvailability(
+  type: GarmentType,
+  swatchName: string,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): RetailAvailabilityTier {
+  const resolved = resolveShoppabilityProfile(type, track);
+  const family = RETAIL_FAMILY_BY_SWATCH_NAME.get(swatchName);
+  if (resolved.kind === "single") {
+    return evaluateSingleProfile(resolved.profile, swatchName, family);
+  }
+  const [first, second] = resolved.profiles;
+  const tierA = evaluateSingleProfile(first, swatchName, family);
+  const tierB = evaluateSingleProfile(second, swatchName, family);
+  return RETAIL_TIER_RANK[tierA] >= RETAIL_TIER_RANK[tierB] ? tierA : tierB;
 }

@@ -1,4 +1,4 @@
-import type { GarmentType } from "../types/wardrobe";
+import type { GarmentType, WardrobeTrack } from "../types/wardrobe";
 import type { RetailAvailabilityTier } from "./garmentShoppability";
 import type { RetailColorFamily } from "./swatchCatalog";
 
@@ -61,7 +61,6 @@ export const TRENCH_CANONICAL_LEADS: readonly string[] = [
 export const SHACKET_CANONICAL_LEADS: readonly string[] = [
   "Olive",
   "Forest Green",
-  "Pine Green",
   "Navy",
   "Dark Indigo",
   "Slate Blue",
@@ -147,6 +146,7 @@ export type StylingSwatchTrait =
  * bounds and exclusions (`excludeSwatches`, `excludeTraits`) combine with AND.
  */
 export interface StylingMatcher {
+  readonly tracks?: readonly WardrobeTrack[];
   readonly families?: readonly RetailColorFamily[];
   readonly swatches?: readonly string[];
   readonly traits?: readonly StylingSwatchTrait[];
@@ -200,6 +200,11 @@ export interface GarmentStylingProfile {
   readonly repeatable?: GarmentRepeatableConfig;
 }
 
+const ALL_WHITE_FAMILIES: readonly RetailColorFamily[] = [
+  "optic-whites",
+  "soft-whites",
+];
+
 const TWILL_NEUTRAL_FAMILIES: readonly RetailColorFamily[] = [
   "knit-light-grays",
   "woven-light-neutrals",
@@ -231,12 +236,8 @@ const BOTTOM_FORBIDDEN_RULE: StylingRule = {
   tier: "forbidden",
 };
 
-const STRICT_LEATHER_BOOT_AND_BELT_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 1.6 },
-  rules: [{ when: { traits: ["calfskin"] }, score: 3.5 }],
-};
-
 const FORMAL_SHOE_STYLING: GarmentStylingProfile = {
+  tierScores: { canonical: 3.4, common: 1.2 },
   orderedLeads: {
     swatches: FORMAL_SHOE_CANONICAL_LEADS,
     baseScore: 3.4,
@@ -254,18 +255,13 @@ const FORMAL_SHOE_STYLING: GarmentStylingProfile = {
 };
 
 const SOFT_SHOE_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 1.8, common: 0.9 },
+  tierScores: { canonical: 1.8, common: 0.9, niche: -0.6 },
   rules: [
-    { when: { traits: ["footwearLeadBlocked"] }, tier: "forbidden" },
-    { when: { traits: ["accent"], maxOrdinal: 0 }, tier: "forbidden" },
     {
-      when: {
-        traits: ["accent"],
-        minOrdinal: 1,
-        excludeSwatches: ["Burgundy"],
-      },
+      when: { traits: ["footwearLeadBlocked"], maxOrdinal: 0 },
       tier: "forbidden",
     },
+    { when: { traits: ["accent"], maxOrdinal: 0 }, tier: "forbidden" },
     { when: { traits: ["accent"], minOrdinal: 1 }, tier: "common" },
     { when: { maxOrdinal: 0, traits: ["calfskin"] }, score: 4.2 },
     {
@@ -284,7 +280,6 @@ const SOFT_SHOE_STYLING: GarmentStylingProfile = {
         traits: ["strictLeather"],
       },
     },
-    FORBIDDEN_REST_RULE,
   ],
 };
 
@@ -300,7 +295,7 @@ const EVENING_PIECE_RULES: readonly StylingRule[] = [
 
 const CARRY_COMMON_RULES: readonly StylingRule[] = [
   {
-    when: { families: ["whites"], traits: ["pastel"] },
+    when: { families: ALL_WHITE_FAMILIES, traits: ["pastel"] },
     tier: "niche",
     score: -1.0,
   },
@@ -328,27 +323,16 @@ const SLING_AND_CROSSBODY_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
   { traits: ["accent"] },
 ];
 
-const CHINOS_AND_SHORTS_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 2.8, common: 1.3, niche: -0.9 },
-  rules: [
-    BOTTOM_FORBIDDEN_RULE,
-    { when: { families: ["whites"] }, tier: "forbidden" },
-    { when: { families: ["earth-greens"], swatches: ["Tan"] }, score: 2.4 },
-    { when: { families: ["dark-blues"] }, score: 2.1 },
-  ],
+const CHINOS_AND_SHORTS_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
+  canonical: 2.8,
+  common: 1.3,
+  niche: -0.9,
 };
 
-const TROUSERS_AND_SKIRT_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 2.6, common: 1.6, niche: -0.8 },
-  rules: [
-    BOTTOM_FORBIDDEN_RULE,
-    { when: { families: ["whites"] }, tier: "forbidden" },
-    {
-      when: { families: ["dark-neutrals"] },
-      score: 2.3,
-      ordinal0Score: 3.5,
-    },
-  ],
+const TROUSERS_AND_SKIRT_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
+  canonical: 2.6,
+  common: 1.6,
+  niche: -0.8,
 };
 
 const LOUNGE_SHORTS_AND_JOGGERS_TIER_SCORES: GarmentStylingProfile["tierScores"] =
@@ -359,7 +343,7 @@ const LOUNGE_SHORTS_AND_JOGGERS_TIER_SCORES: GarmentStylingProfile["tierScores"]
   };
 
 const DEFAULT_KNIT_AND_TEE_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 2.1, niche: -1.0 },
+  tierScores: { canonical: 2.1, common: 1.1, niche: -1.0 },
 };
 
 const BASE_TEE_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
@@ -369,7 +353,12 @@ const BASE_TEE_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
 };
 
 const BASE_TEE_RULES: readonly StylingRule[] = [
-  { when: { families: ["whites"] }, ordinal0Score: 3.4 },
+  { when: { families: ["optic-whites"] }, ordinal0Score: 3.4 },
+  {
+    when: { families: ["soft-whites"] },
+    tier: "common",
+    ordinal0Score: 3.4,
+  },
 ];
 
 const BASE_TEE_REPEATABLE: GarmentRepeatableConfig = {
@@ -377,7 +366,7 @@ const BASE_TEE_REPEATABLE: GarmentRepeatableConfig = {
 };
 
 const CREWNECK_TEE_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
-  { families: ["whites"] },
+  { families: ALL_WHITE_FAMILIES },
   { families: ["knit-light-grays"] },
   { families: ["dark-blues"] },
   { families: ["dark-neutrals"] },
@@ -390,7 +379,7 @@ const CREWNECK_TEE_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
 ];
 
 const LONG_TEE_AND_TANK_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
-  { families: ["whites"] },
+  { families: ALL_WHITE_FAMILIES },
   { families: ["knit-light-grays"], excludeSwatches: ["Pewter"] },
   { traits: ["statement"] },
   { swatches: ["Pewter"] },
@@ -412,7 +401,7 @@ const LONG_TEE_AND_TANK_STYLING: GarmentStylingProfile = {
 
 const HOODIE_AND_SWEATSHIRT_STYLING: GarmentStylingProfile = {
   tierScores: { canonical: 2.3, common: 1.1, niche: -1.0 },
-  rules: [{ when: { families: ["whites"] }, score: -1.2 }],
+  rules: [{ when: { families: ALL_WHITE_FAMILIES }, score: -1.2 }],
   subTierBuckets: [
     { swatches: ["Charcoal"] },
     { swatches: ["Black"] },
@@ -442,15 +431,18 @@ const WORK_DRESS_AND_SUIT_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
   { families: TWILL_NEUTRAL_FAMILIES },
 ];
 
-const COLLARED_SHIRT_STYLING: GarmentStylingProfile = {
-  tierScores: { canonical: 3.0, common: 1.5, niche: -0.6 },
-  rules: [
-    { when: { families: ["whites"] }, score: 2.6, ordinal0Score: 3.6 },
-    { when: { families: ["shirting-blues"] } },
-    { when: { families: [...TWILL_NEUTRAL_FAMILIES, "earth-greens"] } },
-    { when: { traits: ["accent"], minOrdinal: 2 }, score: 1.1 },
-    { when: {}, tier: "niche", score: -0.6 },
-  ],
+const COLLARED_SHIRT_SHARED_RULES: readonly StylingRule[] = [
+  { when: { families: ["optic-whites"] }, score: 2.6, ordinal0Score: 3.6 },
+  { when: { families: ["shirting-blues"] } },
+  { when: { families: [...TWILL_NEUTRAL_FAMILIES, "earth-greens"] } },
+  { when: { traits: ["accent"], minOrdinal: 2 }, score: 1.1 },
+  { when: {}, tier: "niche", score: -0.6 },
+];
+
+const COLLARED_SHIRT_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
+  canonical: 3.0,
+  common: 1.5,
+  niche: -0.6,
 };
 
 const TIE_AND_POCKET_SQUARE_GUARDS: readonly StylingRule[] = [
@@ -480,24 +472,65 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   Record<GarmentType, GarmentStylingProfile>
 > = {
   jeans: {
-    tierScores: { canonical: 2.5, common: 1.5 },
+    tierScores: { canonical: 2.5, common: 1.5, niche: -0.8 },
     rules: [
       BOTTOM_FORBIDDEN_RULE,
-      { when: { families: ["dark-blues"] }, ordinal0Score: 4.2 },
+      {
+        when: { families: ["dark-blues"], excludeSwatches: ["Slate Blue"] },
+        ordinal0Score: 4.2,
+      },
       {
         when: {
-          maxOrdinal: 1,
-          families: ["whites"],
-          swatches: ["Stone", "Light Gray", "Sand", "Taupe"],
+          tracks: ["womenswear", "gender-neutral"],
+          swatches: ["Slate Blue"],
+        },
+        tier: "common",
+        ordinal0Score: 3.2,
+      },
+      {
+        when: {
+          tracks: ["menswear"],
+          maxOrdinal: 0,
+          swatches: ["Slate Blue"],
         },
         tier: "niche",
         score: -0.8,
       },
       {
         when: {
+          tracks: ["menswear"],
+          maxOrdinal: 1,
+          families: ["soft-whites"],
+          swatches: ["Stone", "Light Gray", "Sand", "Taupe", "White"],
+        },
+        tier: "niche",
+        score: -0.8,
+      },
+      {
+        when: {
+          tracks: ["menswear"],
           minOrdinal: 2,
-          families: ["whites"],
-          swatches: ["Stone", "Light Gray", "Sand", "Taupe"],
+          families: ["soft-whites"],
+          swatches: ["Stone", "Light Gray", "Sand", "Taupe", "White"],
+        },
+        score: 1.3,
+      },
+      {
+        when: {
+          tracks: ["womenswear", "gender-neutral"],
+          maxOrdinal: 0,
+          families: ["soft-whites"],
+          swatches: ["Stone", "Sand", "Taupe", "White"],
+        },
+        tier: "niche",
+        score: -0.8,
+      },
+      {
+        when: {
+          tracks: ["womenswear", "gender-neutral"],
+          minOrdinal: 1,
+          families: ["soft-whites"],
+          swatches: ["Stone", "Sand", "Taupe", "White"],
         },
         score: 1.3,
       },
@@ -507,16 +540,89 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       { swatches: ["Charcoal", "Black"] },
       { swatches: ["Chocolate Brown", "Espresso"] },
       { families: TWILL_NEUTRAL_FAMILIES },
-      { families: ["whites"] },
+      { families: ALL_WHITE_FAMILIES },
     ],
   },
-  chinos: CHINOS_AND_SHORTS_STYLING,
-  shorts: CHINOS_AND_SHORTS_STYLING,
-  trousers: TROUSERS_AND_SKIRT_STYLING,
-  "midi-skirt": TROUSERS_AND_SKIRT_STYLING,
+  chinos: {
+    tierScores: CHINOS_AND_SHORTS_TIER_SCORES,
+    rules: [
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ALL_WHITE_FAMILIES,
+          swatches: ["Sage"],
+        },
+        tier: "forbidden",
+      },
+      { when: { families: ["earth-greens"], swatches: ["Tan"] }, score: 2.4 },
+      { when: { families: ["dark-blues"] }, score: 2.1 },
+    ],
+  },
+  shorts: {
+    tierScores: CHINOS_AND_SHORTS_TIER_SCORES,
+    rules: [
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ALL_WHITE_FAMILIES,
+          swatches: ["Sage", "Slate Blue"],
+        },
+        tier: "forbidden",
+      },
+      { when: { families: ["earth-greens"], swatches: ["Tan"] }, score: 2.4 },
+      { when: { families: ["dark-blues"] }, score: 2.1 },
+    ],
+  },
+  trousers: {
+    tierScores: TROUSERS_AND_SKIRT_TIER_SCORES,
+    rules: [
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: { maxOrdinal: 0, families: ALL_WHITE_FAMILIES },
+        tier: "forbidden",
+      },
+      {
+        when: { families: ["dark-neutrals"] },
+        score: 2.3,
+        ordinal0Score: 3.5,
+      },
+    ],
+  },
+  "midi-skirt": {
+    tierScores: TROUSERS_AND_SKIRT_TIER_SCORES,
+    rules: [
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ALL_WHITE_FAMILIES,
+          swatches: ["Burgundy", "Forest Green"],
+        },
+        tier: "forbidden",
+      },
+      { when: { minOrdinal: 1, swatches: ["Burgundy"] }, tier: "common" },
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: { families: ["dark-neutrals"] },
+        score: 2.3,
+        ordinal0Score: 3.5,
+      },
+    ],
+  },
   "lounge-shorts": {
     tierScores: LOUNGE_SHORTS_AND_JOGGERS_TIER_SCORES,
-    rules: [BOTTOM_FORBIDDEN_RULE],
+    rules: [
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ["soft-whites"],
+          swatches: ["Slate Blue", "Sage"],
+        },
+        tier: "forbidden",
+      },
+    ],
     subTierBuckets: [
       { families: ["knit-light-grays"], swatches: ["Stone"] },
       { families: ["dark-blues"] },
@@ -527,7 +633,17 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   },
   joggers: {
     tierScores: LOUNGE_SHORTS_AND_JOGGERS_TIER_SCORES,
-    rules: [BOTTOM_FORBIDDEN_RULE],
+    rules: [
+      BOTTOM_FORBIDDEN_RULE,
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ["soft-whites"],
+          swatches: ["Sage"],
+        },
+        tier: "forbidden",
+      },
+    ],
     subTierBuckets: [
       { families: ["dark-neutrals"] },
       { families: ["knit-light-grays"] },
@@ -538,7 +654,23 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   },
   leggings: {
     tierScores: { canonical: 2.8, common: 1.5, niche: -0.5 },
-    rules: [BOTTOM_FORBIDDEN_RULE],
+    rules: [
+      {
+        when: {
+          maxOrdinal: 0,
+          swatches: [
+            "Warm Gray",
+            "Light Gray",
+            "Taupe",
+            "Slate Blue",
+            "Burgundy",
+          ],
+        },
+        tier: "forbidden",
+      },
+      { when: { minOrdinal: 1, swatches: ["Burgundy"] }, tier: "common" },
+      BOTTOM_FORBIDDEN_RULE,
+    ],
     subTierBuckets: [
       { families: ["dark-neutrals"] },
       { families: ["dark-blues"] },
@@ -557,10 +689,14 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ],
   },
   "work-dress": {
-    tierScores: { canonical: 2.2, niche: -1.0 },
+    tierScores: { canonical: 2.2, common: 1.2, niche: -1.0 },
     rules: [
       {
-        when: { traits: ["pastel", "statement"], families: ["whites"] },
+        when: { maxOrdinal: 0, families: ["soft-whites"] },
+        tier: "forbidden",
+      },
+      {
+        when: { traits: ["pastel", "statement"] },
         tier: "niche",
         score: -1.2,
       },
@@ -568,8 +704,11 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     subTierBuckets: WORK_DRESS_AND_SUIT_SUB_TIER_BUCKETS,
   },
   "formal-dress": {
-    tierScores: { canonical: 2.6, niche: -1.2 },
-    rules: EVENING_PIECE_RULES,
+    tierScores: { canonical: 2.6, common: 1.3, niche: -1.2 },
+    rules: [
+      { when: { families: ALL_WHITE_FAMILIES }, tier: "forbidden" },
+      ...EVENING_PIECE_RULES,
+    ],
     subTierBuckets: [
       { traits: ["formalSafeAccent"] },
       { families: ["dark-neutrals"] },
@@ -579,33 +718,65 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   sneakers: {
     tierScores: { canonical: 2.3, common: 1.0, niche: -0.6 },
     rules: [
-      { when: { traits: ["footwearLeadBlocked"] }, tier: "forbidden" },
-      { when: { families: ["whites"] }, score: 2.2, ordinal0Score: 4.8 },
+      {
+        when: { maxOrdinal: 0, traits: ["footwearLeadBlocked"] },
+        tier: "forbidden",
+      },
+      {
+        when: {
+          maxOrdinal: 0,
+          swatches: ["Olive", "Forest Green", "Burgundy"],
+          traits: ["statement"],
+        },
+        tier: "forbidden",
+      },
+      {
+        when: { families: ALL_WHITE_FAMILIES },
+        score: 2.2,
+        ordinal0Score: 4.8,
+      },
       { when: { families: TWILL_NEUTRAL_FAMILIES } },
       { when: { families: DARK_ANCHOR_FAMILIES, traits: ["calfskin"] } },
-      { when: { traits: ["statement"] }, tier: "common", score: 0.7 },
+      {
+        when: { minOrdinal: 1, traits: ["statement"] },
+        tier: "common",
+        score: 0.7,
+      },
       { when: { swatches: VIVID_SWATCH_NAMES }, tier: "niche", score: -0.6 },
     ],
   },
-  boots: STRICT_LEATHER_BOOT_AND_BELT_STYLING,
+  boots: {
+    tierScores: { canonical: 1.6, common: 1.1, niche: -0.8 },
+    rules: [
+      {
+        when: { maxOrdinal: 0, swatches: ["Taupe", "Sand", "Stone", "Camel"] },
+        tier: "forbidden",
+      },
+      { when: { traits: ["calfskin"] }, score: 3.5 },
+    ],
+  },
   loafers: SOFT_SHOE_STYLING,
   flats: SOFT_SHOE_STYLING,
   sandals: SOFT_SHOE_STYLING,
   "dress-shoes": FORMAL_SHOE_STYLING,
   oxfords: FORMAL_SHOE_STYLING,
   heels: {
-    tierScores: { canonical: 1.6, common: 1.0 },
+    tierScores: { canonical: 1.6, common: 1.0, niche: -0.6 },
     rules: [
-      { when: { traits: ["calfskin"] }, score: 3.2 },
-      { when: { traits: ["strictLeather"] } },
+      {
+        when: { maxOrdinal: 0, traits: ["footwearLeadBlocked"] },
+        tier: "forbidden",
+      },
+      { when: { maxOrdinal: 0, traits: ["calfskin"] }, score: 3.2 },
+      { when: { maxOrdinal: 0, traits: ["strictLeather"] } },
       {
         when: {
-          minOrdinal: 1,
-          families: TWILL_NEUTRAL_FAMILIES,
-          excludeTraits: ["footwearLeadBlocked"],
+          maxOrdinal: 0,
+          swatches: ["Taupe", "Stone"],
+          excludeTraits: ["casualEarthSuede", "footwearLeadBlocked"],
         },
       },
-      FORBIDDEN_REST_RULE,
+      { when: { maxOrdinal: 0 }, tier: "forbidden" },
     ],
   },
   "crewneck-tee": {
@@ -619,7 +790,7 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   "knit-top": {
     ...DEFAULT_KNIT_AND_TEE_STYLING,
     subTierBuckets: [
-      { families: ["whites"] },
+      { families: ALL_WHITE_FAMILIES },
       { families: TWILL_NEUTRAL_FAMILIES },
       { families: ["dark-blues"] },
       { traits: ["accent"] },
@@ -639,12 +810,30 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       { families: ["dark-neutrals"] },
     ],
   },
-  ocbd: COLLARED_SHIRT_STYLING,
-  "button-down": COLLARED_SHIRT_STYLING,
+  ocbd: {
+    tierScores: COLLARED_SHIRT_TIER_SCORES,
+    rules: [
+      { when: { maxOrdinal: 0, swatches: ["Black"] }, tier: "forbidden" },
+      ...COLLARED_SHIRT_SHARED_RULES,
+    ],
+  },
+  "button-down": {
+    tierScores: COLLARED_SHIRT_TIER_SCORES,
+    rules: [
+      { when: { maxOrdinal: 0, swatches: ["Black"] }, tier: "forbidden" },
+      {
+        when: { maxOrdinal: 0, families: ["soft-whites"] },
+        tier: "niche",
+        score: -0.6,
+      },
+      { when: { minOrdinal: 1, families: ["soft-whites"] } },
+      ...COLLARED_SHIRT_SHARED_RULES,
+    ],
+  },
   blouse: {
     ...DEFAULT_KNIT_AND_TEE_STYLING,
     subTierBuckets: [
-      { families: ["whites"] },
+      { families: ALL_WHITE_FAMILIES },
       { families: ["shirting-blues"] },
       // Preserve bucket 2 index parity with short-sleeve-shirt.
       { swatches: [] },
@@ -655,21 +844,34 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ],
   },
   flannel: {
-    tierScores: { canonical: 2.2, niche: -1.0 },
+    tierScores: { canonical: 2.2, common: 1.2, niche: -1.0 },
     rules: [
       { when: { traits: ["statement"] }, tier: "forbidden" },
       {
         when: { maxOrdinal: 0, traits: ["pastel", "casualEarth"] },
         tier: "forbidden",
       },
-      { when: { families: ["whites"] }, score: -1.2 },
+      {
+        when: { maxOrdinal: 0, families: ["soft-whites"] },
+        tier: "niche",
+        score: -1.2,
+      },
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ["shirting-blues", "earth-accents", "pink-rose"],
+          swatches: ["Light Gray", "Warm Gray", "Oatmeal"],
+        },
+        tier: "niche",
+        score: -1.0,
+      },
     ],
     subTierBuckets: KNIT_LAYER_SUB_TIER_BUCKETS,
   },
   "short-sleeve-shirt": {
     ...DEFAULT_KNIT_AND_TEE_STYLING,
     subTierBuckets: [
-      { families: ["whites"] },
+      { families: ALL_WHITE_FAMILIES },
       { families: ["shirting-blues"] },
       { traits: ["accent"] },
       { families: TWILL_NEUTRAL_FAMILIES },
@@ -683,7 +885,7 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ...DEFAULT_KNIT_AND_TEE_STYLING,
     subTierBuckets: [
       { families: ["dark-blues"] },
-      { families: ["whites"] },
+      { families: ALL_WHITE_FAMILIES },
       { secondaryAccent: true },
       { traits: ["accent"] },
       { families: TWILL_NEUTRAL_FAMILIES },
@@ -692,8 +894,18 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ],
   },
   "dress-shirt": {
-    tierScores: { canonical: 2.4, common: 0.8 },
-    rules: [{ when: { families: ["whites"] }, score: 3.6 }],
+    tierScores: { canonical: 2.4, common: 0.8, niche: -0.8 },
+    rules: [
+      { when: { families: ["optic-whites"] }, score: 3.6 },
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ["pink-rose"],
+          swatches: ["Black", "Navy", "Charcoal", "Soft Lavender"],
+        },
+        tier: "forbidden",
+      },
+    ],
   },
   turtleneck: {
     ...DEFAULT_KNIT_AND_TEE_STYLING,
@@ -717,16 +929,17 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     rules: [
       { when: { traits: ["statement"] }, tier: "forbidden" },
       { when: { maxOrdinal: 0, traits: ["pastel"] }, tier: "forbidden" },
-      { when: { families: ["whites"] }, score: -1.2 },
+      { when: { families: ALL_WHITE_FAMILIES }, score: -1.2 },
     ],
     subTierBuckets: KNIT_LAYER_SUB_TIER_BUCKETS,
   },
   cardigan: {
     tierScores: { canonical: 2.3, common: 1.1, niche: -0.9 },
-    rules: [{ when: { families: ["whites"] }, score: 0.9 }],
+    rules: [{ when: { families: ALL_WHITE_FAMILIES }, score: 0.9 }],
     subTierBuckets: KNIT_LAYER_SUB_TIER_BUCKETS,
   },
   overshirt: {
+    tierScores: { canonical: 2.8, common: 1.4, niche: -0.8 },
     orderedLeads: {
       swatches: SHACKET_CANONICAL_LEADS,
       baseScore: 2.8,
@@ -735,7 +948,7 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     rules: [
       { when: { traits: ["statement"] }, tier: "common", score: 0.6 },
       {
-        when: { minOrdinal: 1, families: ["whites"] },
+        when: { minOrdinal: 1, families: ["soft-whites"] },
         tier: "niche",
         score: -0.8,
       },
@@ -743,13 +956,14 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ],
   },
   blazer: {
-    tierScores: { canonical: 2.1, niche: -0.6 },
+    tierScores: { canonical: 2.1, common: 1.3, niche: -0.6 },
     rules: [
       {
-        when: {
-          traits: ["accent", "statement", "pastel"],
-          families: ["whites"],
-        },
+        when: { traits: ["accent", "statement", "pastel"] },
+        tier: "forbidden",
+      },
+      {
+        when: { maxOrdinal: 0, families: ALL_WHITE_FAMILIES },
         tier: "forbidden",
       },
       { when: { families: ["dark-blues"] }, score: 3.4 },
@@ -762,12 +976,19 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
         when: { traits: ["statement", "pastel", "casualEarth", "accent"] },
         tier: "forbidden",
       },
+      {
+        when: {
+          maxOrdinal: 0,
+          families: ALL_WHITE_FAMILIES,
+          swatches: ["Slate Blue", "Sage", "Burgundy"],
+        },
+        tier: "forbidden",
+      },
       { when: { swatches: ["Navy", "Dark Indigo"] }, score: 3.3 },
       {
         when: {
           maxOrdinal: 0,
           families: [...TWILL_NEUTRAL_FAMILIES, "earth-greens"],
-          swatches: ["Slate Blue"],
         },
         tier: "niche",
         score: -0.5,
@@ -778,14 +999,21 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   jacket: {
     tierScores: { canonical: 2.4, common: 1.5, niche: -0.6 },
     rules: [
-      { when: { traits: ["pastel"], families: ["whites"] }, tier: "forbidden" },
+      {
+        when: {
+          maxOrdinal: 0,
+          traits: ["pastel"],
+          families: ALL_WHITE_FAMILIES,
+        },
+        tier: "forbidden",
+      },
       { when: { traits: ["statement"] }, tier: "common", score: 0.9 },
       { when: { traits: ["accent"] }, tier: "niche", score: -1.0 },
       { when: { swatches: ["Dark Brown"] }, tier: "niche", score: -0.3 },
-      { when: { swatches: VIVID_SWATCH_NAMES }, tier: "niche", score: -0.6 },
     ],
   },
   coat: {
+    tierScores: { canonical: 2.2, common: 1.2, niche: -0.8 },
     orderedLeads: {
       swatches: OVERCOAT_CANONICAL_LEADS,
       baseScore: 2.2,
@@ -793,9 +1021,10 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       ordinal0BaseScore: 4.8,
       ordinal0Step: 0.22,
     },
-    rules: [FORBIDDEN_REST_RULE],
+    rules: [{ when: { maxOrdinal: 0 }, tier: "forbidden" }],
   },
   "trench-coat": {
+    tierScores: { canonical: 2.2, common: 1.2, niche: -0.8 },
     orderedLeads: {
       swatches: TRENCH_CANONICAL_LEADS,
       baseScore: 2.2,
@@ -803,21 +1032,36 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       ordinal0BaseScore: 4.8,
       ordinal0Step: 0.22,
     },
-    rules: [FORBIDDEN_REST_RULE],
+    rules: [{ when: { maxOrdinal: 0 }, tier: "forbidden" }],
   },
-  belt: STRICT_LEATHER_BOOT_AND_BELT_STYLING,
+  belt: {
+    tierScores: { canonical: 1.6, common: 1.0 },
+    rules: [
+      { when: { maxOrdinal: 0, swatches: ["Burgundy"] }, tier: "forbidden" },
+      { when: { traits: ["calfskin"] }, score: 3.5 },
+    ],
+  },
   watch: {
-    tierScores: { canonical: 1.6 },
+    tierScores: { canonical: 1.6, common: 1.2 },
     rules: [
       { when: { maxOrdinal: 0, traits: ["calfskin"] }, score: 3.5 },
-      { when: { maxOrdinal: 0, traits: ["strictLeather"] } },
-      { when: { maxOrdinal: 0 }, tier: "forbidden" },
+      {
+        when: { maxOrdinal: 0, swatches: ["Burgundy", "Charcoal", "Navy"] },
+        tier: "forbidden",
+      },
       { when: { traits: ["calfskin"] }, score: 2.4 },
     ],
   },
   sunglasses: {
-    tierScores: { canonical: 2.8 },
-    rules: [{ when: { swatches: ["Tan"] }, score: 1.5 }],
+    tierScores: { canonical: 2.8, common: 1.0 },
+    rules: [
+      { when: { maxOrdinal: 0, swatches: ["Tan"] }, tier: "forbidden" },
+      {
+        when: { maxOrdinal: 0, excludeTraits: ["sunglassesFrame"] },
+        tier: "forbidden",
+      },
+      { when: { minOrdinal: 1, swatches: ["Tan"] }, score: 1.5 },
+    ],
   },
   bag: {
     tierScores: CARRY_TIER_SCORES,
@@ -892,11 +1136,19 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     ],
   },
   "pocket-square": {
-    tierScores: TIE_AND_POCKET_SQUARE_TIER_SCORES,
+    tierScores: { canonical: 2.3, common: 1.5, niche: -0.8 },
     rules: [
       ...TIE_AND_POCKET_SQUARE_GUARDS,
-      { when: { families: ["whites"] }, score: 3.6 },
-      ...TIE_AND_POCKET_SQUARE_SHARED_RULES,
+      { when: { families: ["optic-whites"] }, score: 3.6 },
+      { when: { families: ["soft-whites"] }, score: 1.5 },
+      { when: { families: ["shirting-blues"] }, score: 1.4 },
+      {
+        when: { traits: ["pastel", "casualEarth"] },
+        tier: "niche",
+        score: -0.8,
+      },
+      { when: { swatches: ["Navy", "Black", "Burgundy", "Charcoal"] } },
+      { when: {}, score: 0.7 },
     ],
   },
   "dress-socks": DEFAULT_KNIT_AND_TEE_STYLING,

@@ -5,7 +5,8 @@ import type {
 } from "../types/wardrobe";
 
 export const RETAIL_COLOR_FAMILIES = [
-  "whites",
+  "optic-whites",
+  "soft-whites",
   "knit-light-grays",
   "woven-light-neutrals",
   "dark-neutrals",
@@ -181,7 +182,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "light",
     chroma: "muted",
-    retailFamily: "whites",
+    retailFamily: "soft-whites",
     rackCue: "Off-white, bone, natural, or ecru (skip stark white).",
   },
   "crisp-white": {
@@ -190,7 +191,7 @@ export const SWATCH_CATALOG = {
     temperature: "cool",
     value: "light",
     chroma: "clear",
-    retailFamily: "whites",
+    retailFamily: "optic-whites",
     rackCue: "Optic white, snow white, or pure bright white (skip cream).",
   },
   white: {
@@ -199,7 +200,7 @@ export const SWATCH_CATALOG = {
     temperature: "neutral",
     value: "light",
     chroma: "balanced",
-    retailFamily: "whites",
+    retailFamily: "optic-whites",
     rackCue: "Natural, chalk, or clean bright white (skip yellow cream).",
   },
   cream: {
@@ -208,7 +209,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
-    retailFamily: "whites",
+    retailFamily: "soft-whites",
     rackCue: "Warm off-white, vanilla, or light butter (skip bright white).",
   },
   ivory: {
@@ -217,7 +218,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "balanced",
-    retailFamily: "whites",
+    retailFamily: "soft-whites",
     rackCue: "Eggshell, warm white, or light cream (skip stark white).",
   },
   "off-white": {
@@ -226,7 +227,7 @@ export const SWATCH_CATALOG = {
     temperature: "warm",
     value: "light",
     chroma: "muted",
-    retailFamily: "whites",
+    retailFamily: "soft-whites",
     rackCue: "Natural, ecru, or unbleached canvas (skip bright white).",
   },
   stone: {

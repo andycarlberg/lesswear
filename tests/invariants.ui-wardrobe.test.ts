@@ -710,9 +710,9 @@ describe("WardrobeView priority sorting", () => {
     };
 
     expect(renderedOrder(items)).toEqual([
-      "Light Blue Crewneck Tee",
       "Soft White Crewneck Tee",
       "Charcoal Crewneck Tee",
+      "Light Blue Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);
@@ -723,9 +723,9 @@ describe("WardrobeView priority sorting", () => {
         : item,
     );
     expect(renderedOrder(flipped)).toEqual([
-      "Light Blue Crewneck Tee",
       "Soft White Crewneck Tee",
       "Charcoal Crewneck Tee",
+      "Light Blue Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);

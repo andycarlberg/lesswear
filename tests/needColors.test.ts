@@ -115,12 +115,16 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
     const LEAD_TABLE: readonly (readonly [GarmentType, readonly string[]])[] = [
       ["coat", ["Charcoal", "Taupe", "Light Gray"]],
       ["hoodie", ["Charcoal", "Slate Blue", "Burgundy", "Dusty Teal"]],
-      ["chinos", ["Taupe", "Light Gray", "Sage", "Slate Blue"]],
-      ["jeans", ["Slate Blue", "Charcoal", "Taupe", "Light Gray"]],
-      ["loafers", ["Dark Brown", "Taupe", "Burgundy"]],
+      // #189: Charcoal is canonical on chinos while Taupe/Dark Brown/Light Gray
+      // are common and Sage/Slate Blue are niche.
+      ["chinos", ["Charcoal", "Taupe", "Dark Brown", "Light Gray"]],
+      // #189: menswear jeans styling demotes Slate Blue ord 0 to niche, so
+      // canonical Charcoal leads #1.
+      ["jeans", ["Charcoal", "Slate Blue", "Taupe", "Light Gray"]],
+      ["loafers", ["Dark Brown", "Taupe", "Light Gray"]],
       ["crewneck-tee", ["Soft White", "Light Gray", "Slate Blue", "Charcoal"]],
-      ["trench-coat", ["Taupe", "Light Gray", "Charcoal"]],
-      ["sneakers", ["Soft White", "Taupe", "Light Gray", "Slate Blue"]],
+      ["trench-coat", ["Taupe", "Charcoal", "Light Gray"]],
+      ["sneakers", ["Soft White", "Charcoal", "Taupe", "Light Gray"]],
     ];
 
     it("pins the per-garment-type rotation leads on light-cool balanced", () => {
@@ -242,9 +246,12 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
         .map(
           (item) => `${item.garmentType}(${item.season[0]}):${item.colorName}`,
         );
+      // #189: light-warm jeans #2 now claims Chocolate Brown (not Off-White),
+      // leaving sneakers #1 on Off-White and #2 on Tan while loafers stays
+      // diversified at Tan.
       expect(seededShoes).toEqual([
         "sneakers(Y):Off-White",
-        "sneakers(Y):Oatmeal",
+        "sneakers(Y):Tan",
         "boots(C):Tan",
         "loafers(W):Tan",
         "dress-shoes(Y):Chocolate Brown",
@@ -304,8 +311,8 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       );
       expect(plan).toHaveLength(1);
       expect(plan[0]?.item).toBe(chinos);
-      expect(plan[0]?.targetSwatch.name).toBe("Taupe");
-      expect(plan[0]?.targetSwatch.hex).toBe("#83766B");
+      expect(plan[0]?.targetSwatch.name).toBe("Charcoal");
+      expect(plan[0]?.targetSwatch.hex).toBe("#363B40");
     });
 
     it("dedupes per type across one plan and diversifies against a kept same-type lead", () => {
@@ -328,7 +335,7 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       // Second chinos takes rotation #2 — per-type repetition is avoided
       // inside a single plan, and assignments preserve the input order.
       expect(twoPlan.map((assignment) => assignment.targetSwatch.name)).toEqual(
-        ["Taupe", "Light Gray"],
+        ["Charcoal", "Taupe"],
       );
       expect(twoPlan.map((assignment) => assignment.item.id)).toEqual([
         "off-chinos-1",
@@ -337,7 +344,11 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
 
       // A kept Owned chinos already wearing the lead also pushes the plan to
       // rotation #2 (typeColorCounts is per-type).
-      const keptLeadChinos = makeInPaletteItem("light-cool", "chinos", "Taupe");
+      const keptLeadChinos = makeInPaletteItem(
+        "light-cool",
+        "chinos",
+        "Charcoal",
+      );
       const chinos3 = makeOffPaletteItem(
         "off-chinos-3",
         "chinos",
@@ -351,10 +362,10 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       );
       expect(
         keptLeadPlan.map((assignment) => assignment.targetSwatch.name),
-      ).toEqual(["Light Gray"]);
+      ).toEqual(["Taupe"]);
     });
 
-    it("plans the accent-family swatch once the anchor slot is used (sweater case)", () => {
+    it("plans the canonical accent-family swatch first and then the anchor-slot fallback (sweater case)", () => {
       const sweater1 = makeOffPaletteItem(
         "off-sweater-1",
         "sweater",
@@ -371,15 +382,14 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
         lightCool,
         noTitleUpdate,
       );
+      // #189: Burgundy is canonical on sweater while Slate Blue is common.
       expect(plan.map((assignment) => assignment.targetSwatch.name)).toEqual([
-        "Slate Blue",
         "Burgundy",
+        "Slate Blue",
       ]);
-      expect(plan[0]?.targetSwatch.role).toBe("anchor");
-      // The accent-family swatch is a plain (non-statement) accent — planned
-      // without tripping the vivid-statement cap.
-      expect(plan[1]?.targetSwatch.role).toBe("accent");
-      expect(plan[1]?.targetSwatch.isStatement).toBeUndefined();
+      expect(plan[0]?.targetSwatch.role).toBe("accent");
+      expect(plan[0]?.targetSwatch.isStatement).toBeUndefined();
+      expect(plan[1]?.targetSwatch.role).toBe("anchor");
     });
 
     it("keeps the rotation lead despite a kept sibling-type claim (ledger context deliberately not threaded)", () => {
@@ -458,8 +468,8 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       );
       const plan = planCuratedNeedColors([jeans], [jeans], lightCool);
       expect(plan).toHaveLength(1);
-      expect(plan[0]?.targetSwatch.name).toBe("Slate Blue");
-      expect(plan[0]?.nextTitle).toBe("Slate Blue Jeans");
+      expect(plan[0]?.targetSwatch.name).toBe("Charcoal");
+      expect(plan[0]?.nextTitle).toBe("Charcoal Jeans");
 
       const renamed = makeOffPaletteItem(
         "off-jeans-renamed",
@@ -472,13 +482,86 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
         lightCool,
       );
       expect(renamedPlan).toHaveLength(1);
-      expect(renamedPlan[0]?.targetSwatch.name).toBe("Slate Blue");
+      expect(renamedPlan[0]?.targetSwatch.name).toBe("Charcoal");
       expect(renamedPlan[0]?.nextTitle).toBeUndefined();
     });
 
     it("returns a no-op plan when no colors are missing", () => {
       const keptChinos = makeInPaletteItem("light-cool", "chinos", "Taupe");
       expect(planCuratedNeedColors([keptChinos], [], lightCool)).toEqual([]);
+    });
+
+    it("respects wardrobeTrack in getCoachGarmentRotation and planCuratedNeedColors (#189)", () => {
+      const midWarm = resolvePalette("mid-warm");
+      const crispWarm = resolvePalette("crisp-warm");
+
+      // tank-top: Cream is niche on menswear vs common (ord-0 lead) on womenswear & union.
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "tank-top",
+          activePalette: midWarm,
+          wardrobeTrack: "menswear",
+        })[0]?.name,
+      ).toBe("Dark Indigo");
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "tank-top",
+          activePalette: midWarm,
+          wardrobeTrack: "womenswear",
+        })[0]?.name,
+      ).toBe("Cream");
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "tank-top",
+          activePalette: midWarm,
+          wardrobeTrack: "gender-neutral",
+        })[0]?.name,
+      ).toBe("Cream");
+
+      // turtleneck: Burgundy is common on menswear vs canonical on womenswear & union.
+      const offTurtleneck = makeOffPaletteItem(
+        "off-turtleneck",
+        "turtleneck",
+        "Hot Magenta Turtleneck",
+      );
+      expect(
+        planCuratedNeedColors([offTurtleneck], [offTurtleneck], midWarm, {
+          wardrobeTrack: "menswear",
+        })[0]?.targetSwatch.name,
+      ).toBe("Taupe");
+      expect(
+        planCuratedNeedColors([offTurtleneck], [offTurtleneck], midWarm, {
+          wardrobeTrack: "womenswear",
+        })[0]?.targetSwatch.name,
+      ).toBe("Burgundy");
+      expect(
+        planCuratedNeedColors([offTurtleneck], [offTurtleneck], midWarm, {
+          wardrobeTrack: "gender-neutral",
+        })[0]?.targetSwatch.name,
+      ).toBe("Burgundy");
+
+      // trench-coat: Camel is common on menswear vs canonical on womenswear & union.
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "trench-coat",
+          activePalette: crispWarm,
+          wardrobeTrack: "menswear",
+        })[0]?.name,
+      ).toBe("Sand");
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "trench-coat",
+          activePalette: crispWarm,
+          wardrobeTrack: "womenswear",
+        })[0]?.name,
+      ).toBe("Camel");
+      expect(
+        getCoachGarmentRotation({
+          garmentType: "trench-coat",
+          activePalette: crispWarm,
+          wardrobeTrack: "gender-neutral",
+        })[0]?.name,
+      ).toBe("Camel");
     });
   });
 });

@@ -46,6 +46,7 @@ import {
   getRepeatableCanonicalState,
   hasNearDuplicateFocalSibling,
   isFocalSiblingType,
+  isRepeatableStapleTier,
   isSwatchFeasibleForSlot,
   type ScoreSlotOptions,
   scoreSwatchForSlot,
@@ -84,8 +85,13 @@ function pickBestSwatchForSlot(
       .map((swatch, index) => ({
         swatch,
         index,
-        tier: evaluateGarmentColorFit(slot.garmentType, swatch, slot.ordinal)
-          .tier,
+        tier: evaluateGarmentColorFit(
+          slot.garmentType,
+          swatch,
+          slot.ordinal,
+          undefined,
+          ledger.track,
+        ).tier,
       }))
       .filter(
         ({ swatch, index, tier }) =>
@@ -110,7 +116,7 @@ function pickBestSwatchForSlot(
     if (repeatState !== null) {
       const canonicalWithCapacity = pool.filter(
         (c) =>
-          c.tier === "canonical" &&
+          isRepeatableStapleTier(c.tier, c.swatch.name) &&
           effectiveSameCount(c.swatch.name) < repeatState.maxCopies,
       );
       if (canonicalWithCapacity.length > 0) {
@@ -292,6 +298,7 @@ function pickFallbackSwatch(
 function getLoungeSwatchPool(
   palette: ColorPalette,
   garmentType: GarmentType,
+  track: WardrobeTrack,
 ): readonly ColorSwatch[] {
   const tierRank: Record<GarmentStylingTier, number> = {
     canonical: 0,
@@ -308,6 +315,7 @@ function getLoungeSwatchPool(
         swatch,
         0,
         palette,
+        track,
       );
       return {
         swatch,
@@ -338,7 +346,11 @@ function pickLoungeAnchorSwatch(
   ledger: RackLedger,
   slot: CoachSlotRequest,
 ): ColorSwatch | null {
-  const pool = getLoungeSwatchPool(ledger.palette, slot.garmentType);
+  const pool = getLoungeSwatchPool(
+    ledger.palette,
+    slot.garmentType,
+    ledger.track,
+  );
   if (pool.length === 0) {
     return null;
   }
@@ -775,6 +787,8 @@ export function allocateWardrobeColors(
             slot.garmentType,
             firstStatementSwatch,
             slot.ordinal,
+            undefined,
+            ledger.track,
           ).tier !== "forbidden",
       );
       if (targetIndex !== -1) {

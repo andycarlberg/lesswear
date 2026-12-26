@@ -27,8 +27,10 @@ import {
 import {
   type ColorPalette,
   type ColorSwatch,
+  DEFAULT_WARDROBE_TRACK,
   GARMENT_CATEGORY_BY_TYPE,
   type GarmentType,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 import { evaluateRetailAvailability } from "./shoppability";
 import {
@@ -107,7 +109,11 @@ function matchesRule(
   swatch: ColorSwatch,
   ordinal: number,
   family: RetailColorFamily | undefined,
+  track: WardrobeTrack,
 ): boolean {
+  if (matcher.tracks !== undefined && !matcher.tracks.includes(track)) {
+    return false;
+  }
   if (matcher.minOrdinal !== undefined && ordinal < matcher.minOrdinal) {
     return false;
   }
@@ -147,6 +153,7 @@ function evaluateSubTier(
   swatch: ColorSwatch,
   family: RetailColorFamily | undefined,
   palette: ColorPalette | undefined,
+  track: WardrobeTrack,
 ): number {
   if (buckets === undefined) {
     return 0;
@@ -163,7 +170,7 @@ function evaluateSubTier(
       }
       continue;
     }
-    if (matchesRule(bucket, type, swatch, 0, family)) {
+    if (matchesRule(bucket, type, swatch, 0, family, track)) {
       return i;
     }
   }
@@ -176,6 +183,7 @@ function evaluateStylingProfile(
   swatch: ColorSwatch,
   ordinal: number,
   family: RetailColorFamily | undefined,
+  track: WardrobeTrack,
 ): {
   readonly tier?: GarmentStylingTier | undefined;
   readonly score?: number | undefined;
@@ -211,7 +219,7 @@ function evaluateStylingProfile(
 
   if (profile.rules !== undefined) {
     for (const rule of profile.rules) {
-      if (!matchesRule(rule.when, type, swatch, ordinal, family)) {
+      if (!matchesRule(rule.when, type, swatch, ordinal, family, track)) {
         continue;
       }
       if (rule.tier === "forbidden") {
@@ -230,7 +238,7 @@ function evaluateStylingProfile(
 
 /**
  * Evaluates ADR 0002 declarative styling overlays (`tier`, `score`, `subTier`)
- * for a `(GarmentType, ColorSwatch, ordinal, palette?)` without applying
+ * for a `(GarmentType, ColorSwatch, ordinal, palette?, track?)` without applying
  * retail availability.
  */
 export function evaluateGarmentStyling(
@@ -238,6 +246,7 @@ export function evaluateGarmentStyling(
   swatch: ColorSwatch,
   ordinal = 0,
   palette?: ColorPalette,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): GarmentStylingOverlay {
   const profile = STYLING_PROFILES_BY_GARMENT_TYPE[type];
   const family = RETAIL_FAMILY_BY_SWATCH_NAME.get(swatch.name);
@@ -247,6 +256,7 @@ export function evaluateGarmentStyling(
     swatch,
     ordinal,
     family,
+    track,
   );
   return {
     ...overlay,
@@ -256,6 +266,7 @@ export function evaluateGarmentStyling(
       swatch,
       family,
       palette,
+      track,
     ),
   };
 }
@@ -279,9 +290,10 @@ export function evaluateGarmentColorFit(
   swatch: ColorSwatch,
   ordinal = 0,
   palette?: ColorPalette,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): GarmentColorFitEvaluation {
-  const retailTier = evaluateRetailAvailability(type, swatch.name);
-  const styling = evaluateGarmentStyling(type, swatch, ordinal, palette);
+  const retailTier = evaluateRetailAvailability(type, swatch.name, track);
+  const styling = evaluateGarmentStyling(type, swatch, ordinal, palette, track);
   if (retailTier === "unavailable" || styling.tier === "forbidden") {
     return {
       tier: "forbidden",
@@ -295,7 +307,26 @@ export function evaluateGarmentColorFit(
       ? minEffectiveTier(retailTier, styling.tier)
       : retailTier;
   const profile = STYLING_PROFILES_BY_GARMENT_TYPE[type];
-  const score = styling.score ?? profile.tierScores?.[effectiveTier];
+  const retailDemoted =
+    (styling.tier === undefined && retailTier !== "canonical") ||
+    (styling.tier !== undefined &&
+      TIER_RANK[retailTier] < TIER_RANK[styling.tier]);
+  const tierScore = profile.tierScores?.[effectiveTier];
+  let score: number | undefined;
+  if (styling.score !== undefined) {
+    if (retailDemoted) {
+      if (tierScore === undefined) {
+        throw new Error(
+          `Missing tierScores entry for garmentType "${type}" at tier "${effectiveTier}".`,
+        );
+      }
+      score = Math.min(styling.score, tierScore);
+    } else {
+      score = styling.score;
+    }
+  } else {
+    score = tierScore;
+  }
   if (score === undefined) {
     throw new Error(
       `Missing tierScores entry for garmentType "${type}" at tier "${effectiveTier}".`,
