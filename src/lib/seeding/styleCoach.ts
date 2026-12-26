@@ -10,10 +10,10 @@ import {
   PASS_5_ACCENT_ELIGIBLE_TYPES,
   PASS_5_ALWAYS_ACCENT_TYPES,
   PASS_5_ORDERED_TYPES,
-  type ShoppabilityTier,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
 } from "@/data/garmentCoaching";
 import { CORE_BOTTOM_GARMENT_TYPES } from "@/data/garmentMaterials";
+import type { GarmentStylingTier } from "@/data/garmentStyling";
 import { TARGET_ACCENT_RATIO_BY_APPETITE } from "@/data/palettes";
 import { COVERAGE_DAYS_BY_TIER } from "@/data/scheduleSizingTables";
 import {
@@ -40,7 +40,6 @@ import {
   type RackLedger,
   recordSwatchInVividTracker,
 } from "./rackLedger";
-import { evaluateShoppability } from "./shoppability";
 import { getFocalMultiplier, getGarmentPoolId } from "./silhouetteCoaching";
 import {
   countSameFocalPoolColor,
@@ -51,6 +50,7 @@ import {
   type ScoreSlotOptions,
   scoreSwatchForSlot,
 } from "./slotScoring";
+import { evaluateGarmentColorFit } from "./stylingRules";
 
 const COLD_FOCAL_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "sweater",
@@ -78,13 +78,14 @@ function pickBestSwatchForSlot(
     interface Pass4BCandidate {
       readonly swatch: ColorSwatch;
       readonly index: number;
-      readonly tier: ReturnType<typeof evaluateShoppability>["tier"];
+      readonly tier: ReturnType<typeof evaluateGarmentColorFit>["tier"];
     }
     let pool: readonly Pass4BCandidate[] = ledger.palette.swatches
       .map((swatch, index) => ({
         swatch,
         index,
-        tier: evaluateShoppability(slot.garmentType, swatch, slot.ordinal).tier,
+        tier: evaluateGarmentColorFit(slot.garmentType, swatch, slot.ordinal)
+          .tier,
       }))
       .filter(
         ({ swatch, index, tier }) =>
@@ -292,7 +293,7 @@ function getLoungeSwatchPool(
   palette: ColorPalette,
   garmentType: GarmentType,
 ): readonly ColorSwatch[] {
-  const tierRank: Record<ShoppabilityTier, number> = {
+  const tierRank: Record<GarmentStylingTier, number> = {
     canonical: 0,
     common: 1,
     niche: 2,
@@ -302,7 +303,12 @@ function getLoungeSwatchPool(
     .map((swatch, index) => {
       // Palette-relative subTier (#117): polo-style secondary-accent ordering
       // lives in the unified evaluation, threaded through as the 4th arg.
-      const evaluation = evaluateShoppability(garmentType, swatch, 0, palette);
+      const evaluation = evaluateGarmentColorFit(
+        garmentType,
+        swatch,
+        0,
+        palette,
+      );
       return {
         swatch,
         index,
@@ -765,7 +771,7 @@ export function allocateWardrobeColors(
         (slot) =>
           GARMENT_CATEGORY_BY_TYPE[slot.garmentType] === category &&
           isStatementAllowed(slot.garmentType, category, ledger.vividTracker) &&
-          evaluateShoppability(
+          evaluateGarmentColorFit(
             slot.garmentType,
             firstStatementSwatch,
             slot.ordinal,

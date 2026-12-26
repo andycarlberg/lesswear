@@ -2831,14 +2831,15 @@ describe("seed drift disclosure boundaries (#63)", () => {
     const dataFiles = collectSourceFiles(DATA_DIR);
 
     expect(dataFiles.length).toBeGreaterThanOrEqual(10);
-    // Issue #109 ratchet: the sock seeding tables stay a data-only module —
-    // the generic sweep above already rejects functions among its exports;
-    // pin its presence so it can never silently drop out of the sweep.
-    expect(
-      dataFiles.map((file) =>
-        file.slice(DATA_DIR.length + 1).replace(/\\/g, "/"),
-      ),
-    ).toContain("sockSeedingTables.ts");
+    // Issue #109 / #188 ratchets: sockSeedingTables.ts and garmentStyling.ts
+    // stay data-only modules — the generic sweep above already rejects
+    // functions among their exports; pin their presence so neither can
+    // silently drop out of the sweep.
+    const dataFileNames = dataFiles.map((file) =>
+      file.slice(DATA_DIR.length + 1).replace(/\\/g, "/"),
+    );
+    expect(dataFileNames).toContain("sockSeedingTables.ts");
+    expect(dataFileNames).toContain("garmentStyling.ts");
 
     for (const file of dataFiles) {
       const relPath = file.slice(DATA_DIR.length + 1).replace(/\\/g, "/");

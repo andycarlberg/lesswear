@@ -130,23 +130,6 @@ export const FORMAL_SAFE_ACCENT_NAMES: ReadonlySet<string> = new Set([
   "Violet",
 ]);
 
-/** Four-tier retail shoppability and substrate affinity classification for a swatch on a garment. */
-export type ShoppabilityTier = "forbidden" | "niche" | "common" | "canonical";
-
-/** Evaluated shoppability tier and signed scoring weight for a `(GarmentType, ColorSwatch, ordinal)`. */
-export interface ShoppabilityEvaluation {
-  readonly tier: ShoppabilityTier;
-  readonly score: number;
-  /**
-   * Ordinal-independent per-garment color-family priority rank (integer, lower
-   * = higher priority) consumed as the tie-break by getCoachGarmentRotation
-   * and getLoungeSwatchPool sorts. Computed once in
-   * src/lib/seeding/shoppability.ts (issue #117): this replaces the former
-   * duplicate getSecondaryTierBucket switch in styleCoach.ts.
-   */
-  readonly subTier: number;
-}
-
 /** Retail hue families for accent-role swatches, grouped by how stores stock them. */
 export type AccentHueFamily =
   | "wine"
@@ -206,7 +189,7 @@ export const ACCENT_HUE_FAMILY_BY_NAME: Readonly<
   "Soft Peach": "citrus",
 };
 
-/** Signed weight a niche-family accent fit demotes to in `evaluateShoppability`. */
+/** Signed weight a niche-family accent fit demotes to in `evaluateGarmentColorFit` / `evaluateRetailAvailability`. */
 export const NICHE_ACCENT_FIT_SCORE = -1.0;
 
 /**

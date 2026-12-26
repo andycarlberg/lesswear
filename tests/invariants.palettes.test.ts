@@ -14,7 +14,7 @@ import { findOffPaletteItems } from "../src/lib/paletteCohesion";
 import {
   buildStarterCapsule,
   computeStarterCounts,
-  evaluateShoppability,
+  evaluateGarmentColorFit,
   getGarmentPools,
   getStarterTemplates,
   PALETTES,
@@ -889,8 +889,8 @@ describe("palette & starter-capsule integrity", () => {
               continue;
             }
             if (
-              evaluateShoppability(item.garmentType, swatch, ordinal).tier ===
-              "forbidden"
+              evaluateGarmentColorFit(item.garmentType, swatch, ordinal)
+                .tier === "forbidden"
             ) {
               violations.push(
                 `${paletteId} (${appetite}, ${track}): added Forbidden ${item.garmentType} #${ordinal + 1} = ${item.colorName}`,

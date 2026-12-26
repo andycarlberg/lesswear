@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildStarterCapsule,
-  evaluateShoppability,
+  evaluateGarmentColorFit,
   getCoachGarmentRotation,
   PALETTES_BY_ID,
   planCoachNeedColors,
@@ -136,7 +136,7 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
         const lead = rotationLead(lightCool, garmentType);
         expect(lead).toBeDefined();
         expect(
-          evaluateShoppability(
+          evaluateGarmentColorFit(
             garmentType,
             getSwatch("light-cool", lead as string),
             0,
@@ -153,17 +153,17 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
     });
 
     it("resolves the #86 light-warm calfskin tie by palette swatch order", () => {
-      const chocolate = evaluateShoppability(
+      const chocolate = evaluateGarmentColorFit(
         "loafers",
         getSwatch("light-warm", "Chocolate Brown"),
         0,
       );
-      const tan = evaluateShoppability(
+      const tan = evaluateGarmentColorFit(
         "loafers",
         getSwatch("light-warm", "Tan"),
         0,
       );
-      const sand = evaluateShoppability(
+      const sand = evaluateGarmentColorFit(
         "loafers",
         getSwatch("light-warm", "Sand"),
         0,
@@ -197,10 +197,10 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       // boost between the slot scorer and the lead rank is the #80 contract
       // that keeps single-slot remediation aligned with seeded belt #1.
       expect(
-        evaluateShoppability("belt", getSwatch("light-warm", "Tan"), 0),
+        evaluateGarmentColorFit("belt", getSwatch("light-warm", "Tan"), 0),
       ).toMatchObject({ tier: "canonical", score: 3.5 });
       expect(
-        evaluateShoppability(
+        evaluateGarmentColorFit(
           "belt",
           getSwatch("light-warm", "Chocolate Brown"),
           0,

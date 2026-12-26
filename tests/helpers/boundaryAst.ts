@@ -960,6 +960,7 @@ export function collectSeedingBoundaryViolations(
         dataSubpath === "garmentCoaching" ||
         dataSubpath === "garmentMaterials" ||
         dataSubpath === "garmentShoppability" ||
+        dataSubpath === "garmentStyling" ||
         dataSubpath === "starterCapsule" ||
         seedingSubpath === "scheduleSizing" ||
         seedingSubpath === "silhouetteCoaching" ||
@@ -1075,6 +1076,7 @@ export function collectSeedingBoundaryViolations(
 
     if (
       sourceSubpath === "shoppability" ||
+      sourceSubpath === "stylingRules" ||
       sourceSubpath === "styleCoach" ||
       sourceSubpath === "rackLedger" ||
       sourceSubpath === "slotScoring" ||
@@ -1085,17 +1087,27 @@ export function collectSeedingBoundaryViolations(
           ? dataSubpath === "garmentCoaching" ||
             dataSubpath === "garmentMaterials" ||
             dataSubpath === "garmentShoppability"
-          : sourceSubpath === "styleCoach" || sourceSubpath === "needColors"
+          : sourceSubpath === "stylingRules"
             ? dataSubpath === "garmentCoaching" ||
               dataSubpath === "garmentMaterials" ||
-              dataSubpath === "palettes" ||
-              dataSubpath === "scheduleSizingTables" ||
-              dataSubpath === "silhouetteCoachingTables" ||
-              dataSubpath === "swatchCatalog"
-            : dataSubpath === "garmentCoaching" ||
-              dataSubpath === "garmentMaterials" ||
-              dataSubpath === "scheduleSizingTables" ||
-              dataSubpath === "silhouetteCoachingTables";
+              dataSubpath === "garmentStyling"
+            : sourceSubpath === "styleCoach" || sourceSubpath === "needColors"
+              ? dataSubpath === "garmentCoaching" ||
+                dataSubpath === "garmentMaterials" ||
+                dataSubpath === "palettes" ||
+                dataSubpath === "scheduleSizingTables" ||
+                dataSubpath === "silhouetteCoachingTables" ||
+                dataSubpath === "swatchCatalog"
+              : dataSubpath === "garmentCoaching" ||
+                dataSubpath === "garmentMaterials" ||
+                dataSubpath === "scheduleSizingTables" ||
+                dataSubpath === "silhouetteCoachingTables";
+      const allowedTypeOnlyDataSubpath =
+        isTypeOnly &&
+        (sourceSubpath === "styleCoach" ||
+          sourceSubpath === "slotScoring" ||
+          sourceSubpath === "needColors") &&
+        dataSubpath === "garmentStyling";
       const allowedLibSubpath =
         sourceSubpath === "slotScoring" || sourceSubpath === "needColors"
           ? libSubpath === "color"
@@ -1108,6 +1120,13 @@ export function collectSeedingBoundaryViolations(
         seedingSubpath === "shoppability" ||
         (sourceSubpath === "shoppability" &&
           seedingSubpath === "swatchIndex") ||
+        (sourceSubpath === "stylingRules" &&
+          (seedingSubpath === "stylingRules" ||
+            seedingSubpath === "swatchIndex")) ||
+        ((sourceSubpath === "slotScoring" ||
+          sourceSubpath === "styleCoach" ||
+          sourceSubpath === "needColors") &&
+          seedingSubpath === "stylingRules") ||
         (sourceSubpath === "styleCoach" &&
           (seedingSubpath === "silhouetteCoaching" ||
             seedingSubpath === "styleCoach" ||
@@ -1151,6 +1170,13 @@ export function collectSeedingBoundaryViolations(
           `${relFile}: Stage 3 shoppability must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
+        sourceSubpath === "stylingRules" &&
+        seedingSubpath === "styleCoach"
+      ) {
+        violations.push(
+          `${relFile}: Stage 3 stylingRules must not import or re-export styleCoach: ${specifier}`,
+        );
+      } else if (
         sourceSubpath === "rackLedger" &&
         seedingSubpath === "styleCoach"
       ) {
@@ -1172,7 +1198,7 @@ export function collectSeedingBoundaryViolations(
           `${relFile}: Stage 3 needColors must not import or re-export styleCoach: ${specifier}`,
         );
       } else if (
-        (inData && !allowedDataSubpath) ||
+        (inData && !allowedDataSubpath && !allowedTypeOnlyDataSubpath) ||
         (inLib && !inSeeding && !allowedLibSubpath) ||
         (inSeeding && !allowedSeedingSubpath) ||
         (!inData && !inLib && !inSeeding && !inTypes)

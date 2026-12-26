@@ -25,18 +25,15 @@ import {
   resolveStatementCanonicalName,
   type VividTracker,
 } from "./rackLedger";
-import {
-  evaluateShoppability,
-  getSwatchFinishAffinities,
-  isFootwearLeadAllowed,
-} from "./shoppability";
+import { getSwatchFinishAffinities } from "./shoppability";
+import { evaluateGarmentColorFit, isFootwearLeadAllowed } from "./stylingRules";
 
 function getLeadShoppabilityRank(
   garmentType: GarmentType,
   swatch: ColorSwatch,
   palette: ColorPalette,
 ): number {
-  const shop0 = evaluateShoppability(garmentType, swatch, 0);
+  const shop0 = evaluateGarmentColorFit(garmentType, swatch, 0);
   if (shop0.tier === "forbidden") {
     return Number.NEGATIVE_INFINITY;
   }
@@ -55,7 +52,7 @@ function getMaxOrdinalShoppability(
 ): number {
   let best = Number.NEGATIVE_INFINITY;
   for (const ord of [0, 1, 2] as const) {
-    const evaluation = evaluateShoppability(garmentType, swatch, ord);
+    const evaluation = evaluateGarmentColorFit(garmentType, swatch, ord);
     if (evaluation.tier !== "forbidden" && evaluation.score > best) {
       best = evaluation.score;
     }
@@ -67,7 +64,7 @@ function isPermittedAtOrd0(
   garmentType: GarmentType,
   swatch: ColorSwatch,
 ): boolean {
-  return evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden";
+  return evaluateGarmentColorFit(garmentType, swatch, 0).tier !== "forbidden";
 }
 
 export interface GetCoachGarmentRotationParams {
@@ -98,7 +95,7 @@ export function getCoachGarmentRotation(
   const nonForbidden = activePalette.swatches.filter((swatch) =>
     [0, 1, 2].some(
       (ord) =>
-        evaluateShoppability(garmentType, swatch, ord).tier !== "forbidden",
+        evaluateGarmentColorFit(garmentType, swatch, ord).tier !== "forbidden",
     ),
   );
   const baseCandidates =
@@ -134,7 +131,7 @@ export function getCoachGarmentRotation(
     ]),
   );
 
-  // Choose #1 lead from top evaluateShoppability(garmentType, swatch, 0)
+  // Choose #1 lead from top evaluateGarmentColorFit(garmentType, swatch, 0)
   // non-statement swatch (or statement if no non-statement ord-0 candidate exists).
   const ord0NonStatement = filtered.filter(
     (swatch) =>
@@ -155,8 +152,8 @@ export function getCoachGarmentRotation(
         return scoreDelta;
       }
       const tierDelta =
-        evaluateShoppability(garmentType, a, 0, activePalette).subTier -
-        evaluateShoppability(garmentType, b, 0, activePalette).subTier;
+        evaluateGarmentColorFit(garmentType, a, 0, activePalette).subTier -
+        evaluateGarmentColorFit(garmentType, b, 0, activePalette).subTier;
       if (tierDelta !== 0) {
         return tierDelta;
       }
@@ -181,8 +178,8 @@ export function getCoachGarmentRotation(
     }
 
     const tierDelta =
-      evaluateShoppability(garmentType, a, 0, activePalette).subTier -
-      evaluateShoppability(garmentType, b, 0, activePalette).subTier;
+      evaluateGarmentColorFit(garmentType, a, 0, activePalette).subTier -
+      evaluateGarmentColorFit(garmentType, b, 0, activePalette).subTier;
     if (tierDelta !== 0) {
       return tierDelta;
     }

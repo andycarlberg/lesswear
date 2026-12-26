@@ -42,7 +42,7 @@ import {
   buildStarterCapsule,
   computeStarterCounts,
   createVividTracker,
-  evaluateShoppability,
+  evaluateGarmentColorFit,
   explainSwatchScore,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
@@ -2072,9 +2072,9 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
   });
 
   it("pins the unified per-garment subTier ladders from the relocated color-family hierarchy (#117)", () => {
-    // Issue #117 relocated styleCoach.ts's getSecondaryTierBucket switch into
-    // getSecondarySubTier in src/lib/seeding/shoppability.ts, attached to
-    // every evaluateShoppability return as ShoppabilityEvaluation.subTier.
+    // Issue #117 / #188 relocated styleCoach.ts's getSecondaryTierBucket
+    // switch into evaluateSubTier in src/lib/seeding/stylingRules.ts, attached
+    // to every evaluateGarmentColorFit return as GarmentColorFitEvaluation.subTier.
     // Each value must equal the former bucket for the same (garmentType,
     // swatch) pair — a verbatim relocation, not a redesign. Name-driven and
     // ordinal-independent: hex/role are inert for these ladder swatches.
@@ -2118,7 +2118,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     const violations: string[] = [];
     for (const [garmentType, ladder] of Object.entries(subTierLadders)) {
       for (const [index, [name, expectedSubTier]] of ladder.entries()) {
-        const actual = evaluateShoppability(
+        const actual = evaluateGarmentColorFit(
           garmentType as GarmentType,
           syntheticSwatch(name),
           0,
@@ -2133,7 +2133,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           if (previous === undefined) {
             continue;
           }
-          const previousSubTier = evaluateShoppability(
+          const previousSubTier = evaluateGarmentColorFit(
             garmentType as GarmentType,
             syntheticSwatch(previous[0]),
             0,
@@ -2224,7 +2224,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           // Premise: the tier check on this pair would veto too, so the two
           // -Infinity paths genuinely compete and precedence is observable.
           if (
-            evaluateShoppability(garmentType, swatch, 0).tier !== "forbidden"
+            evaluateGarmentColorFit(garmentType, swatch, 0).tier !== "forbidden"
           ) {
             violations.push(
               `${paletteId} ${swatch.name} on ${garmentType}: bottoms no longer forbid statements, so the pair stops tripping both vetoes`,

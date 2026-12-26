@@ -16,7 +16,9 @@ import {
   buildStarterCapsule,
   type CoachSlotRequest,
   computeScheduleDemand,
-  evaluateShoppability,
+  evaluateGarmentColorFit,
+  evaluateGarmentStyling,
+  evaluateRetailAvailability,
   type FunctionalScheduleDemand,
   getAccentHueFitTier,
   getActiveCoachPools,
@@ -530,24 +532,28 @@ describe("styleCoach Tier 1 isolated rules", () => {
     });
   });
 
-  describe("evaluateShoppability", () => {
+  describe("evaluateGarmentColorFit", () => {
     it("applies hard vetoes for off-category swatches", () => {
       expect(
-        evaluateShoppability("jeans", getSwatch("light-cool", "Dusty Teal"))
+        evaluateGarmentColorFit("jeans", getSwatch("light-cool", "Dusty Teal"))
           .tier,
       ).toBe("forbidden");
       expect(
-        evaluateShoppability("jeans", getSwatch("mid-cool", "Pine Green")).tier,
-      ).toBe("forbidden");
-      expect(
-        evaluateShoppability("dress-shirt", getSwatch("light-cool", "Burgundy"))
+        evaluateGarmentColorFit("jeans", getSwatch("mid-cool", "Pine Green"))
           .tier,
       ).toBe("forbidden");
       expect(
-        evaluateShoppability("oxfords", getSwatch("light-warm", "Tan"), 0).tier,
+        evaluateGarmentColorFit(
+          "dress-shirt",
+          getSwatch("light-cool", "Burgundy"),
+        ).tier,
       ).toBe("forbidden");
       expect(
-        evaluateShoppability(
+        evaluateGarmentColorFit("oxfords", getSwatch("light-warm", "Tan"), 0)
+          .tier,
+      ).toBe("forbidden");
+      expect(
+        evaluateGarmentColorFit(
           "flannel",
           getResolvedSwatch(
             "light-cool",
@@ -561,17 +567,17 @@ describe("styleCoach Tier 1 isolated rules", () => {
     });
 
     it("ranks canonical leads above non-canonical options and vetoes Slate Blue on light-cool coats", () => {
-      const charcoal = evaluateShoppability(
+      const charcoal = evaluateGarmentColorFit(
         "coat",
         getSwatch("light-cool", "Charcoal"),
         0,
       );
-      const taupe = evaluateShoppability(
+      const taupe = evaluateGarmentColorFit(
         "coat",
         getSwatch("light-cool", "Taupe"),
         0,
       );
-      const slateBlue = evaluateShoppability(
+      const slateBlue = evaluateGarmentColorFit(
         "coat",
         getSwatch("light-cool", "Slate Blue"),
         0,
@@ -582,34 +588,34 @@ describe("styleCoach Tier 1 isolated rules", () => {
       expect(charcoal.score).toBeGreaterThan(taupe.score);
       expect(slateBlue.tier).toBe("forbidden");
 
-      const lightGrayHoodie = evaluateShoppability(
+      const lightGrayHoodie = evaluateGarmentColorFit(
         "hoodie",
         getSwatch("light-cool", "Light Gray"),
         0,
       );
-      const softWhiteHoodie = evaluateShoppability(
+      const softWhiteHoodie = evaluateGarmentColorFit(
         "hoodie",
         getSwatch("light-cool", "Soft White"),
         0,
       );
       expect(lightGrayHoodie.score).toBeGreaterThan(softWhiteHoodie.score);
 
-      const lightGraySweatshirt = evaluateShoppability(
+      const lightGraySweatshirt = evaluateGarmentColorFit(
         "sweatshirt",
         getSwatch("light-cool", "Light Gray"),
         0,
       );
-      const dustyBlueSweatshirt = evaluateShoppability(
+      const dustyBlueSweatshirt = evaluateGarmentColorFit(
         "sweatshirt",
         getSwatch("light-cool", "Dusty Blue"),
         0,
       );
-      const darkBrownSweatshirt = evaluateShoppability(
+      const darkBrownSweatshirt = evaluateGarmentColorFit(
         "sweatshirt",
         getSwatch("light-cool", "Dark Brown"),
         0,
       );
-      const softWhiteSweatshirt = evaluateShoppability(
+      const softWhiteSweatshirt = evaluateGarmentColorFit(
         "sweatshirt",
         getSwatch("light-cool", "Soft White"),
         0,
@@ -625,47 +631,47 @@ describe("styleCoach Tier 1 isolated rules", () => {
 
     it("leads loafers/flats/sandals #1 with smooth calfskin leather over eligible suede (#86)", () => {
       expect(
-        evaluateShoppability(
+        evaluateGarmentColorFit(
           "loafers",
           getSwatch("light-cool", "Dark Brown"),
           0,
         ).score,
       ).toBe(4.2);
       expect(
-        evaluateShoppability("flats", getSwatch("crisp-cool", "Black"), 0)
+        evaluateGarmentColorFit("flats", getSwatch("crisp-cool", "Black"), 0)
           .score,
       ).toBe(4.2);
       // Tan is claimed by the calfskin branch (it lives in both the calfskin
       // and suede-affine sets) at the same 4.2 it scored before #86.
       expect(
-        evaluateShoppability("loafers", getSwatch("light-warm", "Tan"), 0)
+        evaluateGarmentColorFit("loafers", getSwatch("light-warm", "Tan"), 0)
           .score,
       ).toBe(4.2);
       expect(
-        evaluateShoppability("loafers", getSwatch("light-cool", "Taupe"), 0)
+        evaluateGarmentColorFit("loafers", getSwatch("light-cool", "Taupe"), 0)
           .score,
       ).toBe(1.6);
       expect(
-        evaluateShoppability("sandals", getSwatch("crisp-cool", "Pewter"), 0)
+        evaluateGarmentColorFit("sandals", getSwatch("crisp-cool", "Pewter"), 0)
           .score,
       ).toBe(1.6);
       expect(
-        evaluateShoppability("loafers", getSwatch("light-cool", "Taupe"), 1)
+        evaluateGarmentColorFit("loafers", getSwatch("light-cool", "Taupe"), 1)
           .score,
       ).toBe(1.8);
       expect(
-        evaluateShoppability(
+        evaluateGarmentColorFit(
           "loafers",
           getSwatch("light-cool", "Dark Brown"),
           0,
         ).tier,
       ).toBe("canonical");
       expect(
-        evaluateShoppability("loafers", getSwatch("light-warm", "Sand"), 0)
+        evaluateGarmentColorFit("loafers", getSwatch("light-warm", "Sand"), 0)
           .tier,
       ).toBe("forbidden");
       expect(
-        evaluateShoppability("sandals", getSwatch("crisp-warm", "Camel"), 0)
+        evaluateGarmentColorFit("sandals", getSwatch("crisp-warm", "Camel"), 0)
           .tier,
       ).toBe("forbidden");
     });
@@ -1452,17 +1458,19 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
 
   describe("accent hue-family retail fit", () => {
     it("demotes retail-rare purple accents on flannel and short-sleeve shirts to niche", () => {
-      expect(evaluateShoppability("flannel", plumAccent, 0).tier).toBe("niche");
+      expect(evaluateGarmentColorFit("flannel", plumAccent, 0).tier).toBe(
+        "niche",
+      );
       expect(
-        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+        evaluateGarmentColorFit("short-sleeve-shirt", plumAccent, 0).tier,
       ).toBe("niche");
     });
 
     it("keeps wine accents canonical on flannel and demotes teal flannels to niche (#101)", () => {
-      expect(evaluateShoppability("flannel", burgundyAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", burgundyAccent, 0).tier).toBe(
         "canonical",
       );
-      expect(evaluateShoppability("flannel", dustyTealAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", dustyTealAccent, 0).tier).toBe(
         "niche",
       );
     });
@@ -1473,36 +1481,36 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       // canonical flannel evaluation), so the evaluator pins canonical —
       // pinning both realities per the #89 unsatisfiable-pin posture.
       expect(getAccentHueFitTier("flannel", "Pine Green")).toBe("common");
-      expect(evaluateShoppability("flannel", pineGreenAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", pineGreenAccent, 0).tier).toBe(
         "canonical",
       );
       // Deep Teal carries the "niche" family fit and demotes.
-      expect(evaluateShoppability("flannel", deepTealAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", deepTealAccent, 0).tier).toBe(
         "niche",
       );
       // Short-sleeve shirts and polos stay canonical for both split families.
       expect(
-        evaluateShoppability("short-sleeve-shirt", dustyTealAccent, 0).tier,
+        evaluateGarmentColorFit("short-sleeve-shirt", dustyTealAccent, 0).tier,
       ).toBe("canonical");
-      expect(evaluateShoppability("polo", dustyTealAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("polo", dustyTealAccent, 0).tier).toBe(
         "canonical",
       );
       // Teal henley carries the "common" family fit, but "common" never
       // demotes the substrate-canonical henley evaluation — both realities pinned.
       expect(getAccentHueFitTier("henley", "Dusty Teal")).toBe("common");
-      expect(evaluateShoppability("henley", dustyTealAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("henley", dustyTealAccent, 0).tier).toBe(
         "canonical",
       );
     });
 
     it("keeps pink pastels shoppable on short-sleeve shirts and polos but niche on henleys (#89)", () => {
       expect(
-        evaluateShoppability("short-sleeve-shirt", powderPinkAccent, 0).tier,
+        evaluateGarmentColorFit("short-sleeve-shirt", powderPinkAccent, 0).tier,
       ).not.toBe("niche");
-      expect(evaluateShoppability("polo", powderPinkAccent, 0).tier).not.toBe(
-        "niche",
-      );
-      expect(evaluateShoppability("henley", powderPinkAccent, 0).tier).toBe(
+      expect(
+        evaluateGarmentColorFit("polo", powderPinkAccent, 0).tier,
+      ).not.toBe("niche");
+      expect(evaluateGarmentColorFit("henley", powderPinkAccent, 0).tier).toBe(
         "niche",
       );
     });
@@ -1511,39 +1519,39 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       // Ordinal 0 stays forbidden via the frozen CASUAL_EARTH substrate rule
       // (forbidden always wins over the family-tier demotion); the new
       // pink-rose niche tier is what demotes the secondary coral flannel slot.
-      expect(evaluateShoppability("flannel", coralAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", coralAccent, 0).tier).toBe(
         "forbidden",
       );
-      expect(evaluateShoppability("flannel", coralAccent, 1).tier).toBe(
+      expect(evaluateGarmentColorFit("flannel", coralAccent, 1).tier).toBe(
         "niche",
       );
     });
 
     it("leaves polo and henley plum placements untouched", () => {
-      expect(evaluateShoppability("polo", plumAccent, 0).tier).not.toBe(
+      expect(evaluateGarmentColorFit("polo", plumAccent, 0).tier).not.toBe(
         "niche",
       );
-      expect(evaluateShoppability("henley", plumAccent, 0).tier).not.toBe(
+      expect(evaluateGarmentColorFit("henley", plumAccent, 0).tier).not.toBe(
         "niche",
       );
     });
 
     it("guardrail: knitwear keeps canonical plum accents while crewneck-tee places plum in common (#173)", () => {
-      expect(evaluateShoppability("crewneck-tee", plumAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("crewneck-tee", plumAccent, 0).tier).toBe(
         "common",
       );
-      expect(evaluateShoppability("quarter-zip", plumAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("quarter-zip", plumAccent, 0).tier).toBe(
         "canonical",
       );
-      expect(evaluateShoppability("sweater", plumAccent, 0).tier).toBe(
+      expect(evaluateGarmentColorFit("sweater", plumAccent, 0).tier).toBe(
         "canonical",
       );
     });
 
     it("guardrail: forbidden stays forbidden on flannel for statement swatches", () => {
-      expect(evaluateShoppability("flannel", royalBlueStatement, 0).tier).toBe(
-        "forbidden",
-      );
+      expect(
+        evaluateGarmentColorFit("flannel", royalBlueStatement, 0).tier,
+      ).toBe("forbidden");
     });
 
     it("exposes the hue-family fit tier only for fit-table garments", () => {
@@ -1552,10 +1560,10 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
         getAccentHueFitTier("flannel", "Not A Palette Swatch"),
       ).toBeUndefined();
       expect(getAccentHueFitTier("flannel", "Plum")).toBe(
-        evaluateShoppability("flannel", plumAccent, 0).tier,
+        evaluateGarmentColorFit("flannel", plumAccent, 0).tier,
       );
       expect(getAccentHueFitTier("short-sleeve-shirt", "Plum")).toBe(
-        evaluateShoppability("short-sleeve-shirt", plumAccent, 0).tier,
+        evaluateGarmentColorFit("short-sleeve-shirt", plumAccent, 0).tier,
       );
     });
 
@@ -2189,8 +2197,8 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       const canonicalTeeSwatches = palette.swatches.filter(
         (s) =>
           s.role !== "accent" &&
-          evaluateShoppability("crewneck-tee", s, 2).tier !== "niche" &&
-          evaluateShoppability("crewneck-tee", s, 2).tier !== "forbidden",
+          evaluateGarmentColorFit("crewneck-tee", s, 2).tier !== "niche" &&
+          evaluateGarmentColorFit("crewneck-tee", s, 2).tier !== "forbidden",
       );
       const locked = canonicalTeeSwatches.map((s, idx) => ({
         ...makeLockedItem("light-cool", "crewneck-tee", s.name, "Year-Round"),
@@ -2362,9 +2370,9 @@ describe("cross-palette knit-native lounge pooling (#116)", () => {
       // No accent leakage: seeded lounge colors are never accent-role.
       expect(matched.role).not.toBe("accent");
       // Every seeded lounge color is a non-forbidden candidate.
-      expect(evaluateShoppability(item.garmentType, matched, 0).tier).not.toBe(
-        "forbidden",
-      );
+      expect(
+        evaluateGarmentColorFit(item.garmentType, matched, 0).tier,
+      ).not.toBe("forbidden");
     }
   });
 
@@ -2616,7 +2624,11 @@ describe("swatch score breakdown (#118)", () => {
       expect(contributions).toHaveLength(1);
       const guard = contributions[0];
       expect(guard?.rule).toBe("sneaker-core-bottom-guard");
-      const shopScore = evaluateShoppability("sneakers", navy, ordinal).score;
+      const shopScore = evaluateGarmentColorFit(
+        "sneakers",
+        navy,
+        ordinal,
+      ).score;
       expect(guard?.delta).toBe(
         (ordinal >= 1 ? -1000 : -25) +
           shopScore -
@@ -2773,7 +2785,7 @@ describe("swatch score breakdown (#118)", () => {
       season: "Year-Round",
       ordinal: 0,
     };
-    expect(evaluateShoppability("flannel", coral, 0).tier).toBe("forbidden");
+    expect(evaluateGarmentColorFit("flannel", coral, 0).tier).toBe("forbidden");
     const contributions = explainSwatchScore(
       ledger,
       flannelSlot,
@@ -2818,7 +2830,7 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         color,
       );
       const swatch = getSwatch("light-cool", color);
-      expect(evaluateShoppability("crewneck-tee", swatch, 2).tier).toBe(
+      expect(evaluateGarmentColorFit("crewneck-tee", swatch, 2).tier).toBe(
         "canonical",
       );
     }
@@ -2963,7 +2975,7 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         season: "Year-Round",
         ordinal: palette.swatches.length,
       };
-      const shop = evaluateShoppability(garmentType, swatch, slot.ordinal);
+      const shop = evaluateGarmentColorFit(garmentType, swatch, slot.ordinal);
       expect(shop.tier).toBe("canonical");
       const entry = explainSwatchScore(ledger, slot, swatch, {
         allowAccents: false,
@@ -3070,5 +3082,325 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
     expect(pickedNames.filter((name) => name === "Burgundy")).toHaveLength(0);
     expect(pickedNames).toContain("Plum");
     expect(pickedNames).toContain("Dusty Teal");
+  });
+});
+
+describe("retail availability vs styling overlay seam (#188)", () => {
+  const lightCool = PALETTES_BY_ID["light-cool"];
+  const lightWarm = PALETTES_BY_ID["light-warm"];
+  const midCool = PALETTES_BY_ID["mid-cool"];
+  const softWhite = getSwatch("light-cool", "Soft White");
+  const tan = getSwatch("light-warm", "Tan");
+  const sand = getSwatch("light-warm", "Sand");
+  const darkBrown = getSwatch("light-cool", "Dark Brown");
+  const charcoal = getSwatch("light-cool", "Charcoal");
+  const taupe = getSwatch("light-cool", "Taupe");
+  const coral = getResolvedSwatch(
+    "light-warm",
+    "rich",
+    { vibrancy: "rich", harmony: "balanced" },
+    "Coral",
+  );
+  const plum = getResolvedSwatch(
+    "light-cool",
+    "rich",
+    { vibrancy: "muted", harmony: "balanced" },
+    "Plum",
+  );
+  const oliveAnchor = getSwatch("mid-cool", "Olive");
+  const oliveAccent: ColorSwatch = { ...oliveAnchor, role: "accent" };
+
+  it("demotes jeans + Soft White at ordinal 0 via styling overlay while keeping retail common", () => {
+    expect(evaluateRetailAvailability("jeans", "Soft White")).toBe("common");
+    expect(evaluateGarmentStyling("jeans", softWhite, 0)).toEqual({
+      tier: "niche",
+      score: -0.8,
+      subTier: 4,
+    });
+    expect(evaluateGarmentStyling("jeans", softWhite, 2)).toEqual({
+      score: 1.3,
+      subTier: 4,
+    });
+    expect(evaluateGarmentColorFit("jeans", softWhite, 0)).toEqual({
+      tier: "niche",
+      retailTier: "common",
+      score: -0.8,
+      subTier: 4,
+    });
+    expect(evaluateGarmentColorFit("jeans", softWhite, 2)).toEqual({
+      tier: "common",
+      retailTier: "common",
+      score: 1.3,
+      subTier: 4,
+    });
+  });
+
+  it("forbids oxfords + Tan at ordinal 0 via styling while admitting retail common at ordinal 1", () => {
+    expect(evaluateRetailAvailability("oxfords", "Tan")).toBe("common");
+    expect(evaluateGarmentStyling("oxfords", tan, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentStyling("oxfords", tan, 1)).toEqual({
+      tier: "common",
+      score: 1.2,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("oxfords", tan, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "common",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("oxfords", tan, 1)).toEqual({
+      tier: "common",
+      retailTier: "common",
+      score: 1.2,
+      subTier: 0,
+    });
+  });
+
+  it("separates retail canonical loafers + Sand (casual earth suede forbidden at ord 0) from calfskin Dark Brown", () => {
+    expect(evaluateRetailAvailability("loafers", "Sand")).toBe("canonical");
+    expect(evaluateGarmentStyling("loafers", sand, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("loafers", sand, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "canonical",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+
+    expect(evaluateRetailAvailability("loafers", "Dark Brown")).toBe(
+      "canonical",
+    );
+    expect(evaluateGarmentStyling("loafers", darkBrown, 0)).toEqual({
+      score: 4.2,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("loafers", darkBrown, 0)).toEqual({
+      tier: "canonical",
+      retailTier: "canonical",
+      score: 4.2,
+      subTier: 0,
+    });
+  });
+
+  it("blocks watch + Charcoal at ordinal 0 in styling while scoring canonical 1.6 at ordinal 1", () => {
+    expect(evaluateRetailAvailability("watch", "Charcoal")).toBe("canonical");
+    expect(evaluateGarmentStyling("watch", charcoal, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentStyling("watch", charcoal, 1)).toEqual({
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("watch", charcoal, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "canonical",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("watch", charcoal, 1)).toEqual({
+      tier: "canonical",
+      retailTier: "canonical",
+      score: 1.6,
+      subTier: 0,
+    });
+  });
+
+  it("demotes suit + Taupe to niche (-0.5) at ordinal 0 and leaves retail common (1.2) at ordinal 1", () => {
+    expect(evaluateRetailAvailability("suit", "Taupe")).toBe("common");
+    expect(evaluateGarmentStyling("suit", taupe, 0)).toEqual({
+      tier: "niche",
+      score: -0.5,
+      subTier: 4,
+    });
+    expect(evaluateGarmentStyling("suit", taupe, 1)).toEqual({
+      subTier: 4,
+    });
+    expect(evaluateGarmentColorFit("suit", taupe, 0)).toEqual({
+      tier: "niche",
+      retailTier: "common",
+      score: -0.5,
+      subTier: 4,
+    });
+    expect(evaluateGarmentColorFit("suit", taupe, 1)).toEqual({
+      tier: "common",
+      retailTier: "common",
+      score: 1.2,
+      subTier: 4,
+    });
+  });
+
+  it("composes flannel accentHueFit retail niche with casualEarth styling veto on Coral and Plum", () => {
+    expect(getAccentHueFitTier("flannel", "Coral")).toBe("niche");
+    expect(evaluateRetailAvailability("flannel", "Coral")).toBe("niche");
+    expect(evaluateGarmentStyling("flannel", coral, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 2,
+    });
+    expect(evaluateGarmentStyling("flannel", coral, 1)).toEqual({
+      subTier: 2,
+    });
+    expect(evaluateGarmentColorFit("flannel", coral, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "niche",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 2,
+    });
+    expect(evaluateGarmentColorFit("flannel", coral, 1)).toEqual({
+      tier: "niche",
+      retailTier: "niche",
+      score: -1.0,
+      subTier: 2,
+    });
+
+    expect(getAccentHueFitTier("flannel", "Plum")).toBe("niche");
+    expect(evaluateRetailAvailability("flannel", "Plum")).toBe("niche");
+    expect(evaluateGarmentStyling("flannel", plum, 0)).toEqual({
+      subTier: 2,
+    });
+    expect(evaluateGarmentColorFit("flannel", plum, 0)).toEqual({
+      tier: "niche",
+      retailTier: "niche",
+      score: -1.0,
+      subTier: 2,
+    });
+  });
+
+  it("keeps chinos + Olive retail canonical regardless of swatch role while forbidding role accent in styling", () => {
+    expect(evaluateRetailAvailability("chinos", "Olive")).toBe("canonical");
+    expect(evaluateGarmentStyling("chinos", oliveAccent, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentStyling("chinos", oliveAnchor, 0)).toEqual({
+      score: 2.4,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("chinos", oliveAccent, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "canonical",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("chinos", oliveAnchor, 0)).toEqual({
+      tier: "canonical",
+      retailTier: "canonical",
+      score: 2.4,
+      subTier: 0,
+    });
+  });
+
+  it("forbids Soft White on chinos and blazer in styling while retail availability stays common", () => {
+    expect(evaluateRetailAvailability("chinos", "Soft White")).toBe("common");
+    expect(evaluateGarmentStyling("chinos", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("chinos", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "common",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+
+    expect(evaluateRetailAvailability("blazer", "Soft White")).toBe("common");
+    expect(evaluateGarmentStyling("blazer", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("blazer", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "common",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+  });
+
+  it("forbids overshirt + Soft White at ordinal 0 (outside orderedLeads) and admits retail niche (-0.8) at ordinal 1", () => {
+    expect(evaluateRetailAvailability("overshirt", "Soft White")).toBe("niche");
+    expect(evaluateGarmentStyling("overshirt", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      subTier: 0,
+    });
+    expect(evaluateGarmentStyling("overshirt", softWhite, 1)).toEqual({
+      tier: "niche",
+      score: -0.8,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("overshirt", softWhite, 0)).toEqual({
+      tier: "forbidden",
+      retailTier: "niche",
+      score: Number.NEGATIVE_INFINITY,
+      subTier: 0,
+    });
+    expect(evaluateGarmentColorFit("overshirt", softWhite, 1)).toEqual({
+      tier: "niche",
+      retailTier: "niche",
+      score: -0.8,
+      subTier: 0,
+    });
+  });
+
+  it("threads optional palette into evaluateGarmentStyling and matches retailTier across all seam cases", () => {
+    const dustyTeal = getSwatch("light-cool", "Dusty Teal");
+    expect(evaluateGarmentStyling("polo", dustyTeal, 0).subTier).toBe(3);
+    expect(
+      evaluateGarmentStyling("polo", dustyTeal, 0, lightCool).subTier,
+    ).toBe(2);
+    expect(
+      evaluateGarmentColorFit("polo", dustyTeal, 0, lightCool).subTier,
+    ).toBe(2);
+
+    const cases: readonly (readonly [
+      GarmentType,
+      ColorSwatch,
+      number,
+      ColorPalette?,
+    ])[] = [
+      ["jeans", softWhite, 0, lightCool],
+      ["jeans", softWhite, 2, lightCool],
+      ["oxfords", tan, 0, lightWarm],
+      ["oxfords", tan, 1, lightWarm],
+      ["loafers", sand, 0, lightWarm],
+      ["loafers", darkBrown, 0, lightCool],
+      ["watch", charcoal, 0, lightCool],
+      ["watch", charcoal, 1, lightCool],
+      ["suit", taupe, 0, lightCool],
+      ["suit", taupe, 1, lightCool],
+      ["flannel", coral, 0],
+      ["flannel", coral, 1],
+      ["flannel", plum, 0],
+      ["chinos", oliveAccent, 0, midCool],
+      ["chinos", oliveAnchor, 0, midCool],
+      ["chinos", softWhite, 0, lightCool],
+      ["blazer", softWhite, 0, lightCool],
+      ["overshirt", softWhite, 0, lightCool],
+      ["overshirt", softWhite, 1, lightCool],
+      ["polo", dustyTeal, 0, lightCool],
+    ];
+
+    for (const [garmentType, swatch, ordinal, palette] of cases) {
+      const composed = evaluateGarmentColorFit(
+        garmentType,
+        swatch,
+        ordinal,
+        palette,
+      );
+      const styling = evaluateGarmentStyling(
+        garmentType,
+        swatch,
+        ordinal,
+        palette,
+      );
+      expect(composed.retailTier).toBe(
+        evaluateRetailAvailability(garmentType, swatch.name),
+      );
+      expect(composed.subTier).toBe(styling.subTier);
+    }
   });
 });
