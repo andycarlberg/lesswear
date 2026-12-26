@@ -518,7 +518,7 @@ describe("public positioning and deployment invariants", () => {
     ] as const) {
       const html = readFileSync(filePath, "utf8");
       for (const token of [
-        "#f7f6f3",
+        "#f3f0e9",
         "#ffffff",
         "#1f2428",
         "#596066",

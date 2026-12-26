@@ -121,7 +121,7 @@ function buildOgHtml(GarmentIllustration) {
         width: 1200px;
         height: 630px;
         overflow: hidden;
-        background-color: #F7F6F3;
+        background-color: #F3F0E9;
         color: #1F2428;
         font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
         -webkit-font-smoothing: antialiased;
@@ -135,7 +135,7 @@ function buildOgHtml(GarmentIllustration) {
         align-items: stretch;
         justify-content: space-between;
         gap: 44px;
-        background-color: #F7F6F3;
+        background-color: #F3F0E9;
       }
 
       .copy-col {
@@ -220,7 +220,7 @@ function buildOgHtml(GarmentIllustration) {
       }
 
       .card-need {
-        background-color: #F7F6F3;
+        background-color: #F3F0E9;
         border: 1.5px dashed #D6D2C9;
       }
 
