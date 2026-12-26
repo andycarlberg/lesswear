@@ -907,14 +907,15 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       within(getSwatchButton("Soft White")).getByText("Suggested"),
     ).toBeTruthy();
 
-    // Simulate async wardrobe load adding a Navy Crewneck Tee while the sheet remains open.
+    // Simulate async wardrobe load adding a Soft White Crewneck Tee while the
+    // sheet remains open so the live recommendation shifts from Soft White to Navy.
     const nextExistingItems = [
       makeItem({
         id: "imported-tee-1",
         category: "Base Tops",
         garmentType: "crewneck-tee",
-        colorName: "Navy",
-        colorHex: "#1E2A3A",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
       }),
     ];
     rerender(
@@ -942,8 +943,9 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     expect(titleInput.value).toBe("My Daily Tee");
     expect(colorLabelInput.value).toBe("Soft White");
     expect(
-      within(getSwatchButton("Soft White")).getByText("Suggested"),
-    ).toBeTruthy();
+      within(getSwatchButton("Soft White")).queryByText("Suggested"),
+    ).toBeNull();
+    expect(within(getSwatchButton("Navy")).getByText("Suggested")).toBeTruthy();
 
     // Manually pick a color and verify a subsequent existingItems change preserves it.
     fireEvent.click(getSwatchButton("Charcoal"));
