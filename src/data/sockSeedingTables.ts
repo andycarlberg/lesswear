@@ -79,9 +79,9 @@ export const SOCK_NOTE_BY_TYPE = {
  * casual band serves everyday+smart-casual wear.
  */
 export const SOCK_BOTTOM_TYPES_BY_BAND = {
-  // Dress band: suit first (weighted 2x in planSockGroups), then trousers —
-  // formal hose must match the suit when present, while trousers also pair
-  // with casual-dress socks. Chinos stay casual-band only.
+  // Dress band: suit color is guaranteed a slot in the dress-sock cap while
+  // pair counts weight by routine demand (formal vs. biz + smart-casual).
+  // Chinos stay casual-band only.
   dress: ["suit", "trousers"],
   casual: ["jeans", "chinos", "trousers"],
 } as const;
