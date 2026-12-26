@@ -16,6 +16,7 @@ import {
   computeStarterCounts,
   evaluateGarmentColorFit,
   getGarmentPools,
+  getPalette,
   getStarterTemplates,
   PALETTES,
   planRoutineSync,
@@ -119,6 +120,15 @@ describe("palette & starter-capsule integrity", () => {
             const tuning = { vibrancy, harmony };
             const palette = resolvePalette(id, appetite, tuning);
             expect(palette).toEqual(resolvePalette(id, appetite, tuning));
+            expect(palette.avoid.length).toBeGreaterThan(0);
+            expect(palette.contrastCautions).toEqual(
+              getPalette(id).contrastCautions,
+            );
+            if (id === "crisp-cool") {
+              expect(palette.contrastCautions).toHaveLength(0);
+            } else {
+              expect(palette.contrastCautions.length).toBeGreaterThan(0);
+            }
 
             const swatchNames = palette.swatches.map((swatch) => swatch.name);
             expect(swatchNames.length).toBeGreaterThan(0);

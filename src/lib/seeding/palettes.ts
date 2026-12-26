@@ -40,7 +40,15 @@ function toSwatches(
 function toAvoidGuidance(
   entries: readonly AvoidTuple[],
 ): readonly AvoidColorGuidance[] {
-  return entries.map(([label, sampleHexes]) => ({ label, sampleHexes }));
+  return entries.map(([label, sampleHexes, swatchIds]) =>
+    swatchIds === undefined
+      ? { label, sampleHexes }
+      : {
+          label,
+          sampleHexes,
+          swatchNames: swatchIds.map((id) => SWATCH_CATALOG[id].name),
+        },
+  );
 }
 
 const CHROMA_ORDER_MUTED_FIRST: Readonly<Record<SwatchChroma, number>> = {
@@ -83,6 +91,7 @@ function createPalette(definition: PaletteDefinition): ColorPalette {
       (id) => SWATCH_CATALOG[id].name,
     ),
     avoid: toAvoidGuidance(definition.avoid),
+    contrastCautions: toAvoidGuidance(definition.contrastCautions),
     swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
   };
 }
@@ -297,6 +306,7 @@ export function resolvePalette(
     accents: accentNames,
     compatibleAccents: [...compatibleSet],
     avoid,
+    contrastCautions: base.contrastCautions,
     swatches: [...anchorSwatches, ...topSwatches, ...accentSwatches],
   };
 }

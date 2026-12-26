@@ -8,6 +8,7 @@ import type { SwatchId } from "./swatchCatalog";
 export type AvoidTuple = readonly [
   label: string,
   sampleHexes: readonly string[],
+  swatchIds?: readonly SwatchId[],
 ];
 
 export interface PaletteDefinition {
@@ -29,6 +30,7 @@ export interface PaletteDefinition {
   readonly pastelAccents: readonly [SwatchId, SwatchId, SwatchId];
   readonly contrastAccent: SwatchId;
   readonly avoid: readonly AvoidTuple[];
+  readonly contrastCautions: readonly AvoidTuple[];
 }
 
 const MID_COOL_DEFINITION: PaletteDefinition = {
@@ -56,10 +58,16 @@ const MID_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Stark Optic White", ["#FFFFFF"]],
-    ["Jet Black", ["#0A0A0A"]],
     ["Warm Rust / Mustard / Camel", ["#B24A2A", "#C4912C", "#C19A6B"]],
     ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+  contrastCautions: [
+    [
+      "Stark Optic White (matte weaves/layering)",
+      ["#FFFFFF"],
+      ["white", "crisp-white"],
+    ],
+    ["Jet Black (formalwear only)", ["#0A0A0A"], ["black"]],
   ],
 };
 
@@ -88,10 +96,16 @@ const LIGHT_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Jet Black", ["#0A0A0A"]],
-    ["Stark Optic White", ["#FFFFFF"]],
     ["Warm Orange / Mustard", ["#D96B27", "#C4912C"]],
     ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+  contrastCautions: [
+    [
+      "Stark Optic White (matte weaves/layering)",
+      ["#FFFFFF"],
+      ["white", "crisp-white"],
+    ],
+    ["Jet Black (formalwear only)", ["#0A0A0A"], ["black"]],
   ],
 };
 
@@ -120,10 +134,16 @@ const DEEP_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Stark Optic White", ["#FFFFFF"]],
     ["Warm Camel / Mustard", ["#B58958", "#B88B3A"]],
     ["Pale Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
     ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+  contrastCautions: [
+    [
+      "Stark Optic White (matte weaves/layering)",
+      ["#FFFFFF"],
+      ["white", "crisp-white"],
+    ],
   ],
 };
 
@@ -162,6 +182,7 @@ const CRISP_COOL_DEFINITION: PaletteDefinition = {
     ["Muddy Browns", ["#7A634E", "#8B7765", "#6B5B45"]],
     ["Washed-Out Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
   ],
+  contrastCautions: [],
 };
 
 const LIGHT_WARM_DEFINITION: PaletteDefinition = {
@@ -195,10 +216,14 @@ const LIGHT_WARM_DEFINITION: PaletteDefinition = {
   pastelTops: ["off-white", "oatmeal", "warm-aqua"],
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
-  avoid: [
-    ["Jet Black", ["#0A0A0A"]],
-    ["Heavy Charcoal", ["#3E4246"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  avoid: [["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]]],
+  contrastCautions: [
+    ["Jet Black", ["#0A0A0A"], ["black"]],
+    [
+      "Heavy Charcoal (soften with heathered/warm-gray alternatives)",
+      ["#3E4246"],
+      ["charcoal"],
+    ],
   ],
 };
 
@@ -227,10 +252,16 @@ const MID_WARM_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
   avoid: [
-    ["Stark Optic White", ["#FFFFFF"]],
     ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
-    ["Jet Black", ["#0A0A0A"]],
     ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+  contrastCautions: [
+    [
+      "Stark Optic White (prefer ivory/matte Oxford)",
+      ["#FFFFFF"],
+      ["white", "crisp-white"],
+    ],
+    ["Jet Black (formalwear only)", ["#0A0A0A"], ["black"]],
   ],
 };
 
@@ -259,9 +290,15 @@ const DEEP_WARM_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
   avoid: [
-    ["Stark Optic White", ["#FFFFFF"]],
     ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
     ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+  ],
+  contrastCautions: [
+    [
+      "Stark Optic White (prefer ivory/matte Oxford)",
+      ["#FFFFFF"],
+      ["white", "crisp-white"],
+    ],
   ],
 };
 
@@ -291,8 +328,10 @@ const CRISP_WARM_DEFINITION: PaletteDefinition = {
   contrastAccent: "cobalt",
   avoid: [
     ["Muddy Grays", ["#7F8285", "#909396"]],
-    ["Heavy Jet Black", ["#0A0A0A"]],
     ["Dusty Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
+  ],
+  contrastCautions: [
+    ["Heavy Jet Black (formalwear only)", ["#0A0A0A"], ["black"]],
   ],
 };
 
