@@ -2122,6 +2122,8 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           garmentType as GarmentType,
           syntheticSwatch(name),
           0,
+          undefined,
+          DEFAULT_WARDROBE_TRACK,
         ).subTier;
         if (actual !== expectedSubTier) {
           violations.push(
@@ -2137,6 +2139,8 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
             garmentType as GarmentType,
             syntheticSwatch(previous[0]),
             0,
+            undefined,
+            DEFAULT_WARDROBE_TRACK,
           ).subTier;
           // Non-decreasing: the ladders deliberately tie at subTier 0
           // (lounge-shorts knit + warm-lounge staples), so strict < would
@@ -2224,7 +2228,13 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           // Premise: the tier check on this pair would veto too, so the two
           // -Infinity paths genuinely compete and precedence is observable.
           if (
-            evaluateGarmentColorFit(garmentType, swatch, 0).tier !== "forbidden"
+            evaluateGarmentColorFit(
+              garmentType,
+              swatch,
+              0,
+              undefined,
+              ledger.track,
+            ).tier !== "forbidden"
           ) {
             violations.push(
               `${paletteId} ${swatch.name} on ${garmentType}: bottoms no longer forbid statements, so the pair stops tripping both vetoes`,

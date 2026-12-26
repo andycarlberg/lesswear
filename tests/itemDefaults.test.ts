@@ -274,7 +274,8 @@ describe("recommendNextColorForGarment", () => {
     expect(warmJoggers.name).toBe("Olive");
     expect(VALUE_BY_NAME.get(warmJoggers.name.toLowerCase())).toBe("mid");
 
-    // Year-Round weightings lead with the breathable midNeutralTop lead slot.
+    // #189: Navy is canonical on lounge-shorts while Stone is common, so
+    // Year-Round leads with canonical Navy while Warm selects light-valued Stone.
     const yearRoundShorts = recommendNextColorForGarment({
       garmentType: "lounge-shorts",
       season: "Year-Round",
@@ -282,9 +283,10 @@ describe("recommendNextColorForGarment", () => {
       wardrobeTrack: "menswear",
       colorAppetite: "balanced",
     });
-    expect(yearRoundShorts.name).toBe("Stone");
+    expect(yearRoundShorts.name).toBe("Navy");
 
-    // Crewneck tee in mid-cool starts with light swatches (Soft White, Stone), then Navy (dark), Olive (mid).
+    // #189: Soft White (common) keeps its ordinal-0 tee lead ahead of
+    // dark/mid Cold weighting checks.
     const yearRoundTee = recommendNextColorForGarment({
       garmentType: "crewneck-tee",
       season: "Year-Round",
@@ -364,21 +366,22 @@ describe("recommendNextColorForGarment", () => {
       expect(picked.isStatement).not.toBe(true);
     }
 
-    // Eligible Base Top receives a vivid swatch when none exists in Base Tops.
+    // Eligible Base Top receives a vivid swatch once canonical/light non-vivid
+    // leads (Pewter, Soft White) ahead of statement swatches are already held.
     const existingNonVividTees = [
       makeItem({
         id: "ls-1",
         category: "Base Tops",
         garmentType: "long-sleeve-tee",
-        colorName: "Soft White",
-        colorHex: "#EFEDE8",
+        colorName: "Pewter",
+        colorHex: "#6E747A",
       }),
       makeItem({
         id: "ls-2",
         category: "Base Tops",
         garmentType: "long-sleeve-tee",
-        colorName: "Stone",
-        colorHex: "#B9B8B2",
+        colorName: "Soft White",
+        colorHex: "#EFEDE8",
       }),
     ];
     const firstVividBaseTop = recommendNextColorForGarment({
@@ -502,6 +505,98 @@ describe("recommendNextColorForGarment", () => {
     });
     expect(secondSling.name).toBe("Dark Brown");
   });
+
+  it("respects wardrobeTrack across track-split garments (#189)", () => {
+    const midWarm = resolvePalette("mid-warm", "balanced");
+    const crispWarm = resolvePalette("crisp-warm", "balanced");
+
+    // tank-top: Olive is common on menswear vs canonical on womenswear & union.
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "tank-top",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Dark Indigo");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "tank-top",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "womenswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Cream");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "tank-top",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "gender-neutral",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Cream");
+
+    // turtleneck: Burgundy is common on menswear vs canonical on womenswear & union.
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "turtleneck",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Taupe");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "turtleneck",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "womenswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Burgundy");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "turtleneck",
+        season: "Year-Round",
+        activePalette: midWarm,
+        wardrobeTrack: "gender-neutral",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Burgundy");
+
+    // trench-coat: Camel is common on menswear vs canonical on womenswear & union.
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "trench-coat",
+        season: "Year-Round",
+        activePalette: crispWarm,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Sand");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "trench-coat",
+        season: "Year-Round",
+        activePalette: crispWarm,
+        wardrobeTrack: "womenswear",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Camel");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "trench-coat",
+        season: "Year-Round",
+        activePalette: crispWarm,
+        wardrobeTrack: "gender-neutral",
+        colorAppetite: "balanced",
+      }).name,
+    ).toBe("Camel");
+  });
 });
 
 describe("ItemDetailSheet smart defaults and controls", () => {
@@ -623,7 +718,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
 
     renderSheet({ existingItems });
 
-    // Initial Base Tops -> Crewneck Tee skips Soft White (already owned) and selects Navy (#173 canonical dark-blue ahead of common Stone).
+    // Initial Base Tops -> Crewneck Tee skips Soft White (already owned) and selects Navy (#173/#189 canonical dark-blue ahead of common Stone).
     const colorLabelInput = screen.getByLabelText(
       "Color label",
     ) as HTMLInputElement;
@@ -805,19 +900,21 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     const colorLabelInput = screen.getByLabelText(
       "Color label",
     ) as HTMLInputElement;
+    // #189: Soft White (common) keeps its ordinal-0 crewneck-tee lead on an
+    // empty rack.
     expect(colorLabelInput.value).toBe("Soft White");
     expect(
       within(getSwatchButton("Soft White")).getByText("Suggested"),
     ).toBeTruthy();
 
-    // Simulate async wardrobe load adding a Soft White Crewneck Tee while the sheet remains open.
+    // Simulate async wardrobe load adding a Navy Crewneck Tee while the sheet remains open.
     const nextExistingItems = [
       makeItem({
         id: "imported-tee-1",
         category: "Base Tops",
         garmentType: "crewneck-tee",
-        colorName: "Soft White",
-        colorHex: "#EFEDE8",
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
       }),
     ];
     rerender(
@@ -844,10 +941,12 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     // recommendation inputs.
     expect(titleInput.value).toBe("My Daily Tee");
     expect(colorLabelInput.value).toBe("Soft White");
-    expect(within(getSwatchButton("Navy")).getByText("Suggested")).toBeTruthy();
+    expect(
+      within(getSwatchButton("Soft White")).getByText("Suggested"),
+    ).toBeTruthy();
 
     // Manually pick a color and verify a subsequent existingItems change preserves it.
-    fireEvent.click(getSwatchButton("Navy"));
+    fireEvent.click(getSwatchButton("Charcoal"));
     rerender(
       createElement(ItemDetailSheet, {
         open: true,
@@ -875,7 +974,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       }),
     );
 
-    expect(colorLabelInput.value).toBe("Navy");
+    expect(colorLabelInput.value).toBe("Charcoal");
   });
 
   it("keeps surplus drafted pairs when the target drops, so each decrement removes exactly one pair (#109)", () => {
@@ -1008,8 +1107,8 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       );
 
       // The reopened Add draft carries the fresh add-mode default (Base Tops
-      // silhouette with an empty rack leads Soft White), not the jeans
-      // suggestion the stale block would have forced through convergence.
+      // silhouette with an empty rack leads Soft White on mid-cool in #189),
+      // not the jeans suggestion the stale block would have forced through convergence.
       const colorLabelInput = screen.getByLabelText(
         "Color label",
       ) as HTMLInputElement;

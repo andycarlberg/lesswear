@@ -52,14 +52,14 @@ const RECOLORS_BY_ID: Record<string, string> = {
   // and -2 edits Light Gray over its Slate Blue seed. Each produces one
   // observed suggestion pair, pinned in CANONICAL_EXPECTED below.
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-  "starter-light-cool-bottoms-lounge-shorts-2": "Light Gray",
+  "starter-light-cool-bottoms-lounge-shorts-2": "Slate Blue",
 };
 
-// #116: a genuine pure rotation — shorts and -2 exchange their seeded
-// colors (Light Gray <-> Slate Blue), so the per-type color multiset still
+// #116 + #189: a genuine pure rotation — shorts and -2 exchange their seeded
+// colors (Light Gray <-> Charcoal), so the per-type color multiset still
 // matches the regenerated target exactly and the plan stays silent.
 const ROTATION_ONLY_RECOLORS_BY_ID: Record<string, string> = {
-  "starter-light-cool-bottoms-lounge-shorts": "Slate Blue",
+  "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
   "starter-light-cool-bottoms-lounge-shorts-2": "Light Gray",
 };
 
@@ -138,16 +138,16 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // recolors are real substitutions — the Light Gray edit on -2 leaves
   // Slate Blue as the type's deficit, absorbed by the Charcoal edit on
   // shorts.
-  ["starter-light-cool-bottoms-lounge-shorts", "Charcoal", "Slate Blue"],
-  // #101: teal flannels demote to niche; the regenerated target seeds the
-  // flannel #2 slot with Light Gray instead of Dusty Teal.
-  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Light Gray"],
+  ["starter-light-cool-bottoms-lounge-shorts-2", "Slate Blue", "Light Gray"],
+  // #101 + #189: teal flannels demote to niche; the regenerated target seeds
+  // the flannel #2 slot with Soft White instead of Dusty Teal.
+  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
   [
     "starter-light-cool-base-tops-short-sleeve-shirt",
     "Dusty Blue",
     "Soft White",
   ],
-  ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
+  ["starter-light-cool-base-tops-polo", "Plum", "Taupe"],
   ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
@@ -238,7 +238,11 @@ describe("planSeedDrift", () => {
         ),
       }),
     ).toEqual([
-      ["starter-light-cool-bottoms-lounge-shorts", "Charcoal", "Slate Blue"],
+      [
+        "starter-light-cool-bottoms-lounge-shorts-2",
+        "Slate Blue",
+        "Light Gray",
+      ],
     ]);
     expect(suggestionTuples(plan)).toEqual(CANONICAL_EXPECTED);
   });
@@ -327,7 +331,7 @@ describe("planSeedDrift", () => {
     const teeIds = teeRows.map((row) => row.item.id);
     expect(new Set(teeIds).size).toBe(teeIds.length);
     expect(new Set(teeRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Burgundy", "Slate Blue", "Charcoal"]),
+      new Set(["Burgundy", "Light Gray", "Charcoal"]),
     );
   });
 
@@ -435,7 +439,7 @@ describe("planSeedDrift", () => {
     // flannel produces a row.
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
       [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
-      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Light Gray"],
+      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
     ]);
     expect(
       plan.suggestions.some((row) =>

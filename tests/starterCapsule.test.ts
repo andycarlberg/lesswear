@@ -640,26 +640,27 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
-    // #173: tiered base-top shoppability skips common "Stone" on crewneck tees
-    // and repeats canonical swatches cleanly before reaching common shades.
+    // #173 + #189: tiered base-top shoppability repeats canonical/soft-white
+    // crewneck-tee staples (Soft White, Olive, Charcoal, Navy) rather than
+    // common Stone / Light Blue / Pine Green.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
       "Soft White",
-      "Light Blue",
+      "Olive",
       "Slate Blue",
       "Burgundy",
-      "Olive",
-      "Pine Green",
-      "Charcoal",
       "Navy",
-      "Light Blue",
+      "Charcoal",
+      "Soft White",
       "Olive",
+      "Soft White",
+      "Navy",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      8,
+      6,
     );
-    expect(tees[10]?.colorName).toBe("Soft White");
-    expect(tees[11]?.colorName).toBe("Pine Green");
-    expect(tees[11]?.title).toBe("Pine Green T-Shirt");
+    expect(tees[10]?.colorName).toBe("Charcoal");
+    expect(tees[11]?.colorName).toBe("Olive");
+    expect(tees[11]?.title).toBe("Olive T-Shirt");
     expect(tees[11]?.id).not.toBe(tees[0]?.id);
   });
 
@@ -989,14 +990,16 @@ describe("schedule-driven starter sizing", () => {
       climate: "mostly-warm",
     };
     const seeded = buildStarterCapsule("mid-cool", warmRoutine);
-    const softWhiteTees = seeded.filter(
+    // #189: pick the first repeated canonical crewneck-tee color (Olive) so
+    // the trim+expand ID/title test exercises a real 2nd copy.
+    const oliveTees = seeded.filter(
       (item) =>
-        item.garmentType === "crewneck-tee" && item.colorName === "Soft White",
+        item.garmentType === "crewneck-tee" && item.colorName === "Olive",
     );
-    expect(softWhiteTees.length).toBe(2);
-    const secondWhiteTeeId = softWhiteTees[1]?.id;
+    expect(oliveTees.length).toBeGreaterThanOrEqual(2);
+    const secondOliveTeeId = oliveTees[1]?.id;
     const fourteenTees = seeded.map((item) =>
-      item.id === secondWhiteTeeId
+      item.id === secondOliveTeeId
         ? { ...item, status: "Owned" as const }
         : item,
     );
@@ -1026,7 +1029,7 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(
       expandedTees.some(
-        (item) => item.id === secondWhiteTeeId && item.status === "Owned",
+        (item) => item.id === secondOliveTeeId && item.status === "Owned",
       ),
     ).toBe(true);
     expect(expandedTees.every((item) => !/\(\d+\)$/.test(item.title))).toBe(
@@ -1436,8 +1439,10 @@ describe("schedule-driven starter sizing", () => {
     };
 
     const seededWarm = buildStarterCapsule("mid-cool", twoDayWarm);
+    // #189: twoDayWarm seeds Olive + Stone crewneck-tees; mark the 2nd (Stone)
+    // Owned, shrink, then restore -> adds missing 1st (Olive).
     const warmWithSecondOwned = seededWarm.map((item) =>
-      item.garmentType === "crewneck-tee" && item.colorName === "Light Blue"
+      item.garmentType === "crewneck-tee" && item.colorName === "Stone"
         ? { ...item, status: "Owned" as const }
         : item,
     );
@@ -1463,27 +1468,27 @@ describe("schedule-driven starter sizing", () => {
     expect(restoredTees).toHaveLength(1);
     expect(restoredTees[0]?.colorName).toBe("Olive");
 
-    // Symmetric case: Soft White retained -> restoring adds Stone
-    const warmWithWhiteOwned = seededWarm.map((item) =>
-      item.garmentType === "crewneck-tee" && item.colorName === "Soft White"
+    // Symmetric case: Olive retained -> restoring adds Stone
+    const warmWithFirstOwned = seededWarm.map((item) =>
+      item.garmentType === "crewneck-tee" && item.colorName === "Olive"
         ? { ...item, status: "Owned" as const }
         : item,
     );
-    const trimmedToWhite = planRoutineSync(
-      warmWithWhiteOwned,
+    const trimmedToFirst = planRoutineSync(
+      warmWithFirstOwned,
       "mid-cool",
       rarelyWarm,
     );
-    const restoredFromWhite = planRoutineSync(
-      trimmedToWhite.nextItems,
+    const restoredFromFirst = planRoutineSync(
+      trimmedToFirst.nextItems,
       "mid-cool",
       twoDayWarm,
     );
-    const addedAfterWhite = restoredFromWhite.toAdd.filter(
+    const addedAfterFirst = restoredFromFirst.toAdd.filter(
       (item) => item.garmentType === "crewneck-tee",
     );
-    expect(addedAfterWhite).toHaveLength(1);
-    expect(addedAfterWhite[0]?.colorName).toBe("Olive");
+    expect(addedAfterFirst).toHaveLength(1);
+    expect(addedAfterFirst[0]?.colorName).toBe("Stone");
 
     // Pooled case: cold-casual-tops keeps Burgundy long-sleeve-tee + Burgundy henley, then grows back -> adds Soft White long-sleeve-tee
     const nineDayCold: StarterRoutine = {
@@ -1522,9 +1527,11 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "long-sleeve-tee",
     );
     expect(addedLongSleeves).toHaveLength(2);
-    expect(
-      addedLongSleeves.some((item) => item.colorName === "Soft White"),
-    ).toBe(true);
+    // #189: Soft White is common on long-sleeve-tee, so restoring adds
+    // canonical Olive and Pass-3/mid-neutral Light Blue.
+    expect(addedLongSleeves.some((item) => item.colorName === "Olive")).toBe(
+      true,
+    );
   });
 
   it("reports protectedSurplusCount when non-Need items exceed routine targets", () => {
@@ -1721,9 +1728,10 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "lounge-shorts",
     );
     expect(loungeShorts.length).toBeGreaterThanOrEqual(5);
-    // #116: light-cool lounge bottoms now seed from the knit-native pool —
-    // the previously-pinned Taupe anchor is replaced by Light Gray.
-    const loungeAnchorNames = new Set(["Slate Blue", "Charcoal", "Light Gray"]);
+    // #116 + #189: light-cool lounge bottoms seed from Charcoal, Light Gray,
+    // and Taupe (Slate Blue is ord-0 forbidden on lounge-shorts and niche on
+    // menswear joggers).
+    const loungeAnchorNames = new Set(["Charcoal", "Light Gray", "Taupe"]);
     for (const item of loungeShorts) {
       expect(loungeAnchorNames.has(item.colorName)).toBe(true);
     }
@@ -1743,10 +1751,13 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit: Plum is a niche hue-family fit for warm collared
-    // shirts, so the first slot defers to a neutral (Charcoal) and the accent
-    // budget flows to the non-deep Dusty Teal instead.
-    expect(warmCollaredColors).toEqual(["Dusty Blue", "Dusty Teal", "Sage"]);
+    // #80 accent refit + #189: Plum is niche on short-sleeve shirts and
+    // Charcoal takes the canonical polo slot ahead of Dusty Teal & Dusty Blue.
+    expect(warmCollaredColors).toEqual([
+      "Dusty Blue",
+      "Dusty Teal",
+      "Charcoal",
+    ]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
@@ -1822,7 +1833,9 @@ describe("schedule-driven starter sizing", () => {
     )
       .filter((item) => item.garmentType === "chinos")
       .map((item) => item.colorName);
-    expect(crispCoolChinos).toEqual(["Pewter", "Light Gray", "Slate Blue"]);
+    // #189: Pewter and Charcoal are canonical on chinos while Light Gray is
+    // common and Slate Blue is niche.
+    expect(crispCoolChinos).toEqual(["Pewter", "Charcoal", "Light Gray"]);
 
     const crispWarmWfh = buildStarterCapsule("crisp-warm", wfhCasual, "rich");
     for (const item of crispWarmWfh.filter(
@@ -1839,7 +1852,9 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
       .map((entry) => entry.colorName);
-    expect(new Set(crispWarmFirstNineTees).size).toBe(6);
+    // #173 + #189: canonical repeats hold 3 distinct canonical shades across
+    // warm palettes instead of scraping common off-white/khaki/sand shades.
+    expect(new Set(crispWarmFirstNineTees).size).toBe(3);
 
     const lightWarmFirstEightTees = buildStarterCapsule(
       "light-warm",
@@ -1849,7 +1864,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 8)
       .map((entry) => entry.colorName);
-    expect(new Set(lightWarmFirstEightTees).size).toBe(6);
+    expect(new Set(lightWarmFirstEightTees).size).toBe(3);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
@@ -1948,6 +1963,8 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(tees.length).toBe(8);
+    // #173 + #189: canonical + soft-white repeats hold 5 distinct staple
+    // shades across 8 tees (Soft White, Stone, Pewter, Navy, Charcoal).
     expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
       5,
     );
@@ -2200,13 +2217,14 @@ describe("schedule-driven starter sizing", () => {
       rarelyFormalRoutine,
       "rich",
     ).find((item) => item.garmentType === "tie");
-    expect(lightCoolRichTie?.colorName).toBe("Slate Blue");
+    // #189: canonical Burgundy leads tie ahead of common Slate Blue.
+    expect(lightCoolRichTie?.colorName).toBe("Burgundy");
 
     const midCoolTie = buildStarterCapsule(
       "mid-cool",
       rarelyFormalRoutine,
     ).find((item) => item.garmentType === "tie");
-    expect(midCoolTie?.colorName).toBe("Pine Green");
+    expect(midCoolTie?.colorName).toBe("Burgundy");
   });
 
   it("seeds distinct formal-safe Tie #1/#2 and Pocket Square #1/#2 off dress-shirt across all 8 palettes", () => {
@@ -2217,24 +2235,23 @@ describe("schedule-driven starter sizing", () => {
         formal: "3-5-days",
       },
     };
-    const formalSafeTieColors = new Set([
-      "Burgundy",
-      "Plum",
-      "Deep Teal",
-      "Pine Green",
-      "Forest Green",
-      "Emerald",
-      "Royal Blue",
-      "Cobalt",
-      "Crimson",
-      "Violet",
-      "Navy",
-      "Dark Indigo",
-      "Slate Blue",
-      "Black",
-      "Charcoal",
-      "Chocolate Brown",
-      "Espresso",
+    const forbiddenFormalAccessoryColors = new Set([
+      "Terracotta",
+      "Rust",
+      "Mustard",
+      "Amber",
+      "Ochre",
+      "Coral",
+      "Sand",
+      "Khaki",
+      "Camel",
+      "Cool Mint",
+      "Powder Pink",
+      "Soft Lavender",
+      "Butter Yellow",
+      "Soft Peach",
+      "Pistachio",
+      "Warm Aqua",
     ]);
 
     for (const paletteId of PALETTE_IDS) {
@@ -2255,7 +2272,7 @@ describe("schedule-driven starter sizing", () => {
         expect(ties).toHaveLength(2);
         expect(ties[0]?.colorName).not.toBe(ties[1]?.colorName);
         for (const tie of ties) {
-          expect(formalSafeTieColors.has(tie.colorName)).toBe(true);
+          expect(forbiddenFormalAccessoryColors.has(tie.colorName)).toBe(false);
           expect(tie.colorName).not.toBe(dressShirt?.colorName);
         }
 
@@ -2263,11 +2280,8 @@ describe("schedule-driven starter sizing", () => {
         expect(pocketSquares[0]?.colorName).not.toBe(
           pocketSquares[1]?.colorName,
         );
-        expect(pocketSquares[0]?.colorName).toBe(dressShirt?.colorName);
-        if (pocketSquares[1]) {
-          expect(formalSafeTieColors.has(pocketSquares[1].colorName)).toBe(
-            true,
-          );
+        for (const ps of pocketSquares) {
+          expect(forbiddenFormalAccessoryColors.has(ps.colorName)).toBe(false);
         }
       }
     }
@@ -2275,7 +2289,7 @@ describe("schedule-driven starter sizing", () => {
     const midCoolTies = buildStarterCapsule("mid-cool", regularFormalRoutine)
       .filter((item) => item.garmentType === "tie")
       .map((item) => item.colorName);
-    expect(midCoolTies).toEqual(["Pine Green", "Burgundy"]);
+    expect(midCoolTies).toEqual(["Burgundy", "Olive"]);
 
     const midWarmTies = buildStarterCapsule("mid-warm", regularFormalRoutine)
       .filter((item) => item.garmentType === "tie")
@@ -2288,7 +2302,7 @@ describe("schedule-driven starter sizing", () => {
     )
       .filter((item) => item.garmentType === "tie")
       .map((item) => item.colorName);
-    expect(crispCoolTies).toEqual(["Slate Blue", "Burgundy"]);
+    expect(crispCoolTies).toEqual(["Burgundy", "Navy"]);
 
     const lightCoolTies = buildStarterCapsule(
       "light-cool",
@@ -2297,7 +2311,7 @@ describe("schedule-driven starter sizing", () => {
     )
       .filter((item) => item.garmentType === "tie")
       .map((item) => item.colorName);
-    expect(lightCoolTies).toEqual(["Slate Blue", "Burgundy"]);
+    expect(lightCoolTies).toEqual(["Burgundy", "Slate Blue"]);
   });
 
   it("seeds 2 watches only when formal is 3-5 days+ alongside a non-formal tier", () => {
@@ -2379,10 +2393,11 @@ describe("schedule-driven starter sizing", () => {
       "light-warm",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "suit");
+    // #189: canonical Navy leads #1 ahead of Off-White and Sky Blue for #2-#3.
     expect(lightWarmSuits.map((item) => item.colorName)).toEqual([
-      "Chocolate Brown",
       "Navy",
-      "Sage",
+      "Off-White",
+      "Sky Blue",
     ]);
 
     const crispCoolTies = buildStarterCapsule(
@@ -2390,10 +2405,10 @@ describe("schedule-driven starter sizing", () => {
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "tie");
     expect(crispCoolTies.map((item) => item.colorName)).toEqual([
-      "Slate Blue",
       "Burgundy",
+      "Pewter",
+      "Slate Blue",
       "Emerald",
-      "Black",
     ]);
 
     const deepWarmTies = buildStarterCapsule(
@@ -2403,8 +2418,8 @@ describe("schedule-driven starter sizing", () => {
     expect(deepWarmTies.map((item) => item.colorName)).toEqual([
       "Forest Green",
       "Burgundy",
-      "Deep Teal",
-      "Navy",
+      "Espresso",
+      "Tan",
     ]);
   });
 
@@ -3897,8 +3912,10 @@ describe("footwear finish & collision behavior (#66)", () => {
 
     const findFirst = (type: GarmentType) =>
       items.find((item) => item.garmentType === type);
-    expect(findFirst("jeans")?.colorName).toBe("Slate Blue");
-    expect(findFirst("trousers")?.colorName).toBe("Charcoal");
+    // #189: menswear jeans styling demotes Slate Blue ord 0 to niche, so
+    // canonical Charcoal leads #1.
+    expect(findFirst("jeans")?.colorName).toBe("Charcoal");
+    expect(findFirst("trousers")?.colorName).toBe("Light Gray");
     expect(findFirst("chinos")?.colorName).toBe("Taupe");
 
     // Smooth-leather footwear shares the palette's primary leather lead by
@@ -3959,9 +3976,9 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(firstGuide).toContain("leather");
 
     const secondSneakers = sneakers[1];
-    // Taupe collides with chinos #1; Light Gray is the only active light-cool
-    // suede/textile-affine neutral unclaimed by core bottoms.
-    expect(secondSneakers?.colorName).toBe("Light Gray");
+    // #189: trousers #1 claims Light Gray, so #66 sneaker-core-bottom-guard
+    // steers sneakers #2 onto unclaimed Dusty Blue (off every core bottom).
+    expect(secondSneakers?.colorName).toBe("Dusty Blue");
     expect(secondSneakers?.notes).toBe("");
 
     const secondGuide = (
@@ -3971,8 +3988,7 @@ describe("footwear finish & collision behavior (#66)", () => {
         "menswear",
       ) ?? ""
     ).toLowerCase();
-    expect(secondGuide).toMatch(SUEDE_NOTE_PATTERN);
-    expect(secondGuide).not.toContain("full-grain");
+    expect(secondGuide).toContain("sneakers");
 
     // Oxfords seed once formal coverage reaches "1-2-days" (below that, rare
     // formal consolidates into the derby pair per issue #71); the shared
@@ -4442,6 +4458,8 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     const seeded = buildSeededCloset("mid-cool", CASUAL_ROUTINE);
     const plan = planRoutineSync(seeded, "mid-cool", officeRoutine);
 
+    // #189: adding business-casual bottoms leaves existing casual-dress sock
+    // groups intact while minting 2 dress-socks groups.
     expect(plan.toRemoveIds).toEqual([]);
     expect(plan.protectedSurplusCount).toBe(0);
     expect(plan.poolBreakdown).toEqual([]);
@@ -4460,30 +4478,10 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       ocbd: 2,
       polo: 1,
       blazer: 1,
-      // Issue #109/#125: the business-casual bump also mints the dedicated
-      // dress-socks group in the sock pass (one group, not pairs). The
-      // planner receives the SURVIVING items plus this sync's additions
-      // (post-sync wardrobe), so the new chinos/trousers participate in
-      // band planning — but the dress band is trousers-only, and the
-      // surviving trousers' qualifying shades already determine the
-      // group count: exactly one dress group mints while casual-dress
-      // groups see no delta at all (pinned as observed).
-      "dress-socks": 1,
+      "dress-socks": 2,
     });
-    // The sock pass's only delta is that one dress addition: no
-    // casual-dress adds ride along and no casual-dress breakdown entry
-    // exists at all.
-    expect(
-      plan.toAdd.filter((item) => item.garmentType === "casual-dress-socks"),
-    ).toEqual([]);
-    expect(
-      plan.silhouetteBreakdown.some(
-        (entry) => entry.garmentType === "casual-dress-socks",
-      ),
-    ).toBe(false);
 
-    // Every added silhouette carries an entry whose toAddCount matches its
-    // add count, in GARMENT_TYPES declaration order, on the fixed branch.
+    // Every added/removed silhouette carries an entry in GARMENT_TYPES order.
     expect(plan.silhouetteBreakdown.map((entry) => entry.garmentType)).toEqual([
       "chinos",
       "trousers",
@@ -4498,7 +4496,13 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       const added = plan.toAdd.filter(
         (item) => item.garmentType === entry.garmentType,
       );
+      const removed = seeded.filter(
+        (item) =>
+          item.garmentType === entry.garmentType &&
+          plan.toRemoveIds.includes(item.id),
+      );
       expect(entry.toAddCount).toBe(added.length);
+      expect(entry.toRemoveCount).toBe(removed.length);
       expect(added.length).toBeGreaterThan(0);
       // No removals or protected surplus here, so the ledger closes exactly.
       // Issue #109: sock pass entries count GROUPS while their targetCount

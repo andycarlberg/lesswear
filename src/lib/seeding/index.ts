@@ -61,6 +61,8 @@ export {
   evaluateRetailAvailability,
   getAccentHueFitTier,
   getSwatchFinishAffinities,
+  type ResolvedShoppabilityProfile,
+  resolveShoppabilityProfile,
 } from "./shoppability";
 export {
   areZonesCoWearable,

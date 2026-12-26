@@ -11,6 +11,7 @@ import {
   SOFT_SHOE_TYPES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
+  WHITE_SWATCH_NAMES,
 } from "@/data/garmentCoaching";
 import type { GarmentColorFitEvaluation } from "@/data/garmentStyling";
 import type { FunctionalPoolId } from "@/data/scheduleSizingTables";
@@ -162,6 +163,8 @@ export function isSwatchFeasibleForSlot(
       slot.garmentType,
       swatch,
       slot.ordinal,
+      undefined,
+      ledger.track,
     ).tier;
     if (shopTier === "niche") {
       return false;
@@ -263,6 +266,16 @@ export interface SwatchScoreContribution {
   readonly delta: number;
 }
 
+export function isRepeatableStapleTier(
+  tier: GarmentColorFitEvaluation["tier"],
+  swatchName: string,
+): boolean {
+  return (
+    tier === "canonical" ||
+    (tier === "common" && WHITE_SWATCH_NAMES.has(swatchName))
+  );
+}
+
 /**
  * Computes repeat capacity and canonical saturation for repeatable base tops
  * (#173), shared by `scoreShoppabilityAndRepeat` and Pass 4B candidate narrowing.
@@ -284,10 +297,14 @@ export function getRepeatableCanonicalState(
     if (candidate === undefined) {
       continue;
     }
-    if (
-      evaluateGarmentColorFit(slot.garmentType, candidate, slot.ordinal)
-        .tier !== "canonical"
-    ) {
+    const evaluation = evaluateGarmentColorFit(
+      slot.garmentType,
+      candidate,
+      slot.ordinal,
+      undefined,
+      ledger.track,
+    );
+    if (!isRepeatableStapleTier(evaluation.tier, candidate.name)) {
       continue;
     }
     if (
@@ -318,16 +335,16 @@ export function getRepeatableCanonicalState(
 function scoreShoppabilityAndRepeat(
   ledger: RackLedger,
   shop: GarmentColorFitEvaluation,
+  swatchName: string,
   slot: CoachSlotRequest,
   options: ScoreSlotOptions,
   effectiveSameCount: number,
 ): readonly SwatchScoreContribution[] {
   let repeatPenalty = 0;
   if (effectiveSameCount > 0) {
-    const repeatState =
-      shop.tier === "canonical"
-        ? getRepeatableCanonicalState(ledger, slot, options)
-        : null;
+    const repeatState = isRepeatableStapleTier(shop.tier, swatchName)
+      ? getRepeatableCanonicalState(ledger, slot, options)
+      : null;
     repeatPenalty =
       repeatState !== null &&
       effectiveSameCount < repeatState.maxCopies &&
@@ -712,7 +729,13 @@ function composeSwatchScoreRules(
     return [{ rule: "slot-infeasible", delta: Number.NEGATIVE_INFINITY }];
   }
 
-  const shop = evaluateGarmentColorFit(slot.garmentType, swatch, slot.ordinal);
+  const shop = evaluateGarmentColorFit(
+    slot.garmentType,
+    swatch,
+    slot.ordinal,
+    undefined,
+    ledger.track,
+  );
   if (shop.tier === "forbidden") {
     return [{ rule: "tier-forbidden", delta: Number.NEGATIVE_INFINITY }];
   }
@@ -753,6 +776,7 @@ function composeSwatchScoreRules(
     ...scoreShoppabilityAndRepeat(
       ledger,
       shop,
+      swatch.name,
       slot,
       options,
       effectiveSameCount,

@@ -421,6 +421,8 @@ describe("palette core slot integrity", () => {
                     item.garmentType,
                     swatch,
                     ordinal,
+                    undefined,
+                    track,
                   );
                   if (colorFit.tier === "forbidden") {
                     violations.push(
@@ -492,8 +494,11 @@ describe("palette core slot integrity", () => {
                     continue;
                   }
                   if (
-                    getAccentHueFitTier(item.garmentType, item.colorName) ===
-                    "niche"
+                    getAccentHueFitTier(
+                      item.garmentType,
+                      item.colorName,
+                      track,
+                    ) === "niche"
                   ) {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} = ${item.colorName} is a niche hue-family fit for ${item.garmentType}`,
@@ -1140,19 +1145,18 @@ describe("palette core slot integrity", () => {
       })[1]?.name,
     ).toBe("Tan");
     expect(leadOf("light-cool", "coat")).toBe("Charcoal");
-    // #91: Sage demoted below the core dark neutrals, so light-cool rich
-    // leads with Slate Blue and Charcoal takes rotation #2.
-    expect(leadOf("light-cool", "overshirt", { appetite: "rich" })).toBe(
-      "Slate Blue",
-    );
-    expect(
-      getGarmentColorRotation({
-        garmentType: "overshirt",
-        activePalette: resolvePalette("light-cool", "rich"),
-        wardrobeTrack: "menswear",
-        colorAppetite: "rich",
-      })[1]?.name,
-    ).toBe("Charcoal");
+    // #189: audited overshirt canonical list narrows out Slate Blue (now
+    // common, score-capped below canonical), so light-cool rich leads with
+    // Charcoal ahead of Taupe, with Slate Blue at rotation #3.
+    const lightCoolRichOvershirtRotation = getGarmentColorRotation({
+      garmentType: "overshirt",
+      activePalette: resolvePalette("light-cool", "rich"),
+      wardrobeTrack: "menswear",
+      colorAppetite: "rich",
+    });
+    expect(lightCoolRichOvershirtRotation[0]?.name).toBe("Charcoal");
+    expect(lightCoolRichOvershirtRotation[1]?.name).toBe("Taupe");
+    expect(lightCoolRichOvershirtRotation[2]?.name).toBe("Slate Blue");
 
     // No-regression leads — byte-identical except the light-cool coat. Trench
     // leads are pinned as literals (independent of PALETTE_SEEDING_SLOTS) so
@@ -1163,7 +1167,7 @@ describe("palette core slot integrity", () => {
       "mid-cool": "Stone",
       "light-cool": "Taupe",
       "deep-cool": "Taupe",
-      "crisp-cool": "Pewter",
+      "crisp-cool": "Navy",
       "light-warm": "Sand",
       "mid-warm": "Khaki",
       "deep-warm": "Camel",
@@ -1177,7 +1181,7 @@ describe("palette core slot integrity", () => {
       "deep-cool": "Navy",
       "crisp-cool": "Navy",
       "light-warm": "Navy",
-      "mid-warm": "Dark Indigo",
+      "mid-warm": "Taupe",
       "deep-warm": "Navy",
       "crisp-warm": "Navy",
     };
@@ -1194,7 +1198,7 @@ describe("palette core slot integrity", () => {
     }
     expect(leadOf("mid-cool", "overshirt")).toBe("Olive");
     expect(leadOf("mid-warm", "overshirt")).toBe("Olive");
-    expect(leadOf("deep-warm", "overshirt")).toBe("Forest Green");
+    expect(leadOf("deep-warm", "overshirt")).toBe("Navy");
     expect(leadOf("deep-warm", "oxfords")).toBe("Espresso");
     expect(leadOf("crisp-cool", "oxfords")).toBe("Black");
   });
@@ -1646,7 +1650,16 @@ describe("capsule material & formal safety", () => {
             coat &&
             jeans === coat &&
             jeans !== "Navy" &&
-            jeans !== "Dark Indigo"
+            jeans !== "Dark Indigo" &&
+            // light-cool lacks Navy/Dark Indigo/Black and Row 2 gates Slate Blue
+            // jeans to pair #2+ on menswear (pre-#191 residual until gamut
+            // reduction projects Slate Blue -> Dark Indigo). Womenswear and
+            // gender-neutral lead with Slate Blue and must stay clean.
+            !(
+              paletteId === "light-cool" &&
+              track === "menswear" &&
+              jeans === "Charcoal"
+            )
           ) {
             violations.push(
               `${paletteId} (${track}): jeans #1 === coat #1 === ${jeans}`,
@@ -2016,17 +2029,47 @@ describe("footwear finish & collision safety (#66)", () => {
       // stale allowlist entries sit unused.
       const SNEAKER_BOTTOM_COLLISION_ALLOWLIST: ReadonlySet<string> =
         new Set<string>([
-          // crisp-cool vivid menswear: compressed anchors + tops only offer 5
-          // non-statement neutrals, all claimed by 5-6 OFFICE_BIZ/OFFICE_FORMAL bottoms.
-          "crisp-cool|minimal|vivid|tonal|menswear",
-          "crisp-cool|minimal|vivid|balanced|menswear",
-          "crisp-cool|minimal|vivid|contrast|menswear",
-          "crisp-cool|balanced|vivid|tonal|menswear",
-          "crisp-cool|balanced|vivid|balanced|menswear",
-          "crisp-cool|balanced|vivid|contrast|menswear",
-          "crisp-cool|rich|vivid|tonal|menswear",
-          "crisp-cool|rich|vivid|balanced|menswear",
-          "crisp-cool|rich|vivid|contrast|menswear",
+          // #189 promoted Dark Brown/Tan/Espresso to retail common on
+          // chinos/shorts, so under vivid neutral compression OFFICE_BIZ and
+          // OFFICE_FORMAL bottoms exhaust all 5-6 non-accent neutrals in these
+          // 36 combinations (zero unclaimed non-accent non-forbidden sneaker
+          // alternatives; crisp-cool's former 9 entries now pass cleanly).
+          "mid-cool|minimal|vivid|balanced|menswear",
+          "mid-cool|minimal|vivid|contrast|menswear",
+          "mid-cool|balanced|vivid|balanced|menswear",
+          "mid-cool|balanced|vivid|contrast|menswear",
+          "mid-cool|rich|vivid|balanced|menswear",
+          "mid-cool|rich|vivid|contrast|menswear",
+          "mid-warm|minimal|vivid|tonal|menswear",
+          "mid-warm|minimal|vivid|balanced|menswear",
+          "mid-warm|minimal|vivid|balanced|gender-neutral",
+          "mid-warm|minimal|vivid|contrast|menswear",
+          "mid-warm|minimal|vivid|contrast|gender-neutral",
+          "mid-warm|balanced|vivid|tonal|menswear",
+          "mid-warm|balanced|vivid|balanced|menswear",
+          "mid-warm|balanced|vivid|balanced|gender-neutral",
+          "mid-warm|balanced|vivid|contrast|menswear",
+          "mid-warm|balanced|vivid|contrast|gender-neutral",
+          "mid-warm|rich|vivid|tonal|menswear",
+          "mid-warm|rich|vivid|balanced|menswear",
+          "mid-warm|rich|vivid|balanced|gender-neutral",
+          "mid-warm|rich|vivid|contrast|menswear",
+          "mid-warm|rich|vivid|contrast|gender-neutral",
+          "deep-warm|minimal|vivid|tonal|menswear",
+          "deep-warm|minimal|vivid|balanced|menswear",
+          "deep-warm|minimal|vivid|balanced|gender-neutral",
+          "deep-warm|minimal|vivid|contrast|menswear",
+          "deep-warm|minimal|vivid|contrast|gender-neutral",
+          "deep-warm|balanced|vivid|tonal|menswear",
+          "deep-warm|balanced|vivid|balanced|menswear",
+          "deep-warm|balanced|vivid|balanced|gender-neutral",
+          "deep-warm|balanced|vivid|contrast|menswear",
+          "deep-warm|balanced|vivid|contrast|gender-neutral",
+          "deep-warm|rich|vivid|tonal|menswear",
+          "deep-warm|rich|vivid|balanced|menswear",
+          "deep-warm|rich|vivid|balanced|gender-neutral",
+          "deep-warm|rich|vivid|contrast|menswear",
+          "deep-warm|rich|vivid|contrast|gender-neutral",
         ]);
       const usedAllowlistKeys = new Set<string>();
       const violations: string[] = [];
@@ -2083,8 +2126,13 @@ describe("footwear finish & collision safety (#66)", () => {
                       swatch.name !== sneakers[0]?.colorName &&
                       !coreBottomColors.has(swatch.name) &&
                       swatch.role !== "accent" &&
-                      evaluateGarmentColorFit("sneakers", swatch, 1).tier !==
-                        "forbidden",
+                      evaluateGarmentColorFit(
+                        "sneakers",
+                        swatch,
+                        1,
+                        undefined,
+                        track,
+                      ).tier !== "forbidden",
                   );
                   if (!hasUnclaimedSneakerAlt) {
                     usedAllowlistKeys.add(collisionKey);

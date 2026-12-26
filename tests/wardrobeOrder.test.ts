@@ -168,17 +168,22 @@ describe("capsule priority sort (flagship, light-cool menswear)", () => {
     );
   });
 
-  it("keeps crewneck-tee slots in generation order (base id, -2, -3)", () => {
-    const generationIds = capsule
-      .filter((item) => item.garmentType === "crewneck-tee")
-      .map((item) => item.id);
-    const sortedIds = sortWardrobeItemsByCapsulePriority(
-      capsule.filter((item) => item.garmentType === "crewneck-tee"),
-      ranks,
-    ).map((item) => item.id);
-
-    expect(sortedIds).toEqual(generationIds);
-    expect(sortedIds[0]).toBe("starter-light-cool-base-tops-crewneck-tee");
+  it("keeps crewneck-tee slots grouped by curated color rank with ascending ordinals", () => {
+    const tees = capsule.filter((item) => item.garmentType === "crewneck-tee");
+    const sorted = sortWardrobeItemsByCapsulePriority(tees, ranks);
+    const teeRanks = ranks.get("crewneck-tee");
+    for (let i = 1; i < sorted.length; i += 1) {
+      const prev = sorted[i - 1];
+      const curr = sorted[i];
+      if (!prev || !curr) continue;
+      const prevRank = teeRanks?.get(prev.colorName) ?? Number.MAX_SAFE_INTEGER;
+      const currRank = teeRanks?.get(curr.colorName) ?? Number.MAX_SAFE_INTEGER;
+      expect(currRank).toBeGreaterThanOrEqual(prevRank);
+      if (currRank === prevRank) {
+        expect(curr.id > prev.id).toBe(true);
+      }
+    }
+    expect(sorted[0]?.id).toBe("starter-light-cool-base-tops-crewneck-tee");
   });
 });
 
@@ -238,7 +243,7 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
     const secondary = firstSync.nextItems.find(
       (item) => item.garmentType === "sneakers" && item.id !== customSneaker.id,
     );
-    expect(secondary?.colorName).toBe("Light Gray");
+    expect(secondary?.colorName).toBe("Dusty Blue");
     expect(secondary?.id).toBe("starter-light-cool-shoes-sneakers");
     if (!secondary) {
       return;
@@ -269,7 +274,7 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
     );
     expect(sortedSneakers.map((item) => item.colorName)).toEqual([
       "Soft White",
-      "Light Gray",
+      "Dusty Blue",
     ]);
   });
 
@@ -315,9 +320,9 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
       id: "starter-light-cool-shoes-sneakers-2",
       category: "Shoes",
       garmentType: "sneakers",
-      colorName: "Light Gray",
-      colorHex: "#B9BEC4",
-      title: "Light Gray Sneakers",
+      colorName: "Dusty Blue",
+      colorHex: "#7B9DBB",
+      title: "Dusty Blue Sneakers",
     });
     const custom = makeCustomItem({
       id: "uuid-user-sneaker",
@@ -420,15 +425,42 @@ describe("capsule priority sort sweep (8 palettes x 3 tracks x 3 appetites)", ()
           }
 
           for (const [garmentType, generation] of byType) {
-            const sortedIds = sortWardrobeItemsByCapsulePriority(
+            const sorted = sortWardrobeItemsByCapsulePriority(
               generation,
               ranks,
-            ).map((item) => item.id);
-            const generationIds = generation.map((item) => item.id);
-            if (sortedIds.join("\n") !== generationIds.join("\n")) {
-              violations.push(
-                `${paletteId}/${track}/${appetite}/${garmentType}: sorted [${sortedIds.join(", ")}] != generation [${generationIds.join(", ")}]`,
+            );
+            const hasRepeats =
+              new Set(generation.map((item) => item.colorName)).size <
+              generation.length;
+            if (!hasRepeats) {
+              const sortedIds = sorted.map((item) => item.id);
+              const generationIds = generation.map((item) => item.id);
+              if (sortedIds.join("\n") !== generationIds.join("\n")) {
+                violations.push(
+                  `${paletteId}/${track}/${appetite}/${garmentType}: sorted [${sortedIds.join(", ")}] != generation [${generationIds.join(", ")}]`,
+                );
+              }
+            } else {
+              // When repeatable staples cycle back to an earlier color,
+              // brain.md #67 groups by first-appearance color rank with
+              // ascending starter ordinals inside each color group.
+              const typeRanks = ranks.get(
+                generation[0]?.garmentType ?? "jeans",
               );
+              for (let i = 1; i < sorted.length; i += 1) {
+                const prev = sorted[i - 1];
+                const curr = sorted[i];
+                if (!prev || !curr) continue;
+                const prevRank =
+                  typeRanks?.get(prev.colorName) ?? Number.MAX_SAFE_INTEGER;
+                const currRank =
+                  typeRanks?.get(curr.colorName) ?? Number.MAX_SAFE_INTEGER;
+                if (currRank < prevRank) {
+                  violations.push(
+                    `${paletteId}/${track}/${appetite}/${garmentType}: color rank decreased at ${curr.id}`,
+                  );
+                }
+              }
             }
           }
         }

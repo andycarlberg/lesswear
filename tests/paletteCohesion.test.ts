@@ -375,8 +375,6 @@ describe("planNeedRecolor", () => {
     const navy = SWATCH_CATALOG.navy;
     const espresso = SWATCH_CATALOG.espresso;
     const cream = SWATCH_CATALOG.cream;
-    const stone = SWATCH_CATALOG.stone;
-    const coolOlive = SWATCH_CATALOG["cool-olive"];
 
     const inPaletteNeed = Object.freeze(
       makeItem({
@@ -442,10 +440,10 @@ describe("planNeedRecolor", () => {
       "off-palette-need-1",
       "off-palette-need-2",
     ]);
-    // Highest-priority missing curated slots for chinos in mid-cool (skipping Navy already in-palette)
-    expect(plan[0]?.targetSwatch.hex).toBe(stone.hex);
-    expect(plan[0]?.nextTitle).toBe("Stone Chinos");
-    expect(plan[1]?.targetSwatch.hex).toBe(coolOlive.hex);
+    // #189: Charcoal leads canonical chinos in mid-cool (skipping Navy already in-palette).
+    expect(plan[0]?.targetSwatch.name).toBe("Charcoal");
+    expect(plan[0]?.nextTitle).toBe("Charcoal Chinos");
+    expect(plan[1]?.targetSwatch.name).toBe("Stone");
     expect(plan[1]?.nextTitle).toBeUndefined();
     for (const change of plan) {
       expect(midCoolPalette.swatches).toContain(change.targetSwatch);
@@ -1305,10 +1303,10 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
       (change) => change.item.garmentType === "sneakers",
     );
 
-    expect(chinosChange?.targetSwatch.name).toBe("Taupe");
+    expect(chinosChange?.targetSwatch.name).toBe("Charcoal");
     expect(sneakerChange?.targetSwatch.name).not.toBe(
       chinosChange?.targetSwatch.name,
     );
-    expect(sneakerChange?.targetSwatch.name).toBe("Light Gray");
+    expect(sneakerChange?.targetSwatch.name).toBe("Taupe");
   });
 });
