@@ -149,7 +149,7 @@ describe("layer 1 metadata & data integrity (#191)", () => {
     expect(overlaps, overlaps.join("\n")).toEqual([]);
   });
 
-  it("restricts allowContrastCaution: true to the 4 audited rows", () => {
+  it("restricts allowContrastCaution: true to the 5 audited rows", () => {
     const enabledPairs: string[] = [];
     for (const garmentType of GARMENT_TYPES) {
       for (const track of ["menswear", "womenswear"] as const) {
@@ -166,6 +166,8 @@ describe("layer 1 metadata & data integrity (#191)", () => {
       "dress-shirt:womenswear",
       "ocbd:menswear",
       "ocbd:womenswear",
+      "pocket-square:menswear",
+      "pocket-square:womenswear",
       "polo:menswear",
       "polo:womenswear",
       "tank-top:menswear",
@@ -570,5 +572,67 @@ describe("findReductionLineage and resolveSlotCandidates (#191)", () => {
     expect(whiteCandidates[0]?.sourceSwatch.name).toBe("Soft White");
     expect(whiteCandidates[0]?.reducedFrom).toBe("soft-white");
     expect(whiteCandidates[0]?.paletteIndex).toBe(1);
+  });
+
+  it("enforces empirical leather-brown, menswear blazer, and shirting-blue jacket tiers", () => {
+    const lightCool = getPalette("light-cool");
+
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      expect(evaluateRetailAvailability("shorts", "Dark Brown", track)).toBe(
+        "unavailable",
+      );
+      expect(evaluateRetailAvailability("blouse", "Dark Brown", track)).toBe(
+        "niche",
+      );
+      expect(evaluateRetailAvailability("sneakers", "Dark Brown", track)).toBe(
+        "niche",
+      );
+      expect(evaluateRetailAvailability("polo", "Dark Brown", track)).toBe(
+        "niche",
+      );
+    }
+
+    expect(evaluateRetailAvailability("blazer", "Taupe", "menswear")).toBe(
+      "common",
+    );
+    expect(evaluateRetailAvailability("blazer", "Slate Blue", "menswear")).toBe(
+      "niche",
+    );
+    const reducedBlazer = reduceToGarmentGamut(
+      swatchFromId("slate-blue", "anchor"),
+      "blazer",
+      "menswear",
+      lightCool,
+    );
+    expect(reducedBlazer?.reducedFrom).toBe("slate-blue");
+    expect(reducedBlazer?.swatch.name).toBe("Navy");
+
+    expect(evaluateRetailAvailability("blazer", "Taupe", "womenswear")).toBe(
+      "canonical",
+    );
+    expect(
+      evaluateRetailAvailability("blazer", "Slate Blue", "womenswear"),
+    ).toBe("common");
+    expect(
+      evaluateRetailAvailability("blazer", "Taupe", "gender-neutral"),
+    ).toBe("canonical");
+    expect(
+      evaluateRetailAvailability("blazer", "Slate Blue", "gender-neutral"),
+    ).toBe("common");
+
+    for (const swatchId of ["dusty-blue", "light-blue"] as const) {
+      const entry = SWATCH_CATALOG[swatchId];
+      expect(evaluateRetailAvailability("jacket", entry.name, "menswear")).toBe(
+        "niche",
+      );
+      const reducedJacket = reduceToGarmentGamut(
+        swatchFromId(swatchId, "top"),
+        "jacket",
+        "menswear",
+        lightCool,
+      );
+      expect(reducedJacket?.reducedFrom).toBe(swatchId);
+      expect(["Navy", "Charcoal"]).toContain(reducedJacket?.swatch.name);
+    }
   });
 });

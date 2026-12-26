@@ -85,13 +85,24 @@ export function countSameFocalPoolColor(
   slot: CoachSlotRequest,
   swatchName: string,
 ): number {
-  if (!isFocalSiblingType(slot.garmentType)) {
-    return 0;
-  }
   const slotPoolId =
     slot.poolId !== undefined
       ? slot.poolId
       : getGarmentPoolId(slot.garmentType, ledger.track);
+  // Keep casual-fleece mates (hoodie/sweatshirt) off the exact same color
+  // without adding them to the frozen focal-sibling OKLab distance guard.
+  if (slotPoolId === "casual-fleece") {
+    let count = 0;
+    for (const entry of ledger.placed) {
+      if (entry.poolId === "casual-fleece" && entry.swatchName === swatchName) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+  if (!isFocalSiblingType(slot.garmentType)) {
+    return 0;
+  }
   const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
   let count = 0;
   for (const entry of ledger.placed) {
@@ -488,6 +499,17 @@ function scoreOuterLayerDiversity(
       contributions.push({ rule: "outer-layer-diversity", delta: -1.6 });
     }
   }
+  // Tailored separates guard: matching blazer + trousers reads as a faux-suit.
+  if (slot.garmentType === "blazer") {
+    const trousersMatch = ledger.placed.some(
+      (entry) =>
+        entry.garmentType === "trousers" &&
+        isSamePlacedColor(swatchHexNormalized, entry),
+    );
+    if (trousersMatch) {
+      contributions.push({ rule: "outer-layer-diversity", delta: -2.8 });
+    }
+  }
   if (
     slot.garmentType === "jacket" &&
     ledger.hasOvershirtInScope &&
@@ -704,6 +726,8 @@ function scoreAccessoryContrast(
       slot.garmentType === "tie" &&
       (matchesType("dress-shirt") || matchesWhiteShirt)
     ) {
+      contributions.push({ rule: "accessory-contrast", delta: -3.5 });
+    } else if (slot.garmentType === "pocket-square" && matchesType("tie")) {
       contributions.push({ rule: "accessory-contrast", delta: -3.5 });
     } else if (slot.garmentType === "scarf" && matchesType("coat")) {
       contributions.push({ rule: "accessory-contrast", delta: -2.2 });

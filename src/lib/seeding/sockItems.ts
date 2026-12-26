@@ -467,9 +467,10 @@ function orderedGroups(
  * - no-show-socks, boot-socks, and crew-socks keep their single-group static
  *   behavior (lightest neutral / Charcoal-first / Light Gray-first via
  *   resolveSockColor).
- * - dress-socks mirror the dress band's trousers only (chinos are
- *   casual-band): qualifying neutral colors earn groups weighted by bottom
- *   counts (non-neutral bottoms are absorbed into the qualifying weights;
+ * - dress-socks mirror the dress band's suits and trousers (chinos are
+ *   casual-band): suits weight 2x so formal hose match the suit first when
+ *   demand fits one stack, while heavier demand splits across both suits
+ *   and trousers (non-neutral bottoms are absorbed into qualifying weights;
  *   the leatherTone fallback fires only at zero qualifying colors).
  * - casual-dress-socks mirror the casual band's jeans+chinos+trousers
  *   (denim maps to Navy), falling back to the static preference list at
@@ -579,6 +580,8 @@ export function planSockGroups(params: {
           resolvedColorHex = paletteSwatch.hex;
         }
       }
+      const itemWeight =
+        band === "dress" && bottom.garmentType === "suit" ? 2 : 1;
       const bucketKey = resolvedColorHex.trim().toUpperCase();
       const bucket = shadeBuckets.get(bucketKey);
       if (bucket === undefined) {
@@ -586,10 +589,10 @@ export function planSockGroups(params: {
           colorName: resolvedColorName,
           colorHex: resolvedColorHex,
           fromDenimMapping,
-          weight: 1,
+          weight: itemWeight,
         });
       } else {
-        bucket.weight += 1;
+        bucket.weight += itemWeight;
       }
     }
 

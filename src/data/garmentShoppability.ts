@@ -246,7 +246,6 @@ const SHORTS_SHARED_COMMON_SWATCHES: readonly string[] = [
   "Pewter",
   "Warm Gray",
   "Forest Green",
-  "Dark Brown",
   "Chocolate Brown",
   "Espresso",
   "Slate Blue",
@@ -295,6 +294,9 @@ const LOUNGE_BOTTOM_SHARED_COMMON_SWATCHES: readonly string[] = [
   "Pewter",
   "Chocolate Brown",
   "Espresso",
+];
+
+const LOUNGE_BOTTOM_MENSWEAR_NICHE_SWATCHES: readonly string[] = [
   "Taupe",
   "Sand",
   "Khaki",
@@ -362,12 +364,16 @@ const FLANNEL_SHARED_COMMON_SWATCHES: readonly string[] = [
   "Khaki",
 ];
 
-const BLAZER_CANONICAL_SWATCHES: readonly string[] = [
+const BLAZER_MENSWEAR_CANONICAL_SWATCHES: readonly string[] = [
   "Navy",
   "Charcoal",
   "Black",
   "Light Gray",
   "Warm Gray",
+];
+
+const BLAZER_WOMENSWEAR_CANONICAL_SWATCHES: readonly string[] = [
+  ...BLAZER_MENSWEAR_CANONICAL_SWATCHES,
   "Taupe",
 ];
 
@@ -704,13 +710,25 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "common",
         },
-        { when: { swatches: ["Sage", "Pine Green"] }, tier: "niche" },
+        {
+          when: {
+            swatches: [
+              ...LOUNGE_BOTTOM_MENSWEAR_NICHE_SWATCHES,
+              "Sage",
+              "Pine Green",
+            ],
+          },
+          tier: "niche",
+        },
       ],
       defaultTier: "unavailable",
       materialDomain: "fleece-lounge",
       gamutReduction: {
         enabled: true,
         laneOverrides: {
+          taupe: ["charcoal", "light-gray"],
+          sand: ["light-gray", "warm-gray"],
+          khaki: ["charcoal", "light-gray"],
           sage: ["charcoal", "light-gray"],
           "pine-green": ["charcoal", "navy"],
         },
@@ -727,6 +745,7 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
             families: ["soft-whites"],
             swatches: [
               ...LOUNGE_BOTTOM_SHARED_COMMON_SWATCHES,
+              ...LOUNGE_BOTTOM_MENSWEAR_NICHE_SWATCHES,
               "Slate Blue",
               "Sage",
             ],
@@ -758,7 +777,14 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           tier: "common",
         },
         {
-          when: { swatches: ["Slate Blue", "Sage", "Pine Green"] },
+          when: {
+            swatches: [
+              ...LOUNGE_BOTTOM_MENSWEAR_NICHE_SWATCHES,
+              "Slate Blue",
+              "Sage",
+              "Pine Green",
+            ],
+          },
           tier: "niche",
         },
       ],
@@ -767,6 +793,9 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
       gamutReduction: {
         enabled: true,
         laneOverrides: {
+          taupe: ["charcoal", "light-gray"],
+          sand: ["light-gray", "warm-gray"],
+          khaki: ["charcoal", "light-gray"],
           "slate-blue": ["navy"],
           sage: ["charcoal", "light-gray"],
           "pine-green": ["charcoal", "navy"],
@@ -782,7 +811,11 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
         {
           when: {
             families: ["soft-whites"],
-            swatches: [...LOUNGE_BOTTOM_SHARED_COMMON_SWATCHES, "Sage"],
+            swatches: [
+              ...LOUNGE_BOTTOM_SHARED_COMMON_SWATCHES,
+              ...LOUNGE_BOTTOM_MENSWEAR_NICHE_SWATCHES,
+              "Sage",
+            ],
           },
           tier: "common",
         },
@@ -1010,7 +1043,6 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
               "Oatmeal",
               "Khaki",
               "Camel",
-              "Dark Brown",
               "Chocolate Brown",
               "Espresso",
               "Tan",
@@ -1356,6 +1388,7 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "canonical",
         },
+        { when: { swatches: ["Dark Brown"] }, tier: "niche" },
       ],
       defaultTier: "common",
       materialDomain: "dress-woven",
@@ -1487,7 +1520,10 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "canonical",
         },
-        { when: { families: ["soft-whites"] }, tier: "niche" },
+        {
+          when: { families: ["soft-whites"], swatches: ["Dark Brown"] },
+          tier: "niche",
+        },
       ],
       defaultTier: "common",
       materialDomain: "knit-pique",
@@ -1738,12 +1774,15 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     kind: "track-split",
     menswear: {
       rules: [
-        { when: { swatches: BLAZER_CANONICAL_SWATCHES }, tier: "canonical" },
+        {
+          when: { swatches: BLAZER_MENSWEAR_CANONICAL_SWATCHES },
+          tier: "canonical",
+        },
         {
           when: {
             swatches: [
               "Dark Indigo",
-              "Slate Blue",
+              "Taupe",
               "Pewter",
               "Stone",
               "Sand",
@@ -1764,7 +1803,7 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
         {
           when: {
             families: ["soft-whites", "shirting-blues"],
-            swatches: ["Sage", "Pine Green"],
+            swatches: ["Slate Blue", "Sage", "Pine Green"],
           },
           tier: "niche",
         },
@@ -1774,18 +1813,22 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
       gamutReduction: {
         enabled: true,
         laneOverrides: {
-          sage: ["taupe", "light-gray"],
+          "slate-blue": ["navy"],
+          sage: ["light-gray", "charcoal"],
           "pine-green": ["navy", "charcoal"],
         },
         familyOverrides: {
-          "soft-whites": ["light-gray", "taupe"],
+          "soft-whites": ["light-gray"],
           "shirting-blues": ["navy", "light-gray"],
         },
       },
     },
     womenswear: {
       rules: [
-        { when: { swatches: BLAZER_CANONICAL_SWATCHES }, tier: "canonical" },
+        {
+          when: { swatches: BLAZER_WOMENSWEAR_CANONICAL_SWATCHES },
+          tier: "canonical",
+        },
         { when: { swatches: ["Pine Green"] }, tier: "niche" },
       ],
       defaultTier: "common",
@@ -1880,12 +1923,18 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "canonical",
         },
-        { when: { swatches: ["Pine Green"] }, tier: "niche" },
+        {
+          when: { families: ["shirting-blues"], swatches: ["Pine Green"] },
+          tier: "niche",
+        },
       ],
       defaultTier: "common",
       materialDomain: "outerwear-casual",
       gamutReduction: {
         enabled: true,
+        familyOverrides: {
+          "shirting-blues": ["navy", "charcoal"],
+        },
         laneOverrides: {
           "pine-green": ["cool-olive", "warm-olive", "navy"],
         },
@@ -2316,10 +2365,18 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "canonical",
         },
+        {
+          when: { families: ["soft-whites"] },
+          tier: "niche",
+        },
       ],
       defaultTier: "common",
       materialDomain: "neckwear",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
+      gamutReduction: {
+        enabled: true,
+        allowContrastCaution: true,
+        familyOverrides: { "soft-whites": ["white"] },
+      },
     },
   },
   "dress-socks": {

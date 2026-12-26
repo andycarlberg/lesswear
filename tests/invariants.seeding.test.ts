@@ -2108,16 +2108,10 @@ describe("footwear finish & collision safety (#66)", () => {
           // chinos/shorts, and #191 projects Light Blue -> Light Gray on
           // sneakers, so under vivid neutral compression OFFICE_BIZ and
           // OFFICE_FORMAL bottoms exhaust every unclaimed non-accent sneaker
-          // slot in these 39 combinations.
+          // slot in these 33 combinations.
           "crisp-cool|minimal|vivid|tonal|menswear",
           "crisp-cool|balanced|vivid|tonal|menswear",
           "crisp-cool|rich|vivid|tonal|menswear",
-          "mid-cool|minimal|vivid|balanced|menswear",
-          "mid-cool|minimal|vivid|contrast|menswear",
-          "mid-cool|balanced|vivid|balanced|menswear",
-          "mid-cool|balanced|vivid|contrast|menswear",
-          "mid-cool|rich|vivid|balanced|menswear",
-          "mid-cool|rich|vivid|contrast|menswear",
           "mid-warm|minimal|vivid|tonal|menswear",
           "mid-warm|minimal|vivid|balanced|menswear",
           "mid-warm|minimal|vivid|balanced|gender-neutral",

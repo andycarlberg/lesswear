@@ -789,28 +789,28 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
-    // #173 + #189 + #191: Pass 4B places core-family common tees (Slate Blue,
-    // Pine Green, Light Blue) once before repeating retail-canonical staples,
+    // #173 + #189 + #191: Pass 3 prefers canonical staples at ordinal >= 1,
+    // Pass 4B places core-family common tees once before canonical repeats,
     // and never repeats common Soft White ahead of them.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
       "Soft White",
-      "Pine Green",
+      "Navy",
       "Slate Blue",
       "Burgundy",
       "Olive",
-      "Navy",
       "Charcoal",
+      "Pine Green",
       "Light Blue",
-      "Olive",
       "Navy",
+      "Olive",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
       8,
     );
     expect(tees[10]?.colorName).toBe("Charcoal");
-    expect(tees[11]?.colorName).toBe("Olive");
-    expect(tees[11]?.title).toBe("Olive T-Shirt");
-    expect(tees[11]?.id).not.toBe(tees[4]?.id);
+    expect(tees[11]?.colorName).toBe("Navy");
+    expect(tees[11]?.title).toBe("Navy T-Shirt");
+    expect(tees[11]?.id).not.toBe(tees[1]?.id);
   });
 
   it("pools crossover garments instead of summing overlapping tiers naively", () => {
@@ -1637,7 +1637,7 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(addedAfterFirst).toHaveLength(1);
-    expect(addedAfterFirst[0]?.colorName).toBe("Stone");
+    expect(addedAfterFirst[0]?.colorName).toBe("Charcoal");
 
     // Pooled case: cold-casual-tops keeps Burgundy long-sleeve-tee + Burgundy henley, then grows back -> adds Soft White long-sleeve-tee
     const nineDayCold: StarterRoutine = {
@@ -1877,19 +1877,24 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "lounge-shorts",
     );
     expect(loungeShorts.length).toBeGreaterThanOrEqual(5);
-    // #116 + #189: light-cool lounge bottoms seed from Charcoal, Light Gray,
-    // and Taupe (Slate Blue is ord-0 forbidden on lounge-shorts and niche on
-    // menswear joggers).
-    const loungeAnchorNames = new Set(["Charcoal", "Light Gray", "Taupe"]);
+    // #116 + #189 + #191: light-cool menswear joggers reduce Slate Blue -> Navy
+    // (woven Taupe/Sand/Khaki are niche on men's fleece), while lounge-shorts
+    // admit common (minOrdinal: 1) Slate Blue on secondary slots.
+    const loungeShortsAnchors = new Set([
+      "Charcoal",
+      "Light Gray",
+      "Slate Blue",
+    ]);
     for (const item of loungeShorts) {
-      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+      expect(loungeShortsAnchors.has(item.colorName)).toBe(true);
     }
     expect(new Set(loungeShorts.map((item) => item.colorName)).size).toBe(3);
 
     const joggers = items.filter((item) => item.garmentType === "joggers");
     expect(joggers.length).toBeGreaterThanOrEqual(4);
+    const joggerAnchors = new Set(["Charcoal", "Light Gray", "Navy"]);
     for (const item of joggers) {
-      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+      expect(joggerAnchors.has(item.colorName)).toBe(true);
     }
     expect(new Set(joggers.map((item) => item.colorName)).size).toBe(3);
 
@@ -1900,13 +1905,9 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit + #189 + #191: Light Gray takes the canonical polo slot
-    // ahead of Dusty Teal & Dusty Blue.
-    expect(warmCollaredColors).toEqual([
-      "Dusty Blue",
-      "Dusty Teal",
-      "Light Gray",
-    ]);
+    // #80 accent refit + #189 + #191: Sage & Dusty Teal take short-sleeve
+    // shirts alongside Dusty Blue on polo.
+    expect(warmCollaredColors).toEqual(["Sage", "Dusty Teal", "Dusty Blue"]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
@@ -4627,9 +4628,11 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     const seeded = buildSeededCloset("mid-cool", CASUAL_ROUTINE);
     const plan = planRoutineSync(seeded, "mid-cool", officeRoutine);
 
-    // #189: adding business-casual bottoms leaves existing casual-dress sock
-    // groups intact while minting 2 dress-socks groups.
-    expect(plan.toRemoveIds).toEqual([]);
+    // #189 + #191: adding business-casual bottoms shifts the casual-dress sock
+    // pairing (replacing Stone with Dark Brown) while minting 2 dress-socks groups.
+    expect(plan.toRemoveIds).toEqual([
+      "starter-mid-cool-accessories-casual-dress-socks-3",
+    ]);
     expect(plan.protectedSurplusCount).toBe(0);
     expect(plan.poolBreakdown).toEqual([]);
 
@@ -4648,6 +4651,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       polo: 1,
       blazer: 1,
       "dress-socks": 2,
+      "casual-dress-socks": 1,
     });
 
     // Every added/removed silhouette carries an entry in GARMENT_TYPES order.
@@ -4659,6 +4663,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "polo",
       "blazer",
       "dress-socks",
+      "casual-dress-socks",
     ]);
     for (const entry of plan.silhouetteBreakdown) {
       expect(entry.poolId).toBeNull();

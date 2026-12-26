@@ -54,6 +54,7 @@ import {
 } from "./slotScoring";
 import {
   evaluateGarmentColorFit,
+  getGarmentRepeatConfig,
   isFirstPassRepeatableCommon,
 } from "./stylingRules";
 
@@ -265,10 +266,46 @@ function pickBestSwatchForSlot(
     return bestSwatch;
   }
 
+  const effectiveSameCount = (swatchName: string): number =>
+    Math.max(
+      ledger.typeColorCounts.get(slot.garmentType)?.get(swatchName) ?? 0,
+      countSameFocalPoolColor(ledger, slot, swatchName),
+    );
+  const preferPass3Canonical =
+    slot.ordinal >= 1 && getGarmentRepeatConfig(slot.garmentType) !== undefined;
+  let searchCandidates = candidates;
+  if (preferPass3Canonical) {
+    const unplacedCanonical = candidates.filter((candidate) => {
+      const isReduced = candidate.reducedFrom !== undefined;
+      if (isReduced || effectiveSameCount(candidate.swatch.name) !== 0) {
+        return false;
+      }
+      const evaluation = evaluateGarmentColorFit(
+        slot.garmentType,
+        candidate.swatch,
+        slot.ordinal,
+        undefined,
+        ledger.track,
+        false,
+      );
+      return (
+        isRepeatableStapleTier(evaluation.tier, candidate.swatch.name, false) &&
+        isSwatchFeasibleForSlot(ledger, slot, candidate.swatch, {
+          ...options,
+          isReduced: false,
+          swatchIndex: candidate.paletteIndex,
+        })
+      );
+    });
+    if (unplacedCanonical.length > 0) {
+      searchCandidates = unplacedCanonical;
+    }
+  }
+
   let bestSwatch: ColorSwatch | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
 
-  for (const candidate of candidates) {
+  for (const candidate of searchCandidates) {
     const isReduced = candidate.reducedFrom !== undefined;
     const candidateScore = scoreSwatchForSlot(ledger, slot, candidate.swatch, {
       ...options,
@@ -375,48 +412,60 @@ function getLoungeSwatchPool(
     niche: 3,
     forbidden: 4,
   };
-  return resolveSlotCandidates(garmentType, track, palette)
-    .map((candidate) => {
-      const isReduced = candidate.reducedFrom !== undefined;
-      // Palette-relative subTier (#117): polo-style secondary-accent ordering
-      // lives in the unified evaluation, threaded through as the 4th arg.
-      const evaluation = evaluateGarmentColorFit(
-        garmentType,
-        candidate.swatch,
-        0,
-        palette,
-        track,
-        isReduced,
+  const candidates = resolveSlotCandidates(garmentType, track, palette);
+  const rankCandidates = (ordinal: number) =>
+    candidates
+      .map((candidate) => {
+        const isReduced = candidate.reducedFrom !== undefined;
+        // Palette-relative subTier (#117): polo-style secondary-accent ordering
+        // lives in the unified evaluation, threaded through as the 4th arg.
+        const evaluation = evaluateGarmentColorFit(
+          garmentType,
+          candidate.swatch,
+          ordinal,
+          palette,
+          track,
+          isReduced,
+        );
+        const rankKey: GarmentStylingTier | "reduced" =
+          evaluation.tier === "forbidden"
+            ? "forbidden"
+            : isReduced
+              ? "reduced"
+              : evaluation.tier;
+        return {
+          swatch: candidate.swatch,
+          index: candidate.paletteIndex,
+          tierRank: tierRank[rankKey],
+          score: evaluation.score,
+          subTier: evaluation.subTier,
+        };
+      })
+      .filter(
+        (candidate) =>
+          candidate.swatch.role !== "accent" &&
+          candidate.swatch.isStatement !== true &&
+          candidate.tierRank < 4,
+      )
+      .sort(
+        (a, b) =>
+          a.tierRank - b.tierRank ||
+          b.score - a.score ||
+          a.subTier - b.subTier ||
+          a.index - b.index,
       );
-      const rankKey: GarmentStylingTier | "reduced" =
-        evaluation.tier === "forbidden"
-          ? "forbidden"
-          : isReduced
-            ? "reduced"
-            : evaluation.tier;
-      return {
-        swatch: candidate.swatch,
-        index: candidate.paletteIndex,
-        tierRank: tierRank[rankKey],
-        score: evaluation.score,
-        subTier: evaluation.subTier,
-      };
-    })
-    .filter(
-      (candidate) =>
-        candidate.swatch.role !== "accent" &&
-        candidate.swatch.isStatement !== true &&
-        candidate.tierRank < 4,
-    )
-    .sort(
-      (a, b) =>
-        a.tierRank - b.tierRank ||
-        b.score - a.score ||
-        a.subTier - b.subTier ||
-        a.index - b.index,
-    )
-    .slice(0, 3)
+
+  const ord0 = rankCandidates(0);
+  const lead = ord0[0]?.swatch;
+  if (lead === undefined) {
+    return [];
+  }
+  const leadHex = normalizeHex(lead.hex);
+  const secondary = rankCandidates(1)
+    .filter((candidate) => normalizeHex(candidate.swatch.hex) !== leadHex)
+    .slice(0, 2)
     .map((candidate) => candidate.swatch);
+  return [lead, ...secondary];
 }
 
 function pickLoungeAnchorSwatch(

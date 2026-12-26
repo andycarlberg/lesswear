@@ -582,6 +582,7 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       },
       { when: { families: ["earth-greens"], swatches: ["Tan"] }, score: 2.4 },
       { when: { families: ["dark-blues"] }, score: 2.1 },
+      { when: { families: ["dark-neutrals"] }, score: 1.8 },
     ],
   },
   trousers: {
@@ -864,6 +865,10 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
         when: { maxOrdinal: 0, families: ["soft-whites"] },
         tier: "niche",
         score: -1.2,
+      },
+      {
+        when: { minOrdinal: 1, families: ["soft-whites"] },
+        score: 0.2,
       },
       {
         when: {
