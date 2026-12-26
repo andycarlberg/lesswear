@@ -3,7 +3,7 @@
 Keep this file strictly for non-automatable judgment calls. Whenever a wave surfaces a repeatable bug, promote it into `biome.json`, `tsconfig.json`, or the `tests/invariants.*.test.ts` suite first; prose is the last resort.
 
 ## Visual & Editorial Restraint
-- Inspired by Dieter Rams, Kinfolk, and 2015-era Cladwell Roadmaps: warm off-white paper canvas (`#F7F6F3`), crisp ink (`#1F2428`), subtle hairlines (`#E2DFD7`), generous whitespace, and 44px+ mobile tap targets.
+- Inspired by Dieter Rams, Kinfolk, and 2015-era Cladwell Roadmaps: warm off-white paper canvas (`#F3F0E9`), crisp ink (`#1F2428`), subtle hairlines (`#E2DFD7`), generous whitespace, and 44px+ mobile tap targets.
 - Wardrobe cards use an `<article>` with two sibling `<button>`s: the main illustration + title button opens details, and a full-width `min-h-11` (`44px+`) bottom status cycle footer (`Need` on recessed dashed card framing, `Owned` with check icon, `Upgrade`) cycles `Need` → `Owned` → `Upgrade` → `Need` — no notes, tags, or hex codes on grid cards.
 
 ## SVG Craft & Contrast
@@ -65,7 +65,7 @@ Keep this file strictly for non-automatable judgment calls. Whenever a wave surf
 
 ## Issue #52 Notes (First-Visit Orientation & Public Positioning)
 - **Understated first-visit framing:** Keep onboarding Step 1 free of marketing hero clutter, feature grids, or modal tours—pair a single-line plain trust summary and a compact, non-interactive 3-card `What you're building` preview (`Owned`, `Need`, `Upgrade` synced to the selected track and palette) with a quiet top-level `About · Privacy · GitHub` footer outside `<main>`, and route deeper explanation to `public/about.html`.
-- **Self-contained, non-precached public pages:** Keep `public/about.html` and `public/og-image.png` aligned with the warm-paper editorial palette (`#F7F6F3` / `#1F2428` / `#E2DFD7`) and plain layperson wardrobe copy, without leaking `legal/privacy.html` (official-instance-only via `build:site`) into `public/` or adding non-app assets to the offline SW precache.
+- **Self-contained, non-precached public pages:** Keep `public/about.html` and `public/og-image.png` aligned with the warm-paper editorial palette (`#F3F0E9` / `#1F2428` / `#E2DFD7`) and plain layperson wardrobe copy, without leaking `legal/privacy.html` (official-instance-only via `build:site`) into `public/` or adding non-app assets to the offline SW precache.
 
 ## Issue #55 Notes (Garment Wear Purpose)
 - **Derived read-only dress-tier guidance:** Compute `Wear for:` solely at display time from `(garmentType, wardrobeTrack)` inside `ItemDetailSheet`'s preview card—never persist per-item dress tiers in `SCHEMA_VERSION`, add an editable tier control, or surface `Wear for:` badges on `WardrobeView` grid cards, onboarding previews, or Markdown shopping exports.
