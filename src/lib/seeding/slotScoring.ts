@@ -274,16 +274,10 @@ export interface SwatchScoreContribution {
 
 export function isRepeatableStapleTier(
   tier: GarmentColorFitEvaluation["tier"],
-  swatchName: string,
+  _swatchName?: string,
   isReduced = false,
 ): boolean {
-  if (isReduced) {
-    return false;
-  }
-  return (
-    tier === "canonical" ||
-    (tier === "common" && WHITE_SWATCH_NAMES.has(swatchName))
-  );
+  return !isReduced && tier === "canonical";
 }
 
 /**

@@ -1549,6 +1549,27 @@ describe("domain invariants", () => {
             `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.maxCopiesPerSwatch: must be a positive integer, got ${max}`,
           );
         }
+        const firstPassCommonFamilies =
+          stylingProfile.repeatable.firstPassCommonFamilies;
+        if (firstPassCommonFamilies !== undefined) {
+          const validRetailFamilySet = new Set<string>(RETAIL_COLOR_FAMILIES);
+          const forbiddenFirstPassFamilies = new Set<string>([
+            "woven-light-neutrals",
+            "leather-browns",
+          ]);
+          for (const family of firstPassCommonFamilies) {
+            if (!validRetailFamilySet.has(family)) {
+              violations.push(
+                `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.firstPassCommonFamilies: unknown family "${family}"`,
+              );
+            }
+            if (forbiddenFirstPassFamilies.has(family)) {
+              violations.push(
+                `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.firstPassCommonFamilies: "${family}" must stay behind canonical repeats`,
+              );
+            }
+          }
+        }
         // #173 reflect: keep repeatable profiles strictly off focal siblings,
         // prevent untriaged defaults from entering the canonical repeat pool,
         // and verify explicit canonical/common/niche coverage per track.

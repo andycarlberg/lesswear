@@ -52,7 +52,10 @@ import {
   type ScoreSlotOptions,
   scoreSwatchForSlot,
 } from "./slotScoring";
-import { evaluateGarmentColorFit } from "./stylingRules";
+import {
+  evaluateGarmentColorFit,
+  isFirstPassRepeatableCommon,
+} from "./stylingRules";
 
 const COLD_FOCAL_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "sweater",
@@ -162,6 +165,19 @@ function pickBestSwatchForSlot(
           (clothingCountWithColor + 1) / ledger.totalClothingCount > 0.25
         );
       };
+      const unplacedCanonical = pool.filter(
+        (c) =>
+          isRepeatableStapleTier(c.tier, c.swatch.name, c.isReduced) &&
+          effectiveSameCount(c.swatch.name) === 0,
+      );
+      const unplacedFirstPassCommon = pool.filter(
+        (c) =>
+          !c.isReduced &&
+          c.tier === "common" &&
+          c.swatch.role !== "accent" &&
+          isFirstPassRepeatableCommon(slot.garmentType, c.swatch.name) &&
+          effectiveSameCount(c.swatch.name) === 0,
+      );
       const canonicalWithCapacity = pool.filter(
         (c) =>
           isRepeatableStapleTier(c.tier, c.swatch.name, c.isReduced) &&
@@ -171,11 +187,12 @@ function pickBestSwatchForSlot(
             effectiveSameCount(c.swatch.name),
           ),
       );
-      if (canonicalWithCapacity.length > 0) {
-        pool = narrowCandidates(
-          canonicalWithCapacity,
-          (c) => effectiveSameCount(c.swatch.name) === 0,
-        );
+      if (unplacedCanonical.length > 0) {
+        pool = unplacedCanonical;
+      } else if (unplacedFirstPassCommon.length > 0) {
+        pool = unplacedFirstPassCommon;
+      } else if (canonicalWithCapacity.length > 0) {
+        pool = canonicalWithCapacity;
       } else {
         pool = narrowByShoppabilityTier(pool);
         pool = narrowCandidates(

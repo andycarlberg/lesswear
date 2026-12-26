@@ -1015,7 +1015,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Forest Green",
           "crewneck-tee(Y):Olive",
-          "crewneck-tee(Y):Forest Green",
+          "crewneck-tee(Y):Dark Indigo",
           "long-sleeve-tee(C):Cream",
           "henley(C):Deep Teal",
           "ocbd(Y):White",
@@ -1141,7 +1141,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Off-White",
           "crewneck-tee(Y):Oatmeal",
           "crewneck-tee(Y):Navy",
-          "crewneck-tee(Y):Oatmeal",
+          "crewneck-tee(Y):Sage",
           "ocbd(Y):Sky Blue",
           "ocbd(Y):White",
           "ocbd(Y):Burgundy",
@@ -1200,7 +1200,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "long-sleeve-tee(C):Soft White",
           "long-sleeve-tee(C):Navy",
           "tank-top(W):Charcoal",
-          "tank-top(W):Soft White",
+          "tank-top(W):Navy",
           "knit-top(Y):Slate Blue",
           "knit-top(Y):Dark Brown",
           "button-down(Y):Light Blue",
@@ -2966,8 +2966,10 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         color,
       );
       const swatch = getSwatch("light-cool", color);
-      // #189 + #191: Pass 3 utility slots (ordinals 0..1) may take common
-      // Soft White / Sage; every Pass 4B / repeated tee is canonical.
+      // Pass 3 utility slots (ordinals 0..1) may take common Soft White /
+      // Sage; Pass 4B places 1 distinct copy of core-family common tees
+      // (Slate Blue, Dusty Blue, Sage) before repeating canonical staples.
+      const coreFirstPassCommon = new Set(["Slate Blue", "Dusty Blue", "Sage"]);
       const tier = evaluateGarmentColorFit(
         "crewneck-tee",
         swatch,
@@ -2976,11 +2978,15 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         "menswear",
       ).tier;
       expect(
-        index < 2 && (color === "Soft White" || color === "Sage")
+        (index < 2 && color === "Soft White") || coreFirstPassCommon.has(color)
           ? "common"
           : tier,
       ).toBe(tier);
-      if (index >= 2 && color !== "Soft White") {
+      if (
+        index >= 2 &&
+        color !== "Soft White" &&
+        !coreFirstPassCommon.has(color)
+      ) {
         expect(tier).toBe("canonical");
       }
     }
@@ -4329,5 +4335,62 @@ describe("gamut reduction RackLedger integration (#191)", () => {
 
     expect(lightGrayCount).toBe(7);
     expect(lightGrayCount / clothing.length).toBeLessThanOrEqual(0.25);
+  });
+
+  it("places one distinct copy of core-family common tees before repeating canonical staples and never doubles common soft-whites", () => {
+    const routine: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+
+    const lightCoolTees = buildStarterCapsule(
+      "light-cool",
+      routine,
+      "rich",
+      { vibrancy: "muted", harmony: "balanced" },
+      "menswear",
+    )
+      .filter((item) => item.garmentType === "crewneck-tee")
+      .map((item) => item.colorName);
+
+    expect(lightCoolTees).toHaveLength(8);
+    expect(lightCoolTees.filter((color) => color === "Soft White")).toEqual([
+      "Soft White",
+    ]);
+    expect(lightCoolTees).toContain("Slate Blue");
+    expect(lightCoolTees).toContain("Dusty Blue");
+    expect(lightCoolTees).toContain("Sage");
+    expect(lightCoolTees).toContain("Light Gray");
+    expect(lightCoolTees).toContain("Charcoal");
+    expect(lightCoolTees).toContain("Burgundy");
+    expect(new Set(lightCoolTees).size).toBe(7);
+    for (const excluded of ["Taupe", "Dark Brown", "Plum", "Dusty Teal"]) {
+      expect(lightCoolTees).not.toContain(excluded);
+    }
+    const repeatedColors = lightCoolTees.filter(
+      (color, index) => lightCoolTees.indexOf(color) !== index,
+    );
+    expect(repeatedColors).toEqual(["Light Gray"]);
+
+    const midWarmTees = buildStarterCapsule(
+      "mid-warm",
+      routine,
+      "rich",
+      { vibrancy: "muted", harmony: "balanced" },
+      "menswear",
+    )
+      .filter((item) => item.garmentType === "crewneck-tee")
+      .map((item) => item.colorName);
+
+    expect(midWarmTees).toHaveLength(8);
+    expect(midWarmTees.filter((color) => color === "Cream")).toEqual(["Cream"]);
+    expect(midWarmTees).toContain("Dark Indigo");
+    expect(midWarmTees).toContain("Chambray Blue");
   });
 });

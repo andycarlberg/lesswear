@@ -190,6 +190,12 @@ export interface OrderedLeadsConfig {
 
 export interface GarmentRepeatableConfig {
   readonly maxCopiesPerSwatch: number;
+  /**
+   * Retail color families whose non-accent `common` swatches place 1 distinct
+   * copy on repeatable base tops before retail-canonical staples repeat,
+   * keeping #173's base-top variety decoupled from #189's big-box retail seam.
+   */
+  readonly firstPassCommonFamilies?: readonly RetailColorFamily[];
 }
 
 export interface GarmentStylingProfile {
@@ -365,6 +371,7 @@ const BASE_TEE_RULES: readonly StylingRule[] = [
 
 const BASE_TEE_REPEATABLE: GarmentRepeatableConfig = {
   maxCopiesPerSwatch: 2,
+  firstPassCommonFamilies: ["dark-blues", "shirting-blues", "earth-greens"],
 };
 
 const CREWNECK_TEE_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [

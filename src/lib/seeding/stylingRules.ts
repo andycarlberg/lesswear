@@ -71,6 +71,23 @@ export function getGarmentRepeatConfig(
   return STYLING_PROFILES_BY_GARMENT_TYPE[type].repeatable;
 }
 
+/**
+ * Returns whether a `common` non-accent swatch belongs to the garment's
+ * first-pass variety families (placed once before canonical staples repeat).
+ */
+export function isFirstPassRepeatableCommon(
+  type: GarmentType,
+  swatchName: string,
+): boolean {
+  const families =
+    STYLING_PROFILES_BY_GARMENT_TYPE[type].repeatable?.firstPassCommonFamilies;
+  if (families === undefined) {
+    return false;
+  }
+  const family = RETAIL_FAMILY_BY_SWATCH_NAME.get(swatchName);
+  return family !== undefined && families.includes(family);
+}
+
 function hasTrait(
   trait: StylingSwatchTrait,
   type: GarmentType,

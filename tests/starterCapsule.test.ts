@@ -789,8 +789,9 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
-    // #173 + #189 + #191: tiered base-top shoppability repeats canonical/soft-white
-    // crewneck-tee staples while gamut reduction frees Soft White off ocbd.
+    // #173 + #189 + #191: Pass 4B places core-family common tees (Slate Blue,
+    // Pine Green, Light Blue) once before repeating retail-canonical staples,
+    // and never repeats common Soft White ahead of them.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
       "Soft White",
       "Pine Green",
@@ -799,17 +800,17 @@ describe("schedule-driven starter sizing", () => {
       "Olive",
       "Navy",
       "Charcoal",
-      "Soft White",
+      "Light Blue",
       "Olive",
       "Navy",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      7,
+      8,
     );
     expect(tees[10]?.colorName).toBe("Charcoal");
-    expect(tees[11]?.colorName).toBe("Soft White");
-    expect(tees[11]?.title).toBe("Soft White T-Shirt");
-    expect(tees[11]?.id).not.toBe(tees[0]?.id);
+    expect(tees[11]?.colorName).toBe("Olive");
+    expect(tees[11]?.title).toBe("Olive T-Shirt");
+    expect(tees[11]?.id).not.toBe(tees[4]?.id);
   });
 
   it("pools crossover garments instead of summing overlapping tiers naively", () => {
@@ -2018,7 +2019,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 8)
       .map((entry) => entry.colorName);
-    expect(new Set(lightWarmFirstEightTees).size).toBe(3);
+    expect(new Set(lightWarmFirstEightTees).size).toBe(5);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
