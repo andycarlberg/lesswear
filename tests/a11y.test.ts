@@ -177,6 +177,13 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       }),
     );
 
+    const midCoolCaution = screen.getByText(/Use with care:/i);
+    expect(midCoolCaution.textContent).toContain(
+      "Stark Optic White (matte weaves/layering)",
+    );
+    expect(midCoolCaution.textContent).toContain("Jet Black (formalwear only)");
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
     const trackGroup = screen.getByRole("group", { name: "Starting wardrobe" });
     const trackButtons = within(trackGroup).getAllByRole("button");
     expect(trackButtons).toHaveLength(3);
@@ -278,6 +285,14 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     }
     const browseColorBar = browsePreview.querySelector("div.flex.h-7");
     expect(browseColorBar?.getAttribute("aria-hidden")).toBe("true");
+
+    // Issue #190 / brain.md #27: audit conditional "Use with care:" omission
+    // when switching to crisp-cool (empty contrastCautions).
+    fireEvent.click(screen.getByRole("button", { name: /^Crisp Cool/i }));
+    expect(screen.queryByText(/Use with care:/i)).toBeNull();
+    expect(screen.queryByText(/Use with care/i)).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
 
     const footer = screen.getByRole("contentinfo");
     const footerLinks = within(footer).getAllByRole("link");
@@ -591,6 +606,16 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       createElement(StatefulReferenceHarness, { initialState }),
     );
 
+    expect(
+      screen.getByRole("heading", { name: "Use with care", level: 3 }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Stark Optic White (matte weaves/layering)"),
+    ).toBeTruthy();
+    expect(screen.getByText("Jet Black (formalwear only)")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
+
     fireEvent.click(
       screen.getByRole("button", { name: /Not sure\? Find your palette/i }),
     );
@@ -694,6 +719,34 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     }) as HTMLInputElement;
     expect(reseedAck.checked).toBe(false);
     await expectNoA11yViolations(document.body);
+  });
+
+  it("audits conditional Use with care guidance in ReferenceView across mid-cool and crisp-cool", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const initialState: AppState = {
+      ...defaultState,
+      seeded: true,
+      items: seedWardrobeItems(),
+    };
+
+    const { container } = render(
+      createElement(StatefulReferenceHarness, { initialState }),
+    );
+
+    expect(
+      screen.getByRole("heading", { name: "Use with care", level: 3 }),
+    ).toBeTruthy();
+    expect(
+      screen.getByText("Stark Optic White (matte weaves/layering)"),
+    ).toBeTruthy();
+    expect(screen.getByText("Jet Black (formalwear only)")).toBeTruthy();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
+
+    fireEvent.click(screen.getByRole("button", { name: /^Crisp Cool\b/i }));
+    expect(screen.queryByText(/Use with care/i)).toBeNull();
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(container);
   });
 
   it("passes axe-core on the Profile Drive storage section across connected, open-dialog, and remote-ahead states", async () => {

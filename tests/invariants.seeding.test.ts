@@ -300,7 +300,7 @@ describe("palette core slot integrity", () => {
               vibrancy,
               harmony,
             });
-            const avoidHexes = palette.avoid
+            const avoidHexes = [...palette.avoid, ...palette.contrastCautions]
               .flatMap((entry) => entry.sampleHexes)
               .filter((hex) => hex.toUpperCase() !== "#FFFFFF");
             for (const swatch of palette.swatches) {
@@ -345,7 +345,10 @@ describe("palette core slot integrity", () => {
               vibrancy,
               harmony,
             });
-            for (const entry of palette.avoid) {
+            for (const entry of [
+              ...palette.avoid,
+              ...palette.contrastCautions,
+            ]) {
               const selfReferentialVividEntry =
                 entry.label === "Multiple brights at once";
               for (const swatch of palette.swatches) {

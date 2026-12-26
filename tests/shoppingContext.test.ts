@@ -283,7 +283,10 @@ describe("buildShoppingContextMarkdown", () => {
     expect(deepWarmMinimalMd).toContain("Espresso, Camel");
     expect(deepWarmMinimalMd).toContain("Ivory, Warm Gray");
     expect(deepWarmMinimalMd).toContain("- **Accents:** Burgundy\n");
-    expect(deepWarmMinimalMd).toContain("Stark Optic White");
+    expect(deepWarmMinimalMd).toContain("- **Avoid:** Icy Pastels, Neons");
+    expect(deepWarmMinimalMd).toContain(
+      "- **Use with Care:** Stark Optic White (prefer ivory/matte Oxford)",
+    );
     expect(deepWarmMinimalMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     const deepWarmRichMd = buildShoppingContextMarkdown(
@@ -312,6 +315,7 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
     const avoidIdx = md.indexOf("- **Avoid:**");
+    const useWithCareIdx = md.indexOf("- **Use with Care:**");
     const metalIdx = md.indexOf("- **Metal Tone:** Silver & White Gold");
     const leatherIdx = md.indexOf("- **Leather Tone:** Dark Brown");
     const rackIdx = md.indexOf("### Rack-Match Guide");
@@ -320,7 +324,8 @@ describe("buildShoppingContextMarkdown", () => {
       "- **Leather Tone:** Dark Brown\n\n### Rack-Match Guide",
     );
     expect(avoidIdx).toBeGreaterThan(-1);
-    expect(metalIdx).toBeGreaterThan(avoidIdx);
+    expect(useWithCareIdx).toBeGreaterThan(avoidIdx);
+    expect(metalIdx).toBeGreaterThan(useWithCareIdx);
     expect(leatherIdx).toBeGreaterThan(metalIdx);
     expect(rackIdx).toBeGreaterThan(leatherIdx);
 
@@ -339,6 +344,26 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(warmMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("omits Use with Care for crisp-cool in the full export while preserving Avoid and zero hex codes", () => {
+    const crispCoolMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "crisp-cool",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+
+    expect(crispCoolMd).toContain("Crisp Cool");
+    expect(crispCoolMd).toContain(
+      "- **Avoid:** Muddy Browns, Washed-Out Pastels",
+    );
+    expect(crispCoolMd).not.toContain("- **Use with Care:**");
+    expect(crispCoolMd).not.toContain("Use with Care");
+    expect(crispCoolMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
   it("emits populated categorySizes in SIZABLE_CATEGORIES order alongside rules and hides hex codes", () => {
@@ -1601,7 +1626,8 @@ describe("buildItemShoppingContextMarkdown", () => {
 
 ## Palette Guardrails: Classic Cool (Cool · Mid · Muted)
 - **Pairs With:** Navy, Charcoal, Olive, Dark Brown (anchors) · Soft White, Stone, Light Blue, Pine Green (tops & layers)
-- **Avoid:** Stark Optic White, Jet Black, Warm Rust / Mustard / Camel, Neons
+- **Avoid:** Warm Rust / Mustard / Camel, Neons
+- **Use with Care:** Stark Optic White (matte weaves/layering), Jet Black (formalwear only)
 - **Metal Tone:** Silver & White Gold
 - **Leather Tone:** Dark Brown`,
     );
@@ -1610,6 +1636,31 @@ describe("buildItemShoppingContextMarkdown", () => {
     );
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("omits Use with Care for crisp-cool in single-item briefs with zero hex leakage", () => {
+    const crispCoolBriefMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        colorName: "Crisp White",
+        colorHex: "#F5F7FA",
+        title: "Crisp White Dress Shirt",
+        garmentType: "dress-shirt",
+      }),
+      makeBriefProfile({
+        activePaletteId: "crisp-cool",
+      }),
+    );
+
+    expect(crispCoolBriefMd).toContain(
+      "## Palette Guardrails: Crisp Cool (Cool · High Contrast · Clear)",
+    );
+    expect(crispCoolBriefMd).toContain(
+      "- **Avoid:** Muddy Browns, Washed-Out Pastels",
+    );
+    expect(crispCoolBriefMd).not.toContain("- **Use with Care:**");
+    expect(crispCoolBriefMd).not.toContain("Use with Care");
+    expect(crispCoolBriefMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(crispCoolBriefMd).not.toMatch(/Wear for:/i);
   });
 
   it("renders an unedited no-show sock brief with pair-gap status, suppressed color, and sock guidance", () => {

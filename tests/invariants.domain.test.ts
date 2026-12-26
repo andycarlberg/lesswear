@@ -1749,6 +1749,48 @@ describe("domain invariants", () => {
           }
         }
       }
+      if (definition.id === "crisp-cool") {
+        if (definition.contrastCautions.length !== 0) {
+          violations.push(
+            `PALETTE_DEFINITIONS[${definition.id}].contrastCautions must be empty`,
+          );
+        }
+      } else if (definition.contrastCautions.length === 0) {
+        violations.push(
+          `PALETTE_DEFINITIONS[${definition.id}].contrastCautions must not be empty`,
+        );
+      }
+      for (const [
+        label,
+        sampleHexes,
+        swatchIds,
+      ] of definition.contrastCautions) {
+        if (label.trim().length === 0 || sampleHexes.length === 0) {
+          violations.push(
+            `PALETTE_DEFINITIONS[${definition.id}].contrastCautions: invalid entry "${label}"`,
+          );
+        }
+        for (const hex of sampleHexes) {
+          if (!/^#[0-9A-Fa-f]{6}$/.test(hex)) {
+            violations.push(
+              `PALETTE_DEFINITIONS[${definition.id}].contrastCautions[${label}]: invalid hex "${hex}"`,
+            );
+          }
+        }
+        if (swatchIds === undefined || swatchIds.length === 0) {
+          violations.push(
+            `PALETTE_DEFINITIONS[${definition.id}].contrastCautions[${label}]: swatchIds must be non-empty`,
+          );
+        } else {
+          for (const swatchId of swatchIds) {
+            if (!Object.hasOwn(SWATCH_CATALOG, swatchId)) {
+              violations.push(
+                `PALETTE_DEFINITIONS[${definition.id}].contrastCautions[${label}]: unknown SwatchId "${swatchId}"`,
+              );
+            }
+          }
+        }
+      }
     }
 
     expect(Object.keys(STARTER_TEMPLATES_BY_TRACK).sort()).toEqual(

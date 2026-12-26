@@ -140,12 +140,21 @@ describe("palettes", () => {
     }
   });
 
-  it("defines anchors, topsAndLayers, accents, avoid, and matching swatches for every palette", () => {
+  it("defines anchors, topsAndLayers, accents, avoid, contrastCautions, and matching swatches for every palette", () => {
+    const catalogNames = new Set(
+      SWATCH_CATALOG_LIST.map((entry) => entry.name),
+    );
+
     for (const palette of PALETTES) {
       expect(palette.anchors.length).toBeGreaterThan(0);
       expect(palette.topsAndLayers.length).toBeGreaterThan(0);
       expect(palette.accents.length).toBeGreaterThan(0);
       expect(palette.avoid.length).toBeGreaterThan(0);
+      if (palette.id === "crisp-cool") {
+        expect(palette.contrastCautions).toHaveLength(0);
+      } else {
+        expect(palette.contrastCautions.length).toBeGreaterThan(0);
+      }
 
       const expectedSwatchCount =
         palette.anchors.length +
@@ -170,14 +179,135 @@ describe("palettes", () => {
       for (const swatch of palette.swatches) {
         expect(swatch.hex).toMatch(HEX_COLOR_PATTERN);
       }
-      for (const avoidEntry of palette.avoid) {
-        expect(avoidEntry.label.trim().length).toBeGreaterThan(0);
-        expect(avoidEntry.sampleHexes.length).toBeGreaterThanOrEqual(1);
-        expect(avoidEntry.sampleHexes.length).toBeLessThanOrEqual(3);
-        for (const hex of avoidEntry.sampleHexes) {
+      for (const entry of [...palette.avoid, ...palette.contrastCautions]) {
+        expect(entry.label.trim().length).toBeGreaterThan(0);
+        expect(entry.sampleHexes.length).toBeGreaterThanOrEqual(1);
+        expect(entry.sampleHexes.length).toBeLessThanOrEqual(3);
+        for (const hex of entry.sampleHexes) {
           expect(hex).toMatch(HEX_COLOR_PATTERN);
         }
+        if (entry.swatchNames !== undefined) {
+          expect(entry.swatchNames.length).toBeGreaterThan(0);
+          for (const swatchName of entry.swatchNames) {
+            expect(catalogNames.has(swatchName)).toBe(true);
+          }
+        }
       }
+      for (const cautionEntry of palette.contrastCautions) {
+        expect(cautionEntry.swatchNames).toBeDefined();
+      }
+    }
+  });
+
+  it("pins the Sheet 3 Section 2 split of avoid and contrastCautions across all 8 palettes", () => {
+    const expectedByPalette: Record<
+      PaletteId,
+      {
+        readonly avoidLabels: readonly string[];
+        readonly cautions: readonly {
+          readonly label: string;
+          readonly swatchNames: readonly string[];
+        }[];
+      }
+    > = {
+      "mid-cool": {
+        avoidLabels: ["Warm Rust / Mustard / Camel", "Neons"],
+        cautions: [
+          {
+            label: "Stark Optic White (matte weaves/layering)",
+            swatchNames: ["White", "Crisp White"],
+          },
+          {
+            label: "Jet Black (formalwear only)",
+            swatchNames: ["Black"],
+          },
+        ],
+      },
+      "light-cool": {
+        avoidLabels: ["Warm Orange / Mustard", "Neons"],
+        cautions: [
+          {
+            label: "Stark Optic White (matte weaves/layering)",
+            swatchNames: ["White", "Crisp White"],
+          },
+          {
+            label: "Jet Black (formalwear only)",
+            swatchNames: ["Black"],
+          },
+        ],
+      },
+      "deep-cool": {
+        avoidLabels: ["Warm Camel / Mustard", "Pale Pastels", "Neons"],
+        cautions: [
+          {
+            label: "Stark Optic White (matte weaves/layering)",
+            swatchNames: ["White", "Crisp White"],
+          },
+        ],
+      },
+      "crisp-cool": {
+        avoidLabels: ["Muddy Browns", "Washed-Out Pastels"],
+        cautions: [],
+      },
+      "light-warm": {
+        avoidLabels: ["Neons"],
+        cautions: [
+          {
+            label: "Jet Black",
+            swatchNames: ["Black"],
+          },
+          {
+            label:
+              "Heavy Charcoal (soften with heathered/warm-gray alternatives)",
+            swatchNames: ["Charcoal"],
+          },
+        ],
+      },
+      "mid-warm": {
+        avoidLabels: ["Icy Pastels", "Neons"],
+        cautions: [
+          {
+            label: "Stark Optic White (prefer ivory/matte Oxford)",
+            swatchNames: ["White", "Crisp White"],
+          },
+          {
+            label: "Jet Black (formalwear only)",
+            swatchNames: ["Black"],
+          },
+        ],
+      },
+      "deep-warm": {
+        avoidLabels: ["Icy Pastels", "Neons"],
+        cautions: [
+          {
+            label: "Stark Optic White (prefer ivory/matte Oxford)",
+            swatchNames: ["White", "Crisp White"],
+          },
+        ],
+      },
+      "crisp-warm": {
+        avoidLabels: ["Muddy Grays", "Dusty Pastels"],
+        cautions: [
+          {
+            label: "Heavy Jet Black (formalwear only)",
+            swatchNames: ["Black"],
+          },
+        ],
+      },
+    };
+
+    for (const paletteId of PALETTE_IDS) {
+      const palette = getPalette(paletteId);
+      const expected = expectedByPalette[paletteId];
+      expect(palette.avoid.map((entry) => entry.label)).toEqual(
+        expected.avoidLabels,
+      );
+      expect(
+        palette.contrastCautions.map((entry) => ({
+          label: entry.label,
+          swatchNames: entry.swatchNames,
+        })),
+      ).toEqual(expected.cautions);
     }
   });
 

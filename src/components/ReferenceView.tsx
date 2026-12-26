@@ -46,6 +46,7 @@ import {
 } from "@/lib/wardrobeTracks";
 import {
   type AppState,
+  type AvoidColorGuidance,
   type ColorSwatch,
   DEFAULT_SEARCH_ENGINE,
   type PaletteId,
@@ -57,6 +58,46 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+
+function PaletteGuidanceChipList({
+  entries,
+  pillBgClass,
+  slashed,
+}: {
+  entries: readonly AvoidColorGuidance[];
+  pillBgClass: string;
+  slashed: boolean;
+}) {
+  return (
+    <ul className="flex flex-wrap gap-2">
+      {entries.map((entry) => (
+        <li
+          key={entry.label}
+          className={`inline-flex items-center gap-2 rounded-full border border-hairline ${pillBgClass} px-3 py-1.5 text-xs text-ink-muted`}
+        >
+          <span
+            aria-hidden="true"
+            className={`relative flex h-5 shrink-0 overflow-hidden rounded-sm border border-ink/20 ${
+              entry.sampleHexes.length > 1 ? "w-8" : "w-5"
+            }`}
+          >
+            {entry.sampleHexes.map((hex) => (
+              <span
+                key={`${entry.label}-${hex}`}
+                className="h-full flex-1"
+                style={{ backgroundColor: hex }}
+              />
+            ))}
+            {slashed && (
+              <span className="pointer-events-none absolute top-1/2 left-1/2 h-0.5 w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
+            )}
+          </span>
+          <span>{entry.label}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export interface ReferenceViewProps {
   state: AppState;
@@ -595,32 +636,25 @@ export function ReferenceView({
             <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
               Avoid
             </h3>
-            <ul className="flex flex-wrap gap-2">
-              {activePalette.avoid.map((entry) => (
-                <li
-                  key={entry.label}
-                  className="inline-flex items-center gap-2 rounded-full border border-hairline bg-surface-muted/60 px-3 py-1.5 text-xs text-ink-muted"
-                >
-                  <span
-                    aria-hidden="true"
-                    className={`relative flex h-5 shrink-0 overflow-hidden rounded-sm border border-ink/20 ${
-                      entry.sampleHexes.length > 1 ? "w-8" : "w-5"
-                    }`}
-                  >
-                    {entry.sampleHexes.map((hex) => (
-                      <span
-                        key={`${entry.label}-${hex}`}
-                        className="h-full flex-1"
-                        style={{ backgroundColor: hex }}
-                      />
-                    ))}
-                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-0.5 w-[150%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink ring-1 ring-surface" />
-                  </span>
-                  <span>{entry.label}</span>
-                </li>
-              ))}
-            </ul>
+            <PaletteGuidanceChipList
+              entries={activePalette.avoid}
+              pillBgClass="bg-surface-muted/60"
+              slashed
+            />
           </div>
+
+          {activePalette.contrastCautions.length > 0 && (
+            <div className="space-y-2 border-t border-hairline pt-4">
+              <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">
+                Use with care
+              </h3>
+              <PaletteGuidanceChipList
+                entries={activePalette.contrastCautions}
+                pillBgClass="bg-canvas"
+                slashed={false}
+              />
+            </div>
+          )}
 
           <div className="space-y-1.5 border-t border-hairline pt-4">
             <h3 className="text-xs font-medium tracking-label text-ink-muted uppercase">

@@ -761,12 +761,22 @@ export function OnboardingView({
                     {selectedPalette.subtitle}
                   </p>
                 </div>
-                <p className="text-xs text-ink-muted">
-                  Avoid:{" "}
-                  {selectedPalette.avoid
-                    .map((entry) => entry.label)
-                    .join(" · ")}
-                </p>
+                <div className="space-y-0.5">
+                  <p className="text-xs text-ink-muted">
+                    Avoid:{" "}
+                    {selectedPalette.avoid
+                      .map((entry) => entry.label)
+                      .join(" · ")}
+                  </p>
+                  {selectedPalette.contrastCautions.length > 0 && (
+                    <p className="text-xs text-ink-muted">
+                      Use with care:{" "}
+                      {selectedPalette.contrastCautions
+                        .map((entry) => entry.label)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
               </div>
 
               <div className="mt-3 space-y-2">

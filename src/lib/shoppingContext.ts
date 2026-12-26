@@ -27,6 +27,7 @@ import {
 } from "@/lib/wardrobeTracks";
 import {
   type AppState,
+  type ColorPalette,
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   GARMENT_LABEL_BY_TYPE,
@@ -348,6 +349,24 @@ function resolvePaletteTuningLabels(profile: ReferenceProfile): string[] {
   return tuningLabels;
 }
 
+/** Shared palette guardrail bullets emitted after color lists in both Markdown exports. */
+function buildPaletteGuardrailTailBullets(palette: ColorPalette): string[] {
+  return [
+    `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
+    ...(palette.contrastCautions.length > 0
+      ? [
+          `- **Use with Care:** ${palette.contrastCautions.map((entry) => entry.label).join(", ")}`,
+        ]
+      : []),
+    `- **Metal Tone:** ${getMetalToneGuidance(
+      palette.characteristics.temperature,
+    )}`,
+    `- **Leather Tone:** ${titleCaseWords(
+      LEATHER_LABEL[palette.characteristics.leatherTone],
+    )}`,
+  ];
+}
+
 export function buildShoppingContextMarkdown(state: AppState): string {
   const palette = resolvePalette(
     state.profile.activePaletteId,
@@ -412,13 +431,7 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       `- **Anchors:** ${palette.anchors.join(", ")}`,
       `- **Tops & Layers:** ${palette.topsAndLayers.join(", ")}`,
       `- **Accents:** ${palette.accents.join(", ")}`,
-      `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
-      `- **Metal Tone:** ${getMetalToneGuidance(
-        palette.characteristics.temperature,
-      )}`,
-      `- **Leather Tone:** ${titleCaseWords(
-        LEATHER_LABEL[palette.characteristics.leatherTone],
-      )}`,
+      ...buildPaletteGuardrailTailBullets(palette),
       ...(rackMatchLines.length > 0
         ? ["", "### Rack-Match Guide", ...rackMatchLines]
         : []),
@@ -540,11 +553,7 @@ export function buildItemShoppingContextMarkdown(
       ? [`- **Color Feel:** ${tuningLabels.join(" · ")}`]
       : []),
     `- **Pairs With:** ${palette.anchors.join(", ")} (anchors) · ${palette.topsAndLayers.join(", ")} (tops & layers)`,
-    `- **Avoid:** ${palette.avoid.map((entry) => entry.label).join(", ")}`,
-    `- **Metal Tone:** ${getMetalToneGuidance(palette.characteristics.temperature)}`,
-    `- **Leather Tone:** ${titleCaseWords(
-      LEATHER_LABEL[palette.characteristics.leatherTone],
-    )}`,
+    ...buildPaletteGuardrailTailBullets(palette),
   ];
 
   return [

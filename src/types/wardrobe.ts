@@ -425,6 +425,7 @@ export type PaletteId = (typeof PALETTE_IDS)[number];
 export interface AvoidColorGuidance {
   label: string;
   sampleHexes: readonly string[];
+  readonly swatchNames?: readonly string[] | undefined;
 }
 
 export interface ColorPalette {
@@ -437,6 +438,7 @@ export interface ColorPalette {
   accents: readonly string[];
   compatibleAccents: readonly string[];
   avoid: readonly AvoidColorGuidance[];
+  readonly contrastCautions: readonly AvoidColorGuidance[];
   swatches: readonly ColorSwatch[];
 }
 
