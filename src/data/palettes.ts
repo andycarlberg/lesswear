@@ -33,6 +33,87 @@ export interface PaletteDefinition {
   readonly contrastCautions: readonly AvoidTuple[];
 }
 
+const NEON_SWATCH_IDS: readonly SwatchId[] = [
+  "electric-blue",
+  "hyper-magenta",
+  "bright-cyan",
+  "vivid-cobalt",
+  "acid-lime",
+  "bright-tangerine",
+  "kelly-green",
+  "sun-yellow",
+];
+
+const PALE_PASTEL_SWATCH_IDS: readonly SwatchId[] = [
+  "soft-lavender",
+  "cool-mint",
+  "powder-pink",
+  "butter-yellow",
+  "soft-peach",
+  "pistachio",
+  "warm-aqua",
+];
+
+const ICY_PASTEL_SWATCH_IDS: readonly SwatchId[] = [
+  "ice-blue",
+  "soft-lavender",
+  "cool-mint",
+  "powder-pink",
+];
+
+const DUSTY_PASTEL_SWATCH_IDS: readonly SwatchId[] = [
+  "soft-lavender",
+  "cool-mint",
+  "powder-pink",
+  "pistachio",
+];
+
+const WARM_RUST_MUSTARD_CAMEL_IDS: readonly SwatchId[] = [
+  "rust",
+  "terracotta",
+  "mustard",
+  "amber",
+  "ochre",
+  "camel",
+];
+
+const WARM_ORANGE_MUSTARD_IDS: readonly SwatchId[] = [
+  "terracotta",
+  "rust",
+  "mustard",
+  "amber",
+  "ochre",
+  "coral",
+];
+
+const WARM_CAMEL_MUSTARD_IDS: readonly SwatchId[] = [
+  "camel",
+  "mustard",
+  "amber",
+  "ochre",
+  "rust",
+  "terracotta",
+];
+
+const MUDDY_BROWN_SWATCH_IDS: readonly SwatchId[] = [
+  "dark-brown",
+  "chocolate-brown",
+  "espresso",
+  "tan",
+  "camel",
+  "khaki",
+  "sand",
+  "taupe",
+];
+
+const MUDDY_GRAY_SWATCH_IDS: readonly SwatchId[] = [
+  "pewter",
+  "light-gray",
+  "warm-gray",
+  "stone",
+  "taupe",
+];
+
 const MID_COOL_DEFINITION: PaletteDefinition = {
   id: "mid-cool",
   name: "Classic Cool",
@@ -58,8 +139,12 @@ const MID_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Warm Rust / Mustard / Camel", ["#B24A2A", "#C4912C", "#C19A6B"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+    [
+      "Warm Rust / Mustard / Camel",
+      ["#B24A2A", "#C4912C", "#C19A6B"],
+      WARM_RUST_MUSTARD_CAMEL_IDS,
+    ],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS],
   ],
   contrastCautions: [
     [
@@ -96,8 +181,8 @@ const LIGHT_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Warm Orange / Mustard", ["#D96B27", "#C4912C"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+    ["Warm Orange / Mustard", ["#D96B27", "#C4912C"], WARM_ORANGE_MUSTARD_IDS],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS],
   ],
   contrastCautions: [
     [
@@ -134,9 +219,9 @@ const DEEP_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Warm Camel / Mustard", ["#B58958", "#B88B3A"]],
-    ["Pale Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+    ["Warm Camel / Mustard", ["#B58958", "#B88B3A"], WARM_CAMEL_MUSTARD_IDS],
+    ["Pale Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"], PALE_PASTEL_SWATCH_IDS],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS],
   ],
   contrastCautions: [
     [
@@ -179,8 +264,12 @@ const CRISP_COOL_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-lavender", "cool-mint", "powder-pink"],
   contrastAccent: "crimson",
   avoid: [
-    ["Muddy Browns", ["#7A634E", "#8B7765", "#6B5B45"]],
-    ["Washed-Out Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
+    ["Muddy Browns", ["#7A634E", "#8B7765", "#6B5B45"], MUDDY_BROWN_SWATCH_IDS],
+    [
+      "Washed-Out Pastels",
+      ["#E4BCC6", "#C2DBCB", "#E9DFA0"],
+      PALE_PASTEL_SWATCH_IDS,
+    ],
   ],
   contrastCautions: [],
 };
@@ -216,7 +305,7 @@ const LIGHT_WARM_DEFINITION: PaletteDefinition = {
   pastelTops: ["off-white", "oatmeal", "warm-aqua"],
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
-  avoid: [["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]]],
+  avoid: [["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS]],
   contrastCautions: [
     ["Jet Black", ["#0A0A0A"], ["black"]],
     [
@@ -252,8 +341,8 @@ const MID_WARM_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
   avoid: [
-    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"], ICY_PASTEL_SWATCH_IDS],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS],
   ],
   contrastCautions: [
     [
@@ -290,8 +379,8 @@ const DEEP_WARM_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
   avoid: [
-    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"]],
-    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"]],
+    ["Icy Pastels", ["#D6EEFF", "#E5D4FF", "#FFD6EC"], ICY_PASTEL_SWATCH_IDS],
+    ["Neons", ["#39FF14", "#FF2A85", "#FFF01F"], NEON_SWATCH_IDS],
   ],
   contrastCautions: [
     [
@@ -327,8 +416,12 @@ const CRISP_WARM_DEFINITION: PaletteDefinition = {
   pastelAccents: ["soft-peach", "butter-yellow", "pistachio"],
   contrastAccent: "cobalt",
   avoid: [
-    ["Muddy Grays", ["#7F8285", "#909396"]],
-    ["Dusty Pastels", ["#E4BCC6", "#C2DBCB", "#E9DFA0"]],
+    ["Muddy Grays", ["#7F8285", "#909396"], MUDDY_GRAY_SWATCH_IDS],
+    [
+      "Dusty Pastels",
+      ["#E4BCC6", "#C2DBCB", "#E9DFA0"],
+      DUSTY_PASTEL_SWATCH_IDS,
+    ],
   ],
   contrastCautions: [
     ["Heavy Jet Black (formalwear only)", ["#0A0A0A"], ["black"]],

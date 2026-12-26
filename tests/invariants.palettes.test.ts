@@ -6,21 +6,31 @@ import {
 } from "../src/data/garmentCoaching";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
+import { normalizeHex } from "../src/lib/color";
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
 } from "../src/lib/onboardingDraft";
-import { findOffPaletteItems } from "../src/lib/paletteCohesion";
+import {
+  findOffPaletteItems,
+  isInPaletteOrReduced,
+} from "../src/lib/paletteCohesion";
 import {
   buildStarterCapsule,
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
   computeStarterCounts,
   evaluateGarmentColorFit,
+  evaluateRetailAvailability,
+  findReductionLineage,
   getGarmentPools,
   getPalette,
   getStarterTemplates,
+  isSockGarmentType,
   PALETTES,
   planRoutineSync,
   resolvePalette,
+  resolveSlotCandidates,
 } from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
 import {
@@ -166,9 +176,6 @@ describe("palette & starter-capsule integrity", () => {
               expect(palette).toEqual(baseline);
             }
 
-            const swatchHexByName = new Map(
-              palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-            );
             const items = buildStarterCapsule(
               id,
               DEFAULT_STARTER_ROUTINE,
@@ -181,7 +188,15 @@ describe("palette & starter-capsule integrity", () => {
               expect(item.category).toBe(
                 GARMENT_CATEGORY_BY_TYPE[item.garmentType],
               );
-              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              if (isSockGarmentType(item.garmentType)) {
+                expect(
+                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+                ).toBe(true);
+              } else {
+                expect(isInPaletteOrReduced(item, palette, "menswear")).toBe(
+                  true,
+                );
+              }
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
@@ -392,9 +407,6 @@ describe("palette & starter-capsule integrity", () => {
         for (const vibrancy of ["muted", "vivid"] as const) {
           const tuning = { vibrancy, harmony: "balanced" as const };
           const palette = resolvePalette(paletteId, "balanced", tuning);
-          const swatchHexByName = new Map(
-            palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-          );
           const statementNames = new Set(
             palette.swatches
               .filter((swatch) => swatch.isStatement === true)
@@ -422,11 +434,17 @@ describe("palette & starter-capsule integrity", () => {
                 GARMENT_CATEGORY_BY_TYPE[item.garmentType],
               );
               expect(item.colorHex).toMatch(HEX_SWATCH_PATTERN);
-              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              if (isSockGarmentType(item.garmentType)) {
+                expect(
+                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+                ).toBe(true);
+              } else {
+                expect(isInPaletteOrReduced(item, palette, track)).toBe(true);
+              }
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
-            expect(findOffPaletteItems(items, palette)).toEqual([]);
+            expect(findOffPaletteItems(items, palette, track)).toEqual([]);
 
             const shoppingMarkdown = buildShoppingContextMarkdown({
               schemaVersion: SCHEMA_VERSION,
@@ -891,8 +909,40 @@ describe("palette & starter-capsule integrity", () => {
             if (lockedIds.has(item.id)) {
               continue;
             }
-            const swatch = swatchByHex.get(item.colorHex.trim().toUpperCase());
-            if (!swatch) {
+            const nativeSwatch = swatchByHex.get(
+              item.colorHex.trim().toUpperCase(),
+            );
+            const lineage =
+              nativeSwatch === undefined
+                ? findReductionLineage(
+                    item.colorHex,
+                    item.garmentType,
+                    track,
+                    palette,
+                  )
+                : null;
+            let resolvedSwatch = nativeSwatch ?? lineage?.targetSwatch;
+            const isReduced = nativeSwatch === undefined && lineage !== null;
+            if (
+              resolvedSwatch === undefined &&
+              isSockGarmentType(item.garmentType)
+            ) {
+              const sockId = CATALOG_SWATCH_ID_BY_HEX.get(
+                normalizeHex(item.colorHex),
+              );
+              const catalogEntry =
+                sockId !== undefined
+                  ? CATALOG_SWATCH_BY_ID.get(sockId)
+                  : undefined;
+              if (catalogEntry !== undefined) {
+                resolvedSwatch = {
+                  name: catalogEntry.name,
+                  hex: catalogEntry.hex,
+                  role: "anchor",
+                };
+              }
+            }
+            if (!resolvedSwatch) {
               violations.push(
                 `${paletteId} (${appetite}, ${track}): added ${item.garmentType} missing palette swatch`,
               );
@@ -901,10 +951,11 @@ describe("palette & starter-capsule integrity", () => {
             if (
               evaluateGarmentColorFit(
                 item.garmentType,
-                swatch,
+                resolvedSwatch,
                 ordinal,
                 undefined,
                 track,
+                isReduced,
               ).tier === "forbidden"
             ) {
               violations.push(
@@ -916,6 +967,90 @@ describe("palette & starter-capsule integrity", () => {
       }
     }
 
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("never intersects palette.avoid swatchNames with palette.swatches across all 288 mood combinations (#191)", () => {
+    const violations: string[] = [];
+    let combinations = 0;
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            const palette = resolvePalette(paletteId, appetite, {
+              vibrancy,
+              harmony,
+            });
+            const avoidNames = new Set(
+              palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
+            );
+            for (const swatch of palette.swatches) {
+              if (avoidNames.has(swatch.name)) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${vibrancy}/${harmony}): ${swatch.name} appears in both palette.swatches and palette.avoid.swatchNames`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(8 * 3 * 4 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("never emits Hard Avoid swatches or non-canonical reduced targets from resolveSlotCandidates across all 288 mood combinations (#191 reflect)", () => {
+    const violations: string[] = [];
+    let combinations = 0;
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const palette = resolvePalette(paletteId, appetite, {
+              vibrancy,
+              harmony,
+            });
+            const avoidNames = new Set(
+              palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
+            );
+            for (const track of WARDROBE_TRACKS) {
+              for (const garmentType of GARMENT_TYPES) {
+                combinations += 1;
+                for (const candidate of resolveSlotCandidates(
+                  garmentType,
+                  track,
+                  palette,
+                )) {
+                  if (avoidNames.has(candidate.swatch.name)) {
+                    violations.push(
+                      `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${garmentType}): emitted Hard Avoid swatch ${candidate.swatch.name}`,
+                    );
+                  }
+                  if (candidate.reducedFrom !== undefined) {
+                    const retailTier = evaluateRetailAvailability(
+                      garmentType,
+                      candidate.swatch.name,
+                      track,
+                    );
+                    if (retailTier !== "canonical") {
+                      violations.push(
+                        `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${garmentType}): reduced ${candidate.reducedFrom} -> ${candidate.swatch.name} has non-canonical retail tier "${retailTier}"`,
+                      );
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(8 * 3 * 4 * 3 * 3 * GARMENT_TYPES.length);
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });

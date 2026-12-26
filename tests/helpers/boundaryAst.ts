@@ -1074,6 +1074,26 @@ export function collectSeedingBoundaryViolations(
       }
     }
 
+    if (sourceSubpath === "gamutReduction") {
+      const allowed =
+        isFacadeImport ||
+        isRestrictedDir ||
+        (inLib && !inSeeding && libSubpath === "color") ||
+        (inSeeding &&
+          (seedingSubpath === "shoppability" ||
+            seedingSubpath === "swatchIndex")) ||
+        (inTypes && typesSubpath === "wardrobe") ||
+        (isTypeOnly &&
+          inData &&
+          (dataSubpath === "garmentShoppability" ||
+            dataSubpath === "swatchCatalog"));
+      if (!allowed) {
+        violations.push(
+          `${relFile}: Stage 3 gamutReduction must not import or re-export module outside its allowlist: ${specifier}`,
+        );
+      }
+    }
+
     if (
       sourceSubpath === "shoppability" ||
       sourceSubpath === "stylingRules" ||
@@ -1132,20 +1152,24 @@ export function collectSeedingBoundaryViolations(
             seedingSubpath === "styleCoach" ||
             seedingSubpath === "rackLedger" ||
             seedingSubpath === "slotScoring" ||
-            seedingSubpath === "needColors")) ||
+            seedingSubpath === "needColors" ||
+            seedingSubpath === "gamutReduction")) ||
         (sourceSubpath === "rackLedger" &&
           (seedingSubpath === "silhouetteCoaching" ||
-            seedingSubpath === "swatchIndex")) ||
+            seedingSubpath === "swatchIndex" ||
+            seedingSubpath === "gamutReduction")) ||
         (sourceSubpath === "slotScoring" &&
           (seedingSubpath === "rackLedger" ||
-            seedingSubpath === "silhouetteCoaching")) ||
+            seedingSubpath === "silhouetteCoaching" ||
+            seedingSubpath === "gamutReduction")) ||
         // Issue #155: need-color planning + rotation sits between styleCoach
         // and the rackLedger/slotScoring seams — never upward (no styleCoach,
         // no capsuleAssembly) and styleCoach imports it, never the reverse.
         (sourceSubpath === "needColors" &&
           (seedingSubpath === "rackLedger" ||
             seedingSubpath === "slotScoring" ||
-            seedingSubpath === "swatchIndex"));
+            seedingSubpath === "swatchIndex" ||
+            seedingSubpath === "gamutReduction"));
 
       if (
         dataSubpath === "starterCapsule" ||

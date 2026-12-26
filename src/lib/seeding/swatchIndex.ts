@@ -1,10 +1,17 @@
 import {
+  type CatalogSwatch,
+  COLOR_LANE_BY_RETAIL_FAMILY,
+  type ColorLane,
+  type MaterialDomain,
   type RetailColorFamily,
+  SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
+  SWATCH_RACK_CUE_OVERRIDES,
+  type SwatchId,
 } from "@/data/swatchCatalog";
 import type { ColorValue } from "@/types/wardrobe";
 
-export type { RetailColorFamily };
+export type { MaterialDomain, RetailColorFamily, SwatchId };
 
 export const RETAIL_FAMILY_BY_SWATCH_NAME: ReadonlyMap<
   string,
@@ -12,6 +19,60 @@ export const RETAIL_FAMILY_BY_SWATCH_NAME: ReadonlyMap<
 > = new Map(
   SWATCH_CATALOG_LIST.map((entry) => [entry.name, entry.retailFamily]),
 );
+
+const _swatchById = new Map<SwatchId, CatalogSwatch>();
+const _swatchIdByHex = new Map<string, SwatchId>();
+const _swatchIdByLowerName = new Map<string, SwatchId>();
+const _swatchIdsByLane = new Map<ColorLane, SwatchId[]>();
+
+for (const [id, entry] of Object.entries(SWATCH_CATALOG) as [
+  SwatchId,
+  CatalogSwatch,
+][]) {
+  _swatchById.set(id, entry);
+  const hexKey = entry.hex.toUpperCase();
+  if (!_swatchIdByHex.has(hexKey)) {
+    _swatchIdByHex.set(hexKey, id);
+  }
+  const nameKey = entry.name.trim().toLowerCase();
+  if (!_swatchIdByLowerName.has(nameKey)) {
+    _swatchIdByLowerName.set(nameKey, id);
+  }
+  const lane = COLOR_LANE_BY_RETAIL_FAMILY[entry.retailFamily];
+  const laneList = _swatchIdsByLane.get(lane);
+  if (laneList !== undefined) {
+    laneList.push(id);
+  } else {
+    _swatchIdsByLane.set(lane, [id]);
+  }
+}
+
+export const CATALOG_SWATCH_BY_ID: ReadonlyMap<SwatchId, CatalogSwatch> =
+  _swatchById;
+
+export const CATALOG_SWATCH_ID_BY_HEX: ReadonlyMap<string, SwatchId> =
+  _swatchIdByHex;
+
+export const CATALOG_SWATCH_ID_BY_LOWER_NAME: ReadonlyMap<string, SwatchId> =
+  _swatchIdByLowerName;
+
+export const CATALOG_SWATCH_IDS_BY_LANE: ReadonlyMap<
+  ColorLane,
+  readonly SwatchId[]
+> = _swatchIdsByLane;
+
+export function getColorLaneForRetailFamily(
+  family: RetailColorFamily,
+): ColorLane {
+  return COLOR_LANE_BY_RETAIL_FAMILY[family];
+}
+
+export function getSwatchRackCueOverride(
+  swatchId: SwatchId,
+  domain: MaterialDomain,
+): string | undefined {
+  return SWATCH_RACK_CUE_OVERRIDES[swatchId]?.[domain];
+}
 
 export const CATALOG_VALUE_BY_HEX: ReadonlyMap<string, ColorValue> = new Map(
   SWATCH_CATALOG_LIST.map((entry) => [entry.hex.toUpperCase(), entry.value]),

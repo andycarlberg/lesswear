@@ -102,9 +102,13 @@ import {
   WOMENSWEAR_TEMPLATES,
 } from "../src/data/starterCapsule";
 import {
+  COLOR_LANE_BY_RETAIL_FAMILY,
+  COLOR_LANES,
+  MATERIAL_DOMAINS,
   RETAIL_COLOR_FAMILIES,
   SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
+  SWATCH_RACK_CUE_OVERRIDES,
 } from "../src/data/swatchCatalog";
 import { GARMENT_TYPES_BY_CATEGORY } from "../src/lib/itemPayload";
 import {
@@ -2570,5 +2574,199 @@ describe("domain invariants", () => {
       });
       expect(sheetFallbackPlan).toEqual(appShellPlan);
     }
+  });
+
+  it("enforces MATERIAL_DOMAINS, COLOR_LANES, COLOR_LANE_BY_RETAIL_FAMILY, SWATCH_RACK_CUE_OVERRIDES, and profile gamutReduction integrity (#191)", () => {
+    const validDomains = new Set<string>(MATERIAL_DOMAINS);
+    const validLanes = new Set<string>(COLOR_LANES);
+    const hexPattern = /#[0-9A-Fa-f]{3,6}/;
+    const violations: string[] = [];
+
+    if (new Set(MATERIAL_DOMAINS).size !== MATERIAL_DOMAINS.length) {
+      violations.push("MATERIAL_DOMAINS contains duplicate entries");
+    }
+    if (new Set(COLOR_LANES).size !== COLOR_LANES.length) {
+      violations.push("COLOR_LANES contains duplicate entries");
+    }
+
+    for (const family of RETAIL_COLOR_FAMILIES) {
+      const lane = COLOR_LANE_BY_RETAIL_FAMILY[family];
+      if (!validLanes.has(lane)) {
+        violations.push(
+          `COLOR_LANE_BY_RETAIL_FAMILY[${family}] mapped to unknown lane "${lane}"`,
+        );
+      }
+    }
+
+    for (const [swatchId, byDomain] of Object.entries(
+      SWATCH_RACK_CUE_OVERRIDES,
+    )) {
+      if (!Object.hasOwn(SWATCH_CATALOG, swatchId)) {
+        violations.push(
+          `SWATCH_RACK_CUE_OVERRIDES has unknown swatch "${swatchId}"`,
+        );
+      }
+      if (byDomain === undefined) {
+        continue;
+      }
+      for (const [domain, cue] of Object.entries(byDomain)) {
+        if (!validDomains.has(domain)) {
+          violations.push(
+            `SWATCH_RACK_CUE_OVERRIDES[${swatchId}] has unknown domain "${domain}"`,
+          );
+        }
+        if (cue !== undefined) {
+          if (cue.trim().length === 0) {
+            violations.push(
+              `SWATCH_RACK_CUE_OVERRIDES[${swatchId}][${domain}] must not be empty`,
+            );
+          }
+          if (hexPattern.test(cue) || cue.includes("#")) {
+            violations.push(
+              `SWATCH_RACK_CUE_OVERRIDES[${swatchId}][${domain}] leaked hex/hash: ${cue}`,
+            );
+          }
+        }
+      }
+    }
+
+    for (const garmentType of GARMENT_TYPES) {
+      const entry = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[garmentType];
+      const profiles =
+        entry.kind === "shared"
+          ? [entry.profile]
+          : [
+              entry.menswear,
+              entry.womenswear,
+              ...(entry["gender-neutral"] !== undefined
+                ? [entry["gender-neutral"]]
+                : []),
+            ];
+      for (const profile of profiles) {
+        if (!validDomains.has(profile.materialDomain)) {
+          violations.push(
+            `${garmentType}: invalid materialDomain "${profile.materialDomain}"`,
+          );
+        }
+        if (typeof profile.gamutReduction.enabled !== "boolean") {
+          violations.push(
+            `${garmentType}: gamutReduction.enabled must be boolean`,
+          );
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps gamutReduction override maps non-empty, valid, duplicate-free, and non-self-referencing and populates Hard Avoid swatchIds (#191 reflect)", () => {
+    const validFamilies = new Set<string>(RETAIL_COLOR_FAMILIES);
+    const violations: string[] = [];
+
+    for (const garmentType of GARMENT_TYPES) {
+      const entry = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[garmentType];
+      const profileEntries: readonly (readonly [
+        string,
+        GarmentShoppabilityProfile,
+      ])[] =
+        entry.kind === "shared"
+          ? [["shared", entry.profile]]
+          : [
+              ["menswear", entry.menswear],
+              ["womenswear", entry.womenswear],
+              ...(entry["gender-neutral"] !== undefined
+                ? ([["gender-neutral", entry["gender-neutral"]]] as const)
+                : []),
+            ];
+
+      for (const [scope, profile] of profileEntries) {
+        const { laneOverrides, familyOverrides } = profile.gamutReduction;
+        if (laneOverrides !== undefined) {
+          for (const [sourceId, targets] of Object.entries(laneOverrides)) {
+            if (!Object.hasOwn(SWATCH_CATALOG, sourceId)) {
+              violations.push(
+                `${garmentType} (${scope}): laneOverrides key "${sourceId}" missing from SWATCH_CATALOG`,
+              );
+            }
+            if (targets === undefined || targets.length === 0) {
+              violations.push(
+                `${garmentType} (${scope}): laneOverrides["${sourceId}"] must not be empty`,
+              );
+              continue;
+            }
+            if (new Set(targets).size !== targets.length) {
+              violations.push(
+                `${garmentType} (${scope}): laneOverrides["${sourceId}"] contains duplicate targets`,
+              );
+            }
+            for (const targetId of targets) {
+              if (!Object.hasOwn(SWATCH_CATALOG, targetId)) {
+                violations.push(
+                  `${garmentType} (${scope}): laneOverrides["${sourceId}"] references unknown target "${targetId}"`,
+                );
+              }
+              if (targetId === sourceId) {
+                violations.push(
+                  `${garmentType} (${scope}): laneOverrides["${sourceId}"] must not self-map`,
+                );
+              }
+            }
+          }
+        }
+
+        if (familyOverrides !== undefined) {
+          for (const [family, targets] of Object.entries(familyOverrides)) {
+            if (!validFamilies.has(family)) {
+              violations.push(
+                `${garmentType} (${scope}): familyOverrides key "${family}" missing from RETAIL_COLOR_FAMILIES`,
+              );
+            }
+            if (targets === undefined || targets.length === 0) {
+              violations.push(
+                `${garmentType} (${scope}): familyOverrides["${family}"] must not be empty`,
+              );
+              continue;
+            }
+            if (new Set(targets).size !== targets.length) {
+              violations.push(
+                `${garmentType} (${scope}): familyOverrides["${family}"] contains duplicate targets`,
+              );
+            }
+            for (const targetId of targets) {
+              if (!Object.hasOwn(SWATCH_CATALOG, targetId)) {
+                violations.push(
+                  `${garmentType} (${scope}): familyOverrides["${family}"] references unknown target "${targetId}"`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (const definition of PALETTE_DEFINITIONS) {
+      for (const [label, , swatchIds] of definition.avoid) {
+        if (swatchIds === undefined || swatchIds.length === 0) {
+          violations.push(
+            `${definition.id}: avoid entry "${label}" must declare non-empty swatchIds`,
+          );
+          continue;
+        }
+        if (new Set(swatchIds).size !== swatchIds.length) {
+          violations.push(
+            `${definition.id}: avoid entry "${label}" contains duplicate swatchIds`,
+          );
+        }
+        for (const id of swatchIds) {
+          if (!Object.hasOwn(SWATCH_CATALOG, id)) {
+            violations.push(
+              `${definition.id}: avoid entry "${label}" references unknown swatchId "${id}"`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 });

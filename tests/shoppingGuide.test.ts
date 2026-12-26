@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "@/data/swatchCatalog";
-import { getStarterTemplateForGarment } from "@/lib/seeding";
+import { getStarterTemplateForGarment, resolvePalette } from "@/lib/seeding";
 import {
   isLegacySeededNote,
   resolveColorRackCue,
   resolveGarmentGuide,
+  resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
 
 describe("resolveColorRackCue", () => {
@@ -46,11 +47,102 @@ describe("resolveColorRackCue", () => {
     );
   });
 
+  it("returns material-domain SWATCH_RACK_CUE_OVERRIDES when garmentType/track is supplied and falls back to base catalog", () => {
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "Navy",
+        "joggers",
+        "menswear",
+      ),
+    ).toBe("Heathered or marled navy fleece or French terry.");
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "Navy",
+        "trousers",
+        "menswear",
+      ),
+    ).toBe("Worsted wool, flannel, or hopsack navy with micro-weave finish.");
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.white.hex,
+        "White",
+        "dress-shirt",
+        "menswear",
+      ),
+    ).toBe(
+      "Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    );
+    expect(
+      resolveColorRackCue(SWATCH_CATALOG.tan.hex, "Tan", "belt", "menswear"),
+    ).toBe("Cognac or walnut smooth calfskin.");
+
+    // Unoverridden domain falls back to base CatalogSwatch.rackCue.
+    expect(
+      resolveColorRackCue(SWATCH_CATALOG.navy.hex, "Navy", "jeans", "menswear"),
+    ).toBe(SWATCH_CATALOG.navy.rackCue);
+    expect(resolveColorRackCue(SWATCH_CATALOG.navy.hex, "Navy")).toBe(
+      SWATCH_CATALOG.navy.rackCue,
+    );
+  });
+
   it("returns null for custom or unknown colors and prototype-property names", () => {
     expect(resolveColorRackCue("#123456", "Neon Plaid")).toBeNull();
     expect(resolveColorRackCue("", "")).toBeNull();
     expect(resolveColorRackCue("", "constructor")).toBeNull();
     expect(resolveColorRackCue("", "toString")).toBeNull();
+  });
+});
+
+describe("resolveRetailReductionNote (#191)", () => {
+  it("returns reduced-stand-in, niche-alternative, and null cleanly", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+
+    const standIn = resolveRetailReductionNote(
+      SWATCH_CATALOG.white.hex,
+      "White",
+      "dress-shirt",
+      "menswear",
+      lightCool,
+    );
+    expect(standIn).toEqual({
+      kind: "reduced-stand-in",
+      sourceColorName: "Soft White",
+      cue: "Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    });
+
+    const nicheAlt = resolveRetailReductionNote(
+      SWATCH_CATALOG["soft-white"].hex,
+      "Soft White",
+      "dress-shirt",
+      "menswear",
+      lightCool,
+    );
+    expect(nicheAlt).toEqual({
+      kind: "niche-alternative",
+      targetColorName: "White",
+      cue: "Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    });
+
+    expect(
+      resolveRetailReductionNote(
+        SWATCH_CATALOG.charcoal.hex,
+        "Charcoal",
+        "trousers",
+        "menswear",
+        lightCool,
+      ),
+    ).toBeNull();
+    expect(
+      resolveRetailReductionNote(
+        SWATCH_CATALOG["soft-white"].hex,
+        "Soft White",
+        "shorts",
+        "womenswear",
+        lightCool,
+      ),
+    ).toBeNull();
   });
 });
 

@@ -246,12 +246,12 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
         .map(
           (item) => `${item.garmentType}(${item.season[0]}):${item.colorName}`,
         );
-      // #189: light-warm jeans #2 now claims Chocolate Brown (not Off-White),
-      // leaving sneakers #1 on Off-White and #2 on Tan while loafers stays
-      // diversified at Tan.
+      // #189 + #191: light-warm jeans #2 claims Chocolate Brown while
+      // sneakers #2 reduces Sky Blue -> White (unclaimed), leaving boots and
+      // loafers diversified at Tan.
       expect(seededShoes).toEqual([
         "sneakers(Y):Off-White",
-        "sneakers(Y):Tan",
+        "sneakers(Y):White",
         "boots(C):Tan",
         "loafers(W):Tan",
         "dress-shoes(Y):Chocolate Brown",
@@ -495,14 +495,15 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       const midWarm = resolvePalette("mid-warm");
       const crispWarm = resolvePalette("crisp-warm");
 
-      // tank-top: Cream is niche on menswear vs common (ord-0 lead) on womenswear & union.
+      // tank-top: Cream is niche on menswear (gamut-reduced to White) vs
+      // common (ord-0 lead) on womenswear & union.
       expect(
         getCoachGarmentRotation({
           garmentType: "tank-top",
           activePalette: midWarm,
           wardrobeTrack: "menswear",
         })[0]?.name,
-      ).toBe("Dark Indigo");
+      ).toBe("White");
       expect(
         getCoachGarmentRotation({
           garmentType: "tank-top",

@@ -1,6 +1,7 @@
 import { hexToOklab, normalizeHex, squaredOklabDistance } from "@/lib/color";
 import {
   type CuratedNeedColorOptions,
+  findReductionLineage,
   getEligibleSwatchesForGarment,
   planCuratedNeedColors,
   updateDefaultItemTitle,
@@ -11,6 +12,7 @@ import {
   DEFAULT_WARDROBE_TRACK,
   SOCK_GARMENT_TYPES,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 /** Return whether an item's hex color matches any swatch in `palette`. */
@@ -25,24 +27,43 @@ export function isItemInPalette(
 }
 
 /**
- * Return items whose hex color is absent from `palette.swatches`, preserving
- * input order. Kept pieces (explicit `colorEdited` provenance) are excluded —
- * the user's explicit choice wins, mirroring planSeedDrift's
- * absorber/representative exclusions in `src/lib/seedDrift.ts`.
+ * Return whether an item's hex matches a swatch in `palette` directly, or
+ * represents a valid gamut-reduced retail stand-in for a full `ColorPalette`.
+ */
+export function isInPaletteOrReduced(
+  item: Pick<WardrobeItem, "colorHex" | "garmentType">,
+  palette: ColorPalette | Pick<ColorPalette, "swatches">,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): boolean {
+  if (isItemInPalette(item, palette)) {
+    return true;
+  }
+  if (isFullColorPalette(palette)) {
+    return (
+      findReductionLineage(item.colorHex, item.garmentType, track, palette) !==
+      null
+    );
+  }
+  return false;
+}
+
+/**
+ * Return items whose hex color is absent from `palette.swatches` (and not a
+ * valid retail stand-in for full `ColorPalette` inputs), preserving input order.
+ * Kept pieces (explicit `colorEdited` provenance) are excluded — the user's
+ * explicit choice wins, mirroring planSeedDrift's absorber/representative
+ * exclusions in `src/lib/seedDrift.ts`.
  */
 export function findOffPaletteItems(
   items: readonly WardrobeItem[],
-  palette: Pick<ColorPalette, "swatches">,
+  palette: ColorPalette | Pick<ColorPalette, "swatches">,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): WardrobeItem[] {
   // Match by normalized hex rather than display name because distinct catalog swatches
   // can share a label (e.g. cool vs. warm Olive) and users may customize swatch labels.
-  const allowedHexes = new Set(
-    palette.swatches.map((swatch) => normalizeHex(swatch.hex)),
-  );
   return items.filter(
     (item) =>
-      item.colorEdited !== true &&
-      !allowedHexes.has(normalizeHex(item.colorHex)),
+      item.colorEdited !== true && !isInPaletteOrReduced(item, palette, track),
   );
 }
 
@@ -125,12 +146,13 @@ export function planNeedRecolor(
   // planCuratedNeedColors' ledger input intentionally keeps kept pieces: a
   // kept piece's off-palette hex cannot collide with palette-swatch
   // suggestions.
+  const track = options?.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const offPaletteNeedItems = items.filter(
     (item) =>
       item.status === "Need" &&
       item.colorEdited !== true &&
       !SOCK_GARMENT_TYPES.some((sockType) => sockType === item.garmentType) &&
-      !isItemInPalette(item, palette),
+      !isInPaletteOrReduced(item, palette, track),
   );
   if (offPaletteNeedItems.length === 0 || palette.swatches.length === 0) {
     return [];
@@ -184,11 +206,14 @@ export function suggestOffPaletteReplacement(
   existingItems: readonly WardrobeItem[] = [],
   options?: NeedRecolorOptions,
 ): OffPaletteReplacementSuggestion | null {
-  if (isItemInPalette(item, palette) || palette.swatches.length === 0) {
+  const track = options?.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+
+  if (
+    isInPaletteOrReduced(item, palette, track) ||
+    palette.swatches.length === 0
+  ) {
     return null;
   }
-
-  const track = options?.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
 
   if (item.status === "Need") {
     const syntheticItem: WardrobeItem = {

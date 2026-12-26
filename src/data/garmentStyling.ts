@@ -124,6 +124,8 @@ export interface GarmentColorFitEvaluation {
   readonly retailTier: RetailAvailabilityTier;
   readonly score: number;
   readonly subTier: number;
+  readonly isReduced?: boolean;
+  readonly hasFashionLead?: boolean;
 }
 
 /** Declarative swatch traits interpreted by `src/lib/seeding/stylingRules.ts`. */

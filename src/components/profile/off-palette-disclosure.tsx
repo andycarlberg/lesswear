@@ -275,7 +275,7 @@ export function OffPaletteDisclosure({
     "All" | ItemStatus
   >("All");
 
-  const offPaletteItems = findOffPaletteItems(items, palette);
+  const offPaletteItems = findOffPaletteItems(items, palette, wardrobeTrack);
   const needRecolorPlan = planNeedRecolor(items, palette, {
     colorAppetite,
     tuning,

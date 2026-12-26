@@ -27,6 +27,7 @@ import {
 import {
   findClosestPaletteSwatch,
   findOffPaletteItems,
+  isInPaletteOrReduced,
   planNeedRecolor,
 } from "../src/lib/paletteCohesion";
 import {
@@ -1275,7 +1276,15 @@ describe("off-palette review boundaries (#20)", () => {
 
         for (const change of plan) {
           expect(change.item.status).toBe("Need");
-          expect(targetPalette.swatches).toContain(change.targetSwatch);
+          expect(
+            isInPaletteOrReduced(
+              {
+                colorHex: change.targetSwatch.hex,
+                garmentType: change.item.garmentType,
+              },
+              targetPalette,
+            ),
+          ).toBe(true);
           expect(change.targetSwatch.hex).toMatch(HEX_SWATCH_PATTERN);
         }
 

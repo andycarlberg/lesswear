@@ -6,6 +6,7 @@ import { useWardrobeStore } from "@/hooks/useWardrobeStore";
 import {
   findClosestPaletteSwatch,
   findOffPaletteItems,
+  isInPaletteOrReduced,
   isItemInPalette,
   planNeedRecolor,
   suggestOffPaletteReplacement,
@@ -48,7 +49,7 @@ describe("paletteCohesion", () => {
     expect(items.length).toBeGreaterThan(0);
     expect(findOffPaletteItems(items, palette)).toEqual([]);
     for (const item of items) {
-      expect(isItemInPalette(item, palette)).toBe(true);
+      expect(isInPaletteOrReduced(item, palette)).toBe(true);
     }
   });
 
@@ -61,12 +62,8 @@ describe("paletteCohesion", () => {
     }));
 
     const warmPalette = resolvePalette("mid-warm");
-    const warmHexes = new Set(
-      warmPalette.swatches.map((swatch) => swatch.hex.trim().toUpperCase()),
-    );
-
     const expectedOffPalette = items.filter(
-      (item) => !warmHexes.has(item.colorHex.trim().toUpperCase()),
+      (item) => !isInPaletteOrReduced(item, warmPalette),
     );
 
     const result = findOffPaletteItems(items, warmPalette);
@@ -888,6 +885,7 @@ describe("suggestOffPaletteReplacement", () => {
     // genuine statement hex tee the caps close and the polo stays
     // non-statement.
     const navy = SWATCH_CATALOG.navy;
+    const white = SWATCH_CATALOG.white;
     const hyperMagenta = SWATCH_CATALOG["hyper-magenta"];
     const inPalettePolos = [
       makeItem({
@@ -900,12 +898,12 @@ describe("suggestOffPaletteReplacement", () => {
         status: "Owned",
       }),
       makeItem({
-        id: "owned-soft-white-polo",
-        title: "Soft White Polo",
+        id: "owned-white-polo",
+        title: "White Polo",
         category: "Base Tops",
         garmentType: "polo",
-        colorName: softWhite.name,
-        colorHex: softWhite.hex,
+        colorName: white.name,
+        colorHex: white.hex,
         status: "Owned",
       }),
     ];
@@ -1180,7 +1178,7 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
           if (item.category !== "Shoes") {
             continue;
           }
-          if (!isItemInPalette(item, palette)) {
+          if (!isInPaletteOrReduced(item, palette, track)) {
             violations.push(
               `${paletteId}/${track}: seeded "${item.title}" (${item.colorName}) is off-palette`,
             );
@@ -1333,5 +1331,81 @@ describe("off-palette footwear remediation finish rules (#66)", () => {
       chinosChange?.targetSwatch.name,
     );
     expect(sneakerChange?.targetSwatch.name).toBe("Light Gray");
+  });
+});
+
+describe("gamut-reduced cohesion (#191)", () => {
+  it("accepts valid retail reductions in isInPaletteOrReduced and rejects truly off-palette items", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const white = SWATCH_CATALOG.white;
+    const navy = SWATCH_CATALOG.navy;
+
+    const whiteDressShirt = makeItem({
+      id: "reduced-white-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: white.name,
+      colorHex: white.hex,
+    });
+    const navyJoggers = makeItem({
+      id: "reduced-navy-joggers",
+      title: "Navy Joggers",
+      category: "Bottoms",
+      garmentType: "joggers",
+      colorName: navy.name,
+      colorHex: navy.hex,
+    });
+    const whiteTrousers = makeItem({
+      id: "off-white-trousers",
+      title: "White Trousers",
+      category: "Bottoms",
+      garmentType: "trousers",
+      colorName: white.name,
+      colorHex: white.hex,
+    });
+
+    expect(isItemInPalette(whiteDressShirt, lightCool)).toBe(false);
+    expect(isInPaletteOrReduced(whiteDressShirt, lightCool, "menswear")).toBe(
+      true,
+    );
+    expect(isInPaletteOrReduced(navyJoggers, lightCool, "menswear")).toBe(true);
+    expect(isInPaletteOrReduced(whiteTrousers, lightCool, "menswear")).toBe(
+      false,
+    );
+  });
+
+  it("produces zero false positives in findOffPaletteItems and planNeedRecolor for reduced staples", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const white = SWATCH_CATALOG.white;
+    const navy = SWATCH_CATALOG.navy;
+
+    const reducedItems = [
+      makeItem({
+        id: "reduced-shirt",
+        title: "White Dress Shirt",
+        category: "Base Tops",
+        garmentType: "dress-shirt",
+        colorName: white.name,
+        colorHex: white.hex,
+        status: "Need",
+      }),
+      makeItem({
+        id: "reduced-joggers",
+        title: "Navy Joggers",
+        category: "Bottoms",
+        garmentType: "joggers",
+        colorName: navy.name,
+        colorHex: navy.hex,
+        status: "Need",
+      }),
+    ];
+
+    expect(findOffPaletteItems(reducedItems, lightCool, "menswear")).toEqual(
+      [],
+    );
+    expect(
+      planNeedRecolor(reducedItems, lightCool, { wardrobeTrack: "menswear" }),
+    ).toEqual([]);
   });
 });

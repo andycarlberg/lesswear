@@ -31,6 +31,7 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+import { resolveSlotCandidates } from "./gamutReduction";
 import {
   type CoachSlotRequest,
   createRackLedger,
@@ -75,29 +76,51 @@ function pickBestSwatchForSlot(
   slot: CoachSlotRequest,
   options: Omit<ScoreSlotOptions, "swatchIndex">,
 ): ColorSwatch | null {
+  const candidates = resolveSlotCandidates(
+    slot.garmentType,
+    ledger.track,
+    ledger.palette,
+  );
+
   if (options.usePass4BTiers === true) {
     interface Pass4BCandidate {
       readonly swatch: ColorSwatch;
       readonly index: number;
+      readonly isReduced: boolean;
       readonly tier: ReturnType<typeof evaluateGarmentColorFit>["tier"];
     }
-    let pool: readonly Pass4BCandidate[] = ledger.palette.swatches
-      .map((swatch, index) => ({
-        swatch,
-        index,
-        tier: evaluateGarmentColorFit(
-          slot.garmentType,
-          swatch,
-          slot.ordinal,
-          undefined,
-          ledger.track,
-        ).tier,
-      }))
+    const narrowByShoppabilityTier = (
+      currentPool: readonly Pass4BCandidate[],
+    ): readonly Pass4BCandidate[] => {
+      const nativeNonNiche = narrowCandidates(
+        currentPool,
+        (c) => c.tier !== "niche" && !c.isReduced,
+      );
+      return narrowCandidates(nativeNonNiche, (c) => c.tier !== "niche");
+    };
+    let pool: readonly Pass4BCandidate[] = candidates
+      .map((candidate) => {
+        const isReduced = candidate.reducedFrom !== undefined;
+        return {
+          swatch: candidate.swatch,
+          index: candidate.paletteIndex,
+          isReduced,
+          tier: evaluateGarmentColorFit(
+            slot.garmentType,
+            candidate.swatch,
+            slot.ordinal,
+            undefined,
+            ledger.track,
+            isReduced,
+          ).tier,
+        };
+      })
       .filter(
-        ({ swatch, index, tier }) =>
+        ({ swatch, index, isReduced, tier }) =>
           tier !== "forbidden" &&
           isSwatchFeasibleForSlot(ledger, slot, swatch, {
             ...options,
+            isReduced,
             swatchIndex: index,
           }),
       );
@@ -114,10 +137,39 @@ function pickBestSwatchForSlot(
 
     const repeatState = getRepeatableCanonicalState(ledger, slot, options);
     if (repeatState !== null) {
+      const wouldExceedConcentrationCap = (
+        swatch: ColorSwatch,
+        sameTypeCount: number,
+      ): boolean => {
+        if (ledger.totalClothingCount <= 0) {
+          return false;
+        }
+        const hexNormalized = normalizeHex(swatch.hex);
+        let clothingCountWithColor = 0;
+        for (const entry of ledger.placed) {
+          if (
+            isClothingCategory(entry.category) &&
+            !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+            isSamePlacedColor(hexNormalized, entry)
+          ) {
+            clothingCountWithColor += 1;
+          }
+        }
+        // Keep single-type synthetic runs repeating evenly while blocking
+        // cross-category repeats from breaching the 25% wardrobe cap.
+        return (
+          clothingCountWithColor > sameTypeCount &&
+          (clothingCountWithColor + 1) / ledger.totalClothingCount > 0.25
+        );
+      };
       const canonicalWithCapacity = pool.filter(
         (c) =>
-          isRepeatableStapleTier(c.tier, c.swatch.name) &&
-          effectiveSameCount(c.swatch.name) < repeatState.maxCopies,
+          isRepeatableStapleTier(c.tier, c.swatch.name, c.isReduced) &&
+          effectiveSameCount(c.swatch.name) < repeatState.maxCopies &&
+          !wouldExceedConcentrationCap(
+            c.swatch,
+            effectiveSameCount(c.swatch.name),
+          ),
       );
       if (canonicalWithCapacity.length > 0) {
         pool = narrowCandidates(
@@ -125,14 +177,14 @@ function pickBestSwatchForSlot(
           (c) => effectiveSameCount(c.swatch.name) === 0,
         );
       } else {
-        pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+        pool = narrowByShoppabilityTier(pool);
         pool = narrowCandidates(
           pool,
           (c) => effectiveSameCount(c.swatch.name) === 0,
         );
       }
     } else if (PASS_4B_EXEMPT_UTILITY_TOP_TYPES.has(slot.garmentType)) {
-      pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+      pool = narrowByShoppabilityTier(pool);
       pool = narrowCandidates(
         pool,
         (c) => effectiveSameCount(c.swatch.name) === 0,
@@ -142,7 +194,7 @@ function pickBestSwatchForSlot(
         pool,
         (c) => effectiveSameCount(c.swatch.name) === 0,
       );
-      pool = narrowCandidates(pool, (c) => c.tier !== "niche");
+      pool = narrowByShoppabilityTier(pool);
     }
 
     if (isFocalSiblingType(slot.garmentType)) {
@@ -184,6 +236,7 @@ function pickBestSwatchForSlot(
         candidate.swatch,
         {
           ...options,
+          isReduced: candidate.isReduced,
           swatchIndex: candidate.index,
         },
       );
@@ -198,18 +251,16 @@ function pickBestSwatchForSlot(
   let bestSwatch: ColorSwatch | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
 
-  for (let index = 0; index < ledger.palette.swatches.length; index += 1) {
-    const swatch = ledger.palette.swatches[index];
-    if (swatch === undefined) {
-      continue;
-    }
-    const candidateScore = scoreSwatchForSlot(ledger, slot, swatch, {
+  for (const candidate of candidates) {
+    const isReduced = candidate.reducedFrom !== undefined;
+    const candidateScore = scoreSwatchForSlot(ledger, slot, candidate.swatch, {
       ...options,
-      swatchIndex: index,
+      isReduced,
+      swatchIndex: candidate.paletteIndex,
     });
     if (candidateScore > bestScore) {
       bestScore = candidateScore;
-      bestSwatch = swatch;
+      bestSwatch = candidate.swatch;
     }
   }
 
@@ -300,27 +351,36 @@ function getLoungeSwatchPool(
   garmentType: GarmentType,
   track: WardrobeTrack,
 ): readonly ColorSwatch[] {
-  const tierRank: Record<GarmentStylingTier, number> = {
+  const tierRank: Record<GarmentStylingTier | "reduced", number> = {
     canonical: 0,
     common: 1,
-    niche: 2,
-    forbidden: 3,
+    reduced: 2,
+    niche: 3,
+    forbidden: 4,
   };
-  return palette.swatches
-    .map((swatch, index) => {
+  return resolveSlotCandidates(garmentType, track, palette)
+    .map((candidate) => {
+      const isReduced = candidate.reducedFrom !== undefined;
       // Palette-relative subTier (#117): polo-style secondary-accent ordering
       // lives in the unified evaluation, threaded through as the 4th arg.
       const evaluation = evaluateGarmentColorFit(
         garmentType,
-        swatch,
+        candidate.swatch,
         0,
         palette,
         track,
+        isReduced,
       );
+      const rankKey: GarmentStylingTier | "reduced" =
+        evaluation.tier === "forbidden"
+          ? "forbidden"
+          : isReduced
+            ? "reduced"
+            : evaluation.tier;
       return {
-        swatch,
-        index,
-        tierRank: tierRank[evaluation.tier],
+        swatch: candidate.swatch,
+        index: candidate.paletteIndex,
+        tierRank: tierRank[rankKey],
         score: evaluation.score,
         subTier: evaluation.subTier,
       };
@@ -329,7 +389,7 @@ function getLoungeSwatchPool(
       (candidate) =>
         candidate.swatch.role !== "accent" &&
         candidate.swatch.isStatement !== true &&
-        candidate.tierRank < 3,
+        candidate.tierRank < 4,
     )
     .sort(
       (a, b) =>

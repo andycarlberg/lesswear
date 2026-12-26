@@ -181,7 +181,7 @@ const DRIFT_ROWS: readonly {
     id: "starter-light-cool-base-tops-polo",
     title: "Plum Polo",
     from: "Plum",
-    to: "Charcoal",
+    to: "Light Gray",
   },
   {
     id: "starter-light-cool-accessories-watch",
@@ -413,10 +413,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(panelId).toBeTruthy();
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
     expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
-    // Five unique target swatches, all within the dot cap.
+    // Four unique target swatches, all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(5);
+    ).toHaveLength(4);
     unmount();
   });
 
@@ -711,7 +711,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect((toggle.textContent ?? "").includes("1 Owned · 6 Need")).toBe(true);
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
-    ).toHaveLength(5);
+    ).toHaveLength(4);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
     expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
 
@@ -932,7 +932,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
       // deficit — the observed suggested swatch, not Slate Blue.
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Plum Polo", "Plum", "Charcoal"],
+      ["Plum Polo", "Plum", "Light Gray"],
       ["Light Gray Watch", "Light Gray", "Dark Brown"],
     ]) {
       const [title, from, to] = mapping;
@@ -991,7 +991,7 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Light Gray",
         "Light Gray T-Shirt",
       ],
-      ["starter-light-cool-base-tops-polo", "Charcoal", "Charcoal Polo"],
+      ["starter-light-cool-base-tops-polo", "Light Gray", "Light Gray Polo"],
       [
         "starter-light-cool-accessories-watch",
         "Dark Brown",

@@ -26,6 +26,75 @@ export const RETAIL_COLOR_FAMILIES = [
 
 export type RetailColorFamily = (typeof RETAIL_COLOR_FAMILIES)[number];
 
+export const MATERIAL_DOMAINS = [
+  "denim",
+  "twill",
+  "tailoring",
+  "fleece-lounge",
+  "athletic-knit",
+  "dress-woven",
+  "evening",
+  "footwear-sneaker",
+  "strict-leather",
+  "soft-shoe",
+  "knit-jersey",
+  "shirting",
+  "shirting-flannel",
+  "knit-pique",
+  "shirting-formal",
+  "knitwear",
+  "outerwear-casual",
+  "outerwear-formal",
+  "eyewear",
+  "carry",
+  "neckwear",
+  "socks",
+] as const;
+
+export type MaterialDomain = (typeof MATERIAL_DOMAINS)[number];
+
+export const COLOR_LANES = [
+  "whites",
+  "dark-blues",
+  "dark-neutrals",
+  "light-grays",
+  "light-twill-neutrals",
+  "earth-greens",
+  "shirting-blues",
+  "leather",
+  "wine",
+  "teal",
+  "purple",
+  "accent-greens",
+  "bright-blues",
+  "earth-accents",
+  "statement-accents",
+] as const;
+
+export type ColorLane = (typeof COLOR_LANES)[number];
+
+export const COLOR_LANE_BY_RETAIL_FAMILY: Readonly<
+  Record<RetailColorFamily, ColorLane>
+> = {
+  "optic-whites": "whites",
+  "soft-whites": "whites",
+  "dark-blues": "dark-blues",
+  "dark-neutrals": "dark-neutrals",
+  "knit-light-grays": "light-grays",
+  "woven-light-neutrals": "light-twill-neutrals",
+  "earth-greens": "earth-greens",
+  "shirting-blues": "shirting-blues",
+  "leather-browns": "leather",
+  wine: "wine",
+  teal: "teal",
+  purple: "purple",
+  "accent-greens": "accent-greens",
+  "bright-blues": "bright-blues",
+  "earth-accents": "earth-accents",
+  "pink-rose": "statement-accents",
+  citrus: "statement-accents",
+};
+
 export interface CatalogSwatch {
   readonly name: string;
   readonly hex: string;
@@ -634,3 +703,107 @@ export type SwatchId = keyof typeof SWATCH_CATALOG;
 
 export const SWATCH_CATALOG_LIST: readonly CatalogSwatch[] =
   Object.values(SWATCH_CATALOG);
+
+const OLIVE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  twill: "Muted or garment-dyed olive cotton twill.",
+  "outerwear-casual": "Matte waxed canvas or brushed twill olive.",
+  carry: "Muted olive waxed canvas or nylon.",
+};
+
+const TAUPE_STONE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  tailoring: "Structured matte taupe or stone worsted/crepe.",
+  "outerwear-formal": "Classic stone or taupe gabardine or wool blend.",
+  "footwear-sneaker": "Muted suede or canvas stone/taupe.",
+};
+
+const SHIRTING_BLUE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  shirting: "Classic Oxford, poplin, or chambray weave.",
+  "shirting-formal": "Classic pinpoint Oxford or fine twill light blue.",
+};
+
+const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  "dress-woven": "Lined, opaque matte weave.",
+  tailoring: "Lined, opaque matte weave for secondary pieces.",
+  "knit-jersey":
+    "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+};
+
+export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<SwatchId, Readonly<Partial<Record<MaterialDomain, string>>>>>
+> = {
+  white: {
+    "shirting-formal":
+      "Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    shirting: "Matte Oxford basketweave, naturally softer than poplin.",
+    "knit-pique": "Textured pique knit that diffuses glare.",
+    "knit-jersey":
+      "Ribbed, heavyweight, or matte cotton to soften standard white.",
+    neckwear: "Matte white linen with texture that kills glare.",
+    "footwear-sneaker": "Matte leather or canvas white.",
+  },
+  navy: {
+    "fleece-lounge": "Heathered or marled navy fleece or French terry.",
+    "athletic-knit": "Opaque matte navy performance knit.",
+    twill: "Standard brushed or garment-dyed cotton twill navy.",
+    tailoring:
+      "Worsted wool, flannel, or hopsack navy with micro-weave finish.",
+    "outerwear-formal": "Wool, cashmere, or gabardine navy.",
+    carry: "Ballistic nylon, waxed canvas, or structured leather navy.",
+    neckwear: "Grenadine, knit, or matte woven silk navy.",
+    socks: "Fine merino, Pima cotton, or ribbed crew navy.",
+  },
+  charcoal: {
+    denim: "Soft-washed charcoal denim without heavy distressing.",
+    "fleece-lounge": "Heathered charcoal fleece or French terry.",
+    tailoring: "Heathered or micro-weave worsted charcoal.",
+    "outerwear-formal": "Wool, cashmere, or gabardine charcoal.",
+    "athletic-knit": "Opaque matte charcoal interlock knit.",
+  },
+  "light-gray": {
+    "fleece-lounge": "Athletic heather gray fleece or French terry.",
+    "athletic-knit": "Heathered light gray for squat-proof opacity.",
+    tailoring: "Heathered light gray worsted or crepe.",
+    "outerwear-formal": "Herringbone or heathered light gray.",
+    socks: "Heather light gray merino or cotton crew.",
+  },
+  "dark-indigo": {
+    denim: "Raw, rinse, or clean dark indigo denim without heavy distressing.",
+  },
+  "cool-olive": OLIVE_RACK_CUE_OVERRIDES,
+  "warm-olive": OLIVE_RACK_CUE_OVERRIDES,
+  taupe: TAUPE_STONE_RACK_CUE_OVERRIDES,
+  stone: TAUPE_STONE_RACK_CUE_OVERRIDES,
+  "slate-blue": {
+    denim: "Clean mid-to-light vintage wash, skip heavy distressing.",
+    shirting: "Chambray or muted blue woven shirt.",
+    tailoring: "Textured mid-blue hopsack or birdseye.",
+    socks: "Tonal blue 3- or 5-pack casual-dress crew.",
+  },
+  "forest-green": {
+    "shirting-flannel": "Deep brushed plaid or heather forest green.",
+    "fleece-lounge": "Deep forest or hunter green fleece.",
+  },
+  burgundy: {
+    "strict-leather":
+      "Oxblood, merlot, or dark cordovan (skip bright cherry red).",
+    neckwear: "Grenadine, knit, or matte woven silk burgundy.",
+  },
+  tan: {
+    "strict-leather": "Cognac or walnut smooth calfskin.",
+    "soft-shoe": "Cognac or walnut leather or brushed suede.",
+  },
+  "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
+  "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
+  "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
+  "off-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
+  ivory: SOFT_WHITE_RACK_CUE_OVERRIDES,
+  cream: SOFT_WHITE_RACK_CUE_OVERRIDES,
+};

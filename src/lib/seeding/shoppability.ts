@@ -10,6 +10,7 @@ import {
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import {
+  type GamutReductionConfig,
   type GarmentShoppabilityProfile,
   type RetailAvailabilityMatcher,
   type RetailAvailabilityTier,
@@ -22,8 +23,10 @@ import {
   type WardrobeTrack,
 } from "@/types/wardrobe";
 import {
+  type MaterialDomain,
   RETAIL_FAMILY_BY_SWATCH_NAME,
   type RetailColorFamily,
+  type SwatchId,
 } from "./swatchIndex";
 
 const RETAIL_TIER_RANK: Readonly<Record<RetailAvailabilityTier, number>> = {
@@ -200,4 +203,62 @@ export function evaluateRetailAvailability(
   const tierA = evaluateSingleProfile(first, swatchName, family);
   const tierB = evaluateSingleProfile(second, swatchName, family);
   return RETAIL_TIER_RANK[tierA] >= RETAIL_TIER_RANK[tierB] ? tierA : tierB;
+}
+
+export function getGarmentMaterialDomain(
+  type: GarmentType,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): MaterialDomain {
+  const resolved = resolveShoppabilityProfile(type, track);
+  return resolved.kind === "single"
+    ? resolved.profile.materialDomain
+    : resolved.profiles[0].materialDomain;
+}
+
+function mergeOverrideRecords<K extends string>(
+  first: Readonly<Partial<Record<K, readonly SwatchId[]>>> | undefined,
+  second: Readonly<Partial<Record<K, readonly SwatchId[]>>> | undefined,
+): Readonly<Partial<Record<K, readonly SwatchId[]>>> | undefined {
+  if (first === undefined && second === undefined) {
+    return undefined;
+  }
+  const merged: Partial<Record<K, readonly SwatchId[]>> = {};
+  const keys = new Set<K>([
+    ...((first !== undefined ? Object.keys(first) : []) as K[]),
+    ...((second !== undefined ? Object.keys(second) : []) as K[]),
+  ]);
+  for (const key of keys) {
+    const a = first?.[key] ?? [];
+    const b = second?.[key] ?? [];
+    merged[key] = [...new Set<SwatchId>([...a, ...b])];
+  }
+  return merged;
+}
+
+export function getGarmentGamutReductionConfig(
+  type: GarmentType,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): GamutReductionConfig {
+  const resolved = resolveShoppabilityProfile(type, track);
+  if (resolved.kind === "single") {
+    return resolved.profile.gamutReduction;
+  }
+  const [first, second] = resolved.profiles;
+  const laneOverrides = mergeOverrideRecords(
+    first.gamutReduction.laneOverrides,
+    second.gamutReduction.laneOverrides,
+  );
+  const familyOverrides = mergeOverrideRecords(
+    first.gamutReduction.familyOverrides,
+    second.gamutReduction.familyOverrides,
+  );
+  return {
+    enabled: first.gamutReduction.enabled || second.gamutReduction.enabled,
+    ...(first.gamutReduction.allowContrastCaution === true ||
+    second.gamutReduction.allowContrastCaution === true
+      ? { allowContrastCaution: true }
+      : {}),
+    ...(laneOverrides !== undefined ? { laneOverrides } : {}),
+    ...(familyOverrides !== undefined ? { familyOverrides } : {}),
+  };
 }

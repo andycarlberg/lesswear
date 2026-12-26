@@ -12,6 +12,7 @@ import {
   PALETTE_VIBRANCY_OPTIONS,
 } from "@/lib/paletteTuning";
 import {
+  findReductionLineage,
   getStarterTemplateForGarment,
   hasActiveRoutineTier,
   resolvePalette,
@@ -20,6 +21,7 @@ import {
   isLegacySeededNote,
   resolveColorRackCue,
   resolveGarmentGuide,
+  resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
 import {
   getMetalToneGuidance,
@@ -231,12 +233,27 @@ function formatShoppingItem(
   item: WardrobeItem,
   countSuffix = "",
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  palette?: ColorPalette,
 ): string {
   if (SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
     return formatSockPairGapLine(item, countSuffix, track);
   }
   const silhouette = resolveSilhouetteLabel(item, track);
-  const base = `- **${item.title}${countSuffix}** (${item.category}${silhouette === null ? "" : ` · ${silhouette}`}) — ${item.colorName} · ${item.season}`;
+  const reductionNote =
+    palette !== undefined
+      ? resolveRetailReductionNote(
+          item.colorHex,
+          item.colorName,
+          item.garmentType,
+          track,
+          palette,
+        )
+      : null;
+  const colorLabel =
+    reductionNote?.kind === "reduced-stand-in"
+      ? `${item.colorName} (retail stand-in for ${reductionNote.sourceColorName})`
+      : item.colorName;
+  const base = `- **${item.title}${countSuffix}** (${item.category}${silhouette === null ? "" : ` · ${silhouette}`}) — ${colorLabel} · ${item.season}`;
   const garmentGuide = resolveGarmentGuide(
     item.garmentType,
     item.colorName,
@@ -269,6 +286,7 @@ function formatShoppingItem(
 function formatShoppingItems(
   items: readonly WardrobeItem[],
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  palette?: ColorPalette,
 ): string[] {
   // Sock groups never merge and live in their own key namespace: two groups
   // can share title, color label, season, and counts while differing in
@@ -298,22 +316,24 @@ function formatShoppingItems(
     }
     if (SOCK_GARMENT_TYPE_SET.has(first.garmentType)) {
       // One bullet per sock group — see the namespace comment above.
-      lines.push(formatShoppingItem(first, "", track));
+      lines.push(formatShoppingItem(first, "", track, palette));
       continue;
     }
     if (group.length === 1) {
-      lines.push(formatShoppingItem(first, "", track));
+      lines.push(formatShoppingItem(first, "", track, palette));
       continue;
     }
     const renderedBullets = group.map((item) =>
-      formatShoppingItem(item, "", track),
+      formatShoppingItem(item, "", track, palette),
     );
     const firstBullet = renderedBullets[0];
     if (
       firstBullet !== undefined &&
       renderedBullets.every((bullet) => bullet === firstBullet)
     ) {
-      lines.push(formatShoppingItem(first, ` ×${group.length}`, track));
+      lines.push(
+        formatShoppingItem(first, ` ×${group.length}`, track, palette),
+      );
     } else {
       lines.push(...renderedBullets);
     }
@@ -396,12 +416,41 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     }
   }
   for (const item of [...needItems, ...upgradeItems]) {
-    if (!isUserPickedColor(item) || rackCueByName.has(item.colorName)) {
+    if (!isUserPickedColor(item)) {
       continue;
     }
-    const cue = resolveColorRackCue(item.colorHex, item.colorName);
-    if (cue !== null) {
-      rackCueByName.set(item.colorName, cue);
+    if (!rackCueByName.has(item.colorName)) {
+      const cue = resolveColorRackCue(
+        item.colorHex,
+        item.colorName,
+        item.garmentType,
+        track,
+      );
+      if (cue !== null) {
+        rackCueByName.set(item.colorName, cue);
+      }
+    }
+    if (!SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
+      const lineage = findReductionLineage(
+        item.colorHex,
+        item.garmentType,
+        track,
+        palette,
+      );
+      if (lineage !== null && !rackCueByName.has(lineage.targetSwatch.name)) {
+        const targetCue =
+          lineage.cueOverride ??
+          resolveColorRackCue(
+            lineage.targetSwatch.hex,
+            lineage.targetSwatch.name,
+            item.garmentType,
+            track,
+            lineage.reducedFrom,
+          );
+        if (targetCue !== null) {
+          rackCueByName.set(lineage.targetSwatch.name, targetCue);
+        }
+      }
     }
   }
   const rackMatchLines = [...rackCueByName].map(
@@ -464,13 +513,13 @@ export function buildShoppingContextMarkdown(state: AppState): string {
     if (needItems.length > 0) {
       listLines.push(
         `### Need (${needItems.length})`,
-        ...formatShoppingItems(needItems, track),
+        ...formatShoppingItems(needItems, track, palette),
       );
     }
     if (upgradeItems.length > 0) {
       listLines.push(
         `### Upgrade (${upgradeItems.length})`,
-        ...formatShoppingItems(upgradeItems, track),
+        ...formatShoppingItems(upgradeItems, track, palette),
       );
     }
     sections.push(listLines.join("\n"));
@@ -511,13 +560,41 @@ export function buildItemShoppingContextMarkdown(
     // so silhouette-inference (resolveSilhouetteLabel) would be lossy here.
     `- **Type:** ${item.category} · ${GARMENT_LABEL_BY_TYPE[item.garmentType]}`,
   ];
+  const lineage = findReductionLineage(
+    item.colorHex,
+    item.garmentType,
+    track,
+    palette,
+  );
+  const reductionNote = resolveRetailReductionNote(
+    item.colorHex,
+    item.colorName,
+    item.garmentType,
+    track,
+    palette,
+  );
   if (isUserPickedColor(item) && item.colorName.trim() !== "") {
     const trimmedColorName = item.colorName.trim();
-    const cue = resolveColorRackCue(item.colorHex, item.colorName);
+    const cue = resolveColorRackCue(
+      item.colorHex,
+      item.colorName,
+      item.garmentType,
+      track,
+      lineage?.reducedFrom,
+    );
+    const colorValue =
+      reductionNote?.kind === "reduced-stand-in"
+        ? `${trimmedColorName} (retail stand-in for ${reductionNote.sourceColorName})`
+        : trimmedColorName;
     itemBullets.push(
       cue === null
-        ? `- **Color:** ${trimmedColorName}`
-        : `- **Color:** ${trimmedColorName} — ${cue}`,
+        ? `- **Color:** ${colorValue}`
+        : `- **Color:** ${colorValue} — ${cue}`,
+    );
+  }
+  if (isUserPickedColor(item) && reductionNote?.kind === "niche-alternative") {
+    itemBullets.push(
+      `- **Store Tip:** Hard to find off the rack; ${reductionNote.targetColorName} is the closest staple${reductionNote.cue === null ? "" : ` — ${reductionNote.cue}`}`,
     );
   }
   itemBullets.push(`- **Season:** ${item.season}`);
