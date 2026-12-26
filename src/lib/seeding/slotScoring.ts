@@ -6,13 +6,13 @@ import {
   LOUNGE_BOTTOM_TYPES,
   OXBLOOD_SECONDARY_ALLOWED_TYPES,
   PURE_LEATHER_BROWN_NAMES,
-  type ShoppabilityEvaluation,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   SIBLING_NEAR_DUPLICATE_PENALTY,
   SOFT_SHOE_TYPES,
   WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS,
   WARM_SEASON_DEEP_ACCENT_PENALTY,
 } from "@/data/garmentCoaching";
+import type { GarmentColorFitEvaluation } from "@/data/garmentStyling";
 import type { FunctionalPoolId } from "@/data/scheduleSizingTables";
 import {
   GARMENT_ZONE_BY_TYPE,
@@ -45,8 +45,11 @@ import {
   resolveStatementCanonicalName,
   seasonsOverlap,
 } from "./rackLedger";
-import { evaluateShoppability, getGarmentRepeatConfig } from "./shoppability";
 import { getGarmentPoolId } from "./silhouetteCoaching";
+import {
+  evaluateGarmentColorFit,
+  getGarmentRepeatConfig,
+} from "./stylingRules";
 
 export interface ScoreSlotOptions {
   readonly allowAccents: boolean;
@@ -155,7 +158,7 @@ export function isSwatchFeasibleForSlot(
     // budget (a solid plum flannel is a rare retail find). This is a filter,
     // not a penalty — the slot is skipped without consuming budget, and the
     // swatch stays reachable on keeper silhouettes in later passes.
-    const shopTier = evaluateShoppability(
+    const shopTier = evaluateGarmentColorFit(
       slot.garmentType,
       swatch,
       slot.ordinal,
@@ -282,8 +285,8 @@ export function getRepeatableCanonicalState(
       continue;
     }
     if (
-      evaluateShoppability(slot.garmentType, candidate, slot.ordinal).tier !==
-      "canonical"
+      evaluateGarmentColorFit(slot.garmentType, candidate, slot.ordinal)
+        .tier !== "canonical"
     ) {
       continue;
     }
@@ -314,7 +317,7 @@ export function getRepeatableCanonicalState(
 
 function scoreShoppabilityAndRepeat(
   ledger: RackLedger,
-  shop: ShoppabilityEvaluation,
+  shop: GarmentColorFitEvaluation,
   slot: CoachSlotRequest,
   options: ScoreSlotOptions,
   effectiveSameCount: number,
@@ -709,7 +712,7 @@ function composeSwatchScoreRules(
     return [{ rule: "slot-infeasible", delta: Number.NEGATIVE_INFINITY }];
   }
 
-  const shop = evaluateShoppability(slot.garmentType, swatch, slot.ordinal);
+  const shop = evaluateGarmentColorFit(slot.garmentType, swatch, slot.ordinal);
   if (shop.tier === "forbidden") {
     return [{ rule: "tier-forbidden", delta: Number.NEGATIVE_INFINITY }];
   }

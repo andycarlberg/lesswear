@@ -58,10 +58,9 @@ export {
   summarizeStarterCapsule,
 } from "./scheduleSizing";
 export {
-  evaluateShoppability,
+  evaluateRetailAvailability,
   getAccentHueFitTier,
   getSwatchFinishAffinities,
-  isFootwearLeadAllowed,
 } from "./shoppability";
 export {
   areZonesCoWearable,
@@ -90,6 +89,12 @@ export {
   type AllocateWardrobeColorsParams,
   allocateWardrobeColors,
 } from "./styleCoach";
+export {
+  evaluateGarmentColorFit,
+  evaluateGarmentStyling,
+  getGarmentRepeatConfig,
+  isFootwearLeadAllowed,
+} from "./stylingRules";
 export {
   CATALOG_RACK_CUE_BY_HEX,
   CATALOG_RACK_CUE_BY_LOWER_NAME,

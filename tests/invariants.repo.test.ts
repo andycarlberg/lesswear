@@ -18,6 +18,7 @@ import {
 } from "../src/types/storage";
 import {
   collectModuleBoundaryReferences,
+  collectPurifiedDataViolations,
   collectSeedingBoundaryViolations,
   collectStorageProviderBoundaryViolations,
   getGlobStaticPrefix,
@@ -1309,6 +1310,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         join(SEEDING_DIR, "paletteRecommender.ts"),
         [
           'import { evaluateShoppability } from "./shoppability";',
+          'import { evaluateGarmentStyling } from "./stylingRules";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
           'import { allocateWardrobeColors } from "./styleCoach";',
         ].join("\n"),
         SEEDING_DIR,
@@ -1316,7 +1319,24 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ),
     ).toEqual([
       "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./shoppability",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./stylingRules",
+      "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: @/data/garmentStyling",
       "lib/seeding/paletteRecommender.ts: Stage 0 paletteRecommender must not import or re-export from Stage 1/2/3: ./styleCoach",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/options.ts",
+        join(SEEDING_DIR, "options.ts"),
+        [
+          'import { evaluateGarmentStyling } from "./stylingRules";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: ./stylingRules",
+      "lib/seeding/options.ts: Stage 0 options must not import or re-export from Stage 1/2/3: @/data/garmentStyling",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -1324,6 +1344,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         join(SEEDING_DIR, "scheduleSizing.ts"),
         [
           'import { evaluateShoppability } from "./shoppability";',
+          'import { evaluateGarmentStyling } from "./stylingRules";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
           'import { allocateWardrobeColors } from "./styleCoach";',
         ].join("\n"),
         SEEDING_DIR,
@@ -1331,6 +1353,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ),
     ).toEqual([
       "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./shoppability",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./stylingRules",
+      "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: @/data/garmentStyling",
       "lib/seeding/scheduleSizing.ts: Stage 1 scheduleSizing must not import or re-export color/Stage 0/2/3 module: ./styleCoach",
     ]);
     expect(
@@ -1339,6 +1363,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         join(SEEDING_DIR, "silhouetteCoaching.ts"),
         [
           'import { evaluateShoppability } from "./shoppability";',
+          'import { evaluateGarmentStyling } from "./stylingRules";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
           'import { allocateWardrobeColors } from "./styleCoach";',
         ].join("\n"),
         SEEDING_DIR,
@@ -1346,6 +1372,8 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ),
     ).toEqual([
       "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./shoppability",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./stylingRules",
+      "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: @/data/garmentStyling",
       "lib/seeding/silhouetteCoaching.ts: Stage 2 silhouetteCoaching must not import or re-export color/Stage 3+ module: ./styleCoach",
     ]);
     expect(
@@ -1383,6 +1411,9 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         join(SEEDING_DIR, "shoppability.ts"),
         [
           'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { evaluateGarmentColorFit } from "./stylingRules";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
+          'import type { GarmentStylingProfile } from "@/data/garmentStyling";',
           'import { buildStarterCapsule } from "@/data/starterCapsule";',
           'import { computeStarterCounts } from "./pipeline";',
         ].join("\n"),
@@ -1391,8 +1422,48 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ),
     ).toEqual([
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: ./stylingRules",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/garmentStyling",
+      "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export module outside Stage 3 allowlist: @/data/garmentStyling",
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: @/data/starterCapsule",
       "lib/seeding/shoppability.ts: Stage 3 shoppability must not import or re-export Stage 0/4 or downstream module: ./pipeline",
+    ]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/stylingRules.ts",
+        join(SEEDING_DIR, "stylingRules.ts"),
+        [
+          'import { CORE_CALFSKIN_LEATHER_NAMES } from "@/data/garmentCoaching";',
+          'import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
+          'import type { GarmentType } from "@/types/wardrobe";',
+          'import { evaluateRetailAvailability } from "./shoppability";',
+          'import { RETAIL_FAMILY_BY_SWATCH_NAME } from "./swatchIndex";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([]);
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/stylingRules.ts",
+        join(SEEDING_DIR, "stylingRules.ts"),
+        [
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { SHOPPABILITY_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentShoppability";',
+          'import type { RetailAvailabilityTier } from "@/data/garmentShoppability";',
+          'import { PALETTES } from "@/data/palettes";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+        ].join("\n"),
+        SEEDING_DIR,
+        DATA_DIR,
+      ),
+    ).toEqual([
+      "lib/seeding/stylingRules.ts: Stage 3 stylingRules must not import or re-export styleCoach: ./styleCoach",
+      "lib/seeding/stylingRules.ts: Stage 3 stylingRules must not import or re-export module outside Stage 3 allowlist: @/data/garmentShoppability",
+      "lib/seeding/stylingRules.ts: Stage 3 stylingRules must not import or re-export module outside Stage 3 allowlist: @/data/garmentShoppability",
+      "lib/seeding/stylingRules.ts: Stage 3 stylingRules must not import or re-export module outside Stage 3 allowlist: @/data/palettes",
+      "lib/seeding/stylingRules.ts: Stage 3 stylingRules must not import or re-export Stage 0/4 or downstream module: ./capsuleAssembly",
     ]);
     expect(
       collectSeedingBoundaryViolations(
@@ -1427,6 +1498,9 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
         join(SEEDING_DIR, "styleCoach.ts"),
         [
           'import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "@/data/garmentShoppability";',
+          'import { STYLING_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentStyling";',
+          'import type { GarmentStylingTier } from "@/data/garmentStyling";',
+          'import { evaluateGarmentColorFit } from "./stylingRules";',
           'import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";',
           'import { computeScheduleDemand } from "./scheduleSizing";',
           'import { saveAppState } from "@/lib/storage";',
@@ -1438,6 +1512,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       ),
     ).toEqual([
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/garmentShoppability",
+      "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/garmentStyling",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/data/routineOptions",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: ./scheduleSizing",
       "lib/seeding/styleCoach.ts: Stage 3 styleCoach must not import or re-export module outside Stage 3 allowlist: @/lib/storage",
@@ -1847,6 +1922,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
       "sockItems",
       "sockSync",
       "styleCoach",
+      "stylingRules",
       "swatchIndex",
       "capsuleAssembly",
     ]);
@@ -2806,6 +2882,211 @@ describe("need-color kernel single-homing (#155)", () => {
       "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export module outside Stage 3 allowlist: @/data/routineOptions",
       "lib/seeding/needColors.ts: Stage 3 needColors must not import or re-export module outside Stage 3 allowlist: @/lib/garmentPurpose",
     ]);
+  });
+});
+
+describe("retail shoppability vs. styling rules seam (#188)", () => {
+  it("keeps the seeding façade exporting pure retail helpers from ./shoppability and styling helpers from ./stylingRules (#188)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const shoppabilityFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/shoppability"/)?.[0] ?? "";
+    expect(shoppabilityFacadeExport).not.toBe("");
+    for (const symbol of [
+      "evaluateRetailAvailability",
+      "getAccentHueFitTier",
+      "getSwatchFinishAffinities",
+    ]) {
+      expect(
+        shoppabilityFacadeExport,
+        `issue #188: the façade must export ${symbol} from ./shoppability`,
+      ).toContain(symbol);
+    }
+
+    const stylingRulesFacadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/stylingRules"/)?.[0] ?? "";
+    expect(stylingRulesFacadeExport).not.toBe("");
+    for (const symbol of [
+      "evaluateGarmentColorFit",
+      "evaluateGarmentStyling",
+      "getGarmentRepeatConfig",
+      "isFootwearLeadAllowed",
+    ]) {
+      expect(
+        stylingRulesFacadeExport,
+        `issue #188: the façade must export ${symbol} from ./stylingRules`,
+      ).toContain(symbol);
+    }
+    expect(indexSource).not.toMatch(/\bevaluateShoppability\b/);
+  });
+
+  it("enforces ADR 0002 data purity on src/data/garmentStyling.ts (#188)", () => {
+    const dataDir = join(SRC_DIR, "data");
+    const garmentStylingPath = join(dataDir, "garmentStyling.ts");
+    expect(
+      collectPurifiedDataViolations(
+        "garmentStyling.ts",
+        garmentStylingPath,
+        readFileSync(garmentStylingPath, "utf8"),
+        dataDir,
+      ),
+    ).toEqual([]);
+  });
+
+  it("keeps src/data/garmentShoppability.ts and src/lib/seeding/shoppability.ts free of ordinal, palette, vivid, subTier, orderedLeads, repeatable, score, and fashion-trait tokens (#188)", () => {
+    const BANNED_SEAM_TOKENS = new Set<string>([
+      "minOrdinal",
+      "maxOrdinal",
+      "ordinal0Score",
+      "ordinal0BaseScore",
+      "ordinal0Step",
+      "ordinal",
+      "VIVID_ELIGIBLE_GARMENT_TYPES",
+      "isStatement",
+      "footwearLeadBlocked",
+      "formalSafeAccent",
+      "casualEarthSuede",
+      "subTierBuckets",
+      "secondaryAccent",
+      "orderedLeads",
+      "repeatable",
+      "maxCopiesPerSwatch",
+      "score",
+      "scoreAdjustments",
+      "ColorPalette",
+      "ColorSwatch",
+    ]);
+
+    function collectBannedRetailSeamTokens(
+      filename: string,
+      rawSource: string,
+    ): string[] {
+      const { program, errors } = parseSync(filename, rawSource);
+      if (errors.length > 0) {
+        throw new Error(
+          `Failed to parse ${filename} for retail seam guard: ${errors[0]?.message ?? "unknown parse error"}`,
+        );
+      }
+      const hits: string[] = [];
+      const seen = new Set<string>();
+      const recordHit = (token: string): void => {
+        if (BANNED_SEAM_TOKENS.has(token) && !seen.has(token)) {
+          seen.add(token);
+          hits.push(`${filename}: disallowed styling/ordinal token "${token}"`);
+        }
+      };
+
+      const visit = (node: unknown): void => {
+        if (node === null || typeof node !== "object") {
+          return;
+        }
+        if (Array.isArray(node)) {
+          for (const item of node) {
+            visit(item);
+          }
+          return;
+        }
+        const record = node as Record<string, unknown>;
+        if (record.type === "Identifier" && typeof record.name === "string") {
+          recordHit(record.name);
+        } else if (
+          record.type === "Literal" &&
+          typeof record.value === "string"
+        ) {
+          recordHit(record.value);
+        } else if (
+          record.type === "TemplateElement" &&
+          record.value !== null &&
+          typeof record.value === "object"
+        ) {
+          const val = record.value as Record<string, unknown>;
+          if (typeof val.cooked === "string") {
+            recordHit(val.cooked);
+          } else if (typeof val.raw === "string") {
+            recordHit(val.raw);
+          }
+        }
+        for (const value of Object.values(record)) {
+          visit(value);
+        }
+      };
+
+      visit(program);
+      return hits;
+    }
+
+    // Negative probe: comments mentioning banned words and clean retail code must pass.
+    expect(
+      collectBannedRetailSeamTokens(
+        "probe-clean-retail.ts",
+        [
+          "// Pure retail seam: no ordinal, score, ColorPalette, or ColorSwatch params.",
+          'export const RULE = { when: { traits: ["calfskin"] }, tier: "canonical" } as const;',
+          "export function check(swatchName: string): string { return swatchName; }",
+        ].join("\n"),
+      ),
+    ).toEqual([]);
+
+    // Positive probe: identifiers, object properties, type annotations, and string traits must fail.
+    expect(
+      collectBannedRetailSeamTokens(
+        "probe-dirty-retail.ts",
+        [
+          'import type { ColorPalette, ColorSwatch } from "@/types/wardrobe";',
+          'import { VIVID_ELIGIBLE_GARMENT_TYPES } from "@/data/garmentCoaching";',
+          "export const BAD_PROFILE = {",
+          "  orderedLeads: [],",
+          "  subTierBuckets: [{ secondaryAccent: true }],",
+          "  repeatable: { maxCopiesPerSwatch: 2 },",
+          '  rules: [{ when: { minOrdinal: 0, maxOrdinal: 1, traits: ["footwearLeadBlocked", "formalSafeAccent", "casualEarthSuede"] }, score: 1, ordinal0Score: 2 }],',
+          "  ordinal0BaseScore: 3,",
+          "  ordinal0Step: 0.1,",
+          "  scoreAdjustments: {},",
+          "};",
+          "export function check(swatch: ColorSwatch, palette: ColorPalette, ordinal: number): boolean {",
+          "  return swatch.isStatement === true && ordinal >= 0 && VIVID_ELIGIBLE_GARMENT_TYPES.size > 0 && Boolean(palette);",
+          "}",
+        ].join("\n"),
+      ),
+    ).toEqual([
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ColorPalette"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ColorSwatch"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "VIVID_ELIGIBLE_GARMENT_TYPES"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "orderedLeads"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "subTierBuckets"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "secondaryAccent"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "repeatable"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "maxCopiesPerSwatch"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "minOrdinal"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "maxOrdinal"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "footwearLeadBlocked"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "formalSafeAccent"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "casualEarthSuede"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "score"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ordinal0Score"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ordinal0BaseScore"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ordinal0Step"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "scoreAdjustments"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "ordinal"',
+      'probe-dirty-retail.ts: disallowed styling/ordinal token "isStatement"',
+    ]);
+
+    const violations: string[] = [];
+    for (const relPath of [
+      "data/garmentShoppability.ts",
+      "lib/seeding/shoppability.ts",
+    ]) {
+      const fullPath = join(SRC_DIR, relPath);
+      violations.push(
+        ...collectBannedRetailSeamTokens(
+          relPath,
+          readFileSync(fullPath, "utf8"),
+        ),
+      );
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 });
 

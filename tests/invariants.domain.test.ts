@@ -48,10 +48,18 @@ import {
   type MaterialFinish,
 } from "../src/data/garmentMaterials";
 import {
-  CANONICAL_LEADS_BY_GARMENT_TYPE,
+  type RetailAvailabilityMatcher,
+  type RetailAvailabilityTier,
+  type RetailMaterialTrait,
   SHOPPABILITY_PROFILES_BY_GARMENT_TYPE,
-  type ShoppabilityMatcher,
 } from "../src/data/garmentShoppability";
+import {
+  CANONICAL_LEADS_BY_GARMENT_TYPE,
+  type GarmentStylingTier,
+  STYLING_PROFILES_BY_GARMENT_TYPE,
+  type StylingMatcher,
+  type StylingSwatchTrait,
+} from "../src/data/garmentStyling";
 import {
   ACCENT_COUNT_BY_APPETITE,
   DEFAULT_COLOR_APPETITE,
@@ -118,6 +126,7 @@ import {
   buildStarterCapsule,
   computeScheduleDemand,
   computeStarterCounts,
+  evaluateRetailAvailability,
   type FunctionalPoolId,
   getActiveCoachPools,
   getFocalMultiplier,
@@ -761,7 +770,7 @@ describe("domain invariants", () => {
     expect(weightViolations, weightViolations.join("\n")).toEqual([]);
   });
 
-  it("validates Stage 3 purified data tables (garmentMaterials, garmentCoaching, garmentShoppability) against catalog swatches, garment types, and independent oracles (#78 reflect)", () => {
+  it("validates Stage 3 purified data tables (garmentMaterials, garmentCoaching, garmentShoppability, garmentStyling) against catalog swatches, garment types, and independent oracles (#78 reflect)", () => {
     const catalogSwatchNames = new Set(
       SWATCH_CATALOG_LIST.map((entry) => entry.name),
     );
@@ -850,22 +859,22 @@ describe("domain invariants", () => {
     )) {
       if (!validGarmentTypes.has(garmentType)) {
         violations.push(
-          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
+          `garmentStyling.CANONICAL_LEADS_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
         );
       }
       if (!leads || leads.length === 0) {
         violations.push(
-          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
+          `garmentStyling.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: must be non-empty`,
         );
         continue;
       }
       if (new Set(leads).size !== leads.length) {
         violations.push(
-          `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: contains duplicate swatch names`,
+          `garmentStyling.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]: contains duplicate swatch names`,
         );
       }
       checkCatalogSwatchNames(
-        `garmentShoppability.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]`,
+        `garmentStyling.CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]`,
         leads,
       );
     }
@@ -1100,9 +1109,84 @@ describe("domain invariants", () => {
       LIGHT_MID_TWILL_NEUTRAL_NAMES,
     );
 
-    const checkShoppabilityMatcher = (
+    const validRetailTiers = new Set<RetailAvailabilityTier>([
+      "canonical",
+      "common",
+      "niche",
+      "unavailable",
+    ]);
+    const validRetailTraits = new Set<RetailMaterialTrait>([
+      "calfskin",
+      "strictLeather",
+      "watchCaseAllowed",
+      "sunglassesFrame",
+    ]);
+    const validStylingTiers = new Set<GarmentStylingTier>([
+      "forbidden",
+      "niche",
+      "common",
+      "canonical",
+    ]);
+    const validStylingTraits = new Set<StylingSwatchTrait>([
+      "statement",
+      "accent",
+      "pastel",
+      "casualEarth",
+      "casualEarthSuede",
+      "formalSafeAccent",
+      "calfskin",
+      "strictLeather",
+      "watchCaseAllowed",
+      "sunglassesFrame",
+      "footwearLeadBlocked",
+    ]);
+    const validTierScoreKeys = new Set<string>([
+      "canonical",
+      "common",
+      "niche",
+    ]);
+
+    const checkRetailMatcher = (
       label: string,
-      matcher: ShoppabilityMatcher,
+      matcher: RetailAvailabilityMatcher,
+    ): void => {
+      if (matcher.families !== undefined) {
+        for (const family of matcher.families) {
+          if (!validRetailFamilies.has(family)) {
+            violations.push(`${label}: unknown retailFamily "${family}"`);
+          }
+        }
+      }
+      if (matcher.swatches !== undefined) {
+        checkCatalogSwatchNames(`${label}.swatches`, matcher.swatches);
+      }
+      if (matcher.excludeSwatches !== undefined) {
+        checkCatalogSwatchNames(
+          `${label}.excludeSwatches`,
+          matcher.excludeSwatches,
+        );
+      }
+      if (matcher.traits !== undefined) {
+        for (const trait of matcher.traits) {
+          if (!validRetailTraits.has(trait)) {
+            violations.push(`${label}: unknown retail trait "${trait}"`);
+          }
+        }
+      }
+      if (matcher.excludeTraits !== undefined) {
+        for (const trait of matcher.excludeTraits) {
+          if (!validRetailTraits.has(trait)) {
+            violations.push(
+              `${label}: unknown excluded retail trait "${trait}"`,
+            );
+          }
+        }
+      }
+    };
+
+    const checkStylingMatcher = (
+      label: string,
+      matcher: StylingMatcher,
     ): void => {
       if (
         matcher.minOrdinal !== undefined &&
@@ -1129,27 +1213,98 @@ describe("domain invariants", () => {
           matcher.excludeSwatches,
         );
       }
+      if (matcher.traits !== undefined) {
+        for (const trait of matcher.traits) {
+          if (!validStylingTraits.has(trait)) {
+            violations.push(`${label}: unknown styling trait "${trait}"`);
+          }
+        }
+      }
+      if (matcher.excludeTraits !== undefined) {
+        for (const trait of matcher.excludeTraits) {
+          if (!validStylingTraits.has(trait)) {
+            violations.push(
+              `${label}: unknown excluded styling trait "${trait}"`,
+            );
+          }
+        }
+      }
     };
 
-    const profileKeys = Object.keys(SHOPPABILITY_PROFILES_BY_GARMENT_TYPE);
-    for (const key of profileKeys) {
+    for (const key of Object.keys(SHOPPABILITY_PROFILES_BY_GARMENT_TYPE)) {
       if (!validGarmentTypes.has(key)) {
         violations.push(
           `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: unknown garment type ${key}`,
         );
       }
     }
+    for (const key of Object.keys(STYLING_PROFILES_BY_GARMENT_TYPE)) {
+      if (!validGarmentTypes.has(key)) {
+        violations.push(
+          `STYLING_PROFILES_BY_GARMENT_TYPE: unknown garment type ${key}`,
+        );
+      }
+    }
     const expectedFamilyKeys = [...expectedAccentFamilies].sort();
     for (const garmentType of GARMENT_TYPES) {
-      const profile = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[garmentType];
-      if (profile === undefined) {
+      const shoppabilityProfile =
+        SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[garmentType];
+      if (shoppabilityProfile === undefined) {
         violations.push(
           `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: missing profile for ${garmentType}`,
+        );
+      } else {
+        if (!validRetailTiers.has(shoppabilityProfile.defaultTier)) {
+          violations.push(
+            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].defaultTier: invalid tier ${shoppabilityProfile.defaultTier}`,
+          );
+        }
+        for (let i = 0; i < shoppabilityProfile.rules.length; i += 1) {
+          const rule = shoppabilityProfile.rules[i];
+          if (rule !== undefined) {
+            if (!validRetailTiers.has(rule.tier)) {
+              violations.push(
+                `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules[${i}].tier: invalid tier ${rule.tier}`,
+              );
+            }
+            checkRetailMatcher(
+              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules[${i}]`,
+              rule.when,
+            );
+          }
+        }
+        if (shoppabilityProfile.accentHueFit !== undefined) {
+          const familyTierKeys = Object.keys(
+            shoppabilityProfile.accentHueFit,
+          ).sort();
+          if (
+            familyTierKeys.length !== expectedFamilyKeys.length ||
+            familyTierKeys.some((key, idx) => key !== expectedFamilyKeys[idx])
+          ) {
+            violations.push(
+              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].accentHueFit: key set [${familyTierKeys.join(", ")}] does not match AccentHueFamily [${expectedFamilyKeys.join(", ")}]`,
+            );
+          }
+          for (const family of expectedAccentFamilies) {
+            const tier = shoppabilityProfile.accentHueFit[family];
+            if (!validAccentFitTiers.has(tier)) {
+              violations.push(
+                `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].accentHueFit[${family}]: expected canonical/common/niche (evaluateRetailAvailability ignores forbidden), got ${tier}`,
+              );
+            }
+          }
+        }
+      }
+
+      const stylingProfile = STYLING_PROFILES_BY_GARMENT_TYPE[garmentType];
+      if (stylingProfile === undefined) {
+        violations.push(
+          `STYLING_PROFILES_BY_GARMENT_TYPE: missing profile for ${garmentType}`,
         );
         continue;
       }
       const canonicalLeads = CANONICAL_LEADS_BY_GARMENT_TYPE[garmentType];
-      const profileLeads = profile.orderedLeads?.swatches;
+      const profileLeads = stylingProfile.orderedLeads?.swatches;
       if (canonicalLeads !== undefined || profileLeads !== undefined) {
         const leadsMatch =
           canonicalLeads !== undefined &&
@@ -1158,54 +1313,88 @@ describe("domain invariants", () => {
           canonicalLeads.every((name, idx) => name === profileLeads[idx]);
         if (!leadsMatch) {
           violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: must match CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: must match CANONICAL_LEADS_BY_GARMENT_TYPE[${garmentType}]`,
           );
         }
       }
-      if (profile.orderedLeads !== undefined) {
-        const { swatches, scoreAdjustments } = profile.orderedLeads;
+      if (stylingProfile.orderedLeads !== undefined) {
+        const { swatches, scoreAdjustments } = stylingProfile.orderedLeads;
         const leadSwatchSet = new Set(swatches);
         if (swatches.length === 0) {
           violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: must be non-empty`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: must be non-empty`,
           );
         }
         if (leadSwatchSet.size !== swatches.length) {
           violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: contains duplicate swatch names`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: contains duplicate swatch names`,
           );
         }
         checkCatalogSwatchNames(
-          `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches`,
+          `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches`,
           swatches,
         );
+        for (const swatchName of swatches) {
+          const retailTier = evaluateRetailAvailability(
+            garmentType,
+            swatchName,
+          );
+          if (retailTier !== "canonical") {
+            violations.push(
+              `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.swatches: "${swatchName}" has retail availability "${retailTier}", expected "canonical"`,
+            );
+          }
+        }
         if (scoreAdjustments !== undefined) {
           const adjustedNames = Object.keys(scoreAdjustments);
           checkCatalogSwatchNames(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.scoreAdjustments`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.scoreAdjustments`,
             adjustedNames,
           );
           for (const adjustedName of adjustedNames) {
             if (!leadSwatchSet.has(adjustedName)) {
               violations.push(
-                `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.scoreAdjustments: "${adjustedName}" is not in orderedLeads.swatches`,
+                `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].orderedLeads.scoreAdjustments: "${adjustedName}" is not in orderedLeads.swatches`,
               );
             }
           }
         }
       }
-      for (let i = 0; i < profile.rules.length; i += 1) {
-        const rule = profile.rules[i];
-        if (rule !== undefined) {
-          checkShoppabilityMatcher(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules[${i}]`,
-            rule.when,
-          );
+      if (stylingProfile.tierScores !== undefined) {
+        for (const [tierKey, scoreVal] of Object.entries(
+          stylingProfile.tierScores,
+        )) {
+          if (!validTierScoreKeys.has(tierKey)) {
+            violations.push(
+              `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].tierScores: invalid tier key "${tierKey}"`,
+            );
+          }
+          if (typeof scoreVal !== "number" || !Number.isFinite(scoreVal)) {
+            violations.push(
+              `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].tierScores[${tierKey}]: expected finite number, got ${scoreVal}`,
+            );
+          }
         }
       }
-      if (profile.subTierBuckets !== undefined) {
-        for (let i = 0; i < profile.subTierBuckets.length; i += 1) {
-          const bucket = profile.subTierBuckets[i];
+      if (stylingProfile.rules !== undefined) {
+        for (let i = 0; i < stylingProfile.rules.length; i += 1) {
+          const rule = stylingProfile.rules[i];
+          if (rule !== undefined) {
+            if (rule.tier !== undefined && !validStylingTiers.has(rule.tier)) {
+              violations.push(
+                `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules[${i}].tier: invalid tier ${rule.tier}`,
+              );
+            }
+            checkStylingMatcher(
+              `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules[${i}]`,
+              rule.when,
+            );
+          }
+        }
+      }
+      if (stylingProfile.subTierBuckets !== undefined) {
+        for (let i = 0; i < stylingProfile.subTierBuckets.length; i += 1) {
+          const bucket = stylingProfile.subTierBuckets[i];
           if (bucket !== undefined) {
             if (bucket.secondaryAccent === true) {
               const ignoredFields = (
@@ -1221,41 +1410,22 @@ describe("domain invariants", () => {
               ).filter((field) => bucket[field] !== undefined);
               if (ignoredFields.length > 0) {
                 violations.push(
-                  `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].subTierBuckets[${i}]: secondaryAccent ignores [${ignoredFields.join(", ")}]`,
+                  `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].subTierBuckets[${i}]: secondaryAccent ignores [${ignoredFields.join(", ")}]`,
                 );
               }
             }
-            checkShoppabilityMatcher(
-              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].subTierBuckets[${i}]`,
+            checkStylingMatcher(
+              `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].subTierBuckets[${i}]`,
               bucket,
             );
           }
         }
       }
-      if (profile.accentHueFit !== undefined) {
-        const familyTierKeys = Object.keys(profile.accentHueFit).sort();
-        if (
-          familyTierKeys.length !== expectedFamilyKeys.length ||
-          familyTierKeys.some((key, idx) => key !== expectedFamilyKeys[idx])
-        ) {
-          violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].accentHueFit: key set [${familyTierKeys.join(", ")}] does not match AccentHueFamily [${expectedFamilyKeys.join(", ")}]`,
-          );
-        }
-        for (const family of expectedAccentFamilies) {
-          const tier = profile.accentHueFit[family];
-          if (!validAccentFitTiers.has(tier)) {
-            violations.push(
-              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].accentHueFit[${family}]: expected canonical/common/niche (evaluateShoppability ignores forbidden), got ${tier}`,
-            );
-          }
-        }
-      }
-      if (profile.repeatable !== undefined) {
-        const max = profile.repeatable.maxCopiesPerSwatch;
+      if (stylingProfile.repeatable !== undefined) {
+        const max = stylingProfile.repeatable.maxCopiesPerSwatch;
         if (!Number.isInteger(max) || max <= 0) {
           violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.maxCopiesPerSwatch: must be a positive integer, got ${max}`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable.maxCopiesPerSwatch: must be a positive integer, got ${max}`,
           );
         }
         // #173 reflect: keep repeatable profiles strictly off focal siblings,
@@ -1263,41 +1433,41 @@ describe("domain invariants", () => {
         // and require explicit disjoint classification across all retail families.
         if (SIBLING_DISTINCTNESS_FOCAL_TYPES.has(garmentType)) {
           violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable: focal sibling types must keep strict -2000 non-duplication`,
+            `STYLING_PROFILES_BY_GARMENT_TYPE[${garmentType}].repeatable: focal sibling types must keep strict -2000 non-duplication`,
           );
         }
-        if (profile.defaultEvaluation.tier === "canonical") {
-          violations.push(
-            `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].defaultEvaluation.tier: repeatable profiles must not default untriaged families to "canonical"`,
-          );
-        }
-        const classifiedFamilyCounts = new Map<string, number>();
-        for (const rule of profile.rules) {
-          const { when } = rule;
-          const isUnconditionalFamilyRule =
-            when.families !== undefined &&
-            when.swatches === undefined &&
-            when.traits === undefined &&
-            when.excludeTraits === undefined &&
-            when.excludeSwatches === undefined &&
-            when.minOrdinal === undefined &&
-            when.maxOrdinal === undefined;
-          if (!isUnconditionalFamilyRule) {
-            continue;
-          }
-          for (const family of when.families) {
-            classifiedFamilyCounts.set(
-              family,
-              (classifiedFamilyCounts.get(family) ?? 0) + 1,
-            );
-          }
-        }
-        for (const family of RETAIL_COLOR_FAMILIES) {
-          const count = classifiedFamilyCounts.get(family) ?? 0;
-          if (count !== 1) {
+        if (shoppabilityProfile !== undefined) {
+          if (shoppabilityProfile.defaultTier === "canonical") {
             violations.push(
-              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules: repeatable profiles must classify retailFamily "${family}" exactly once via unconditional family rules, got ${count}`,
+              `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].defaultTier: repeatable profiles must not default untriaged families to "canonical"`,
             );
+          }
+          const classifiedFamilyCounts = new Map<string, number>();
+          for (const rule of shoppabilityProfile.rules) {
+            const { when } = rule;
+            const isUnconditionalFamilyRule =
+              when.families !== undefined &&
+              when.swatches === undefined &&
+              when.traits === undefined &&
+              when.excludeTraits === undefined &&
+              when.excludeSwatches === undefined;
+            if (!isUnconditionalFamilyRule) {
+              continue;
+            }
+            for (const family of when.families) {
+              classifiedFamilyCounts.set(
+                family,
+                (classifiedFamilyCounts.get(family) ?? 0) + 1,
+              );
+            }
+          }
+          for (const family of RETAIL_COLOR_FAMILIES) {
+            const count = classifiedFamilyCounts.get(family) ?? 0;
+            if (count !== 1) {
+              violations.push(
+                `SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[${garmentType}].rules: repeatable profiles must classify retailFamily "${family}" exactly once via unconditional family rules, got ${count}`,
+              );
+            }
           }
         }
       }

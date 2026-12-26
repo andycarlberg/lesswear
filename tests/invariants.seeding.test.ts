@@ -6,7 +6,7 @@ import {
   WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
 import { LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES } from "../src/data/garmentMaterials";
-import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentShoppability";
+import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentStyling";
 import { DEFAULT_COLOR_APPETITE } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
@@ -20,7 +20,7 @@ import {
   allocateWardrobeColors,
   areZonesCoWearable,
   buildStarterCapsule,
-  evaluateShoppability,
+  evaluateGarmentColorFit,
   getAccentHueFitTier,
   getGarmentColorRotation,
   getGarmentPoolId,
@@ -417,12 +417,12 @@ describe("palette core slot integrity", () => {
                     );
                     continue;
                   }
-                  const shoppability = evaluateShoppability(
+                  const colorFit = evaluateGarmentColorFit(
                     item.garmentType,
                     swatch,
                     ordinal,
                   );
-                  if (shoppability.tier === "forbidden") {
+                  if (colorFit.tier === "forbidden") {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} = ${item.colorName} is Forbidden`,
                     );
@@ -2083,7 +2083,7 @@ describe("footwear finish & collision safety (#66)", () => {
                       swatch.name !== sneakers[0]?.colorName &&
                       !coreBottomColors.has(swatch.name) &&
                       swatch.role !== "accent" &&
-                      evaluateShoppability("sneakers", swatch, 1).tier !==
+                      evaluateGarmentColorFit("sneakers", swatch, 1).tier !==
                         "forbidden",
                   );
                   if (!hasUnclaimedSneakerAlt) {
