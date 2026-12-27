@@ -782,8 +782,14 @@ describe("3-track UI & silhouette filtering invariants", () => {
             ),
           ).toBeTruthy();
         }
-        expect(within(previewRegion).queryByText("OCBD Shirt")).toBeNull();
+        if (track === "womenswear") {
+          expect(
+            within(previewRegion).queryByText("Button-Down Shirt"),
+          ).toBeNull();
+        }
         expect(within(previewRegion).queryByText("Chinos")).toBeNull();
+        expect(within(previewRegion).queryByText("Jacket")).toBeNull();
+        expect(within(previewRegion).queryByText("Sneakers")).toBeNull();
         expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
         fireEvent.click(screen.getByRole("button", { name: /^Continue$/i }));
@@ -886,13 +892,13 @@ describe("3-track UI & silhouette filtering invariants", () => {
   }>([
     {
       track: "menswear",
-      expectedIncluded: "ocbd",
+      expectedIncluded: "button-down",
       expectedHidden: "blouse",
     },
     {
       track: "womenswear",
       expectedIncluded: "blouse",
-      expectedHidden: "ocbd",
+      expectedHidden: "flannel",
     },
     {
       track: "gender-neutral",
@@ -1072,11 +1078,11 @@ describe("3-track UI & silhouette filtering invariants", () => {
         undefined,
         "menswear",
       );
-      let markedOcbd = false;
+      let markedButtonDown = false;
       let markedUpgrade = false;
       const menswearItems: WardrobeItem[] = baseMenswearItems.map((item) => {
-        if (!markedOcbd && item.garmentType === "ocbd") {
-          markedOcbd = true;
+        if (!markedButtonDown && item.garmentType === "button-down") {
+          markedButtonDown = true;
           return { ...item, status: "Owned" };
         }
         if (!markedUpgrade && item.garmentType === "chinos") {
@@ -1085,13 +1091,13 @@ describe("3-track UI & silhouette filtering invariants", () => {
         }
         return item;
       });
-      const ownedOcbd = menswearItems.find(
-        (item) => item.garmentType === "ocbd" && item.status === "Owned",
+      const ownedButtonDown = menswearItems.find(
+        (item) => item.garmentType === "button-down" && item.status === "Owned",
       );
       const upgradeChinos = menswearItems.find(
         (item) => item.garmentType === "chinos" && item.status === "Upgrade",
       );
-      expect(ownedOcbd).toBeDefined();
+      expect(ownedButtonDown).toBeDefined();
       expect(upgradeChinos).toBeDefined();
 
       const initialState: AppState = {
@@ -1116,7 +1122,7 @@ describe("3-track UI & silhouette filtering invariants", () => {
       );
       expect(expectedPlan.toAdd.length).toBeGreaterThan(0);
       expect(expectedPlan.toRemoveIds.length).toBeGreaterThan(0);
-      expect(expectedPlan.toRemoveIds).not.toContain(ownedOcbd?.id);
+      expect(expectedPlan.toRemoveIds).not.toContain(ownedButtonDown?.id);
       expect(expectedPlan.toRemoveIds).not.toContain(upgradeChinos?.id);
 
       const firstRender = render(createElement(App));
@@ -1137,9 +1143,9 @@ describe("3-track UI & silhouette filtering invariants", () => {
       );
       expect(
         switchedWithoutSync.state.items.find(
-          (item) => item.id === ownedOcbd?.id,
+          (item) => item.id === ownedButtonDown?.id,
         ),
-      ).toEqual(ownedOcbd);
+      ).toEqual(ownedButtonDown);
       expect(
         switchedWithoutSync.state.items.find(
           (item) => item.id === upgradeChinos?.id,
@@ -1148,7 +1154,7 @@ describe("3-track UI & silhouette filtering invariants", () => {
 
       firstRender.unmount();
 
-      // Reload App without syncing and verify Womenswear and Owned ocbd remain intact
+      // Reload App without syncing and verify Womenswear and Owned button-down remain intact
       render(createElement(App));
       fireEvent.click(screen.getByRole("button", { name: "Profile" }));
       expect(
@@ -1172,8 +1178,8 @@ describe("3-track UI & silhouette filtering invariants", () => {
       expect(synced.storageError).toBeNull();
       expect(synced.state.profile.wardrobeTrack).toBe("womenswear");
       expect(
-        synced.state.items.find((item) => item.id === ownedOcbd?.id),
-      ).toEqual(ownedOcbd);
+        synced.state.items.find((item) => item.id === ownedButtonDown?.id),
+      ).toEqual(ownedButtonDown);
       expect(
         synced.state.items.find((item) => item.id === upgradeChinos?.id),
       ).toEqual(upgradeChinos);
@@ -1307,13 +1313,13 @@ describe("3-track UI & silhouette filtering invariants", () => {
       {
         track: "womenswear",
         item: {
-          id: "owned-ocbd",
-          title: "Soft White Oxford Button-Down",
+          id: "owned-flannel",
+          title: "Navy Flannel Shirt",
           category: "Base Tops",
-          garmentType: "ocbd",
-          colorName: "Soft White",
-          colorHex: "#EFEDE8",
-          season: "Year-Round",
+          garmentType: "flannel",
+          colorName: "Navy",
+          colorHex: "#1E2A3A",
+          season: "Cold",
           status: "Owned",
           notes: "Original notes",
         },

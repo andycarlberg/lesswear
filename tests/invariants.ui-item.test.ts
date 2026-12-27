@@ -1600,7 +1600,7 @@ describe("item search UI & persistence invariants (#12)", () => {
           id: "search-need",
           title: "Oxford Shirt",
           category: "Base Tops",
-          garmentType: "ocbd",
+          garmentType: "button-down",
           colorName: "Soft White",
           colorHex: "#EFEDE8",
           season: "Year-Round",
@@ -1688,7 +1688,7 @@ describe("item search UI & persistence invariants (#12)", () => {
           {
             title: "Oxford Shirt",
             colorName: "Soft White",
-            garmentType: "ocbd",
+            garmentType: "button-down",
             wardrobeTrack: "menswear",
           },
           "google",
@@ -1796,7 +1796,7 @@ describe("item search UI & persistence invariants (#12)", () => {
       {
         title: "\udc00Oxford\ud800",
         colorName: "Soft\udfff White",
-        garmentType: "ocbd" as const,
+        garmentType: "button-down" as const,
       },
     ];
 
@@ -1866,12 +1866,12 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
     expect(violations).toEqual([]);
   });
 
-  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 59 garments, and 3 tracks", () => {
+  it("keeps getGarmentColorRotation and recommendNextColorForGarment valid and vivid-restrained across all 288 palettes, 56 garments, and 3 tracks", () => {
     const archetypeMatrix: readonly GarmentType[] = [
       "jeans",
       "chinos",
       "crewneck-tee",
-      "ocbd",
+      "button-down",
       "hoodie",
       "blazer",
       "day-dress",
@@ -2496,7 +2496,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
         within(firstDialog).getByRole("button", { name: "T-Shirt" }),
       ).toBeTruthy();
       expect(
-        within(firstDialog).getByRole("button", { name: "OCBD Shirt" }),
+        within(firstDialog).getByRole("button", { name: "Button-Down Shirt" }),
       ).toBeTruthy();
 
       // Reopen Add cleanly so Season isn't touched, then switch to Layers & Outerwear -> Hoodie.
@@ -2581,7 +2581,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
 
 describe("garment dress-tier purpose invariants (#55)", () => {
   it("keeps getGarmentDressTiers bidirectional with scheduleSizing across all tracks, climates, and active coverages", () => {
-    expect(GARMENT_TYPES).toHaveLength(59);
+    expect(GARMENT_TYPES).toHaveLength(56);
     expect(Object.keys(DRESS_TIER_LABEL_BY_TIER)).toEqual([...DRESS_TIERS]);
 
     const tierIndexByValue = new Map(
@@ -3163,7 +3163,7 @@ function makeBriefItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
     id: "brief-item-1",
     title: "Oxford Shirt",
     category: "Base Tops",
-    garmentType: "ocbd",
+    garmentType: "button-down",
     colorName: "Soft White",
     colorHex: SWATCH_CATALOG["soft-white"].hex,
     season: "Year-Round",

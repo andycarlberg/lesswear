@@ -10,8 +10,8 @@ const VIEWPORT = { width: 1200, height: 630 };
 
 const SHOWCASE_GARMENTS = [
   {
-    garmentType: "ocbd",
-    title: "OCBD Shirt",
+    garmentType: "button-down",
+    title: "Button-Down Shirt",
     colorName: "Soft White",
     fillHex: "#F5F4F0",
     status: "Owned",

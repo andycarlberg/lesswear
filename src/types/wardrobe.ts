@@ -69,8 +69,6 @@ export const GARMENT_TYPES = [
   "long-sleeve-tee",
   "tank-top",
   "knit-top",
-  "henley",
-  "ocbd",
   "button-down",
   "blouse",
   "flannel",
@@ -81,7 +79,6 @@ export const GARMENT_TYPES = [
   "hoodie",
   "sweatshirt",
   "sweater",
-  "quarter-zip",
   "cardigan",
   "overshirt",
   "blazer",
@@ -133,8 +130,6 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   "long-sleeve-tee": "Base Tops",
   "tank-top": "Base Tops",
   "knit-top": "Base Tops",
-  henley: "Base Tops",
-  ocbd: "Base Tops",
   "button-down": "Base Tops",
   blouse: "Base Tops",
   flannel: "Base Tops",
@@ -145,7 +140,6 @@ export const GARMENT_CATEGORY_BY_TYPE: Record<GarmentType, Category> = {
   hoodie: "Layers & Outerwear",
   sweatshirt: "Layers & Outerwear",
   sweater: "Layers & Outerwear",
-  "quarter-zip": "Layers & Outerwear",
   cardigan: "Layers & Outerwear",
   overshirt: "Layers & Outerwear",
   blazer: "Layers & Outerwear",
@@ -195,8 +189,6 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   "long-sleeve-tee": "Long-Sleeve Tee",
   "tank-top": "Tank Top",
   "knit-top": "Knit Top",
-  henley: "Henley",
-  ocbd: "OCBD Shirt",
   "button-down": "Button-Down Shirt",
   blouse: "Blouse",
   flannel: "Flannel Shirt",
@@ -207,7 +199,6 @@ export const GARMENT_LABEL_BY_TYPE: Record<GarmentType, string> = {
   hoodie: "Hoodie",
   sweatshirt: "Crewneck Sweatshirt",
   sweater: "Sweater",
-  "quarter-zip": "Quarter-Zip",
   cardigan: "Cardigan",
   overshirt: "Overshirt",
   blazer: "Blazer",
@@ -255,6 +246,7 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
 > = {
   "crewneck-tee": ALL_WARDROBE_TRACKS,
   "long-sleeve-tee": ALL_WARDROBE_TRACKS,
+  "button-down": ALL_WARDROBE_TRACKS,
   "lounge-shorts": ALL_WARDROBE_TRACKS,
   joggers: ALL_WARDROBE_TRACKS,
   jeans: ALL_WARDROBE_TRACKS,
@@ -277,20 +269,16 @@ export const GARMENT_TRACKS_BY_TYPE: Record<
   chinos: MENSWEAR_ONLY_TRACKS,
   "dress-shoes": MENSWEAR_ONLY_TRACKS,
   oxfords: MENSWEAR_ONLY_TRACKS,
-  henley: MENSWEAR_ONLY_TRACKS,
-  ocbd: MENSWEAR_ONLY_TRACKS,
   flannel: MENSWEAR_ONLY_TRACKS,
   "short-sleeve-shirt": MENSWEAR_ONLY_TRACKS,
   polo: MENSWEAR_ONLY_TRACKS,
   "dress-shirt": MENSWEAR_ONLY_TRACKS,
-  "quarter-zip": MENSWEAR_ONLY_TRACKS,
   overshirt: MENSWEAR_ONLY_TRACKS,
   bag: MENSWEAR_ONLY_TRACKS,
   tie: MENSWEAR_ONLY_TRACKS,
   "pocket-square": MENSWEAR_ONLY_TRACKS,
   "tank-top": WOMENS_AND_NEUTRAL_TRACKS,
   "knit-top": WOMENS_AND_NEUTRAL_TRACKS,
-  "button-down": WOMENS_AND_NEUTRAL_TRACKS,
   turtleneck: WOMENS_AND_NEUTRAL_TRACKS,
   leggings: WOMENS_AND_NEUTRAL_TRACKS,
   "trench-coat": WOMENS_AND_NEUTRAL_TRACKS,
@@ -569,7 +557,7 @@ export interface ReferenceProfile {
   fieldUpdatedAt?: ProfileFieldTimestamps | undefined;
 }
 
-export const SCHEMA_VERSION = 11 as const;
+export const SCHEMA_VERSION = 12 as const;
 
 export type DeletedItemTombstones = Record<string, number>;
 

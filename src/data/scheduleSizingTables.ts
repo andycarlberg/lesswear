@@ -6,8 +6,7 @@ import type {
 } from "../types/wardrobe";
 
 /** Interchangeable functional garment pools allocated by the silhouette coach. */
-export type FunctionalPoolId =
-  "knitwear" | "cold-casual-tops" | "lounge-bottoms" | "casual-fleece";
+export type FunctionalPoolId = "knitwear" | "lounge-bottoms" | "casual-fleece";
 
 /** Functional schedule output separating fixed silhouette counts from interchangeable pool totals. */
 export interface FunctionalScheduleDemand {
@@ -33,7 +32,6 @@ export const COVERAGE_DAYS_BY_TIER = {
 /** Maps each interchangeable functional pool to its primary wardrobe category. */
 export const POOL_CATEGORY_BY_ID = {
   knitwear: "Layers & Outerwear",
-  "cold-casual-tops": "Base Tops",
   "lounge-bottoms": "Bottoms",
   "casual-fleece": "Layers & Outerwear",
 } as const satisfies Readonly<Record<FunctionalPoolId, Category>>;
@@ -41,8 +39,7 @@ export const POOL_CATEGORY_BY_ID = {
 /** Interchangeable garment pools ordered from highest to lowest starter priority per wardrobe track. */
 export const GARMENT_POOLS_BY_TRACK = {
   menswear: [
-    { id: "knitwear", types: ["sweater", "quarter-zip", "cardigan"] },
-    { id: "cold-casual-tops", types: ["long-sleeve-tee", "henley"] },
+    { id: "knitwear", types: ["sweater", "cardigan"] },
     { id: "casual-fleece", types: ["hoodie", "sweatshirt"] },
   ],
   womenswear: [
@@ -75,8 +72,8 @@ export const WEARS_PER_WASH = {
   dressShirt: 1.0,
   /** Bottom of Whirlpool shirts & blouses 1-2 band; crisp poplin worn next to skin and covers formal days on gender-neutral. */
   buttonDown: 1.0,
-  /** Lower end of Whirlpool shirts & blouses 1-2 band (ACI dress shirts = a few); mostly single-wear Oxford with occasional re-wear over a tee. */
-  ocbd: 1.2,
+  /** Lower end of Whirlpool shirts & blouses 1-2 band (ACI dress shirts = a few); mostly single-wear Oxford-weave casual button-down with occasional re-wear over a tee. */
+  buttonDownCasual: 1.2,
   /** Parity with polo: linen-cotton slub worn solo, next to skin in peak heat (#92). */
   shortSleeveShirt: 1.0,
   /** proxy: worn buttoned or open over a tee (between Whirlpool solo shirt 1-2 and layered sweater up to 6 / ACI sweater 3-4). */
@@ -112,16 +109,16 @@ export const ROTATION_SHARES = {
     chinosSmart: 0.6,
     chinosBiz: 0.6,
     trousersBiz: 0.6,
-    coldCasualTopCold: 0.35,
-    coldCasualTopDefault: 0.3,
+    longSleeveTeeCold: 0.35,
+    longSleeveTeeDefault: 0.3,
     knitEveryday: 0.4,
     crewneckTeeCold: 0.55,
     crewneckTeeFourSeason: 0.75,
     crewneckTeeWarm: 0.85,
     flannel: 0.67,
     shortSleeveShirt: 0.33,
-    ocbdCold: 0.8,
-    ocbdDefault: 0.55,
+    buttonDownCold: 0.8,
+    buttonDownDefault: 0.55,
     poloWarm: 0.4,
     poloDefault: 0.3,
   },

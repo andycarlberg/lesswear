@@ -660,24 +660,24 @@ describe("schema migration invariants", () => {
         window.localStorage.clear();
         const defaultState = createDefaultState("mid-cool");
 
-        // Current-schema strictness: an invalid track on a v11 payload is
+        // Current-schema strictness: an invalid track on a v12 payload is
         // rejected outright.
-        const v11InvalidTrack = {
+        const v12InvalidTrack = {
           ...defaultState,
           profile: {
             ...defaultState.profile,
             wardrobeTrack: badTrack,
           },
         };
-        const v11Validated = validateAppState(v11InvalidTrack);
-        expect(v11Validated.ok).toBe(false);
-        if (!v11Validated.ok) {
-          expect(v11Validated.error).toContain("profile.wardrobeTrack");
+        const v12Validated = validateAppState(v12InvalidTrack);
+        expect(v12Validated.ok).toBe(false);
+        if (!v12Validated.ok) {
+          expect(v12Validated.error).toContain("profile.wardrobeTrack");
         }
 
         // v5-boundary strictness: wardrobeTrack is normalized only by its
         // introducing migration (v4→v5). A payload already stamped v5 must
-        // migrate to v11 untouched and still fail validation on the track, so
+        // migrate to v12 untouched and still fail validation on the track, so
         // a normalizer leaked into a later migration step fails here.
         const v5InvalidTrack = {
           ...defaultState,
@@ -773,24 +773,24 @@ describe("schema migration invariants", () => {
         window.localStorage.clear();
         const defaultState = createDefaultState("mid-cool");
 
-        // Current-schema strictness: an invalid engine on a v11 payload is
+        // Current-schema strictness: an invalid engine on a v12 payload is
         // rejected outright.
-        const v11InvalidEngine = {
+        const v12InvalidEngine = {
           ...defaultState,
           profile: {
             ...defaultState.profile,
             searchEngine: badEngine,
           },
         };
-        const v11Validated = validateAppState(v11InvalidEngine);
-        expect(v11Validated.ok).toBe(false);
-        if (!v11Validated.ok) {
-          expect(v11Validated.error).toContain("profile.searchEngine");
+        const v12Validated = validateAppState(v12InvalidEngine);
+        expect(v12Validated.ok).toBe(false);
+        if (!v12Validated.ok) {
+          expect(v12Validated.error).toContain("profile.searchEngine");
         }
 
         // v6-boundary strictness: searchEngine is normalized only by its
         // introducing migration (v5→v6). A payload already stamped v6 must
-        // migrate to v11 untouched and still fail validation on the engine, so
+        // migrate to v12 untouched and still fail validation on the engine, so
         // a normalizer leaked into a later migration step fails here.
         const v6InvalidEngine = {
           ...defaultState,
@@ -897,16 +897,16 @@ describe("schema migration invariants", () => {
 
       window.localStorage.clear();
       const base = createDefaultState("mid-cool");
-      const v11Invalid = {
+      const v12Invalid = {
         ...base,
         deletedItems: { "": 100 },
       };
-      expect(validateAppState(v11Invalid).ok).toBe(false);
-      const rawV11 = JSON.stringify(v11Invalid);
-      expect(importStateJson(rawV11).ok).toBe(false);
-      window.localStorage.setItem(STORAGE_KEY, rawV11);
+      expect(validateAppState(v12Invalid).ok).toBe(false);
+      const rawV12 = JSON.stringify(v12Invalid);
+      expect(importStateJson(rawV12).ok).toBe(false);
+      window.localStorage.setItem(STORAGE_KEY, rawV12);
       expect(loadAppState().storageError).not.toBeNull();
-      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV11);
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV12);
     } finally {
       window.localStorage.clear();
     }
@@ -1025,7 +1025,7 @@ describe("schema migration invariants", () => {
       const base = createDefaultState("mid-cool");
       for (const entry of invalidFinishCases) {
         window.localStorage.clear();
-        const v11Invalid = {
+        const v12Invalid = {
           ...base,
           items: [
             {
@@ -1042,12 +1042,208 @@ describe("schema migration invariants", () => {
             },
           ],
         };
-        expect(validateAppState(v11Invalid).ok, entry.id).toBe(false);
-        const rawV11 = JSON.stringify(v11Invalid);
-        expect(importStateJson(rawV11).ok, entry.id).toBe(false);
-        window.localStorage.setItem(STORAGE_KEY, rawV11);
+        expect(validateAppState(v12Invalid).ok, entry.id).toBe(false);
+        const rawV12 = JSON.stringify(v12Invalid);
+        expect(importStateJson(rawV12).ok, entry.id).toBe(false);
+        window.localStorage.setItem(STORAGE_KEY, rawV12);
         expect(loadAppState().storageError, entry.id).not.toBeNull();
-        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV11);
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV12);
+      }
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("consolidates henley/quarter-zip/ocbd across all pre-v12 fixtures while keeping v12 validation strict (#201)", () => {
+    const preV12Fixtures = readdirSync(STORAGE_FIXTURES_DIR)
+      .filter((file) => /^v(?:[1-9]|10|11)-.*\.json$/.test(file))
+      .sort();
+    expect(preV12Fixtures.length).toBeGreaterThan(0);
+
+    const injectedLegacyItems = [
+      {
+        id: "inv-henley",
+        title: "Olive Thermal Henley",
+        category: "Base Tops",
+        garmentType: "henley",
+        colorName: "Olive",
+        colorHex: "#5B6148",
+        season: "Cold",
+        status: "Owned",
+        notes: "Waffle knit, three-button placket",
+      },
+      {
+        id: "inv-quarter-zip",
+        title: "Charcoal Merino Quarter-Zip",
+        category: "Layers & Outerwear",
+        garmentType: "quarter-zip",
+        colorName: "Charcoal",
+        colorHex: "#3B4046",
+        season: "Cold",
+        status: "Upgrade",
+        notes: "Replace pilled collar zipper",
+      },
+      {
+        id: "inv-ocbd",
+        title: "Light Blue OCBD",
+        category: "Base Tops",
+        garmentType: "ocbd",
+        colorName: "Light Blue",
+        colorHex: "#A6C2D9",
+        season: "Year-Round",
+        status: "Need",
+        notes: "Heavy Oxford cloth, locker loop",
+      },
+      {
+        id: "inv-watch-finish",
+        title: "Black Field Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Black",
+        colorHex: "#1C1E21",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "NATO strap",
+        finish: "textile",
+      },
+    ] as const;
+
+    try {
+      for (const file of preV12Fixtures) {
+        window.localStorage.clear();
+        const parsed = JSON.parse(
+          readFileSync(join(STORAGE_FIXTURES_DIR, file), "utf8"),
+        ) as Record<string, unknown> & {
+          items: Array<Record<string, unknown>>;
+        };
+        const payload = {
+          ...parsed,
+          items: [
+            ...parsed.items,
+            ...injectedLegacyItems.map((entry) => ({ ...entry })),
+          ],
+        };
+        const snapshot = structuredClone(payload);
+
+        const migrated = migrateAppState(payload);
+        expect(payload, `${file} mutated input`).toEqual(snapshot);
+        expect(migrated.ok, `${file} migrateAppState`).toBe(true);
+        if (migrated.ok) {
+          expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+          const validated = validateAppState(migrated.data);
+          expect(validated.ok, `${file} validateAppState`).toBe(true);
+          if (validated.ok) {
+            const byId = new Map(
+              validated.state.items.map((item) => [item.id, item]),
+            );
+            expect(byId.get("inv-henley")).toMatchObject({
+              garmentType: "long-sleeve-tee",
+              title: "Olive Thermal Henley",
+              notes: "Waffle knit, three-button placket",
+              colorName: "Olive",
+              colorHex: "#5B6148",
+              status: "Owned",
+            });
+            expect(byId.get("inv-quarter-zip")).toMatchObject({
+              garmentType: "sweater",
+              title: "Charcoal Merino Quarter-Zip",
+              notes: "Replace pilled collar zipper",
+              colorName: "Charcoal",
+              colorHex: "#3B4046",
+              status: "Upgrade",
+            });
+            expect(byId.get("inv-ocbd")).toMatchObject({
+              garmentType: "button-down",
+              title: "Light Blue OCBD",
+              notes: "Heavy Oxford cloth, locker loop",
+              colorName: "Light Blue",
+              colorHex: "#A6C2D9",
+              status: "Need",
+            });
+            expect(byId.get("inv-watch-finish")).toMatchObject({
+              garmentType: "watch",
+              finish: "textile",
+              status: "Owned",
+            });
+          }
+        }
+
+        const raw = JSON.stringify(payload);
+        const imported = importStateJson(raw);
+        expect(imported.ok, `${file} importStateJson`).toBe(true);
+
+        window.localStorage.setItem(STORAGE_KEY, raw);
+        const loaded = loadAppState();
+        expect(loaded.storageError, `${file} loadAppState`).toBeNull();
+        expect(loaded.state.schemaVersion).toBe(SCHEMA_VERSION);
+        if (imported.ok) {
+          expect(loaded.state).toEqual(imported.state);
+        }
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+      }
+
+      // v11-silhouette-consolidation.json migrates all 3 legacy silhouettes cleanly with preserved user metadata.
+      window.localStorage.clear();
+      const consolidationRaw = readFileSync(
+        join(STORAGE_FIXTURES_DIR, "v11-silhouette-consolidation.json"),
+        "utf8",
+      );
+      const consolidationImported = importStateJson(consolidationRaw);
+      expect(consolidationImported.ok).toBe(true);
+      if (consolidationImported.ok) {
+        expect(consolidationImported.state.schemaVersion).toBe(12);
+        const byId = new Map(
+          consolidationImported.state.items.map((item) => [item.id, item]),
+        );
+        expect(byId.get("v11-henley-1")).toMatchObject({
+          garmentType: "long-sleeve-tee",
+          title: "Olive Thermal Henley",
+          notes: "Waffle knit, three-button placket",
+          colorName: "Olive",
+          colorHex: "#5B6148",
+          status: "Owned",
+        });
+        expect(byId.get("v11-quarter-zip-1")).toMatchObject({
+          garmentType: "sweater",
+          title: "Charcoal Merino Quarter-Zip",
+          notes: "Replace pilled collar zipper",
+          colorName: "Charcoal",
+          colorHex: "#3B4046",
+          status: "Upgrade",
+        });
+        expect(byId.get("v11-ocbd-1")).toMatchObject({
+          garmentType: "button-down",
+          title: "Light Blue OCBD",
+          notes: "Heavy Oxford cloth, locker loop",
+          colorName: "Light Blue",
+          colorHex: "#A6C2D9",
+          status: "Need",
+        });
+        expect(byId.get("v11-watch-1")).toMatchObject({
+          garmentType: "watch",
+          finish: "textile",
+        });
+      }
+
+      // Declared-v12 payloads containing legacy silhouettes fail strictly.
+      const base = createDefaultState("mid-cool");
+      for (const legacyItem of injectedLegacyItems.slice(0, 3)) {
+        window.localStorage.clear();
+        const v12Invalid = {
+          ...base,
+          items: [{ ...legacyItem }],
+        };
+        expect(validateAppState(v12Invalid).ok, legacyItem.garmentType).toBe(
+          false,
+        );
+        const rawV12 = JSON.stringify(v12Invalid);
+        expect(importStateJson(rawV12).ok, legacyItem.garmentType).toBe(false);
+        window.localStorage.setItem(STORAGE_KEY, rawV12);
+        expect(
+          loadAppState().storageError,
+          legacyItem.garmentType,
+        ).not.toBeNull();
+        expect(window.localStorage.getItem(STORAGE_KEY)).toBe(rawV12);
       }
     } finally {
       window.localStorage.clear();

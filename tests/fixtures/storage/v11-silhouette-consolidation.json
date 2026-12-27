@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 11,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v11-henley-1",
+      "title": "Olive Thermal Henley",
+      "category": "Base Tops",
+      "garmentType": "henley",
+      "colorName": "Olive",
+      "colorHex": "#5B6148",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": "Waffle knit, three-button placket",
+      "updatedAt": 1735200000000
+    },
+    {
+      "id": "v11-quarter-zip-1",
+      "title": "Charcoal Merino Quarter-Zip",
+      "category": "Layers & Outerwear",
+      "garmentType": "quarter-zip",
+      "colorName": "Charcoal",
+      "colorHex": "#3B4046",
+      "season": "Cold",
+      "status": "Upgrade",
+      "notes": "Replace pilled collar zipper",
+      "updatedAt": 1735200050000
+    },
+    {
+      "id": "v11-ocbd-1",
+      "title": "Light Blue OCBD",
+      "category": "Base Tops",
+      "garmentType": "ocbd",
+      "colorName": "Light Blue",
+      "colorHex": "#A6C2D9",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Heavy Oxford cloth, locker loop",
+      "updatedAt": 1735200100000
+    },
+    {
+      "id": "v11-watch-1",
+      "title": "Black Field Watch",
+      "category": "Accessories",
+      "garmentType": "watch",
+      "colorName": "Black",
+      "colorHex": "#1C1E21",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "NATO strap",
+      "finish": "textile",
+      "updatedAt": 1735200150000
+    }
+  ],
+  "deletedItems": {
+    "v11-removed-cardigan": 1735190000000
+  },
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "duckduckgo",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "customRules": "Natural fibers",
+    "fieldUpdatedAt": {
+      "activePaletteId": 1735200000000,
+      "sizingNotes": 1735200050000
+    }
+  }
+}

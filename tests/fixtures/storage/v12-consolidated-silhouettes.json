@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 12,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v12-long-sleeve-tee-1",
+      "title": "Olive Long-Sleeve Tee",
+      "category": "Base Tops",
+      "garmentType": "long-sleeve-tee",
+      "colorName": "Olive",
+      "colorHex": "#5B6148",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": "Crewneck or henley placket, ribbed cuffs",
+      "updatedAt": 1735300000000
+    },
+    {
+      "id": "v12-sweater-1",
+      "title": "Charcoal Merino Sweater",
+      "category": "Layers & Outerwear",
+      "garmentType": "sweater",
+      "colorName": "Charcoal",
+      "colorHex": "#3B4046",
+      "season": "Cold",
+      "status": "Upgrade",
+      "notes": "Fine 12-gauge merino, crewneck or quarter-zip",
+      "updatedAt": 1735300050000
+    },
+    {
+      "id": "v12-button-down-1",
+      "title": "Light Blue Button-Down Shirt",
+      "category": "Base Tops",
+      "garmentType": "button-down",
+      "colorName": "Light Blue",
+      "colorHex": "#A6C2D9",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "Classic basketweave Oxford cloth (OCBD)",
+      "updatedAt": 1735300100000
+    },
+    {
+      "id": "v12-watch-1",
+      "title": "Black Field Watch",
+      "category": "Accessories",
+      "garmentType": "watch",
+      "colorName": "Black",
+      "colorHex": "#1C1E21",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "NATO strap",
+      "finish": "textile",
+      "updatedAt": 1735300150000
+    },
+    {
+      "id": "v12-socks-1",
+      "title": "Light Gray Crew Socks",
+      "category": "Accessories",
+      "garmentType": "crew-socks",
+      "colorName": "Light Gray",
+      "colorHex": "#9FA6AD",
+      "season": "Cold",
+      "status": "Need",
+      "notes": "",
+      "ownedCount": 1,
+      "targetCount": 3,
+      "updatedAt": 1735300200000
+    }
+  ],
+  "deletedItems": {
+    "v12-removed-cardigan": 1735290000000
+  },
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "duckduckgo",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "customRules": "Natural fibers",
+    "fieldUpdatedAt": {
+      "activePaletteId": 1735300000000,
+      "sizingNotes": 1735300050000
+    }
+  }
+}

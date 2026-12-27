@@ -525,6 +525,51 @@ export function migrateV10ToV11(
   return { ok: true, state: { ...state, schemaVersion: 11 } };
 }
 
+/**
+ * Issue #201 silhouette consolidation under the two-way substitution rule,
+ * applied as a SINGLE PASS over each item's ORIGINAL v11 garmentType:
+ * `henley` -> `long-sleeve-tee`, `quarter-zip` -> `sweater`, and
+ * `ocbd` -> `button-down`. Preserves user titles, notes, colors, finish,
+ * timestamps, and all other fields without mutating input.
+ */
+const SILHOUETTE_CONSOLIDATION_V11_TO_V12: Readonly<Record<string, string>> = {
+  henley: "long-sleeve-tee",
+  "quarter-zip": "sweater",
+  ocbd: "button-down",
+};
+
+export function migrateV11ToV12(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (Array.isArray(state.items)) {
+    let mappedAny = false;
+    const items = state.items.map((item) => {
+      if (
+        !isRecord(item) ||
+        !Object.hasOwn(item, "garmentType") ||
+        typeof item.garmentType !== "string" ||
+        !Object.hasOwn(SILHOUETTE_CONSOLIDATION_V11_TO_V12, item.garmentType)
+      ) {
+        return item;
+      }
+      // The hasOwn guard above is load-bearing: hostile prototype keys
+      // ("toString", "__proto__") must never resolve to inherited properties.
+      const mappedType = SILHOUETTE_CONSOLIDATION_V11_TO_V12[item.garmentType];
+      if (mappedType === undefined) {
+        return item;
+      }
+      mappedAny = true;
+      return { ...item, garmentType: mappedType };
+    });
+
+    if (mappedAny) {
+      return { ok: true, state: { ...state, items, schemaVersion: 12 } };
+    }
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 12 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -536,6 +581,7 @@ export const MIGRATIONS: MigrationRegistry = {
   8: migrateV8ToV9,
   9: migrateV9ToV10,
   10: migrateV10ToV11,
+  11: migrateV11ToV12,
 };
 
 export function runMigrationPipeline(

@@ -130,23 +130,15 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Long-Sleeve Tee",
     notes:
-      "Mid-weight interlock cotton with snug ribbed cuffs for easy layering under overshirts or hoodies.",
+      "Mid-weight interlock cotton or textured thermal knit with snug ribbed cuffs for solo wear or easy layering under overshirts and hoodies. Crewneck is the cleanest default, or choose a henley placket by preference.",
   },
   {
-    slotKey: "base-tops-henley",
-    garmentType: "henley",
-    season: "Cold",
-    titleSuffix: "Henley",
-    notes:
-      "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
-  },
-  {
-    slotKey: "base-tops-ocbd",
-    garmentType: "ocbd",
+    slotKey: "base-tops-button-down",
+    garmentType: "button-down",
     season: "Year-Round",
-    titleSuffix: "Oxford Button-Down",
+    titleSuffix: "Button-Down Shirt",
     notes:
-      "Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
+      "Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked.",
   },
   {
     slotKey: "base-tops-flannel",
@@ -202,15 +194,7 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Sweater",
     notes:
-      "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
-  },
-  {
-    slotKey: "layers-quarter-zip",
-    garmentType: "quarter-zip",
-    season: "Cold",
-    titleSuffix: "Quarter-Zip",
-    notes:
-      "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
+      "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference.",
   },
   {
     slotKey: "layers-cardigan",
@@ -493,7 +477,7 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Long-Sleeve Tee",
     notes:
-      "Soft fine-ribbed or interlock cotton base layer with slim sleeves that glide effortlessly under cardigans and jackets.",
+      "Soft fine-ribbed or interlock cotton base layer with slim sleeves that glide effortlessly under cardigans and jackets. Crewneck is the cleanest default, or choose a scoop-neck or henley placket by preference.",
   },
   {
     slotKey: "base-tops-tank-top",
@@ -557,7 +541,7 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Sweater",
     notes:
-      "Fine-gauge merino or cashmere crewneck with balanced hip length to wear over shirts, slip dresses, or trousers.",
+      "Fine-gauge merino or cashmere pullover with balanced hip length to wear over shirts, slip dresses, or trousers. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference.",
   },
   {
     slotKey: "layers-cardigan",
@@ -788,7 +772,7 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Long-Sleeve Tee",
     notes:
-      "Midweight interlock cotton with structured cuffs for standalone wear or clean layering under knits and coats.",
+      "Midweight interlock cotton with structured cuffs for standalone wear or clean layering under knits and coats. Crewneck is the cleanest default, or choose a henley placket by preference.",
   },
   {
     slotKey: "base-tops-tank-top",
@@ -844,7 +828,7 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     season: "Cold",
     titleSuffix: "Sweater",
     notes:
-      "Extra-fine 12-gauge merino crewneck cut cleanly to skim over tees and collared shirts without bunching.",
+      "Extra-fine 12-gauge merino pullover cut cleanly to skim over tees and collared shirts without bunching. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference.",
   },
   {
     slotKey: "layers-cardigan",

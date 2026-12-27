@@ -476,7 +476,7 @@ const TIE_AND_POCKET_SQUARE_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
 
 /**
  * Authoritative ADR 0002 declarative styling overlays, score tables,
- * ordered leads, repeatability, and subTier buckets for all 59 `GarmentType`s.
+ * ordered leads, repeatability, and subTier buckets for all 56 `GarmentType`s.
  */
 export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
   Record<GarmentType, GarmentStylingProfile>
@@ -809,25 +809,6 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       { families: ["dark-neutrals"] },
     ],
   },
-  henley: {
-    ...DEFAULT_KNIT_AND_TEE_STYLING,
-    subTierBuckets: [
-      // Preserve bucket 0 index parity with knit-top (no white bucket on henley).
-      { swatches: [] },
-      { families: TWILL_NEUTRAL_FAMILIES },
-      { families: ["dark-blues"] },
-      { traits: ["accent"] },
-      { families: ["earth-greens"] },
-      { families: ["dark-neutrals"] },
-    ],
-  },
-  ocbd: {
-    tierScores: COLLARED_SHIRT_TIER_SCORES,
-    rules: [
-      { when: { maxOrdinal: 0, swatches: ["Black"] }, tier: "forbidden" },
-      ...COLLARED_SHIRT_SHARED_RULES,
-    ],
-  },
   "button-down": {
     tierScores: COLLARED_SHIRT_TIER_SCORES,
     rules: [
@@ -938,15 +919,6 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       { families: ["earth-greens"] },
       { families: TWILL_NEUTRAL_FAMILIES },
     ],
-  },
-  "quarter-zip": {
-    tierScores: { canonical: 2.2, common: 1.0, niche: -1.0 },
-    rules: [
-      { when: { traits: ["statement"] }, tier: "forbidden" },
-      { when: { maxOrdinal: 0, traits: ["pastel"] }, tier: "forbidden" },
-      { when: { families: ALL_WHITE_FAMILIES }, score: -1.2 },
-    ],
-    subTierBuckets: KNIT_LAYER_SUB_TIER_BUCKETS,
   },
   cardigan: {
     tierScores: { canonical: 2.3, common: 1.1, niche: -0.9 },

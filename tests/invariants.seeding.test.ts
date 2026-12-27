@@ -1811,7 +1811,7 @@ describe("capsule material & formal safety", () => {
 
   it("balances accents in office-frequency balanced capsules (audit §5 #5)", () => {
     // accentSecondary lands at office-reachable positions (knit-top #2,
-    // cardigan #2, blouse #3, polo #3, flannel #2, quarter-zip #1), so the
+    // cardigan #2, blouse #3, polo #3, flannel #2), so the
     // no-monopoly guarantee is asserted on officeBiz/officeFormal capsules.
     const violations: string[] = [];
     for (const paletteId of PALETTE_IDS) {
@@ -1992,11 +1992,11 @@ describe("capsule material & formal safety", () => {
   });
 
   it.each(PALETTE_IDS)(
-    "keeps cold-season flannel and quarter-zip off pastel accents across all 288 mood combinations (re-audit §5 #4) for palette %s",
+    "keeps cold-season flannel off pastel accents across all 288 mood combinations (re-audit §5 #4) for palette %s",
     (paletteId) => {
       // Pastel moods must not push Soft Lavender / Cool Mint / Soft Peach /
-      // Butter Yellow onto the cold-season heritage layers that lead accent
-      // slots (flannel #1, quarter-zip #1, menswear). Collect-all sweep.
+      // Butter Yellow onto the cold-season heritage layer that leads accent
+      // slots (flannel #1, menswear). Collect-all sweep.
       const PASTEL_ACCENT_GUARD_NAMES: ReadonlySet<string> = new Set([
         "Soft Lavender",
         "Cool Mint",
@@ -2025,7 +2025,7 @@ describe("capsule material & formal safety", () => {
                 list.push(item.colorName);
                 colorsByType.set(item.garmentType, list);
               }
-              for (const type of ["flannel", "quarter-zip"] as const) {
+              for (const type of ["flannel"] as const) {
                 if (!GARMENT_TRACKS_BY_TYPE[type].includes(track)) {
                   continue;
                 }

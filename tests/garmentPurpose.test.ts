@@ -70,8 +70,8 @@ function assertPrecedes(earlier: Node, later: Node): void {
 }
 
 describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
-  it("covers all 59 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
-    expect(GARMENT_TYPES).toHaveLength(59);
+  it("covers all 56 silhouettes across every wardrobe track in strictly increasing DRESS_TIERS order without duplicates", () => {
+    expect(GARMENT_TYPES).toHaveLength(56);
 
     const tierIndexByValue = new Map<DressTier, number>(
       DRESS_TIERS.map((tier, index) => [tier, index]),
@@ -198,6 +198,21 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
     ]);
     expect(getGarmentDressTiers("tote", "gender-neutral")).toEqual([
       "business-casual",
+    ]);
+
+    expect(getGarmentDressTiers("button-down", "menswear")).toEqual([
+      "smart-casual",
+      "business-casual",
+    ]);
+    expect(getGarmentDressTiers("button-down", "womenswear")).toEqual([
+      "smart-casual",
+      "business-casual",
+      "formal",
+    ]);
+    expect(getGarmentDressTiers("button-down", "gender-neutral")).toEqual([
+      "smart-casual",
+      "business-casual",
+      "formal",
     ]);
 
     // Manual-add-only and off-track silhouettes
@@ -584,7 +599,7 @@ describe("ItemDetailSheet wear purpose display", () => {
       "Wear for: Lounge, Everyday",
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "OCBD Shirt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Button-Down Shirt" }));
     expect(getParagraphContaining(/^Wear for:/).textContent).toBe(
       "Wear for: Smart Casual, Business Casual",
     );

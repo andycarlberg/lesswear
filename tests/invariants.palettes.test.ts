@@ -723,13 +723,12 @@ describe("palette & starter-capsule integrity", () => {
 
   it("keeps the cold two-knit floor synced across menswear and gender-neutral and pins the overshirt everyday cliff (#72)", () => {
     const knitSum = (counts: Record<GarmentType, number>): number =>
-      counts.sweater + counts["quarter-zip"] + counts.cardigan;
+      counts.sweater + counts.cardigan;
 
     // The one-knit floor survives only for all-rarely cold routines; any
-    // regular smart-casual (1-2-days+) seeds two knits minimum. The
-    // gender-neutral half of that floor is pinned here because its knit pool
-    // (sweater + cardigan) differs from menswear's while the totals stay
-    // deliberately in sync.
+    // regular smart-casual (1-2-days+) seeds two knits minimum. Both tracks
+    // share the (sweater + cardigan) knitwear pool post-#201 while totals
+    // stay deliberately in sync.
     const oneKnitRoutine: StarterRoutine = {
       coverage: {
         lounge: "never",
@@ -746,9 +745,8 @@ describe("palette & starter-capsule integrity", () => {
     );
     expect([
       genderNeutralOneKnit.sweater,
-      genderNeutralOneKnit["quarter-zip"],
       genderNeutralOneKnit.cardigan,
-    ]).toEqual([1, 0, 0]);
+    ]).toEqual([1, 0]);
 
     const twoKnitRoutine: StarterRoutine = {
       ...oneKnitRoutine,
@@ -763,9 +761,8 @@ describe("palette & starter-capsule integrity", () => {
     );
     expect([
       genderNeutralTwoKnit.sweater,
-      genderNeutralTwoKnit["quarter-zip"],
       genderNeutralTwoKnit.cardigan,
-    ]).toEqual([1, 0, 1]);
+    ]).toEqual([1, 1]);
 
     // Overshirt cliff: 3-5-days everyday seeds one overshirt; the second
     // waits for near-daily everyday wear (7-10-days and up).
