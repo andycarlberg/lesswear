@@ -70,11 +70,15 @@ export {
 export {
   evaluateRetailAvailability,
   getAccentHueFitTier,
+  getGarmentFinishLabel,
   getGarmentGamutReductionConfig,
   getGarmentMaterialDomain,
+  getMultiFinishOptionsForGarment,
   getSwatchFinishAffinities,
   getSwatchFinishAffinitiesForGarment,
+  isValidExplicitFinish,
   type ResolvedShoppabilityProfile,
+  resolveEffectiveGarmentFinish,
   resolveShoppabilityProfile,
 } from "./shoppability";
 export {
@@ -120,6 +124,7 @@ export {
   CATALOG_SWATCH_NAMES,
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
+  getFinishRackCueTemplate,
   getSwatchRackCueOverride,
   VIVID_CATALOG_HEX_TO_NAME,
   VIVID_CATALOG_NAMES,

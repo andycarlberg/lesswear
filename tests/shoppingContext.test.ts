@@ -1545,6 +1545,177 @@ describe("buildShoppingContextMarkdown", () => {
     }
     expect(exportedJson).not.toContain("rackCue");
   });
+
+  it("renders finish-qualified Black watch on crisp-cool with material metadata, textile guide, qualified rack cue, and zero hex or Wear for leakage", () => {
+    const textileWatchGuide = shoppingGuide.resolveGarmentGuide(
+      "watch",
+      "Black",
+      "menswear",
+      "textile",
+    );
+    expect(textileWatchGuide).not.toBeNull();
+
+    const md = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "crisp-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [
+          makeItem({
+            id: "black-textile-watch",
+            title: "Black Watch",
+            category: "Accessories",
+            garmentType: "watch",
+            colorName: "Black",
+            colorHex: SWATCH_CATALOG.black.hex,
+            season: "Year-Round",
+            status: "Need",
+            finish: "textile",
+            notes: "",
+          }),
+        ],
+      }),
+    );
+
+    expect(md).toContain(
+      `- **Black Watch** (Accessories) — Black · Nylon & Sport · Year-Round — ${textileWatchGuide}`,
+    );
+    expect(md).toContain(`- **Black:** ${SWATCH_CATALOG.black.rackCue}`);
+    expect(md).toContain(
+      "- **Black (Watch · Nylon & Sport):** Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.",
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(md).not.toMatch(/Wear for:/i);
+  });
+
+  it("keeps same-title belts with different finishes unmerged and emits distinct qualified Rack-Match Guide lines both in-palette and off-palette, while merging matching finish ×2", () => {
+    const suedeBeltGuide = shoppingGuide.resolveGarmentGuide(
+      "belt",
+      "Black",
+      "menswear",
+      "suede",
+    );
+    const textileBeltGuide = shoppingGuide.resolveGarmentGuide(
+      "belt",
+      "Black",
+      "menswear",
+      "textile",
+    );
+    expect(suedeBeltGuide).not.toBeNull();
+    expect(textileBeltGuide).not.toBeNull();
+
+    const suedeBelt = makeItem({
+      id: "belt-suede",
+      title: "Black Belt",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Black",
+      colorHex: SWATCH_CATALOG.black.hex,
+      season: "Year-Round",
+      status: "Need",
+      finish: "suede",
+      notes: "",
+    });
+    const textileBelt = makeItem({
+      id: "belt-textile",
+      title: "Black Belt",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Black",
+      colorHex: SWATCH_CATALOG.black.hex,
+      season: "Year-Round",
+      status: "Need",
+      finish: "textile",
+      notes: "",
+    });
+
+    // In-palette (crisp-cool): keeps generic Black line AND emits both qualified lines.
+    const inPaletteMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "crisp-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [suedeBelt, textileBelt],
+      }),
+    );
+
+    expect(inPaletteMd).toContain("### Need (2)");
+    expect(inPaletteMd).not.toContain("×2");
+    expect(inPaletteMd).toContain(
+      `- **Black Belt** (Accessories) — Black · Suede · Year-Round — ${suedeBeltGuide}`,
+    );
+    expect(inPaletteMd).toContain(
+      `- **Black Belt** (Accessories) — Black · Woven & Web · Year-Round — ${textileBeltGuide}`,
+    );
+    expect(inPaletteMd).toContain(
+      `- **Black:** ${SWATCH_CATALOG.black.rackCue}`,
+    );
+    expect(inPaletteMd).toContain(
+      "- **Black (Belt · Suede):** Brushed black suede belt strap matched to suede footwear.",
+    );
+    expect(inPaletteMd).toContain(
+      "- **Black (Belt · Woven & Web):** Woven, braided, or heavyweight cotton-web black belt.",
+    );
+    expect(inPaletteMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(inPaletteMd).not.toMatch(/Wear for:/i);
+
+    // Off-palette (light-warm): no generic Black line, still keeps both bullets unmerged and emits both qualified lines.
+    const offPaletteMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-warm",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [suedeBelt, textileBelt],
+      }),
+    );
+
+    expect(offPaletteMd).toContain("### Need (2)");
+    expect(offPaletteMd).not.toContain("×2");
+    expect(offPaletteMd).toContain(
+      `- **Black Belt** (Accessories) — Black · Suede · Year-Round — ${suedeBeltGuide}`,
+    );
+    expect(offPaletteMd).toContain(
+      `- **Black Belt** (Accessories) — Black · Woven & Web · Year-Round — ${textileBeltGuide}`,
+    );
+    expect(offPaletteMd).not.toContain("- **Black:** ");
+    expect(offPaletteMd).toContain(
+      "- **Black (Belt · Suede):** Brushed black suede belt strap matched to suede footwear.",
+    );
+    expect(offPaletteMd).toContain(
+      "- **Black (Belt · Woven & Web):** Woven, braided, or heavyweight cotton-web black belt.",
+    );
+    expect(offPaletteMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(offPaletteMd).not.toMatch(/Wear for:/i);
+
+    // Two identical Need items with the SAME title AND SAME finish: "textile" still merge into ×2.
+    const mergedSameFinishMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "crisp-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [textileBelt, { ...textileBelt, id: "belt-textile-2" }],
+      }),
+    );
+
+    expect(mergedSameFinishMd).toContain("### Need (2)");
+    expect(mergedSameFinishMd).toContain(
+      `- **Black Belt ×2** (Accessories) — Black · Woven & Web · Year-Round — ${textileBeltGuide}`,
+    );
+    expect(mergedSameFinishMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(mergedSameFinishMd).not.toMatch(/Wear for:/i);
+  });
 });
 
 describe("buildItemShoppingContextMarkdown", () => {
@@ -2173,6 +2344,101 @@ describe("buildItemShoppingContextMarkdown", () => {
         makeBriefProfile(),
       ),
     ).toThrow(/missing owned\/target counts/);
+  });
+
+  it("renders Material bullet, finish-aware cue, and textile Fabric & Fit copy for explicit finish on a Black watch while omitting Material when finish is undefined", () => {
+    const textileWatchGuide = shoppingGuide.resolveGarmentGuide(
+      "watch",
+      "Black",
+      "menswear",
+      "textile",
+    );
+    expect(textileWatchGuide).not.toBeNull();
+
+    const baseBlackWatch = makeBriefItem({
+      id: "brief-black-watch",
+      title: "Black Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Black",
+      colorHex: SWATCH_CATALOG.black.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const textileBrief = buildItemShoppingContextMarkdown(
+      { ...baseBlackWatch, finish: "textile" },
+      makeBriefProfile({ activePaletteId: "crisp-cool" }),
+    );
+    expect(textileBrief).toContain("- **Material:** Nylon & Sport");
+    expect(textileBrief).toContain(
+      "- **Color:** Black — Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.",
+    );
+    expect(textileBrief).toContain(`- **Fabric & Fit:** ${textileWatchGuide}`);
+    expect(textileBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(textileBrief).not.toMatch(/Wear for:/i);
+
+    const omittedFinishBrief = buildItemShoppingContextMarkdown(
+      baseBlackWatch,
+      makeBriefProfile({ activePaletteId: "crisp-cool" }),
+    );
+    expect(omittedFinishBrief).not.toContain("- **Material:**");
+    expect(omittedFinishBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(omittedFinishBrief).not.toMatch(/Wear for:/i);
+  });
+
+  it("applies explicit finish before reduction cue overrides in both full export Rack-Match Guide and single-item Store Tip", () => {
+    const whiteSuedeSneakers = makeBriefItem({
+      id: "white-suede-sneakers",
+      title: "White Suede Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      finish: "suede",
+    });
+
+    const fullMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          ...makeState().profile,
+          activePaletteId: "light-warm",
+        },
+        items: [whiteSuedeSneakers],
+      }),
+    );
+    expect(fullMd).toContain("- **White:** Brushed white suede trainer upper.");
+    expect(fullMd).not.toContain("Matte leather or canvas white.");
+    expect(fullMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const skyBlueSuedeSneakers = makeBriefItem({
+      id: "sky-blue-suede-sneakers",
+      title: "Sky Blue Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Sky Blue",
+      colorHex: SWATCH_CATALOG["sky-blue"].hex,
+      season: "Warm",
+      status: "Need",
+      notes: "",
+      finish: "suede",
+    });
+
+    const briefMd = buildItemShoppingContextMarkdown(
+      skyBlueSuedeSneakers,
+      makeBriefProfile({ activePaletteId: "light-warm" }),
+    );
+    expect(briefMd).toContain("- **Material:** Suede");
+    expect(briefMd).toContain(
+      "- **Store Tip:** Hard to find off the rack; White is the closest staple — Brushed white suede trainer upper.",
+    );
+    expect(briefMd).not.toContain("Matte leather or canvas white.");
+    expect(briefMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(briefMd).not.toMatch(/Wear for:/i);
   });
 });
 

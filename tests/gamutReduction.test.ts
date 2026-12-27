@@ -35,6 +35,7 @@ import {
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
   SCHEMA_VERSION,
+  type WardrobeItem,
 } from "@/types/wardrobe";
 
 function swatchFromId(
@@ -48,8 +49,39 @@ function swatchFromId(
 }
 
 describe("layer 1 metadata & data integrity (#191)", () => {
-  it("keeps SCHEMA_VERSION at 10 (schema-neutral per ADR 0005)", () => {
-    expect(SCHEMA_VERSION).toBe(10);
+  it("keeps gamut reduction purely derived without persisted gamut fields on WardrobeItem", () => {
+    expect(Number.isInteger(SCHEMA_VERSION) && SCHEMA_VERSION >= 10).toBe(true);
+    const midCool = getPalette("mid-cool");
+    const sampleItem: WardrobeItem = {
+      id: "derived-check",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+    expect("reducedFrom" in sampleItem).toBe(false);
+    expect("sourceRetailTier" in sampleItem).toBe(false);
+    expect("cueOverride" in sampleItem).toBe(false);
+    expect(
+      findReductionLineage(
+        sampleItem.colorHex,
+        sampleItem.garmentType,
+        "menswear",
+        midCool,
+      )?.reducedFrom,
+    ).toBe("soft-white");
+    expect(
+      reduceToGarmentGamut(
+        swatchFromId("soft-white", "top"),
+        sampleItem.garmentType,
+        "menswear",
+        midCool,
+      )?.reducedFrom,
+    ).toBe("soft-white");
   });
 
   it("maps every RetailColorFamily to a valid ColorLane and indexes every catalog swatch", () => {

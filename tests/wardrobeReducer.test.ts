@@ -14,6 +14,7 @@ import {
 import {
   type AppState,
   DEFAULT_WARDROBE_TRACK,
+  type MaterialFinish,
   PROFILE_SYNC_FIELDS,
   type RecommenderAnswers,
   SCHEMA_VERSION,
@@ -1770,5 +1771,128 @@ describe("wardrobeReducer — timestamps, tombstones, and fieldUpdatedAt", () =>
     const persisted = storeReducer(rejected, { type: "MARK_PERSISTED" });
     expect(persisted.shouldPersist).toBe(false);
     expect(persisted.storageError).toContain("Timestamp limit reached");
+  });
+});
+
+describe("wardrobeReducer — item.finish contract (#199)", () => {
+  it("ADD_ITEM preserves valid multi-finish values and strips invalid, single-finish, and non-finish keys", () => {
+    const validWatch = makeItem({
+      id: "watch-ok",
+      category: "Accessories",
+      garmentType: "watch",
+      finish: "textile",
+    });
+    const invalidFinishWatch = makeItem({
+      id: "watch-bad",
+      category: "Accessories",
+      garmentType: "watch",
+      finish: "velvet" as MaterialFinish,
+    });
+    const beltMetal = makeItem({
+      id: "belt-metal",
+      category: "Accessories",
+      garmentType: "belt",
+      finish: "metal",
+    });
+    const bootsSingleFinish = makeItem({
+      id: "boots-single",
+      category: "Shoes",
+      garmentType: "boots",
+      finish: "smooth-leather",
+    });
+    const jeansNonFinish = makeItem({
+      id: "jeans-bad",
+      category: "Bottoms",
+      garmentType: "jeans",
+      finish: "textile",
+    });
+
+    let current = makeState();
+    for (const item of [
+      validWatch,
+      invalidFinishWatch,
+      beltMetal,
+      bootsSingleFinish,
+      jeansNonFinish,
+    ]) {
+      current = storeReducer(current, { type: "ADD_ITEM", item, now: 100 });
+    }
+
+    const byId = new Map(current.state.items.map((item) => [item.id, item]));
+    expect(byId.get("watch-ok")?.finish).toBe("textile");
+    for (const strippedId of [
+      "watch-bad",
+      "belt-metal",
+      "boots-single",
+      "jeans-bad",
+    ]) {
+      expect(
+        Object.hasOwn(byId.get(strippedId) ?? {}, "finish"),
+        strippedId,
+      ).toBe(false);
+    }
+    expect(validateAppState(current.state).ok).toBe(true);
+  });
+
+  it("UPDATE_ITEM updates/clears finish by key absence, strips finish across silhouette switches, and does not stamp colorEdited", () => {
+    const initial = makeStateWithItems([
+      makeItem({
+        id: "watch-1",
+        title: "Black Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Black",
+        colorHex: "#1C1E21",
+      }),
+    ]);
+
+    const setFinish = storeReducer(initial, {
+      type: "UPDATE_ITEM",
+      id: "watch-1",
+      updates: { finish: "suede" },
+      now: 100,
+    });
+    expect(setFinish.state.items[0]?.finish).toBe("suede");
+    expect(Object.hasOwn(setFinish.state.items[0] ?? {}, "colorEdited")).toBe(
+      false,
+    );
+
+    const clearedSameType = storeReducer(setFinish, {
+      type: "UPDATE_ITEM",
+      id: "watch-1",
+      updates: { finish: undefined },
+      now: 200,
+    });
+    expect(Object.hasOwn(clearedSameType.state.items[0] ?? {}, "finish")).toBe(
+      false,
+    );
+    expect(
+      Object.hasOwn(clearedSameType.state.items[0] ?? {}, "colorEdited"),
+    ).toBe(false);
+
+    // Multi-finish -> different multi-finish with cleared finish
+    const switchedToBeltCleared = storeReducer(setFinish, {
+      type: "UPDATE_ITEM",
+      id: "watch-1",
+      updates: { garmentType: "belt", finish: undefined },
+      now: 300,
+    });
+    expect(switchedToBeltCleared.state.items[0]?.garmentType).toBe("belt");
+    expect(
+      Object.hasOwn(switchedToBeltCleared.state.items[0] ?? {}, "finish"),
+    ).toBe(false);
+
+    // Multi-finish -> non-finish strips finish even when omitted from patch
+    const switchedToJeans = storeReducer(setFinish, {
+      type: "UPDATE_ITEM",
+      id: "watch-1",
+      updates: { category: "Bottoms", garmentType: "jeans" },
+      now: 400,
+    });
+    expect(switchedToJeans.state.items[0]?.garmentType).toBe("jeans");
+    expect(Object.hasOwn(switchedToJeans.state.items[0] ?? {}, "finish")).toBe(
+      false,
+    );
+    expect(validateAppState(switchedToJeans.state).ok).toBe(true);
   });
 });

@@ -31,6 +31,7 @@ import { normalizeHex } from "@/lib/color";
 import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
+  recommendDefaultFinishForGarment,
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
 import {
@@ -50,7 +51,10 @@ import {
 } from "@/lib/paletteCohesion";
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import {
+  getGarmentFinishLabel,
   getGarmentMaterialSwatches,
+  getMultiFinishOptionsForGarment,
+  resolveEffectiveGarmentFinish,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
 import { buildItemShoppingContextMarkdown } from "@/lib/shoppingContext";
@@ -79,6 +83,7 @@ import {
   type GarmentType,
   ITEM_STATUSES,
   type ItemStatus,
+  type MaterialFinish,
   type PaletteMoodTuning,
   type ReferenceProfile,
   SEASONS,
@@ -185,6 +190,8 @@ export function ItemDetailSheet({
     setShowAllStyles,
     seasonTouched,
     setSeasonTouched,
+    finishTouched,
+    setFinishTouched,
     colorTouched,
     setColorTouched,
     targetTouched,
@@ -201,6 +208,7 @@ export function ItemDetailSheet({
     existingItems,
     colorAppetite,
     paletteMood,
+    starterRoutine,
   });
   const {
     feedback: briefCopyFeedback,
@@ -255,20 +263,33 @@ export function ItemDetailSheet({
     );
   const trimmedColorLabel = draft.colorName.trim();
   const savedCategorySize = getCategorySize(categorySizes, draft.category);
+  const finishOptions = getMultiFinishOptionsForGarment(draft.garmentType);
+  const isMultiFinish = finishOptions.length > 1;
+  const displayFinish = isMultiFinish
+    ? resolveEffectiveGarmentFinish(
+        draft.garmentType,
+        draft.colorName,
+        draft.finish,
+      )
+    : undefined;
   const wearPurposeSummary = formatGarmentDressTiers(
     draft.garmentType,
     wardrobeTrack,
+    displayFinish,
   );
   const colorRackCue = resolveColorRackCue(
     draft.colorHex,
     draft.colorName,
     draft.garmentType,
     wardrobeTrack,
+    undefined,
+    draft.finish,
   );
   const garmentGuide = resolveGarmentGuide(
     draft.garmentType,
     draft.colorName,
     wardrobeTrack,
+    draft.finish,
   );
   const reductionNote = resolveRetailReductionNote(
     draft.colorHex,
@@ -276,6 +297,7 @@ export function ItemDetailSheet({
     draft.garmentType,
     wardrobeTrack,
     activePalette,
+    draft.finish,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item
@@ -403,6 +425,15 @@ export function ItemDetailSheet({
         searchEngine,
       )
     : null;
+  const suggestedFinish =
+    !isEditMode && isMultiFinish
+      ? recommendDefaultFinishForGarment({
+          garmentType: draft.garmentType,
+          existingItems,
+          starterRoutine,
+          wardrobeTrack,
+        })
+      : undefined;
   const suggestedSeason = !isEditMode
     ? getDefaultSeasonForGarment(draft.garmentType, wardrobeTrack)
     : null;
@@ -419,6 +450,7 @@ export function ItemDetailSheet({
         wardrobeTrack,
         colorAppetite,
         paletteMood,
+        finish: draft.finish,
       })
     : null;
 
@@ -429,6 +461,13 @@ export function ItemDetailSheet({
     nextCategory: Category,
     nextGarmentType: GarmentType,
   ): ItemDraft {
+    if (
+      nextCategory === prev.category &&
+      nextGarmentType === prev.garmentType
+    ) {
+      return prev;
+    }
+
     if (isEditMode) {
       // Issue #109: leaving a sock silhouette reseeds the draft status from
       // the live item — stepper clicks while the sheet was open may have
@@ -442,6 +481,7 @@ export function ItemDetailSheet({
         ...prev,
         category: nextCategory,
         garmentType: nextGarmentType,
+        ...(nextGarmentType !== prev.garmentType ? { finish: undefined } : {}),
         ...(leavingSock && liveItemStatus !== null
           ? { status: liveItemStatus }
           : {}),
@@ -451,6 +491,12 @@ export function ItemDetailSheet({
     const nextSeason = seasonTouched
       ? prev.season
       : getDefaultSeasonForGarment(nextGarmentType, wardrobeTrack);
+    const nextFinish = recommendDefaultFinishForGarment({
+      garmentType: nextGarmentType,
+      existingItems,
+      starterRoutine,
+      wardrobeTrack,
+    });
     const nextSwatch = colorTouched
       ? null
       : recommendNextColorForGarment({
@@ -461,6 +507,7 @@ export function ItemDetailSheet({
           wardrobeTrack,
           colorAppetite,
           paletteMood,
+          finish: nextFinish,
         });
     const nextIsSock = SOCK_GARMENT_TYPES.some(
       (type) => type === nextGarmentType,
@@ -474,6 +521,7 @@ export function ItemDetailSheet({
       category: nextCategory,
       garmentType: nextGarmentType,
       season: nextSeason,
+      finish: nextFinish,
       ...(nextSwatch !== null
         ? { colorName: nextSwatch.name, colorHex: nextSwatch.hex }
         : {}),
@@ -550,10 +598,20 @@ export function ItemDetailSheet({
   }
 
   function handleCategoryChange(nextCategory: Category) {
+    const belongsToNext =
+      GARMENT_CATEGORY_BY_TYPE[draft.garmentType] === nextCategory;
+    if (!belongsToNext && !isEditMode) {
+      const nextGarmentType = getFirstGarmentType(
+        nextCategory,
+        wardrobeTrack,
+        showAllStyles,
+      );
+      if (nextGarmentType !== draft.garmentType) {
+        setFinishTouched(false);
+      }
+    }
     setDraft((prev) => {
-      const belongsToNext =
-        GARMENT_CATEGORY_BY_TYPE[prev.garmentType] === nextCategory;
-      if (belongsToNext) {
+      if (GARMENT_CATEGORY_BY_TYPE[prev.garmentType] === nextCategory) {
         return {
           ...prev,
           category: nextCategory,
@@ -569,9 +627,44 @@ export function ItemDetailSheet({
   }
 
   function handleSilhouetteSelect(nextGarmentType: GarmentType) {
+    if (!isEditMode && nextGarmentType !== draft.garmentType) {
+      setFinishTouched(false);
+    }
     setDraft((prev) =>
       applyCreateGarmentDefaults(prev, prev.category, nextGarmentType),
     );
+  }
+
+  function handleFinishSelect(nextFinish: MaterialFinish) {
+    if (nextFinish === draft.finish) {
+      return;
+    }
+    if (isEditMode) {
+      setDraft((prev) => ({ ...prev, finish: nextFinish }));
+      return;
+    }
+    setFinishTouched(true);
+    setDraft((prev) => {
+      if (colorTouched) {
+        return { ...prev, finish: nextFinish };
+      }
+      const nextSwatch = recommendNextColorForGarment({
+        garmentType: prev.garmentType,
+        season: prev.season,
+        activePalette,
+        existingItems,
+        wardrobeTrack,
+        colorAppetite,
+        paletteMood,
+        finish: nextFinish,
+      });
+      return {
+        ...prev,
+        finish: nextFinish,
+        colorName: nextSwatch.name,
+        colorHex: nextSwatch.hex,
+      };
+    });
   }
 
   function handleSeasonChange(nextSeason: Season) {
@@ -590,6 +683,7 @@ export function ItemDetailSheet({
         wardrobeTrack,
         colorAppetite,
         paletteMood,
+        finish: prev.finish,
       });
       return {
         ...prev,
@@ -683,6 +777,7 @@ export function ItemDetailSheet({
       season: draft.season,
       status: effectiveStatus,
       notes: draft.notes,
+      ...(draft.finish !== undefined ? { finish: draft.finish } : {}),
       ...(isDraftSock
         ? { ownedCount: sockOwnedCount, targetCount: sockTargetCount }
         : {}),
@@ -1094,6 +1189,48 @@ export function ItemDetailSheet({
                 </button>
               ) : null}
             </fieldset>
+
+            {isMultiFinish ? (
+              <fieldset className="space-y-2">
+                <legend className="text-xs font-medium tracking-wide text-ink-muted uppercase">
+                  Material / Finish
+                </legend>
+                {!isEditMode && suggestedFinish !== undefined ? (
+                  <p className="text-2xs font-medium text-ink-muted">
+                    {finishTouched
+                      ? "Manual"
+                      : `Suggested: ${getGarmentFinishLabel(draft.garmentType, suggestedFinish)}`}
+                  </p>
+                ) : null}
+                <div
+                  className={
+                    finishOptions.length === 3
+                      ? "grid grid-cols-2 gap-2 xs:grid-cols-3"
+                      : "grid grid-cols-2 gap-2"
+                  }
+                >
+                  {finishOptions.map((finish) => {
+                    const isSelected = displayFinish === finish;
+                    return (
+                      <button
+                        key={finish}
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => handleFinishSelect(finish)}
+                        className={cn(
+                          "flex min-h-11 items-center justify-center rounded-lg border px-3 py-2 text-center text-xs font-medium transition-colors",
+                          isSelected
+                            ? "border-ink bg-surface text-ink ring-1 ring-ink"
+                            : "border-hairline bg-canvas text-ink-muted hover:bg-surface hover:text-ink",
+                        )}
+                      >
+                        {getGarmentFinishLabel(draft.garmentType, finish)}
+                      </button>
+                    );
+                  })}
+                </div>
+              </fieldset>
+            ) : null}
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between gap-2">

@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 11,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v11-watch-1",
+      "title": "Black Field Watch",
+      "category": "Accessories",
+      "garmentType": "watch",
+      "colorName": "Black",
+      "colorHex": "#1C1E21",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "NATO strap",
+      "finish": "textile",
+      "updatedAt": 1735100000000
+    },
+    {
+      "id": "v11-belt-1",
+      "title": "Taupe Suede Belt",
+      "category": "Accessories",
+      "garmentType": "belt",
+      "colorName": "Taupe",
+      "colorHex": "#8A7E72",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "",
+      "finish": "suede",
+      "updatedAt": 1735100050000
+    },
+    {
+      "id": "v11-sneakers-1",
+      "title": "Soft White Sneakers",
+      "category": "Shoes",
+      "garmentType": "sneakers",
+      "colorName": "Soft White",
+      "colorHex": "#F4F3EE",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Minimalist low-top"
+    },
+    {
+      "id": "v11-jeans-1",
+      "title": "Dark Indigo Jeans",
+      "category": "Bottoms",
+      "garmentType": "jeans",
+      "colorName": "Dark Indigo",
+      "colorHex": "#243447",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "Slim-straight 32x30",
+      "updatedAt": 1735100100000
+    },
+    {
+      "id": "v11-socks-1",
+      "title": "Light Gray Crew Socks",
+      "category": "Accessories",
+      "garmentType": "crew-socks",
+      "colorName": "Light Gray",
+      "colorHex": "#9FA6AD",
+      "season": "Cold",
+      "status": "Need",
+      "notes": "",
+      "ownedCount": 1,
+      "targetCount": 3,
+      "updatedAt": 1735100150000
+    }
+  ],
+  "deletedItems": {
+    "v11-removed-loafers": 1735090000000
+  },
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "duckduckgo",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "customRules": "Natural fibers",
+    "fieldUpdatedAt": {
+      "activePaletteId": 1735100000000,
+      "sizingNotes": 1735100050000
+    }
+  }
+}

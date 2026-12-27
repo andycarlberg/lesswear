@@ -2,6 +2,7 @@ import {
   type CatalogSwatch,
   COLOR_LANE_BY_RETAIL_FAMILY,
   type ColorLane,
+  FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN,
   type MaterialDomain,
   type RetailColorFamily,
   SWATCH_CATALOG,
@@ -9,7 +10,7 @@ import {
   SWATCH_RACK_CUE_OVERRIDES,
   type SwatchId,
 } from "@/data/swatchCatalog";
-import type { ColorValue } from "@/types/wardrobe";
+import type { ColorValue, MaterialFinish } from "@/types/wardrobe";
 
 export type { MaterialDomain, RetailColorFamily, SwatchId };
 
@@ -72,6 +73,13 @@ export function getSwatchRackCueOverride(
   domain: MaterialDomain,
 ): string | undefined {
   return SWATCH_RACK_CUE_OVERRIDES[swatchId]?.[domain];
+}
+
+export function getFinishRackCueTemplate(
+  domain: MaterialDomain,
+  finish: MaterialFinish,
+): string | undefined {
+  return FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[domain]?.[finish];
 }
 
 export const CATALOG_VALUE_BY_HEX: ReadonlyMap<string, ColorValue> = new Map(

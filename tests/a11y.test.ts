@@ -14,6 +14,7 @@ import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import type { StorageSyncController } from "../src/hooks/useStorageSync";
 import { clearOnboardingDraft } from "../src/lib/onboardingDraft";
 import {
@@ -24,6 +25,8 @@ import { resolvePaletteTuning } from "../src/lib/paletteTuning";
 import { planSeedDrift } from "../src/lib/seedDrift";
 import {
   buildSeededCloset,
+  getGarmentFinishLabel,
+  getMultiFinishOptionsForGarment,
   isSockGarmentType,
   resolvePalette,
 } from "../src/lib/seeding";
@@ -1599,6 +1602,77 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     ).toBe(true);
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core, min-h-11, and aria-pressed semantics in ItemDetailSheet for a multi-finish watch with explicit finish (#199)", async () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const multiFinishWatch: WardrobeItem = {
+      id: "a11y-multi-finish-watch",
+      title: "Navy Field Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Navy",
+      colorHex: SWATCH_CATALOG.navy.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      finish: "textile",
+    };
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: multiFinishWatch,
+          activePalette,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      ),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const finishGroup = within(dialog).getByRole("group", {
+      name: "Material / Finish",
+    });
+    const expectedFinishes = getMultiFinishOptionsForGarment("watch");
+    const finishButtons = within(finishGroup).getAllByRole("button");
+    expect(finishButtons).toHaveLength(expectedFinishes.length);
+
+    for (const finish of expectedFinishes) {
+      const label = getGarmentFinishLabel("watch", finish);
+      const button = within(finishGroup).getByRole("button", { name: label });
+      expect(button.classList.contains("min-h-11")).toBe(true);
+      expect(button.getAttribute("aria-pressed")).toBe(
+        finish === "textile" ? "true" : "false",
+      );
+    }
+
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+
+    const smoothLeatherBtn = within(finishGroup).getByRole("button", {
+      name: "Smooth Leather",
+    });
+    const nylonSportBtn = within(finishGroup).getByRole("button", {
+      name: "Nylon & Sport",
+    });
+    fireEvent.click(smoothLeatherBtn);
+    expect(smoothLeatherBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(nylonSportBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(
+      within(dialog).getByText(
+        "Everyday, Smart Casual, Business Casual, Formal",
+      ),
+    ).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });
 });

@@ -13,7 +13,13 @@ import { App } from "../src/App";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
 import { ReferenceView } from "../src/components/ReferenceView";
+import { WardrobeView } from "../src/components/WardrobeView";
 import { VIVID_ELIGIBLE_GARMENT_TYPES } from "../src/data/garmentCoaching";
+import {
+  ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
+  FINISH_LABEL_BY_GARMENT_TYPE,
+  MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE,
+} from "../src/data/garmentMaterials";
 import { DEFAULT_COLOR_APPETITE } from "../src/data/palettes";
 import {
   DEFAULT_STARTER_ROUTINE,
@@ -49,6 +55,7 @@ import {
   findReductionLineage,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
+  getGarmentFinishLabel,
   getGarmentPools,
   getStarterTemplateForGarment,
   getStarterTemplates,
@@ -80,9 +87,11 @@ import {
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_LABEL_BY_TYPE,
   GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
+  type MaterialFinish,
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
@@ -2873,24 +2882,46 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
       "sneakers",
       sneakerColorName,
       "menswear",
+      "smooth-leather",
     );
     expect(leatherSneakersGuide).not.toBeNull();
     if (leatherSneakersGuide !== null) {
       expect(within(dialog).getByText(leatherSneakersGuide)).toBeTruthy();
     }
 
-    // Picking a different swatch updates both Color rack cue and finish-specific Fabric & fit live.
+    // Picking a different swatch updates Color rack cue live (with the
+    // recommended smooth-leather finish), and selecting Suede updates both
+    // Color rack cue and finish-specific Fabric & fit live.
     fireEvent.click(
       within(dialog).getByRole("button", { name: /^Light Gray(?:\s|$)/ }),
     );
+    const lightGrayLeatherCue = resolveColorRackCue(
+      SWATCH_CATALOG["light-gray"].hex,
+      "Light Gray",
+      "sneakers",
+      "menswear",
+      undefined,
+      "smooth-leather",
+    );
+    expect(lightGrayLeatherCue).not.toBeNull();
+    if (lightGrayLeatherCue !== null) {
+      expect(within(dialog).getByText(lightGrayLeatherCue)).toBeTruthy();
+    }
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Suede" }));
     const lightGrayCue = resolveColorRackCue(
       SWATCH_CATALOG["light-gray"].hex,
       "Light Gray",
+      "sneakers",
+      "menswear",
+      undefined,
+      "suede",
     );
     const suedeSneakersGuide = resolveGarmentGuide(
       "sneakers",
       "Light Gray",
       "menswear",
+      "suede",
     );
     expect(lightGrayCue).not.toBeNull();
     expect(suedeSneakersGuide).not.toBeNull();
@@ -3763,6 +3794,330 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
         name: new RegExp(`^${swatch.name}(?:\\s|$)`),
       });
       expect((swatchBtn as HTMLButtonElement).disabled).toBe(false);
+    }
+  });
+});
+
+describe("per-item material finish UI invariants (#199)", () => {
+  const MULTI_FINISH_TYPES = new Set<GarmentType>([
+    "belt",
+    "flats",
+    "loafers",
+    "sandals",
+    "sneakers",
+    "watch",
+  ]);
+  const SINGLE_FINISH_TYPES: readonly GarmentType[] = [
+    "boots",
+    "oxfords",
+    "dress-shoes",
+    "heels",
+  ];
+
+  it("renders Material / Finish strictly for the 6 multi-finish silhouettes and omits it for single-finish and non-finish silhouettes", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+
+    for (const garmentType of GARMENT_TYPES) {
+      const isSock = isSockGarmentType(garmentType);
+      const item: WardrobeItem = {
+        id: `finish-visibility-${garmentType}`,
+        title: `Navy ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+        category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+        garmentType,
+        colorName: "Navy",
+        colorHex: SWATCH_CATALOG.navy.hex,
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+        ...(isSock ? { ownedCount: 1, targetCount: 4 } : {}),
+      };
+
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item,
+          activePalette,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onAdjustSockOwned: () => {},
+          onSetSockTarget: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      const finishGroup = within(dialog).queryByRole("group", {
+        name: "Material / Finish",
+      });
+
+      if (MULTI_FINISH_TYPES.has(garmentType)) {
+        expect(
+          finishGroup,
+          `Expected Material / Finish group for ${garmentType}`,
+        ).not.toBeNull();
+        if (finishGroup !== null) {
+          const expectedLabels = (
+            MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[garmentType] ?? []
+          ).map((finish) => getGarmentFinishLabel(garmentType, finish));
+          const buttons = within(finishGroup).getAllByRole("button");
+          expect(buttons.map((button) => button.textContent)).toEqual(
+            expectedLabels,
+          );
+        }
+      } else {
+        expect(
+          finishGroup,
+          `Expected Material / Finish to be omitted for ${garmentType}`,
+        ).toBeNull();
+        expect(within(dialog).queryByText("Material / Finish")).toBeNull();
+      }
+
+      unmount();
+    }
+
+    for (const singleFinishType of SINGLE_FINISH_TYPES) {
+      expect(ELIGIBLE_FINISHES_BY_GARMENT_TYPE[singleFinishType]?.size).toBe(1);
+      expect(MULTI_FINISH_TYPES.has(singleFinishType)).toBe(false);
+    }
+  });
+
+  it("updates Wear for live when clicking Material / Finish buttons in Edit mode and exposes zero hex codes", () => {
+    const activePalette = resolvePalette("mid-cool", "balanced");
+    const getWearForText = (dialog: HTMLElement): string => {
+      const wearParagraph = Array.from(dialog.querySelectorAll("p")).find(
+        (paragraph) => (paragraph.textContent ?? "").startsWith("Wear for:"),
+      );
+      if (!wearParagraph) {
+        throw new Error("Expected Wear for: paragraph in ItemDetailSheet");
+      }
+      return wearParagraph.textContent ?? "";
+    };
+
+    const watchItem = makeBriefItem({
+      id: "edit-watch-finish-live",
+      title: "Brushed Steel Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+    });
+
+    const watchRender = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: watchItem,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const watchDialog = screen.getByRole("dialog");
+    const watchGroup = within(watchDialog).getByRole("group", {
+      name: "Material / Finish",
+    });
+    const watchCases: readonly (readonly [MaterialFinish, string, string])[] = [
+      [
+        "metal",
+        "Metal Bracelet",
+        "Wear for: Everyday, Smart Casual, Business Casual",
+      ],
+      [
+        "smooth-leather",
+        "Smooth Leather",
+        "Wear for: Everyday, Smart Casual, Business Casual, Formal",
+      ],
+      ["suede", "Suede", "Wear for: Everyday, Smart Casual"],
+      ["textile", "Nylon & Sport", "Wear for: Lounge, Everyday"],
+    ];
+
+    for (const [finish, label, expectedWearFor] of watchCases) {
+      const button = within(watchGroup).getByRole("button", { name: label });
+      fireEvent.click(button);
+      expect(button.getAttribute("aria-pressed")).toBe("true");
+      expect(getWearForText(watchDialog)).toBe(expectedWearFor);
+      expect(getWearForText(watchDialog)).toBe(
+        `Wear for: ${formatGarmentDressTiers("watch", "menswear", finish)}`,
+      );
+      expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    }
+    watchRender.unmount();
+
+    for (const [garmentType, track] of [
+      ["belt", "menswear"],
+      ["sneakers", "menswear"],
+      ["loafers", "gender-neutral"],
+      ["flats", "womenswear"],
+      ["sandals", "womenswear"],
+    ] as const) {
+      const item = makeBriefItem({
+        id: `edit-${garmentType}-finish-live`,
+        title: `Navy ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+        category: GARMENT_CATEGORY_BY_TYPE[garmentType],
+        garmentType,
+        colorName: "Navy",
+        colorHex: SWATCH_CATALOG.navy.hex,
+      });
+
+      const { unmount } = render(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item,
+          activePalette,
+          wardrobeTrack: track,
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      const dialog = screen.getByRole("dialog");
+      const finishGroup = within(dialog).getByRole("group", {
+        name: "Material / Finish",
+      });
+      for (const finish of MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[garmentType] ??
+        []) {
+        const label = getGarmentFinishLabel(garmentType, finish);
+        fireEvent.click(
+          within(finishGroup).getByRole("button", { name: label }),
+        );
+        expect(getWearForText(dialog)).toBe(
+          `Wear for: ${formatGarmentDressTiers(garmentType, track, finish)}`,
+        );
+        expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+      }
+
+      unmount();
+    }
+  });
+
+  it("never renders finish labels or badges on WardrobeView grid cards even when items carry explicit item.finish", () => {
+    const items: WardrobeItem[] = [
+      makeBriefItem({
+        id: "card-watch-textile",
+        title: "Navy Field Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Navy",
+        colorHex: SWATCH_CATALOG.navy.hex,
+        status: "Need",
+        finish: "textile",
+      }),
+      makeBriefItem({
+        id: "card-watch-metal",
+        title: "Brushed Steel Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Brushed Steel",
+        colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+        status: "Owned",
+        finish: "metal",
+      }),
+      makeBriefItem({
+        id: "card-belt-textile",
+        title: "Khaki Casual Belt",
+        category: "Accessories",
+        garmentType: "belt",
+        colorName: "Khaki",
+        colorHex: SWATCH_CATALOG.khaki.hex,
+        status: "Upgrade",
+        finish: "textile",
+      }),
+      makeBriefItem({
+        id: "card-sneakers-textile",
+        title: "Soft White Trainer",
+        category: "Shoes",
+        garmentType: "sneakers",
+        colorName: "Soft White",
+        colorHex: SWATCH_CATALOG["soft-white"].hex,
+        status: "Need",
+        finish: "textile",
+      }),
+      makeBriefItem({
+        id: "card-loafers-suede",
+        title: "Taupe Loafers",
+        category: "Shoes",
+        garmentType: "loafers",
+        colorName: "Taupe",
+        colorHex: SWATCH_CATALOG.taupe.hex,
+        status: "Owned",
+        finish: "suede",
+      }),
+      makeBriefItem({
+        id: "card-flats-leather",
+        title: "Black Flats",
+        category: "Shoes",
+        garmentType: "flats",
+        colorName: "Black",
+        colorHex: SWATCH_CATALOG.black.hex,
+        status: "Need",
+        finish: "smooth-leather",
+      }),
+      makeBriefItem({
+        id: "card-sandals-suede",
+        title: "Tan Sandals",
+        category: "Shoes",
+        garmentType: "sandals",
+        colorName: "Tan",
+        colorHex: SWATCH_CATALOG.tan.hex,
+        status: "Upgrade",
+        finish: "suede",
+      }),
+    ];
+
+    const forbiddenFinishLabels = new Set<string>([
+      "Nylon & Sport",
+      "Metal Bracelet",
+      "Woven & Web",
+      "Mesh & Canvas",
+      "Smooth Leather",
+      "Suede",
+      "Textile",
+    ]);
+    for (const byFinish of Object.values(FINISH_LABEL_BY_GARMENT_TYPE)) {
+      if (byFinish === undefined) {
+        continue;
+      }
+      for (const label of Object.values(byFinish)) {
+        if (label !== undefined) {
+          forbiddenFinishLabels.add(label);
+        }
+      }
+    }
+
+    const { container } = render(
+      createElement(WardrobeView, {
+        items,
+        onSelectItem: () => {},
+        onAddItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+      }),
+    );
+
+    const cards = Array.from(container.querySelectorAll("article"));
+    expect(cards).toHaveLength(items.length);
+
+    for (const label of forbiddenFinishLabels) {
+      expect(screen.queryByText(label)).toBeNull();
+    }
+
+    for (const card of cards) {
+      const text = card.textContent ?? "";
+      for (const label of forbiddenFinishLabels) {
+        expect(text).not.toContain(label);
+      }
+      expect(text).not.toMatch(/Wear for:/i);
+      expect(text).not.toMatch(/#[0-9A-Fa-f]{6}/);
     }
   });
 });

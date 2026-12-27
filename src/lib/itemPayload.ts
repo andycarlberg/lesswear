@@ -7,6 +7,8 @@
  */
 import {
   getDefaultSeasonForGarment,
+  isValidExplicitFinish,
+  recommendDefaultFinishForGarment,
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
 import { isSockGarmentType, sockStatusFromCounts } from "@/lib/sockContract";
@@ -20,8 +22,10 @@ import {
   GARMENT_TYPES,
   type GarmentType,
   type ItemStatus,
+  type MaterialFinish,
   type PaletteMoodTuning,
   type Season,
+  type StarterRoutine,
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
@@ -35,6 +39,7 @@ export interface ItemDraft {
   season: Season;
   status: ItemStatus;
   notes: string;
+  finish?: MaterialFinish | undefined;
   /** Issue #109: pair counts, only populated while drafting a sock item. */
   ownedCount?: number | undefined;
   targetCount?: number | undefined;
@@ -143,6 +148,7 @@ export function createDraft(
         colorName?: string,
       ) => boolean)
     | undefined,
+  starterRoutine?: StarterRoutine | undefined,
 ): ItemDraft {
   if (item !== null) {
     return {
@@ -153,6 +159,7 @@ export function createDraft(
       colorHex: item.colorHex,
       season: item.season,
       status: item.status,
+      ...(item.finish !== undefined ? { finish: item.finish } : {}),
       notes:
         item.notesEdited !== true &&
         isLegacyNote?.(
@@ -176,6 +183,12 @@ export function createDraft(
     initialGarmentType,
     wardrobeTrack,
   );
+  const initialFinish = recommendDefaultFinishForGarment({
+    garmentType: initialGarmentType,
+    existingItems,
+    starterRoutine,
+    wardrobeTrack,
+  });
   const defaultSwatch = recommendNextColorForGarment({
     garmentType: initialGarmentType,
     season: initialSeason,
@@ -184,6 +197,7 @@ export function createDraft(
     wardrobeTrack,
     colorAppetite,
     paletteMood,
+    finish: initialFinish,
   });
 
   return {
@@ -195,6 +209,7 @@ export function createDraft(
     season: initialSeason,
     status: "Need",
     notes: "",
+    ...(initialFinish !== undefined ? { finish: initialFinish } : {}),
     ...getSockDraftCounts(initialGarmentType),
   };
 }
@@ -238,6 +253,16 @@ export function buildItemPayload(
     };
   }
 
+  const validDraftFinish =
+    draft.finish !== undefined &&
+    isValidExplicitFinish(draft.garmentType, draft.finish)
+      ? draft.finish
+      : undefined;
+  const clearingStoredFinish =
+    item !== null &&
+    item.finish !== undefined &&
+    validDraftFinish === undefined;
+
   const basePayload = {
     title: trimmedTitle,
     category: draft.category,
@@ -247,6 +272,11 @@ export function buildItemPayload(
     season: draft.season,
     status: draft.status,
     notes: draft.notes,
+    ...(validDraftFinish !== undefined
+      ? { finish: validDraftFinish }
+      : clearingStoredFinish
+        ? { finish: undefined }
+        : {}),
   };
 
   const isDraftSock = isSockGarmentType(draft.garmentType);

@@ -9,6 +9,7 @@ import type {
   ColorAppetite,
   ColorPalette,
   PaletteMoodTuning,
+  StarterRoutine,
   WardrobeItem,
   WardrobeTrack,
 } from "@/types/wardrobe";
@@ -21,6 +22,7 @@ export interface UseItemDraftInput {
   existingItems: readonly WardrobeItem[];
   colorAppetite: ColorAppetite | undefined;
   paletteMood: PaletteMoodTuning | undefined;
+  starterRoutine?: StarterRoutine | undefined;
 }
 
 /**
@@ -40,6 +42,7 @@ export function useItemDraft({
   existingItems,
   colorAppetite,
   paletteMood,
+  starterRoutine,
 }: UseItemDraftInput) {
   const resetKey = open ? (item ? `edit:${item.id}` : "new") : "closed";
   const [prevResetKey, setPrevResetKey] = useState(resetKey);
@@ -52,6 +55,7 @@ export function useItemDraft({
       colorAppetite,
       paletteMood,
       isLegacySeededNote,
+      starterRoutine,
     ),
   );
   const [validationError, setValidationError] =
@@ -60,6 +64,7 @@ export function useItemDraft({
   const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
   const [showAllStyles, setShowAllStyles] = useState(false);
   const [seasonTouched, setSeasonTouched] = useState(false);
+  const [finishTouched, setFinishTouched] = useState(false);
   const [colorTouched, setColorTouched] = useState(false);
   /** Issue #109 review: draft provenance — user-touched target/notes mark
    * the saved sock group as user-owned content that sync never retargets
@@ -83,6 +88,7 @@ export function useItemDraft({
         colorAppetite,
         paletteMood,
         isLegacySeededNote,
+        starterRoutine,
       );
       setDraft(nextDraft);
       setValidationError(null);
@@ -90,6 +96,7 @@ export function useItemDraft({
       setColorPickerOpen(item === null);
       setShowAllStyles(false);
       setSeasonTouched(false);
+      setFinishTouched(false);
       setColorTouched(false);
       setTargetTouched(false);
       setNotesTouched(false);
@@ -110,6 +117,8 @@ export function useItemDraft({
     setShowAllStyles,
     seasonTouched,
     setSeasonTouched,
+    finishTouched,
+    setFinishTouched,
     colorTouched,
     setColorTouched,
     targetTouched,

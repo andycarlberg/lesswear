@@ -1,4 +1,5 @@
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
+import { normalizeItemFinish } from "@/lib/finishContract";
 import { buildSeededCloset, planRoutineSync } from "@/lib/seeding";
 import { isLegacySeededNote } from "@/lib/shoppingGuide";
 import {
@@ -510,7 +511,7 @@ export function storeReducer(
       const now = resolveMutationTimestamp(current.state, action.now);
       if (now === null) return applyClockExhaustedError(current);
       const nextItem: WardrobeItem = {
-        ...normalizeSockContract(action.item),
+        ...normalizeItemFinish(normalizeSockContract(action.item)),
         updatedAt: action.item.updatedAt ?? now,
       };
       const nextDeletedItems = updateDeletedItems(
@@ -585,7 +586,9 @@ export function storeReducer(
                 item.colorHex.trim().toUpperCase()) ||
             (restUpdates.colorName !== undefined &&
               restUpdates.colorName !== item.colorName);
-          const normalized = normalizeSockContract(updated);
+          const normalized = normalizeItemFinish(
+            normalizeSockContract(updated),
+          );
           return shouldStampColorEdited
             ? { ...normalized, colorEdited: true, updatedAt: now }
             : { ...normalized, updatedAt: now };

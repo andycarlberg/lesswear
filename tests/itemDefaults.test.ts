@@ -13,14 +13,26 @@ import { SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import * as itemDefaultsModule from "@/lib/itemDefaults";
 import {
   getDefaultSeasonForGarment,
+  recommendDefaultFinishForGarment,
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
-import { getGarmentColorRotation, resolvePalette } from "@/lib/seeding";
 import {
+  getGarmentColorRotation,
+  getGarmentFinishLabel,
+  getMultiFinishOptionsForGarment,
+  getSwatchFinishAffinitiesForGarment,
+  resolvePalette,
+} from "@/lib/seeding";
+import { resolveColorRackCue, resolveGarmentGuide } from "@/lib/shoppingGuide";
+import {
+  type ColorPalette,
   type ColorValue,
   GARMENT_CATEGORY_BY_TYPE,
+  GARMENT_LABEL_BY_TYPE,
   GARMENT_TYPES,
+  type GarmentType,
   SEASONS,
+  type StarterRoutine,
   WARDROBE_TRACKS,
   type WardrobeItem,
 } from "@/types/wardrobe";
@@ -1129,5 +1141,823 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       seasonSpy.mockRestore();
       colorSpy.mockRestore();
     }
+  });
+});
+
+const CASUAL_ONLY_ROUTINE: StarterRoutine = {
+  climate: "four-season",
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "never",
+    "business-casual": "never",
+    formal: "never",
+  },
+};
+
+const MIXED_ROUTINE: StarterRoutine = {
+  climate: "four-season",
+  coverage: {
+    lounge: "1-2-days",
+    everyday: "3-5-days",
+    "smart-casual": "1-2-days",
+    "business-casual": "rarely",
+    formal: "never",
+  },
+};
+
+const MIXED_NO_LOUNGE_ROUTINE: StarterRoutine = {
+  climate: "four-season",
+  coverage: {
+    lounge: "never",
+    everyday: "3-5-days",
+    "smart-casual": "1-2-days",
+    "business-casual": "1-2-days",
+    formal: "never",
+  },
+};
+
+const DRESS_ONLY_ROUTINE: StarterRoutine = {
+  climate: "four-season",
+  coverage: {
+    lounge: "never",
+    everyday: "never",
+    "smart-casual": "1-2-days",
+    "business-casual": "3-5-days",
+    formal: "rarely",
+  },
+};
+
+describe("recommendDefaultFinishForGarment", () => {
+  it("returns undefined for non-multi-finish silhouettes (single-finish, clothing, accessories, socks)", () => {
+    const nonMulti: readonly GarmentType[] = [
+      "boots",
+      "oxfords",
+      "dress-shoes",
+      "heels",
+      "jeans",
+      "crewneck-tee",
+      "sunglasses",
+      "crew-socks",
+    ];
+    for (const garmentType of nonMulti) {
+      expect(
+        getMultiFinishOptionsForGarment(garmentType).length,
+      ).toBeLessThanOrEqual(1);
+      expect(
+        recommendDefaultFinishForGarment({
+          garmentType,
+          starterRoutine: MIXED_ROUTINE,
+        }),
+      ).toBeUndefined();
+    }
+  });
+
+  it("follows routine-aware priority ladders and counts existing same-silhouette effective finishes", () => {
+    // 0 existing items -> starter #1 finish for every multi-finish silhouette
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        starterRoutine: CASUAL_ONLY_ROUTINE,
+      }),
+    ).toBe("metal");
+    for (const garmentType of [
+      "belt",
+      "sneakers",
+      "loafers",
+      "flats",
+      "sandals",
+    ] as const) {
+      expect(
+        recommendDefaultFinishForGarment({
+          garmentType,
+          starterRoutine: MIXED_ROUTINE,
+        }),
+      ).toBe("smooth-leather");
+    }
+
+    const metalWatch = makeItem({
+      id: "watch-1",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: "#8C9196",
+    });
+    const leatherWatch = makeItem({
+      id: "watch-2",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Black",
+      colorHex: "#1E2022",
+    });
+    // Unrelated belt should not affect watch counts
+    const unrelatedLeatherBelt = makeItem({
+      id: "belt-0",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Dark Brown",
+      colorHex: "#4B3621",
+    });
+
+    // 1 metal watch: casual-only -> textile; mixed/dress -> smooth-leather
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch, unrelatedLeatherBelt],
+        starterRoutine: CASUAL_ONLY_ROUTINE,
+      }),
+    ).toBe("textile");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch],
+        starterRoutine: MIXED_ROUTINE,
+      }),
+    ).toBe("smooth-leather");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch],
+        starterRoutine: DRESS_ONLY_ROUTINE,
+      }),
+    ).toBe("smooth-leather");
+    // Omitted starterRoutine defaults hasSmartOrHigher & hasCasual to true
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch],
+      }),
+    ).toBe("smooth-leather");
+
+    // 1 metal + 1 smooth-leather watch: mixed -> textile; dress-only -> suede
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch, leatherWatch],
+        starterRoutine: MIXED_ROUTINE,
+      }),
+    ).toBe("textile");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch, leatherWatch],
+        starterRoutine: DRESS_ONLY_ROUTINE,
+      }),
+    ).toBe("suede");
+
+    // Explicit finish override counts toward the explicit finish
+    const explicitTextileWatch = makeItem({
+      id: "watch-black-nylon",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Black",
+      colorHex: "#1E2022",
+      finish: "textile",
+    });
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "watch",
+        existingItems: [metalWatch, explicitTextileWatch],
+        starterRoutine: CASUAL_ONLY_ROUTINE,
+      }),
+    ).toBe("smooth-leather");
+
+    // Belt: 1 smooth-leather -> casual-only picks textile; mixed/dress picks suede
+    const leatherBelt = makeItem({
+      id: "belt-1",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Dark Brown",
+      colorHex: "#4B3621",
+    });
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "belt",
+        existingItems: [leatherBelt],
+        starterRoutine: CASUAL_ONLY_ROUTINE,
+      }),
+    ).toBe("textile");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "belt",
+        existingItems: [leatherBelt],
+        starterRoutine: MIXED_ROUTINE,
+      }),
+    ).toBe("suede");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "belt",
+        existingItems: [leatherBelt],
+        starterRoutine: DRESS_ONLY_ROUTINE,
+      }),
+    ).toBe("suede");
+
+    // Sneakers: 1 smooth-leather -> lounge/casual picks textile; smart-without-lounge picks suede
+    const leatherSneakers = makeItem({
+      id: "sneakers-1",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Soft White",
+      colorHex: "#EFEDE8",
+    });
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "sneakers",
+        existingItems: [leatherSneakers],
+        starterRoutine: CASUAL_ONLY_ROUTINE,
+      }),
+    ).toBe("textile");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "sneakers",
+        existingItems: [leatherSneakers],
+        starterRoutine: MIXED_ROUTINE,
+      }),
+    ).toBe("textile");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "sneakers",
+        existingItems: [leatherSneakers],
+        starterRoutine: MIXED_NO_LOUNGE_ROUTINE,
+      }),
+    ).toBe("suede");
+    expect(
+      recommendDefaultFinishForGarment({
+        garmentType: "sneakers",
+        existingItems: [leatherSneakers],
+        starterRoutine: DRESS_ONLY_ROUTINE,
+      }),
+    ).toBe("suede");
+
+    // Loafers / flats / sandals: 1 smooth-leather -> suede across routines
+    for (const garmentType of ["loafers", "flats", "sandals"] as const) {
+      const leatherPair = makeItem({
+        id: `${garmentType}-1`,
+        category: "Shoes",
+        garmentType,
+        colorName: "Dark Brown",
+        colorHex: "#4B3621",
+      });
+      expect(
+        recommendDefaultFinishForGarment({
+          garmentType,
+          existingItems: [leatherPair],
+          starterRoutine: MIXED_ROUTINE,
+        }),
+      ).toBe("suede");
+    }
+  });
+});
+
+describe("recommendNextColorForGarment finish awareness", () => {
+  const midCool = resolvePalette("mid-cool", "balanced");
+  const crispCool = resolvePalette("crisp-cool", "balanced");
+  const lightWarm = resolvePalette("light-warm", "balanced");
+
+  it("filters rotation by swatch finish affinity for watch and belt", () => {
+    const watchMetal = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      finish: "metal",
+    });
+    expect(
+      getSwatchFinishAffinitiesForGarment("watch", watchMetal.name),
+    ).toContain("metal");
+    expect(watchMetal.name).toBe("Brushed Steel");
+
+    const warmWatchMetal = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: lightWarm,
+      wardrobeTrack: "womenswear",
+      finish: "metal",
+    });
+    expect(
+      getSwatchFinishAffinitiesForGarment("watch", warmWatchMetal.name),
+    ).toContain("metal");
+
+    const watchLeather = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      finish: "smooth-leather",
+    });
+    expect(
+      getSwatchFinishAffinitiesForGarment("watch", watchLeather.name),
+    ).toContain("smooth-leather");
+
+    const watchTextile = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      finish: "textile",
+    });
+    expect(
+      getSwatchFinishAffinitiesForGarment("watch", watchTextile.name),
+    ).toContain("textile");
+
+    const beltSuede = recommendNextColorForGarment({
+      garmentType: "belt",
+      season: "Year-Round",
+      activePalette: midCool,
+      wardrobeTrack: "menswear",
+      finish: "suede",
+    });
+    expect(
+      getSwatchFinishAffinitiesForGarment("belt", beltSuede.name),
+    ).toContain("suede");
+    expect(beltSuede.name).toBe("Stone");
+  });
+
+  it("falls back to activePalette matches before falling back to unfiltered rotation when zero swatches match", () => {
+    // crisp-cool has zero suede-eligible belt swatches across rotation & activePalette
+    const rotation = getGarmentColorRotation({
+      garmentType: "belt",
+      activePalette: crispCool,
+      wardrobeTrack: "menswear",
+    });
+    const hasAnySuede = crispCool.swatches.some((swatch) =>
+      getSwatchFinishAffinitiesForGarment("belt", swatch.name).includes(
+        "suede",
+      ),
+    );
+    expect(hasAnySuede).toBe(false);
+
+    const zeroMatchBelt = recommendNextColorForGarment({
+      garmentType: "belt",
+      season: "Year-Round",
+      activePalette: crispCool,
+      wardrobeTrack: "menswear",
+      finish: "suede",
+    });
+    expect(zeroMatchBelt).toEqual(rotation[0]);
+
+    // Synthetic palette with only a suede swatch in activePalette (excluded by rotation or fallback step 2)
+    const suedeFallbackPalette: ColorPalette = {
+      ...crispCool,
+      swatches: [
+        ...crispCool.swatches.filter(
+          (swatch) =>
+            !getSwatchFinishAffinitiesForGarment("belt", swatch.name).includes(
+              "suede",
+            ),
+        ),
+        { name: "Taupe", hex: "#9E9285", role: "top" },
+      ],
+    };
+    const picked = recommendNextColorForGarment({
+      garmentType: "belt",
+      season: "Year-Round",
+      activePalette: suedeFallbackPalette,
+      wardrobeTrack: "menswear",
+      finish: "suede",
+    });
+    expect(picked.name).toBe("Taupe");
+  });
+});
+
+describe("ItemDetailSheet Material / Finish selector", () => {
+  const midCool = resolvePalette("mid-cool", "balanced");
+  const crispCool = resolvePalette("crisp-cool", "balanced");
+
+  function renderFinishSheet(
+    overrides: Partial<Parameters<typeof ItemDetailSheet>[0]> = {},
+  ) {
+    return render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: vi.fn(),
+        item: null,
+        activePalette: midCool,
+        wardrobeTrack: "menswear",
+        colorAppetite: "balanced",
+        onSaveNew: vi.fn(),
+        onUpdateItem: vi.fn(),
+        onSetStatus: vi.fn(),
+        onAdjustSockOwned: vi.fn(),
+        onSetSockTarget: vi.fn(),
+        onDeleteItem: vi.fn(),
+        ...overrides,
+      }),
+    );
+  }
+
+  it("renders Material / Finish strictly for the 6 multi-finish silhouettes with min-h-11 buttons in Silhouette -> Finish -> Season order", () => {
+    const multiCases: readonly {
+      category: string;
+      garmentType: GarmentType;
+      track: "menswear" | "womenswear";
+    }[] = [
+      { category: "Accessories", garmentType: "watch", track: "menswear" },
+      { category: "Accessories", garmentType: "belt", track: "menswear" },
+      { category: "Shoes", garmentType: "sneakers", track: "menswear" },
+      { category: "Shoes", garmentType: "loafers", track: "menswear" },
+      { category: "Shoes", garmentType: "flats", track: "womenswear" },
+      { category: "Shoes", garmentType: "sandals", track: "womenswear" },
+    ];
+
+    for (const testCase of multiCases) {
+      const rendered = renderFinishSheet({ wardrobeTrack: testCase.track });
+      fireEvent.change(screen.getByLabelText("Category"), {
+        target: { value: testCase.category },
+      });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[testCase.garmentType],
+        }),
+      );
+
+      const silhouetteGroup = screen.getByRole("group", { name: "Silhouette" });
+      const finishGroup = screen.getByRole("group", {
+        name: "Material / Finish",
+      });
+      const seasonSelect = screen.getByLabelText("Season");
+
+      assertPrecedes(silhouetteGroup, finishGroup);
+      assertPrecedes(finishGroup, seasonSelect);
+
+      const expectedOptions = getMultiFinishOptionsForGarment(
+        testCase.garmentType,
+      );
+      const finishButtons = within(finishGroup).getAllByRole("button");
+      expect(finishButtons).toHaveLength(expectedOptions.length);
+      for (const button of finishButtons) {
+        expect(button.classList.contains("min-h-11")).toBe(true);
+      }
+      for (const option of expectedOptions) {
+        expect(
+          within(finishGroup).getByRole("button", {
+            name: getGarmentFinishLabel(testCase.garmentType, option),
+          }),
+        ).toBeTruthy();
+      }
+      rendered.unmount();
+    }
+
+    const nonMultiCases: readonly {
+      category: string;
+      garmentType: GarmentType;
+      track: "menswear" | "womenswear";
+    }[] = [
+      { category: "Shoes", garmentType: "boots", track: "menswear" },
+      { category: "Shoes", garmentType: "oxfords", track: "menswear" },
+      { category: "Shoes", garmentType: "dress-shoes", track: "menswear" },
+      { category: "Shoes", garmentType: "heels", track: "womenswear" },
+      { category: "Bottoms", garmentType: "jeans", track: "menswear" },
+      { category: "Base Tops", garmentType: "crewneck-tee", track: "menswear" },
+      { category: "Accessories", garmentType: "sunglasses", track: "menswear" },
+      { category: "Accessories", garmentType: "crew-socks", track: "menswear" },
+    ];
+
+    for (const testCase of nonMultiCases) {
+      const rendered = renderFinishSheet({ wardrobeTrack: testCase.track });
+      fireEvent.change(screen.getByLabelText("Category"), {
+        target: { value: testCase.category },
+      });
+      fireEvent.click(
+        screen.getByRole("button", {
+          name: GARMENT_LABEL_BY_TYPE[testCase.garmentType],
+        }),
+      );
+      expect(
+        screen.queryByRole("group", { name: "Material / Finish" }),
+      ).toBeNull();
+      rendered.unmount();
+    }
+  });
+
+  it("defaults a 2nd watch on a casual-only routine to Nylon & Sport with textile swatch, Wear for, and guide", () => {
+    const existingSteelWatch = makeItem({
+      id: "watch-steel",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: "#8C9196",
+    });
+    const expectedTextileSwatch = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: midCool,
+      existingItems: [existingSteelWatch],
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+      finish: "textile",
+    });
+
+    renderFinishSheet({
+      existingItems: [existingSteelWatch],
+      starterRoutine: CASUAL_ONLY_ROUTINE,
+    });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
+
+    const finishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
+    expect(
+      within(finishGroup).getByText("Suggested: Nylon & Sport"),
+    ).toBeTruthy();
+    expect(
+      within(finishGroup)
+        .getByRole("button", { name: "Nylon & Sport" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe(expectedTextileSwatch.name);
+    expect(
+      within(getSwatchButton(expectedTextileSwatch.name)).getByText(
+        "Suggested",
+      ),
+    ).toBeTruthy();
+
+    expect(screen.getByText("Lounge, Everyday")).toBeTruthy();
+    const expectedGuide = resolveGarmentGuide(
+      "watch",
+      expectedTextileSwatch.name,
+      "menswear",
+      "textile",
+    );
+    expect(expectedGuide).toBeTruthy();
+    if (expectedGuide) {
+      expect(screen.getByText(expectedGuide)).toBeTruthy();
+    }
+  });
+
+  it("updates swatch, guide, rack cue, and Wear for on finish switch, keeps all swatches unlocked, and preserves explicit finish when picking Black", () => {
+    renderFinishSheet({
+      activePalette: crispCool,
+      starterRoutine: MIXED_ROUTINE,
+    });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
+
+    const finishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
+    expect(
+      within(finishGroup).getByText("Suggested: Metal Bracelet"),
+    ).toBeTruthy();
+
+    // Switch to Nylon & Sport (textile)
+    fireEvent.click(
+      within(finishGroup).getByRole("button", { name: "Nylon & Sport" }),
+    );
+    expect(within(finishGroup).getByText("Manual")).toBeTruthy();
+    expect(screen.getByText("Lounge, Everyday")).toBeTruthy();
+
+    // Re-clicking active silhouette must not clobber selected finish
+    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
+    expect(
+      within(finishGroup)
+        .getByRole("button", { name: "Nylon & Sport" })
+        .getAttribute("aria-pressed"),
+    ).toBe("true");
+
+    const expectedTextileSwatch = recommendNextColorForGarment({
+      garmentType: "watch",
+      season: "Year-Round",
+      activePalette: crispCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+      finish: "textile",
+    });
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe(expectedTextileSwatch.name);
+    expect(
+      within(getSwatchButton(expectedTextileSwatch.name)).getByText(
+        "Suggested",
+      ),
+    ).toBeTruthy();
+
+    // Pick Black under Nylon & Sport: Black remains unlocked and keeps textile guide/cue/Wear for
+    const blackButton = getSwatchButton("Black") as HTMLButtonElement;
+    expect(blackButton.disabled).toBe(false);
+    fireEvent.click(blackButton);
+    expect(colorLabelInput.value).toBe("Black");
+    expect(screen.getByText("Lounge, Everyday")).toBeTruthy();
+
+    const blackTextileCue = resolveColorRackCue(
+      "#1F2428",
+      "Black",
+      "watch",
+      "menswear",
+      undefined,
+      "textile",
+    );
+    const blackTextileGuide = resolveGarmentGuide(
+      "watch",
+      "Black",
+      "menswear",
+      "textile",
+    );
+    expect(blackTextileCue).toBeTruthy();
+    expect(blackTextileGuide).toBeTruthy();
+    if (blackTextileCue) {
+      expect(screen.getByText(blackTextileCue)).toBeTruthy();
+    }
+    if (blackTextileGuide) {
+      expect(screen.getByText(blackTextileGuide)).toBeTruthy();
+    }
+
+    // Switching to another silhouette resets finishTouched back to Suggested
+    fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+    const beltFinishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
+    expect(
+      within(beltFinishGroup).getByText("Suggested: Smooth Leather"),
+    ).toBeTruthy();
+
+    // Re-clicking the already-selected suggested finish stays a no-op (keeps Suggested:)
+    fireEvent.click(
+      within(beltFinishGroup).getByRole("button", { name: "Smooth Leather" }),
+    );
+    expect(
+      within(beltFinishGroup).getByText("Suggested: Smooth Leather"),
+    ).toBeTruthy();
+    expect(within(beltFinishGroup).queryByText("Manual")).toBeNull();
+  });
+
+  it("maintains Suggested badge parity with draft swatch on zero-match finish fallback", () => {
+    renderFinishSheet({
+      activePalette: crispCool,
+      starterRoutine: MIXED_ROUTINE,
+    });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+    fireEvent.click(
+      within(
+        screen.getByRole("group", { name: "Material / Finish" }),
+      ).getByRole("button", { name: "Suede" }),
+    );
+
+    const fallbackSwatch = recommendNextColorForGarment({
+      garmentType: "belt",
+      season: "Year-Round",
+      activePalette: crispCool,
+      wardrobeTrack: "menswear",
+      colorAppetite: "balanced",
+      finish: "suede",
+    });
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe(fallbackSwatch.name);
+    expect(
+      within(getSwatchButton(fallbackSwatch.name)).getByText("Suggested"),
+    ).toBeTruthy();
+  });
+
+  it("in Edit mode updates Wear for, Shopping Guide, rack cue, and Copy Shopping Brief without overwriting saved color, preserves omitted finish on untouched legacy items, and clears finish across silhouette switches", () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, "clipboard", {
+      value: { writeText },
+      configurable: true,
+    });
+
+    const onUpdateItem = vi.fn();
+    const legacyWatch = makeItem({
+      id: "legacy-watch",
+      title: "Everyday Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Black",
+      colorHex: "#1E2022",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const legacyRender = renderFinishSheet({
+      item: legacyWatch,
+      activePalette: crispCool,
+      onUpdateItem,
+    });
+
+    // Switching finish updates Wear for, Shopping Guide, rack cue, and Copy Shopping Brief without overwriting color
+    const finishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
+    fireEvent.click(
+      within(finishGroup).getByRole("button", { name: "Nylon & Sport" }),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    const colorLabelInput = screen.getByLabelText(
+      "Color label",
+    ) as HTMLInputElement;
+    expect(colorLabelInput.value).toBe("Black");
+    expect(screen.getByText("Lounge, Everyday")).toBeTruthy();
+
+    const textileCue = resolveColorRackCue(
+      "#1E2022",
+      "Black",
+      "watch",
+      "menswear",
+      undefined,
+      "textile",
+    );
+    const textileGuide = resolveGarmentGuide(
+      "watch",
+      "Black",
+      "menswear",
+      "textile",
+    );
+    if (textileCue) {
+      expect(screen.getByText(textileCue)).toBeTruthy();
+    }
+    if (textileGuide) {
+      expect(screen.getByText(textileGuide)).toBeTruthy();
+    }
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    expect(writeText).toHaveBeenCalledTimes(1);
+    const briefMarkdown = writeText.mock.calls[0]?.[0] as string;
+    expect(briefMarkdown).toContain("- **Material:** Nylon & Sport");
+    if (textileGuide) {
+      expect(briefMarkdown).toContain(textileGuide);
+    }
+    legacyRender.unmount();
+
+    // Untouched legacy item keeps finish omitted on save
+    const untouchedRender = renderFinishSheet({
+      item: legacyWatch,
+      activePalette: crispCool,
+      onUpdateItem,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const untouchedPayload = onUpdateItem.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect("finish" in untouchedPayload).toBe(false);
+    untouchedRender.unmount();
+
+    // Multi -> multi (watch suede -> belt) clears finish to undefined on save
+    onUpdateItem.mockClear();
+    const suedeWatch = makeItem({
+      id: "suede-watch",
+      title: "Suede Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Stone",
+      colorHex: "#B9B8B2",
+      season: "Year-Round",
+      status: "Owned",
+      finish: "suede",
+    });
+    const multiToMultiRender = renderFinishSheet({
+      item: suedeWatch,
+      onUpdateItem,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const multiToMultiPayload = onUpdateItem.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect("finish" in multiToMultiPayload).toBe(true);
+    expect(multiToMultiPayload.finish).toBeUndefined();
+    multiToMultiRender.unmount();
+
+    // Multi -> non-finish (watch suede -> jeans) clears finish to undefined on save
+    onUpdateItem.mockClear();
+    renderFinishSheet({
+      item: suedeWatch,
+      onUpdateItem,
+    });
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const multiToNonFinishPayload = onUpdateItem.mock.calls[0]?.[1] as Record<
+      string,
+      unknown
+    >;
+    expect("finish" in multiToNonFinishPayload).toBe(true);
+    expect(multiToNonFinishPayload.finish).toBeUndefined();
   });
 });

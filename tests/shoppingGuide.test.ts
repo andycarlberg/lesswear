@@ -8,6 +8,7 @@ import {
   resolveGarmentGuide,
   resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
+import { WARDROBE_TRACKS } from "@/types/wardrobe";
 
 describe("resolveColorRackCue", () => {
   it("resolves distinct cues by hex for swatches that share a name (cool vs. warm Olive)", () => {
@@ -89,9 +90,181 @@ describe("resolveColorRackCue", () => {
 
   it("returns null for custom or unknown colors and prototype-property names", () => {
     expect(resolveColorRackCue("#123456", "Neon Plaid")).toBeNull();
+    expect(
+      resolveColorRackCue(
+        "#123456",
+        "Neon Plaid",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBeNull();
     expect(resolveColorRackCue("", "")).toBeNull();
     expect(resolveColorRackCue("", "constructor")).toBeNull();
     expect(resolveColorRackCue("", "toString")).toBeNull();
+  });
+
+  it("overrides catalog and domain cues when explicitFinish differs from inferred finish, preserves curated cues when matching, and emits zero hexes", () => {
+    const hexPattern = /#[0-9A-Fa-f]{6}/;
+
+    for (const track of WARDROBE_TRACKS) {
+      const blackTextileWatch = resolveColorRackCue(
+        SWATCH_CATALOG.black.hex,
+        "Black",
+        "watch",
+        track,
+        undefined,
+        "textile",
+      );
+      expect(blackTextileWatch, `${track} Black watch textile`).toBe(
+        "Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.",
+      );
+      expect(blackTextileWatch).not.toBe(SWATCH_CATALOG.black.rackCue);
+      expect(blackTextileWatch ?? "").not.toMatch(hexPattern);
+
+      const blackTextileBelt = resolveColorRackCue(
+        SWATCH_CATALOG.black.hex,
+        "Black",
+        "belt",
+        track,
+        undefined,
+        "textile",
+      );
+      expect(blackTextileBelt, `${track} Black belt textile`).toBe(
+        "Woven, braided, or heavyweight cotton-web black belt.",
+      );
+      expect(blackTextileBelt ?? "").not.toMatch(hexPattern);
+
+      const blackTextileSneakers = resolveColorRackCue(
+        SWATCH_CATALOG.black.hex,
+        "Black",
+        "sneakers",
+        track,
+        undefined,
+        "textile",
+      );
+      expect(blackTextileSneakers, `${track} Black sneakers textile`).toBe(
+        "Matte black breathable mesh or canvas trainer upper.",
+      );
+      expect(blackTextileSneakers ?? "").not.toMatch(hexPattern);
+
+      const navyLeatherWatch = resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "Navy",
+        "watch",
+        track,
+        undefined,
+        "smooth-leather",
+      );
+      expect(navyLeatherWatch, `${track} Navy watch smooth-leather`).toBe(
+        "Smooth matte navy leather watch strap (skip glossy patent).",
+      );
+      expect(navyLeatherWatch).not.toContain("NATO");
+      expect(navyLeatherWatch).not.toContain("nylon");
+      expect(navyLeatherWatch ?? "").not.toMatch(hexPattern);
+
+      const tanSuedeBelt = resolveColorRackCue(
+        SWATCH_CATALOG.tan.hex,
+        "Tan",
+        "belt",
+        track,
+        undefined,
+        "suede",
+      );
+      expect(tanSuedeBelt, `${track} Tan belt suede`).toBe(
+        "Brushed tan suede belt strap matched to suede footwear.",
+      );
+      expect(tanSuedeBelt).not.toContain("calfskin");
+      expect(tanSuedeBelt ?? "").not.toMatch(hexPattern);
+
+      // Matching inferred finish preserves existing curated override / catalog cue.
+      const navyTextileWatch = resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "Navy",
+        "watch",
+        track,
+        undefined,
+        "textile",
+      );
+      expect(navyTextileWatch, `${track} Navy watch textile`).toBe(
+        "Matte navy nylon, NATO, or fluoroelastomer watch strap.",
+      );
+      expect(navyTextileWatch ?? "").not.toMatch(hexPattern);
+
+      const steelMetalWatch = resolveColorRackCue(
+        SWATCH_CATALOG["brushed-steel"].hex,
+        "Brushed Steel",
+        "watch",
+        track,
+        undefined,
+        "metal",
+      );
+      expect(steelMetalWatch, `${track} Brushed Steel watch metal`).toBe(
+        SWATCH_CATALOG["brushed-steel"].rackCue,
+      );
+      expect(steelMetalWatch ?? "").not.toMatch(hexPattern);
+    }
+  });
+
+  it("keeps hex-resolved lookups with an empty colorName symmetric when explicitFinish matches the catalog swatch finish", () => {
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte navy nylon, NATO, or fluoroelastomer watch strap.");
+
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["brushed-steel"].hex,
+        "   ",
+        "watch",
+        "menswear",
+        undefined,
+        "metal",
+      ),
+    ).toBe(SWATCH_CATALOG["brushed-steel"].rackCue);
+
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.black.hex,
+        "",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.");
+  });
+
+  it("compares explicitFinish against the hex-resolved catalog swatch when colorName is relabeled", () => {
+    // Taupe hex relabeled "Khaki" with finish: "textile" must not fall through
+    // to Taupe's suede watch override just because "Khaki" infers textile.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.taupe.hex,
+        "Khaki",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte khaki nylon, NATO, perlon, or fluoroelastomer watch strap.");
+
+    // Omitted-finish behavior stays unchanged for the same relabeled input.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.taupe.hex,
+        "Khaki",
+        "watch",
+        "menswear",
+      ),
+    ).toBe("Matte taupe suede watch strap for smart-casual wear.");
   });
 });
 
@@ -143,6 +316,51 @@ describe("resolveRetailReductionNote (#191)", () => {
         lightCool,
       ),
     ).toBeNull();
+  });
+
+  it("honors explicitFinish before generic reduction cue overrides while keeping omitted-finish cues unchanged", () => {
+    const lightWarm = resolvePalette("light-warm", "balanced");
+
+    const suedeStandIn = resolveRetailReductionNote(
+      SWATCH_CATALOG.white.hex,
+      "White",
+      "sneakers",
+      "menswear",
+      lightWarm,
+      "suede",
+    );
+    expect(suedeStandIn).toEqual({
+      kind: "reduced-stand-in",
+      sourceColorName: "Sky Blue",
+      cue: "Brushed white suede trainer upper.",
+    });
+
+    const suedeNicheTip = resolveRetailReductionNote(
+      SWATCH_CATALOG["sky-blue"].hex,
+      "Sky Blue",
+      "sneakers",
+      "menswear",
+      lightWarm,
+      "suede",
+    );
+    expect(suedeNicheTip).toEqual({
+      kind: "niche-alternative",
+      targetColorName: "White",
+      cue: "Brushed white suede trainer upper.",
+    });
+
+    const omittedFinishTip = resolveRetailReductionNote(
+      SWATCH_CATALOG["sky-blue"].hex,
+      "Sky Blue",
+      "sneakers",
+      "menswear",
+      lightWarm,
+    );
+    expect(omittedFinishTip).toEqual({
+      kind: "niche-alternative",
+      targetColorName: "White",
+      cue: "Matte leather or canvas white.",
+    });
   });
 });
 
@@ -390,6 +608,55 @@ describe("resolveGarmentGuide", () => {
     expect(resolveGarmentGuide("boot-socks", "Charcoal")).toBe(
       SOCK_NOTE_BY_TYPE["boot-socks"],
     );
+  });
+
+  it("honors explicitFinish overrides on Black watch/belt/sneakers and Taupe loafers / Navy watch across all 3 tracks", () => {
+    for (const track of WARDROBE_TRACKS) {
+      const watchTemplate = getStarterTemplateForGarment("watch", track);
+      const beltTemplate = getStarterTemplateForGarment("belt", track);
+      const sneakerTemplate = getStarterTemplateForGarment("sneakers", track);
+      const loafersTemplate = getStarterTemplateForGarment("loafers", track);
+
+      expect(watchTemplate, track).toBeDefined();
+      expect(beltTemplate, track).toBeDefined();
+      expect(sneakerTemplate, track).toBeDefined();
+      expect(loafersTemplate, track).toBeDefined();
+
+      // Explicit finish: "textile" overrides smooth-leather affinity on Black.
+      expect(
+        resolveGarmentGuide("watch", "Black", track, "textile"),
+        `${track} Black watch textile`,
+      ).toBe(watchTemplate?.notesByFinish?.textile);
+      expect(
+        resolveGarmentGuide("belt", "Black", track, "textile"),
+        `${track} Black belt textile`,
+      ).toBe(beltTemplate?.notesByFinish?.textile);
+      expect(
+        resolveGarmentGuide("sneakers", "Black", track, "textile"),
+        `${track} Black sneakers textile`,
+      ).toBe(sneakerTemplate?.notesByFinish?.textile);
+
+      // Explicit finish: "smooth-leather" returns base template.notes even on suede/textile colors.
+      expect(
+        resolveGarmentGuide("loafers", "Taupe", track, "smooth-leather"),
+        `${track} Taupe loafers smooth-leather`,
+      ).toBe(loafersTemplate?.notes);
+      expect(
+        resolveGarmentGuide("watch", "Navy", track, "smooth-leather"),
+        `${track} Navy watch smooth-leather`,
+      ).toBe(watchTemplate?.notes);
+
+      // Omitted explicitFinish matches existing color-inferred behavior verbatim.
+      expect(resolveGarmentGuide("watch", "Black", track, undefined)).toBe(
+        resolveGarmentGuide("watch", "Black", track),
+      );
+      expect(resolveGarmentGuide("loafers", "Taupe", track, undefined)).toBe(
+        resolveGarmentGuide("loafers", "Taupe", track),
+      );
+      expect(resolveGarmentGuide("watch", "Navy", track, undefined)).toBe(
+        resolveGarmentGuide("watch", "Navy", track),
+      );
+    }
   });
 });
 
