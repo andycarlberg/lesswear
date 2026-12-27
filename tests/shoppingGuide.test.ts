@@ -479,6 +479,14 @@ describe("isLegacySeededNote", () => {
         }
       }
     }
+
+    expect(
+      isLegacySeededNote(
+        "watch",
+        "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
+        "gender-neutral",
+      ),
+    ).toBe(true);
   });
 
   it("returns true for sock notes matching static templates or catalog-color interpolations", () => {

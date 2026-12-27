@@ -283,7 +283,7 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
     notesByFinish: {
       metal:
-        "38mm brushed steel case on a matching stainless link or Milanese mesh bracelet that bridges everyday through business-casual and pairs with any shoe leather.",
+        "38mm brushed steel case with a clean dial on a brushed metal link or Milanese mesh bracelet that bridges everyday through business-casual and pairs with any shoe leather.",
       suede:
         "38mm brushed steel case with a clean dial on a matte suede strap matched to suede footwear or belts for smart-casual wear.",
       textile:
@@ -670,7 +670,7 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
       "Clean low-profile 34mm watch case on a leather or mesh strap that blends with everyday and tailored pieces.",
     notesByFinish: {
       metal:
-        "Clean low-profile 34mm watch case on a matching link or Milanese mesh bracelet that bridges everyday through tailored wear and pairs with any leather.",
+        "Clean low-profile 34mm watch case on a brushed metal link or Milanese mesh bracelet that bridges everyday through tailored wear and pairs with any leather.",
       suede:
         "Clean low-profile 34mm watch case on a matte suede strap suited to smart-casual layers and suede shoes.",
       textile:
@@ -917,7 +917,7 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
       "36mm brushed steel case with a clean legible dial and quick-release leather strap for everyday and formal wear.",
     notesByFinish: {
       metal:
-        "36mm brushed steel case on a matching link or Milanese mesh bracelet that bridges everyday through smart-casual and pairs with any leather.",
+        "36mm brushed steel case with a clean legible dial on a brushed metal link or Milanese mesh bracelet that bridges everyday through smart-casual and pairs with any leather.",
       suede:
         "36mm brushed steel case with a clean dial on a matte suede strap for smart-casual wear.",
       textile:

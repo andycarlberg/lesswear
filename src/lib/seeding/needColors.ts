@@ -256,6 +256,40 @@ export function getCoachGarmentRotation(
   remaining.sort((a, b) => {
     const reducedA = isReducedForSwatch(a);
     const reducedB = isReducedForSwatch(b);
+
+    if (garmentType === "watch") {
+      const evalA = evaluateGarmentColorFit(
+        garmentType,
+        a,
+        1,
+        activePalette,
+        track,
+        reducedA,
+      );
+      const evalB = evaluateGarmentColorFit(
+        garmentType,
+        b,
+        1,
+        activePalette,
+        track,
+        reducedB,
+      );
+      const permA = evalA.tier === "forbidden" ? 1 : 0;
+      const permB = evalB.tier === "forbidden" ? 1 : 0;
+      if (permA !== permB) {
+        return permA - permB;
+      }
+      if (evalA.subTier !== evalB.subTier) {
+        return evalA.subTier - evalB.subTier;
+      }
+      if (evalA.score !== evalB.score) {
+        return evalB.score - evalA.score;
+      }
+      const idxA = indexByHex.get(normalizeHex(a.hex)) ?? 0;
+      const idxB = indexByHex.get(normalizeHex(b.hex)) ?? 0;
+      return idxA - idxB;
+    }
+
     const permA = isPermittedAtOrd0(garmentType, a, track, reducedA) ? 0 : 1;
     const permB = isPermittedAtOrd0(garmentType, b, track, reducedB) ? 0 : 1;
     if (permA !== permB) {

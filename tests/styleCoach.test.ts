@@ -12,6 +12,7 @@ import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
+import { recommendNextColorForGarment } from "../src/lib/itemDefaults";
 import {
   allocateWardrobeColors,
   areZonesCoWearable,
@@ -4473,9 +4474,9 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
       }).map((swatch) => swatch.name),
     ).toEqual([
       "Brushed Steel",
-      "Soft Gold",
       "Chocolate Brown",
       "Tan",
+      "Soft Gold",
       "Navy",
       "Burgundy",
       "Sage",
@@ -4489,14 +4490,58 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
       }).map((swatch) => swatch.name),
     ).toEqual([
       "Soft Gold",
-      "Brushed Steel",
       "Chocolate Brown",
       "Tan",
+      "Brushed Steel",
       "Navy",
       "Burgundy",
       "Sage",
       "Sand",
     ]);
+
+    const lightWarmPalette = resolvePalette("light-warm", "rich");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "watch",
+        season: "Year-Round",
+        activePalette: lightWarmPalette,
+        wardrobeTrack: "menswear",
+        existingItems: [
+          {
+            id: "existing-steel-watch",
+            title: "Brushed Steel Watch",
+            category: "Accessories",
+            garmentType: "watch",
+            colorName: brushedSteel.name,
+            colorHex: brushedSteel.hex,
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          },
+        ],
+      }).name,
+    ).toBe("Chocolate Brown");
+    expect(
+      recommendNextColorForGarment({
+        garmentType: "watch",
+        season: "Year-Round",
+        activePalette: lightWarmPalette,
+        wardrobeTrack: "womenswear",
+        existingItems: [
+          {
+            id: "existing-gold-watch",
+            title: "Soft Gold Watch",
+            category: "Accessories",
+            garmentType: "watch",
+            colorName: softGold.name,
+            colorHex: softGold.hex,
+            season: "Year-Round",
+            status: "Need",
+            notes: "",
+          },
+        ],
+      }).name,
+    ).toBe("Chocolate Brown");
   });
 });
 

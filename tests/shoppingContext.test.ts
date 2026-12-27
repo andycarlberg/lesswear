@@ -2117,6 +2117,47 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(warmListMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("suppresses the historical gender-neutral watch note unless notesEdited is true (#192)", () => {
+    const legacyWatchNote =
+      "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.";
+    const uneditedWatch = makeBriefItem({
+      id: "legacy-watch",
+      title: "Brushed Steel Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+      notes: legacyWatchNote,
+    });
+    const editedWatch = { ...uneditedWatch, notesEdited: true as const };
+
+    const uneditedMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "gender-neutral",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [uneditedWatch],
+      }),
+    );
+    expect(uneditedMd).not.toContain(`Notes: ${legacyWatchNote}`);
+
+    const editedMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "gender-neutral",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [editedWatch],
+      }),
+    );
+    expect(editedMd).toContain(`Notes: ${legacyWatchNote}`);
+  });
+
   it("throws on a Need sock item missing owned/target counts", () => {
     expect(() =>
       buildItemShoppingContextMarkdown(
