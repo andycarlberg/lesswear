@@ -45,13 +45,17 @@ import {
   shouldShowItemSearch,
 } from "@/lib/itemSearch";
 import {
-  isItemInPalette,
+  isInPaletteOrReduced,
   suggestOffPaletteReplacement,
 } from "@/lib/paletteCohesion";
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import { updateDefaultItemTitle } from "@/lib/seeding";
 import { buildItemShoppingContextMarkdown } from "@/lib/shoppingContext";
-import { resolveColorRackCue, resolveGarmentGuide } from "@/lib/shoppingGuide";
+import {
+  resolveColorRackCue,
+  resolveGarmentGuide,
+  resolveRetailReductionNote,
+} from "@/lib/shoppingGuide";
 import {
   clampSockOwned,
   SOCK_TARGET_COUNT_MAX,
@@ -252,11 +256,23 @@ export function ItemDetailSheet({
     draft.garmentType,
     wardrobeTrack,
   );
-  const colorRackCue = resolveColorRackCue(draft.colorHex, draft.colorName);
+  const colorRackCue = resolveColorRackCue(
+    draft.colorHex,
+    draft.colorName,
+    draft.garmentType,
+    wardrobeTrack,
+  );
   const garmentGuide = resolveGarmentGuide(
     draft.garmentType,
     draft.colorName,
     wardrobeTrack,
+  );
+  const reductionNote = resolveRetailReductionNote(
+    draft.colorHex,
+    draft.colorName,
+    draft.garmentType,
+    wardrobeTrack,
+    activePalette,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item
@@ -289,9 +305,10 @@ export function ItemDetailSheet({
   const effectiveStatus = isDraftSock ? sockStatus : draft.status;
   const sockLabel =
     draft.title.trim() || GARMENT_LABEL_BY_TYPE[draft.garmentType];
-  const isDraftInPalette = isItemInPalette(
-    { colorHex: draft.colorHex },
+  const isDraftInPalette = isInPaletteOrReduced(
+    { colorHex: draft.colorHex, garmentType: draft.garmentType },
     activePalette,
+    wardrobeTrack,
   );
   const offPaletteSuggestion =
     isEditMode && item !== null && !isDraftInPalette
@@ -711,7 +728,9 @@ export function ItemDetailSheet({
 
   const guideAndNotesSection = (
     <>
-      {colorRackCue !== null || garmentGuide !== null ? (
+      {colorRackCue !== null ||
+      garmentGuide !== null ||
+      reductionNote !== null ? (
         <div className="rounded-lg border border-hairline bg-canvas px-3 py-2.5 space-y-1.5">
           <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">
             Shopping guide
@@ -720,6 +739,20 @@ export function ItemDetailSheet({
             <p className="text-xs leading-relaxed text-ink-muted">
               <span className="font-medium text-ink">Color: </span>
               {colorRackCue}
+            </p>
+          ) : null}
+          {reductionNote?.kind === "reduced-stand-in" ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              <span className="font-medium text-ink">Retail stand-in: </span>
+              For {reductionNote.sourceColorName}
+              {reductionNote.cue ? ` — ${reductionNote.cue}` : ""}
+            </p>
+          ) : reductionNote?.kind === "niche-alternative" ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              <span className="font-medium text-ink">Store tip: </span>
+              Hard to find off the rack; {reductionNote.targetColorName} is the
+              closest staple
+              {reductionNote.cue ? ` — ${reductionNote.cue}` : ""}
             </p>
           ) : null}
           {garmentGuide !== null ? (
@@ -1107,9 +1140,11 @@ export function ItemDetailSheet({
                     </p>
                     <p className="truncate text-xs text-ink-muted">
                       {isEditMode
-                        ? isDraftInPalette
-                          ? activePalette.name
-                          : `Outside ${activePalette.name}`
+                        ? reductionNote?.kind === "reduced-stand-in"
+                          ? `${activePalette.name} · Retail stand-in for ${reductionNote.sourceColorName}`
+                          : isDraftInPalette
+                            ? activePalette.name
+                            : `Outside ${activePalette.name}`
                         : colorTouched
                           ? `${activePalette.name} · Manual`
                           : `Suggested for ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}

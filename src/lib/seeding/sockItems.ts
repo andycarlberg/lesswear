@@ -467,10 +467,12 @@ function orderedGroups(
  * - no-show-socks, boot-socks, and crew-socks keep their single-group static
  *   behavior (lightest neutral / Charcoal-first / Light Gray-first via
  *   resolveSockColor).
- * - dress-socks mirror the dress band's trousers only (chinos are
- *   casual-band): qualifying neutral colors earn groups weighted by bottom
- *   counts (non-neutral bottoms are absorbed into the qualifying weights;
- *   the leatherTone fallback fires only at zero qualifying colors).
+ * - dress-socks mirror the dress band's suits and trousers (chinos are
+ *   casual-band): the top suit color is guaranteed a slot in the dress-sock
+ *   cap when present, while pair counts weight by routine demand (`formal`
+ *   across suits vs. `business-casual` + `smart-casual` across trousers;
+ *   non-neutral bottoms are absorbed into qualifying weights; the leatherTone
+ *   fallback fires only at zero qualifying colors).
  * - casual-dress-socks mirror the casual band's jeans+chinos+trousers
  *   (denim maps to Navy), falling back to the static preference list at
  *   zero qualifying colors, doubling only at >=
@@ -532,17 +534,34 @@ export function planSockGroups(params: {
     // separate stacks (and sync — which matches by hex — sees the same
     // identity the planner does), while repeated bottoms of the same shade
     // combine. The display name is the first sorted bottom's.
+    const suitCount =
+      band === "dress"
+        ? bandBottoms.filter((bottom) => bottom.garmentType === "suit").length
+        : 0;
+    const trouserCount = band === "dress" ? bandBottoms.length - suitCount : 0;
+    const formalDays = COVERAGE_DAYS_BY_TIER[routine.coverage.formal];
+    const bizDays = COVERAGE_DAYS_BY_TIER[routine.coverage["business-casual"]];
+    const smartDays = COVERAGE_DAYS_BY_TIER[routine.coverage["smart-casual"]];
+    const perSuitWeight =
+      Math.max(1, formalDays * 2) * Math.max(1, trouserCount);
+    const perTrouserWeight =
+      Math.max(1, bizDays * 2 + smartDays) * Math.max(1, suitCount);
+
     const shadeBuckets = new Map<
       string,
       {
         colorName: string;
         colorHex: string;
         fromDenimMapping: boolean;
+        hasSuit: boolean;
         weight: number;
       }
     >();
-    let absorbedCount = 0;
+    let absorbedWeight = 0;
     for (const bottom of bandBottoms) {
+      const isSuit = band === "dress" && bottom.garmentType === "suit";
+      const itemWeight =
+        band === "dress" ? (isSuit ? perSuitWeight : perTrouserWeight) : 1;
       // Neutral-family names qualify first (a Charcoal wash of jeans is a
       // Charcoal sock, not a Navy one); the denim mapping only rescues
       // washes that are NOT already sock neutrals (Slate Blue/indigo jeans
@@ -553,7 +572,7 @@ export function planSockGroups(params: {
           ? SOCK_DENIM_SOCK_COLOR
           : undefined;
       if (qualifiedName === undefined) {
-        absorbedCount += 1;
+        absorbedWeight += itemWeight;
         continue;
       }
       const fromDenimMapping = qualifiedName !== bottom.colorName;
@@ -586,10 +605,12 @@ export function planSockGroups(params: {
           colorName: resolvedColorName,
           colorHex: resolvedColorHex,
           fromDenimMapping,
-          weight: 1,
+          hasSuit: isSuit,
+          weight: itemWeight,
         });
       } else {
-        bucket.weight += 1;
+        bucket.hasSuit = bucket.hasSuit || isSuit;
+        bucket.weight += itemWeight;
       }
     }
 
@@ -598,13 +619,15 @@ export function planSockGroups(params: {
     if (qualifyingShades.length === 0) {
       planned = planStaticFallbackGroups(sockType, total, palette);
     } else {
-      let weights: WeightedColor[] = qualifyingShades.map((bucket) => ({
-        colorName: bucket.colorName,
-        colorHex: bucket.colorHex,
-        weight: bucket.weight,
-      }));
-      if (absorbedCount > 0) {
-        const absorbedShares = splitByLargestRemainder(absorbedCount, weights);
+      let weights: (WeightedColor & { readonly hasSuit: boolean })[] =
+        qualifyingShades.map((bucket) => ({
+          colorName: bucket.colorName,
+          colorHex: bucket.colorHex,
+          hasSuit: bucket.hasSuit,
+          weight: bucket.weight,
+        }));
+      if (absorbedWeight > 0) {
+        const absorbedShares = splitByLargestRemainder(absorbedWeight, weights);
         weights = weights.map((entry, index) => ({
           ...entry,
           weight: entry.weight + (absorbedShares[index] ?? 0),
@@ -620,13 +643,25 @@ export function planSockGroups(params: {
         weights.length,
         total,
       );
-      const selected = [...weights]
-        .sort(
-          (first, second) =>
-            second.weight - first.weight ||
-            first.colorName.localeCompare(second.colorName),
-        )
-        .slice(0, maxGroups);
+      const sorted = [...weights].sort(
+        (first, second) =>
+          second.weight - first.weight ||
+          first.colorName.localeCompare(second.colorName),
+      );
+      let selected = sorted.slice(0, maxGroups);
+      if (band === "dress" && maxGroups > 0) {
+        const topSuitIndex = sorted.findIndex((entry) => entry.hasSuit);
+        if (topSuitIndex >= maxGroups) {
+          const topSuitEntry = sorted[topSuitIndex];
+          if (topSuitEntry !== undefined) {
+            selected = [...sorted.slice(0, maxGroups - 1), topSuitEntry].sort(
+              (first, second) =>
+                second.weight - first.weight ||
+                first.colorName.localeCompare(second.colorName),
+            );
+          }
+        }
+      }
       const shares = splitDemand(total, selected);
       planned = selected.map((entry, index) => ({
         garmentType: sockType,

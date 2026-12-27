@@ -34,6 +34,7 @@ import {
   GARMENT_CATEGORY_BY_TYPE,
   type GarmentType,
 } from "@/types/wardrobe";
+import { resolveSlotCandidates } from "./gamutReduction";
 import {
   type CoachSlotRequest,
   computeCoWearContrastScore,
@@ -61,6 +62,7 @@ export interface ScoreSlotOptions {
   readonly totalSlotsForType?: number | undefined;
   readonly hasColdFocalLayers?: boolean | undefined;
   readonly maxPerAccent?: number | undefined;
+  readonly isReduced?: boolean | undefined;
   readonly swatchIndex: number;
 }
 
@@ -83,13 +85,24 @@ export function countSameFocalPoolColor(
   slot: CoachSlotRequest,
   swatchName: string,
 ): number {
-  if (!isFocalSiblingType(slot.garmentType)) {
-    return 0;
-  }
   const slotPoolId =
     slot.poolId !== undefined
       ? slot.poolId
       : getGarmentPoolId(slot.garmentType, ledger.track);
+  // Keep casual-fleece mates (hoodie/sweatshirt) off the exact same color
+  // without adding them to the frozen focal-sibling OKLab distance guard.
+  if (slotPoolId === "casual-fleece") {
+    let count = 0;
+    for (const entry of ledger.placed) {
+      if (entry.poolId === "casual-fleece" && entry.swatchName === swatchName) {
+        count += 1;
+      }
+    }
+    return count;
+  }
+  if (!isFocalSiblingType(slot.garmentType)) {
+    return 0;
+  }
   const slotKey = getFocalSiblingKey(slot.garmentType, slotPoolId);
   let count = 0;
   for (const entry of ledger.placed) {
@@ -152,6 +165,9 @@ export function isSwatchFeasibleForSlot(
   options: ScoreSlotOptions,
 ): boolean {
   if (options.forceAccentOnly) {
+    if (options.isReduced === true) {
+      return false;
+    }
     if (swatch.role !== "accent") {
       return false;
     }
@@ -165,6 +181,7 @@ export function isSwatchFeasibleForSlot(
       slot.ordinal,
       undefined,
       ledger.track,
+      false,
     ).tier;
     if (shopTier === "niche") {
       return false;
@@ -268,12 +285,10 @@ export interface SwatchScoreContribution {
 
 export function isRepeatableStapleTier(
   tier: GarmentColorFitEvaluation["tier"],
-  swatchName: string,
+  _swatchName?: string,
+  isReduced = false,
 ): boolean {
-  return (
-    tier === "canonical" ||
-    (tier === "common" && WHITE_SWATCH_NAMES.has(swatchName))
-  );
+  return !isReduced && tier === "canonical";
 }
 
 /**
@@ -292,31 +307,40 @@ export function getRepeatableCanonicalState(
   const counts = ledger.typeColorCounts.get(slot.garmentType);
   let canonicalPoolSize = 0;
   let allCanonicalPlaced = true;
-  for (let idx = 0; idx < ledger.palette.swatches.length; idx += 1) {
-    const candidate = ledger.palette.swatches[idx];
-    if (candidate === undefined) {
+  const candidates = resolveSlotCandidates(
+    slot.garmentType,
+    ledger.track,
+    ledger.palette,
+  );
+  for (const candidate of candidates) {
+    const isReduced = candidate.reducedFrom !== undefined;
+    if (isReduced) {
       continue;
     }
     const evaluation = evaluateGarmentColorFit(
       slot.garmentType,
-      candidate,
+      candidate.swatch,
       slot.ordinal,
       undefined,
       ledger.track,
+      isReduced,
     );
-    if (!isRepeatableStapleTier(evaluation.tier, candidate.name)) {
+    if (
+      !isRepeatableStapleTier(evaluation.tier, candidate.swatch.name, isReduced)
+    ) {
       continue;
     }
     if (
-      !isSwatchFeasibleForSlot(ledger, slot, candidate, {
+      !isSwatchFeasibleForSlot(ledger, slot, candidate.swatch, {
         ...options,
-        swatchIndex: idx,
+        isReduced,
+        swatchIndex: candidate.paletteIndex,
       })
     ) {
       continue;
     }
     canonicalPoolSize += 1;
-    if ((counts?.get(candidate.name) ?? 0) < 1) {
+    if ((counts?.get(candidate.swatch.name) ?? 0) < 1) {
       allCanonicalPlaced = false;
     }
   }
@@ -342,7 +366,11 @@ function scoreShoppabilityAndRepeat(
 ): readonly SwatchScoreContribution[] {
   let repeatPenalty = 0;
   if (effectiveSameCount > 0) {
-    const repeatState = isRepeatableStapleTier(shop.tier, swatchName)
+    const repeatState = isRepeatableStapleTier(
+      shop.tier,
+      swatchName,
+      options.isReduced === true,
+    )
       ? getRepeatableCanonicalState(ledger, slot, options)
       : null;
     repeatPenalty =
@@ -469,6 +497,17 @@ function scoreOuterLayerDiversity(
     );
     if (jacketMatches) {
       contributions.push({ rule: "outer-layer-diversity", delta: -1.6 });
+    }
+  }
+  // Tailored separates guard: matching blazer + trousers reads as a faux-suit.
+  if (slot.garmentType === "blazer") {
+    const trousersMatch = ledger.placed.some(
+      (entry) =>
+        entry.garmentType === "trousers" &&
+        isSamePlacedColor(swatchHexNormalized, entry),
+    );
+    if (trousersMatch) {
+      contributions.push({ rule: "outer-layer-diversity", delta: -2.8 });
     }
   }
   if (
@@ -649,6 +688,7 @@ function scoreAccessoryContrast(
   ledger: RackLedger,
   slot: CoachSlotRequest,
   swatchHexNormalized: string,
+  swatchName: string,
 ): readonly SwatchScoreContribution[] {
   const contributions: SwatchScoreContribution[] = [];
   if (CARRY_AND_EVENING_ACCESSORY_TYPES.has(slot.garmentType)) {
@@ -673,7 +713,21 @@ function scoreAccessoryContrast(
           entry.garmentType === targetType &&
           isSamePlacedColor(swatchHexNormalized, entry),
       );
-    if (slot.garmentType === "tie" && matchesType("dress-shirt")) {
+    // Issue #191: dress shirts often project off-whites (Cream/Soft White) to
+    // White; keep ties off any white-family shade when the shirt is white.
+    const matchesWhiteShirt =
+      WHITE_SWATCH_NAMES.has(swatchName) &&
+      ledger.placed.some(
+        (entry) =>
+          entry.garmentType === "dress-shirt" &&
+          WHITE_SWATCH_NAMES.has(entry.swatchName),
+      );
+    if (
+      slot.garmentType === "tie" &&
+      (matchesType("dress-shirt") || matchesWhiteShirt)
+    ) {
+      contributions.push({ rule: "accessory-contrast", delta: -3.5 });
+    } else if (slot.garmentType === "pocket-square" && matchesType("tie")) {
       contributions.push({ rule: "accessory-contrast", delta: -3.5 });
     } else if (slot.garmentType === "scarf" && matchesType("coat")) {
       contributions.push({ rule: "accessory-contrast", delta: -2.2 });
@@ -735,6 +789,7 @@ function composeSwatchScoreRules(
     slot.ordinal,
     undefined,
     ledger.track,
+    options.isReduced === true,
   );
   if (shop.tier === "forbidden") {
     return [{ rule: "tier-forbidden", delta: Number.NEGATIVE_INFINITY }];
@@ -811,7 +866,7 @@ function composeSwatchScoreRules(
     ),
     ...scoreSoftShoeDiversity(ledger, slot, swatchHexNormalized),
     ...scoreTanBeltBoost(slot, ledger.palette, swatch.name),
-    ...scoreAccessoryContrast(ledger, slot, swatchHexNormalized),
+    ...scoreAccessoryContrast(ledger, slot, swatchHexNormalized, swatch.name),
     ...scoreAccentUsage(ledger, options, swatchHexNormalized),
     ...scoreIndexTieBreak(options),
   ];

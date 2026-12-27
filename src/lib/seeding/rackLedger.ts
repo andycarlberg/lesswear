@@ -35,6 +35,7 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+import { findReductionLineage } from "./gamutReduction";
 import { areZonesCoWearable, getGarmentPoolId } from "./silhouetteCoaching";
 import { VIVID_CATALOG_HEX_TO_NAME, VIVID_CATALOG_NAMES } from "./swatchIndex";
 
@@ -256,18 +257,27 @@ export function createRackLedger(params: {
 
     const normalizedHex = normalizeHex(item.colorHex);
     const matchedSwatch = swatchByHex.get(normalizedHex);
-    const swatchName = matchedSwatch?.name ?? item.colorName;
+    const lineage =
+      matchedSwatch === undefined
+        ? findReductionLineage(item.colorHex, item.garmentType, track, palette)
+        : null;
+    const effectiveSwatchName =
+      matchedSwatch?.name ?? lineage?.targetSwatch.name;
+    const swatchName = effectiveSwatchName ?? item.colorName;
 
-    if (matchedSwatch !== undefined) {
+    if (effectiveSwatchName !== undefined) {
       let counts = typeColorCounts.get(item.garmentType);
       if (counts === undefined) {
         counts = new Map<string, number>();
         typeColorCounts.set(item.garmentType, counts);
       }
-      counts.set(matchedSwatch.name, (counts.get(matchedSwatch.name) ?? 0) + 1);
+      counts.set(
+        effectiveSwatchName,
+        (counts.get(effectiveSwatchName) ?? 0) + 1,
+      );
 
       if (CORE_BOTTOM_GARMENT_TYPES.has(item.garmentType)) {
-        coreBottomClaims.add(matchedSwatch.name);
+        coreBottomClaims.add(effectiveSwatchName);
       }
     }
 
@@ -281,7 +291,7 @@ export function createRackLedger(params: {
       swatchName,
       colorHex: normalizedHex,
       oklch: swatchOklchByHex.get(normalizedHex) ?? hexToOklch(item.colorHex),
-      role: matchedSwatch?.role,
+      role: matchedSwatch?.role ?? lineage?.sourceSwatch.role,
     });
   }
 

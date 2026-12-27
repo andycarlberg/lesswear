@@ -79,11 +79,10 @@ export const SOCK_NOTE_BY_TYPE = {
  * casual band serves everyday+smart-casual wear.
  */
 export const SOCK_BOTTOM_TYPES_BY_BAND = {
-  // Dress band: trousers only. Chinos are everyday/smart-casual pants — an
-  // earth-neutral chinos color (Taupe) belongs in the casual band's crew
-  // groups, not in a formal dress stack; with zero trousers the
-  // leatherTone / static fallback covers a dress-heavy routine.
-  dress: ["trousers"],
+  // Dress band: suit color is guaranteed a slot in the dress-sock cap while
+  // pair counts weight by routine demand (formal vs. biz + smart-casual).
+  // Chinos stay casual-band only.
+  dress: ["suit", "trousers"],
   casual: ["jeans", "chinos", "trousers"],
 } as const;
 

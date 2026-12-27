@@ -2081,4 +2081,39 @@ describe("ReferenceView off-palette disclosure", () => {
       "Items outside Classic Cool",
     );
   });
+
+  it("excludes valid gamut-reduced staples from OffPaletteDisclosure while flagging truly off-palette items (#191)", () => {
+    const baseState = createDefaultState("light-cool");
+    const white = SWATCH_CATALOG.white;
+    const reducedDressShirt = makeItem({
+      id: "reduced-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: white.name,
+      colorHex: white.hex,
+      status: "Need",
+    });
+    const offTrousers = makeItem({
+      id: "off-white-trousers",
+      title: "White Trousers",
+      category: "Bottoms",
+      garmentType: "trousers",
+      colorName: white.name,
+      colorHex: white.hex,
+      status: "Need",
+    });
+
+    const initialState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [reducedDressShirt, offTrousers],
+    };
+
+    render(createElement(StatefulReferenceHarness, { initialState }));
+
+    const { panel } = expandOffPaletteDisclosure(/1 item outside Light Cool/i);
+    expect(within(panel).getByText("White Trousers")).toBeTruthy();
+    expect(within(panel).queryByText("White Dress Shirt")).toBeNull();
+  });
 });

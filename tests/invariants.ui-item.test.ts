@@ -22,7 +22,7 @@ import {
 import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
-import { hexToOklch, type OklchColor } from "../src/lib/color";
+import { hexToOklch, normalizeHex, type OklchColor } from "../src/lib/color";
 import {
   formatGarmentDressTiers,
   getGarmentDressTiers,
@@ -36,6 +36,7 @@ import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
 } from "../src/lib/onboardingDraft";
+import { isInPaletteOrReduced } from "../src/lib/paletteCohesion";
 import { DEFAULT_PALETTE_HARMONY } from "../src/lib/paletteTuning";
 import {
   buildSeededCloset,
@@ -44,6 +45,7 @@ import {
   createVividTracker,
   evaluateGarmentColorFit,
   explainSwatchScore,
+  findReductionLineage,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
   getGarmentPools,
@@ -1874,9 +1876,6 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           for (const harmony of PALETTE_HARMONIES) {
             const mood = { vibrancy, harmony } as const;
             const palette = resolvePalette(id, appetite, mood);
-            const swatchHexByName = new Map(
-              palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-            );
 
             for (const garmentType of archetypeMatrix) {
               const rotation = getGarmentColorRotation({
@@ -1893,8 +1892,36 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               expect(new Set(rotation.map((swatch) => swatch.hex)).size).toBe(
                 rotation.length,
               );
+              const assertValidSwatch = (swatch: {
+                readonly name: string;
+                readonly hex: string;
+              }) => {
+                expect(
+                  isInPaletteOrReduced(
+                    { colorHex: swatch.hex, garmentType },
+                    palette,
+                    "menswear",
+                  ),
+                ).toBe(true);
+                const normalizedHex = normalizeHex(swatch.hex);
+                const nativeSwatch = palette.swatches.find(
+                  (entry) => normalizeHex(entry.hex) === normalizedHex,
+                );
+                if (nativeSwatch !== undefined) {
+                  expect(swatch.name).toBe(nativeSwatch.name);
+                  return;
+                }
+                const lineage = findReductionLineage(
+                  swatch.hex,
+                  garmentType,
+                  "menswear",
+                  palette,
+                );
+                expect(lineage).not.toBeNull();
+                expect(swatch.name).toBe(lineage?.targetSwatch.name);
+              };
               for (const swatch of rotation) {
-                expect(swatchHexByName.get(swatch.name)).toBe(swatch.hex);
+                assertValidSwatch(swatch);
               }
 
               const allowVivid =
@@ -1915,7 +1942,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
                   colorAppetite: appetite,
                   paletteMood: mood,
                 });
-                expect(swatchHexByName.get(picked.name)).toBe(picked.hex);
+                assertValidSwatch(picked);
                 if (!allowVivid) {
                   expect(picked.isStatement).not.toBe(true);
                 }
@@ -1933,9 +1960,6 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
           { vibrancy: "vivid", harmony: "contrast" },
         ] as const) {
           const palette = resolvePalette(id, "rich", mood);
-          const swatchHexByName = new Map(
-            palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-          );
 
           for (const garmentType of GARMENT_TYPES) {
             const rotation = getGarmentColorRotation({
@@ -1946,8 +1970,36 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               paletteMood: mood,
             });
             expect(rotation.length).toBeGreaterThan(0);
+            const assertValidTrackSwatch = (swatch: {
+              readonly name: string;
+              readonly hex: string;
+            }) => {
+              expect(
+                isInPaletteOrReduced(
+                  { colorHex: swatch.hex, garmentType },
+                  palette,
+                  track,
+                ),
+              ).toBe(true);
+              const normalizedHex = normalizeHex(swatch.hex);
+              const nativeSwatch = palette.swatches.find(
+                (entry) => normalizeHex(entry.hex) === normalizedHex,
+              );
+              if (nativeSwatch !== undefined) {
+                expect(swatch.name).toBe(nativeSwatch.name);
+                return;
+              }
+              const lineage = findReductionLineage(
+                swatch.hex,
+                garmentType,
+                track,
+                palette,
+              );
+              expect(lineage).not.toBeNull();
+              expect(swatch.name).toBe(lineage?.targetSwatch.name);
+            };
             for (const swatch of rotation) {
-              expect(swatchHexByName.get(swatch.name)).toBe(swatch.hex);
+              assertValidTrackSwatch(swatch);
             }
 
             const picked = recommendNextColorForGarment({
@@ -1958,7 +2010,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               colorAppetite: "rich",
               paletteMood: mood,
             });
-            expect(swatchHexByName.get(picked.name)).toBe(picked.hex);
+            assertValidTrackSwatch(picked);
 
             if (
               GARMENT_CATEGORY_BY_TYPE[garmentType] === "Bottoms" ||
@@ -2773,6 +2825,8 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
     const initialCue = resolveColorRackCue(
       initialSwatch?.hex ?? "",
       initialColorName,
+      "crewneck-tee",
+      "menswear",
     );
     const initialGuide = resolveGarmentGuide(
       "crewneck-tee",
@@ -2936,7 +2990,14 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
     expect(editNotesTextarea.value).toBe("");
     expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
     expect(
-      within(dialog).getByText(SWATCH_CATALOG["dark-indigo"].rackCue),
+      within(dialog).getByText(
+        resolveColorRackCue(
+          SWATCH_CATALOG["dark-indigo"].hex,
+          "Dark Indigo",
+          "jeans",
+          "menswear",
+        ) ?? "",
+      ),
     ).toBeTruthy();
     expect(within(dialog).getByText(seededJeansNote)).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -3629,6 +3690,60 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     } finally {
       scrollToSpy.mockRestore();
       window.localStorage.clear();
+    }
+  });
+
+  it("renders Retail stand-in subtitle, Shopping guide mitigation cue, unlocked Option A+ picker, min-h-11 targets, and zero hex leakage for a reduced staple (#191)", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const reducedDressShirt: WardrobeItem = {
+      id: "reduced-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: SWATCH_CATALOG.white.name,
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: reducedDressShirt,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Soft White"),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Outside Light Cool/i)).toBeNull();
+    expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+    expect(within(dialog).getByText(/Retail stand-in:/)).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        /For Soft White — Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin\./,
+      ),
+    ).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // Option A+ swatch picker stays completely unlocked.
+    const changeButton = within(dialog).getByRole("button", { name: "Change" });
+    expect(changeButton.classList.contains("min-h-11")).toBe(true);
+    fireEvent.click(changeButton);
+    for (const swatch of lightCool.swatches) {
+      const swatchBtn = within(dialog).getByRole("button", {
+        name: new RegExp(`^${swatch.name}(?:\\s|$)`),
+      });
+      expect((swatchBtn as HTMLButtonElement).disabled).toBe(false);
     }
   });
 });

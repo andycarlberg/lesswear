@@ -1086,9 +1086,8 @@ describe("buildShoppingContextMarkdown", () => {
       }),
     );
 
-    // An off-palette Need color gets exactly one cue line.
-    const tanCueLine =
-      "- **Tan:** Cognac, saddle leather, or warm medium brown.";
+    // An off-palette Need color gets its material-domain cue line (Tan belt -> strict-leather).
+    const tanCueLine = "- **Tan:** Cognac or walnut smooth calfskin.";
     expect(md).toContain(tanCueLine);
     expect(md.split(tanCueLine)).toHaveLength(2);
     // Palette-swatch colors never duplicate: the Navy cue stays the
@@ -1610,6 +1609,7 @@ describe("buildItemShoppingContextMarkdown", () => {
 - **Status:** Need
 - **Type:** Base Tops · OCBD Shirt
 - **Color:** Soft White — Off-white, bone, natural, or ecru (skip stark white).
+- **Store Tip:** Hard to find off the rack; White is the closest staple — Matte Oxford basketweave, naturally softer than poplin.
 - **Season:** Year-Round
 - **Fabric & Fit:** Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.
 - **Notes:**
@@ -1873,6 +1873,115 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(customMd).not.toMatch(/Wear for:/i);
     expect(tanMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(tanMd).not.toMatch(/Wear for:/i);
+  });
+
+  it("renders retail stand-in cues and material-domain rack cues in both single-item and full exports with zero hex leakage (#191)", () => {
+    const whiteDressShirt = makeBriefItem({
+      id: "reduced-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const navyJoggers = makeItem({
+      id: "reduced-joggers",
+      title: "Navy Joggers",
+      category: "Bottoms",
+      garmentType: "joggers",
+      colorName: "Navy",
+      colorHex: SWATCH_CATALOG.navy.hex,
+      season: "Cold",
+      status: "Need",
+      notes: "",
+    });
+
+    const singleMd = buildItemShoppingContextMarkdown(
+      whiteDressShirt,
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(singleMd).toContain(
+      "- **Color:** White (retail stand-in for Soft White) — Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    );
+    expect(singleMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const listMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [whiteDressShirt, navyJoggers],
+      }),
+    );
+    expect(listMd).toContain("White (retail stand-in for Soft White)");
+    expect(listMd).toContain("Navy (retail stand-in for Slate Blue)");
+    expect(listMd).toContain(
+      "- **White:** Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    );
+    expect(listMd).toContain(
+      "- **Navy:** Heathered or marled navy fleece or French terry.",
+    );
+    expect(listMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("keeps distinct material-domain cues separate for matching non-palette colors regardless of item order", () => {
+    const whiteDressShirt = makeItem({
+      id: "white-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const whiteSneakers = makeItem({
+      id: "white-sneakers",
+      title: "White Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const extractRackGuide = (items: WardrobeItem[]) => {
+      const md = buildShoppingContextMarkdown(
+        makeState({
+          profile: {
+            activePaletteId: "light-cool",
+            wardrobeTrack: "menswear",
+            sizingNotes: "",
+            customRules: "",
+          },
+          items,
+        }),
+      );
+      expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
+      const start = md.indexOf("### Rack-Match Guide");
+      const end = md.indexOf("## Shopping List");
+      return md.slice(start, end);
+    };
+
+    const shirtFirst = extractRackGuide([whiteDressShirt, whiteSneakers]);
+    const sneakersFirst = extractRackGuide([whiteSneakers, whiteDressShirt]);
+
+    expect(shirtFirst).toBe(sneakersFirst);
+    expect(shirtFirst).toContain(
+      "- **White (Dress Shirt):** Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.",
+    );
+    expect(shirtFirst).toContain(
+      "- **White (Sneakers):** Matte leather or canvas white.",
+    );
   });
 
   it("throws on a Need sock item missing owned/target counts", () => {

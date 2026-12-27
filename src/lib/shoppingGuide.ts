@@ -4,12 +4,19 @@ import { normalizeHex } from "@/lib/color";
 import {
   CATALOG_RACK_CUE_BY_HEX,
   CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_ID_BY_HEX,
+  CATALOG_SWATCH_ID_BY_LOWER_NAME,
   CATALOG_SWATCH_NAMES,
+  findReductionLineage,
+  getGarmentMaterialDomain,
   getStarterTemplateForGarment,
   getSwatchFinishAffinities,
+  getSwatchRackCueOverride,
   isSockGarmentType,
+  reduceToGarmentGamut,
 } from "@/lib/seeding";
 import {
+  type ColorPalette,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_TYPES,
   type GarmentType,
@@ -76,22 +83,110 @@ for (const track of WARDROBE_TRACKS) {
 }
 
 /**
- * Resolves a store-rack color cue for an item, checking normalized hex first
- * so temperature variants with shared names (e.g. cool vs. warm Olive)
- * stay distinct before falling back to case-insensitive swatch name.
+ * Resolves a store-rack color cue for an item. When `garmentType` is provided,
+ * checks material-domain `SWATCH_RACK_CUE_OVERRIDES` first before falling back
+ * to normalized hex and case-insensitive swatch name in the base catalog.
  */
 export function resolveColorRackCue(
   colorHex: string,
   colorName: string,
+  garmentType?: GarmentType,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  _reducedFrom?: string,
 ): string | null {
-  const hexCue = CATALOG_RACK_CUE_BY_HEX.get(normalizeHex(colorHex));
+  const normalizedHex = normalizeHex(colorHex);
+  const lowerName = colorName.trim().toLowerCase();
+  if (garmentType !== undefined) {
+    const swatchId =
+      CATALOG_SWATCH_ID_BY_HEX.get(normalizedHex) ??
+      CATALOG_SWATCH_ID_BY_LOWER_NAME.get(lowerName);
+    if (swatchId !== undefined) {
+      const domain = getGarmentMaterialDomain(garmentType, track);
+      const override = getSwatchRackCueOverride(swatchId, domain);
+      if (override !== undefined) {
+        return override;
+      }
+    }
+  }
+  const hexCue = CATALOG_RACK_CUE_BY_HEX.get(normalizedHex);
   if (hexCue !== undefined) {
     return hexCue;
   }
-  const nameCue = CATALOG_RACK_CUE_BY_LOWER_NAME.get(
-    colorName.trim().toLowerCase(),
-  );
+  const nameCue = CATALOG_RACK_CUE_BY_LOWER_NAME.get(lowerName);
   return nameCue ?? null;
+}
+
+export type RetailReductionNote =
+  | {
+      readonly kind: "reduced-stand-in";
+      readonly sourceColorName: string;
+      readonly cue: string | null;
+    }
+  | {
+      readonly kind: "niche-alternative";
+      readonly targetColorName: string;
+      readonly cue: string | null;
+    };
+
+/**
+ * Derives display-time gamut-reduction guidance for an item: either a
+ * `reduced-stand-in` note explaining which palette swatch a retail staple
+ * stands in for, or a non-blocking `niche-alternative` tip when the item uses
+ * a niche ideal swatch on a gamut-reduced garment.
+ */
+export function resolveRetailReductionNote(
+  colorHex: string,
+  colorName: string,
+  garmentType: GarmentType,
+  track: WardrobeTrack,
+  palette: ColorPalette,
+): RetailReductionNote | null {
+  const lineage = findReductionLineage(colorHex, garmentType, track, palette);
+  if (lineage !== null) {
+    return {
+      kind: "reduced-stand-in",
+      sourceColorName: lineage.sourceSwatch.name,
+      cue:
+        lineage.cueOverride ??
+        resolveColorRackCue(
+          colorHex,
+          colorName,
+          garmentType,
+          track,
+          lineage.reducedFrom,
+        ),
+    };
+  }
+
+  const normalizedItemHex = normalizeHex(colorHex);
+  const matchedSwatch = palette.swatches.find(
+    (swatch) => normalizeHex(swatch.hex) === normalizedItemHex,
+  );
+  if (matchedSwatch !== undefined) {
+    const reduced = reduceToGarmentGamut(
+      matchedSwatch,
+      garmentType,
+      track,
+      palette,
+    );
+    if (reduced !== null && reduced.reducedFrom !== undefined) {
+      return {
+        kind: "niche-alternative",
+        targetColorName: reduced.swatch.name,
+        cue:
+          reduced.cueOverride ??
+          resolveColorRackCue(
+            reduced.swatch.hex,
+            reduced.swatch.name,
+            garmentType,
+            track,
+            reduced.reducedFrom,
+          ),
+      };
+    }
+  }
+
+  return null;
 }
 
 /**

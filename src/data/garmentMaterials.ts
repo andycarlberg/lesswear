@@ -83,10 +83,12 @@ export const ELIGIBLE_FINISHES_BY_GARMENT_TYPE: Readonly<
 
 /**
  * Core everyday/smart-casual bottoms whose seeded colors are claimed
- * against secondary casual footwear (issue #66 pillar 2).
+ * against secondary casual footwear (issue #66 pillar 2). Tailored wool
+ * `trousers` stay on soft `co-wear-contrast` instead of hard-vetoing
+ * casual sneakers #2.
  */
 export const CORE_BOTTOM_GARMENT_TYPES: ReadonlySet<GarmentType> =
-  new Set<GarmentType>(["jeans", "chinos", "trousers"]);
+  new Set<GarmentType>(["jeans", "chinos"]);
 
 /**
  * Swatch names that never read as a footwear lead (mirrors the invariants

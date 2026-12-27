@@ -139,15 +139,13 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // Slate Blue as the type's deficit, absorbed by the Charcoal edit on
   // shorts.
   ["starter-light-cool-bottoms-lounge-shorts-2", "Slate Blue", "Light Gray"],
-  // #101 + #189: teal flannels demote to niche; the regenerated target seeds
-  // the flannel #2 slot with Soft White instead of Dusty Teal.
-  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
-  [
-    "starter-light-cool-base-tops-short-sleeve-shirt",
-    "Dusty Blue",
-    "Soft White",
-  ],
-  ["starter-light-cool-base-tops-polo", "Plum", "Taupe"],
+  // #101 + #189 + #191: teal flannels demote to niche and soft-white flannels
+  // yield to classic heritage shades at ordinal >= 1, so flannel #2 seeds Dusty Blue.
+  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
+  // #191: short-sleeve-shirt #1 seeds Sage, polo seeds Dusty Blue, and
+  // sweatshirt seeds Sage (casual-fleece deduplicates against Light Gray hoodie).
+  ["starter-light-cool-base-tops-short-sleeve-shirt", "Dusty Blue", "Sage"],
+  ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
   ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
@@ -331,7 +329,7 @@ describe("planSeedDrift", () => {
     const teeIds = teeRows.map((row) => row.item.id);
     expect(new Set(teeIds).size).toBe(teeIds.length);
     expect(new Set(teeRows.map((row) => row.toSwatch.name))).toEqual(
-      new Set(["Burgundy", "Light Gray", "Charcoal"]),
+      new Set(["Burgundy", "Slate Blue", "Charcoal"]),
     );
   });
 
@@ -439,7 +437,7 @@ describe("planSeedDrift", () => {
     // flannel produces a row.
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
       [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
-      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
+      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
     ]);
     expect(
       plan.suggestions.some((row) =>
@@ -506,5 +504,42 @@ describe("planSeedDrift", () => {
     });
 
     expect(JSON.parse(JSON.stringify(wardrobe))).toEqual(snapshot);
+  });
+
+  it("produces zero spurious suggestions and zero spurious coverageGaps for reduced seeded items (#191)", () => {
+    const formalRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "3-5-days",
+      },
+      climate: "four-season",
+    };
+    const seeded = buildStarterCapsule(
+      "light-cool",
+      formalRoutine,
+      "rich",
+      undefined,
+      "menswear",
+    );
+    expect(
+      seeded.some(
+        (item) =>
+          item.garmentType === "dress-shirt" && item.colorName === "White",
+      ),
+    ).toBe(true);
+
+    const plan = planSeedDrift({
+      items: seeded,
+      paletteId: "light-cool",
+      routine: formalRoutine,
+      colorAppetite: "rich",
+      track: "menswear",
+    });
+
+    expect(plan.suggestions).toEqual([]);
+    expect(plan.coverageGaps).toEqual([]);
   });
 });

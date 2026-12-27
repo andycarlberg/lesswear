@@ -1554,4 +1554,51 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(container.querySelector("main")).toBeTruthy();
     await expectNoA11yViolations(container);
   });
+
+  it("passes axe-core and touch-target checks in ItemDetailSheet for a reduced staple (#191)", async () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const reducedDressShirt: WardrobeItem = {
+      id: "a11y-reduced-dress-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: "#F2F1ED",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: reducedDressShirt,
+          activePalette: lightCool,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      ),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Soft White"),
+    ).toBeTruthy();
+    expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+    expect(
+      within(dialog)
+        .getByRole("button", { name: "Change" })
+        .classList.contains("min-h-11"),
+    ).toBe(true);
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    await expectNoA11yViolations(document.body);
+  });
 });

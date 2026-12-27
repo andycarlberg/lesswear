@@ -510,7 +510,8 @@ describe("recommendNextColorForGarment", () => {
     const midWarm = resolvePalette("mid-warm", "balanced");
     const crispWarm = resolvePalette("crisp-warm", "balanced");
 
-    // tank-top: Olive is common on menswear vs canonical on womenswear & union.
+    // tank-top: Cream is niche on menswear (gamut-reduced to White) vs
+    // common on womenswear & union.
     expect(
       recommendNextColorForGarment({
         garmentType: "tank-top",
@@ -519,7 +520,7 @@ describe("recommendNextColorForGarment", () => {
         wardrobeTrack: "menswear",
         colorAppetite: "balanced",
       }).name,
-    ).toBe("Dark Indigo");
+    ).toBe("White");
     expect(
       recommendNextColorForGarment({
         garmentType: "tank-top",

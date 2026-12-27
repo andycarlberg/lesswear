@@ -71,6 +71,23 @@ export function getGarmentRepeatConfig(
   return STYLING_PROFILES_BY_GARMENT_TYPE[type].repeatable;
 }
 
+/**
+ * Returns whether a `common` non-accent swatch belongs to the garment's
+ * first-pass variety families (placed once before canonical staples repeat).
+ */
+export function isFirstPassRepeatableCommon(
+  type: GarmentType,
+  swatchName: string,
+): boolean {
+  const families =
+    STYLING_PROFILES_BY_GARMENT_TYPE[type].repeatable?.firstPassCommonFamilies;
+  if (families === undefined) {
+    return false;
+  }
+  const family = RETAIL_FAMILY_BY_SWATCH_NAME.get(swatchName);
+  return family !== undefined && families.includes(family);
+}
+
 function hasTrait(
   trait: StylingSwatchTrait,
   type: GarmentType,
@@ -291,6 +308,7 @@ export function evaluateGarmentColorFit(
   ordinal = 0,
   palette?: ColorPalette,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  isReduced = false,
 ): GarmentColorFitEvaluation {
   const retailTier = evaluateRetailAvailability(type, swatch.name, track);
   const styling = evaluateGarmentStyling(type, swatch, ordinal, palette, track);
@@ -312,7 +330,7 @@ export function evaluateGarmentColorFit(
     (styling.tier !== undefined &&
       TIER_RANK[retailTier] < TIER_RANK[styling.tier]);
   const tierScore = profile.tierScores?.[effectiveTier];
-  let score: number | undefined;
+  let targetScore: number | undefined;
   if (styling.score !== undefined) {
     if (retailDemoted) {
       if (tierScore === undefined) {
@@ -320,22 +338,61 @@ export function evaluateGarmentColorFit(
           `Missing tierScores entry for garmentType "${type}" at tier "${effectiveTier}".`,
         );
       }
-      score = Math.min(styling.score, tierScore);
+      targetScore = Math.min(styling.score, tierScore);
     } else {
-      score = styling.score;
+      targetScore = styling.score;
     }
   } else {
-    score = tierScore;
+    targetScore = tierScore;
   }
-  if (score === undefined) {
+  if (targetScore === undefined) {
     throw new Error(
       `Missing tierScores entry for garmentType "${type}" at tier "${effectiveTier}".`,
     );
   }
+  if (!isReduced) {
+    return {
+      tier: effectiveTier,
+      retailTier,
+      score: targetScore,
+      subTier: styling.subTier,
+    };
+  }
+  const orderedLeadBase =
+    profile.orderedLeads !== undefined
+      ? ordinal <= 0 && profile.orderedLeads.ordinal0BaseScore !== undefined
+        ? profile.orderedLeads.ordinal0BaseScore
+        : profile.orderedLeads.baseScore
+      : undefined;
+  const canonicalBase =
+    orderedLeadBase ?? profile.tierScores?.canonical ?? targetScore;
+  const fashionLeadDelta = targetScore - canonicalBase;
+  if (fashionLeadDelta > 0) {
+    return {
+      tier: "common",
+      retailTier,
+      score: targetScore - 0.4,
+      subTier: styling.subTier,
+      isReduced: true,
+      hasFashionLead: true,
+    };
+  }
+  const commonBase = profile.tierScores?.common;
+  const nicheBase = profile.tierScores?.niche;
+  const reducedBase =
+    commonBase !== undefined && nicheBase !== undefined
+      ? Math.max(nicheBase + 0.2, commonBase - 0.35)
+      : commonBase !== undefined
+        ? commonBase - 0.35
+        : targetScore - 1.5;
+  const score =
+    targetScore < 0 ? Math.min(reducedBase, targetScore) : reducedBase;
   return {
-    tier: effectiveTier,
+    tier: "common",
     retailTier,
     score,
     subTier: styling.subTier,
+    isReduced: true,
+    hasFashionLead: false,
   };
 }

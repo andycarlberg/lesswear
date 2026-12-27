@@ -21,11 +21,13 @@ import {
   areZonesCoWearable,
   buildStarterCapsule,
   evaluateGarmentColorFit,
+  findReductionLineage,
   getAccentHueFitTier,
   getGarmentColorRotation,
   getGarmentPoolId,
   isSockGarmentType,
   resolvePalette,
+  resolveSlotCandidates,
 } from "../src/lib/seeding";
 import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
@@ -411,9 +413,21 @@ describe("palette core slot integrity", () => {
                 for (const item of items) {
                   const ordinal = ordinalByType.get(item.garmentType) ?? 0;
                   ordinalByType.set(item.garmentType, ordinal + 1);
-                  const swatch = swatchByHex.get(
+                  const nativeSwatch = swatchByHex.get(
                     item.colorHex.trim().toUpperCase(),
                   );
+                  const lineage =
+                    nativeSwatch === undefined
+                      ? findReductionLineage(
+                          item.colorHex,
+                          item.garmentType,
+                          track,
+                          palette,
+                        )
+                      : null;
+                  const swatch = nativeSwatch ?? lineage?.targetSwatch;
+                  const isReduced =
+                    nativeSwatch === undefined && lineage !== null;
                   if (swatch === undefined) {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} missing palette swatch for ${item.colorName}`,
@@ -426,6 +440,7 @@ describe("palette core slot integrity", () => {
                     ordinal,
                     undefined,
                     track,
+                    isReduced,
                   );
                   if (colorFit.tier === "forbidden") {
                     violations.push(
@@ -484,9 +499,19 @@ describe("palette core slot integrity", () => {
                   }
                   const ordinal = ordinalByType.get(item.garmentType) ?? 0;
                   ordinalByType.set(item.garmentType, ordinal + 1);
-                  const swatch = swatchByHex.get(
+                  const nativeSwatch = swatchByHex.get(
                     item.colorHex.trim().toUpperCase(),
                   );
+                  const lineage =
+                    nativeSwatch === undefined
+                      ? findReductionLineage(
+                          item.colorHex,
+                          item.garmentType,
+                          track,
+                          palette,
+                        )
+                      : null;
+                  const swatch = nativeSwatch ?? lineage?.targetSwatch;
                   if (swatch === undefined) {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} missing palette swatch for ${item.colorName}`,
@@ -1280,6 +1305,52 @@ describe("palette core slot integrity", () => {
     },
   );
 
+  it("never pairs a white-family tie with a white-family dress shirt across all cached officeFormal capsules (#191 reflect)", () => {
+    const violations: string[] = [];
+    let combinations = 0;
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const mood = { vibrancy, harmony };
+            for (const track of WARDROBE_TRACKS) {
+              combinations += 1;
+              const items = getCachedStarterCapsule(
+                paletteId,
+                OFFICE_FORMAL,
+                appetite,
+                mood,
+                track,
+              );
+              const whiteShirt = items.find(
+                (item) =>
+                  item.garmentType === "dress-shirt" &&
+                  WHITE_SWATCH_NAMES.has(item.colorName),
+              );
+              if (whiteShirt === undefined) {
+                continue;
+              }
+              const whiteTie = items.find(
+                (item) =>
+                  item.garmentType === "tie" &&
+                  WHITE_SWATCH_NAMES.has(item.colorName),
+              );
+              if (whiteTie !== undefined) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${whiteTie.colorName} tie paired with ${whiteShirt.colorName} dress-shirt`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(8 * 3 * 4 * 3 * 3);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
   it("keeps light-warm belts Tan across all moods and aligns unclaimed belt remediation with seeded belt #1 (#80 reflect)", () => {
     const violations: string[] = [];
     let combinations = 0;
@@ -1654,9 +1725,10 @@ describe("capsule material & formal safety", () => {
             jeans === coat &&
             jeans !== "Navy" &&
             jeans !== "Dark Indigo" &&
-            // light-cool lacks Navy/Dark Indigo/Black and Row 2 gates Slate Blue
-            // jeans to pair #2+ on menswear (pre-#191 residual until gamut
-            // reduction projects Slate Blue -> Dark Indigo). Womenswear and
+            // Sheet 1 Row 2 puts Slate Blue jeans in retail `common`,
+            // `Niche: None`, with a styling ordinal-0 demotion;
+            // `reduceToGarmentGamut` intentionally leaves `common` untouched
+            // while light-cool lacks Navy/Dark Indigo/Black. Womenswear and
             // gender-neutral lead with Slate Blue and must stay clean.
             !(
               paletteId === "light-cool" &&
@@ -2024,56 +2096,12 @@ describe("footwear finish & collision safety (#66)", () => {
       // Collect-all sweep over every (palette x appetite x vibrancy x harmony x
       // track x MATERIAL_ROUTINES) build: when a capsule seeds >= 2 sneakers,
       // sneakers #2 must not repeat a color already allocated to a seeded
-      // jeans/chinos/trousers item (issue #66's light-cool Taupe foot-to-hem
-      // match). Genuinely starved combinations — a palette whose active
-      // neutrals offer no alternative sneaker color — may be allowlisted,
-      // and the sweep asserts both that every allowlisted hit truly has zero
-      // unclaimed non-accent, non-forbidden sneaker alternatives and that no
-      // stale allowlist entries sit unused.
+      // jeans/chinos item (issue #66's light-cool Taupe foot-to-hem match;
+      // tailored wool trousers stay on soft co-wear-contrast).
+      // All 33 prior vivid-compression entries retired once trousers left
+      // CORE_BOTTOM_GARMENT_TYPES.
       const SNEAKER_BOTTOM_COLLISION_ALLOWLIST: ReadonlySet<string> =
-        new Set<string>([
-          // #189 promoted Dark Brown/Tan/Espresso to retail common on
-          // chinos/shorts, so under vivid neutral compression OFFICE_BIZ and
-          // OFFICE_FORMAL bottoms exhaust all 5-6 non-accent neutrals in these
-          // 36 combinations (zero unclaimed non-accent non-forbidden sneaker
-          // alternatives; crisp-cool's former 9 entries now pass cleanly).
-          "mid-cool|minimal|vivid|balanced|menswear",
-          "mid-cool|minimal|vivid|contrast|menswear",
-          "mid-cool|balanced|vivid|balanced|menswear",
-          "mid-cool|balanced|vivid|contrast|menswear",
-          "mid-cool|rich|vivid|balanced|menswear",
-          "mid-cool|rich|vivid|contrast|menswear",
-          "mid-warm|minimal|vivid|tonal|menswear",
-          "mid-warm|minimal|vivid|balanced|menswear",
-          "mid-warm|minimal|vivid|balanced|gender-neutral",
-          "mid-warm|minimal|vivid|contrast|menswear",
-          "mid-warm|minimal|vivid|contrast|gender-neutral",
-          "mid-warm|balanced|vivid|tonal|menswear",
-          "mid-warm|balanced|vivid|balanced|menswear",
-          "mid-warm|balanced|vivid|balanced|gender-neutral",
-          "mid-warm|balanced|vivid|contrast|menswear",
-          "mid-warm|balanced|vivid|contrast|gender-neutral",
-          "mid-warm|rich|vivid|tonal|menswear",
-          "mid-warm|rich|vivid|balanced|menswear",
-          "mid-warm|rich|vivid|balanced|gender-neutral",
-          "mid-warm|rich|vivid|contrast|menswear",
-          "mid-warm|rich|vivid|contrast|gender-neutral",
-          "deep-warm|minimal|vivid|tonal|menswear",
-          "deep-warm|minimal|vivid|balanced|menswear",
-          "deep-warm|minimal|vivid|balanced|gender-neutral",
-          "deep-warm|minimal|vivid|contrast|menswear",
-          "deep-warm|minimal|vivid|contrast|gender-neutral",
-          "deep-warm|balanced|vivid|tonal|menswear",
-          "deep-warm|balanced|vivid|balanced|menswear",
-          "deep-warm|balanced|vivid|balanced|gender-neutral",
-          "deep-warm|balanced|vivid|contrast|menswear",
-          "deep-warm|balanced|vivid|contrast|gender-neutral",
-          "deep-warm|rich|vivid|tonal|menswear",
-          "deep-warm|rich|vivid|balanced|menswear",
-          "deep-warm|rich|vivid|balanced|gender-neutral",
-          "deep-warm|rich|vivid|contrast|menswear",
-          "deep-warm|rich|vivid|contrast|gender-neutral",
-        ]);
+        new Set<string>([]);
       const usedAllowlistKeys = new Set<string>();
       const violations: string[] = [];
       let combinations = 0;
@@ -2124,17 +2152,22 @@ describe("footwear finish & collision safety (#66)", () => {
                 }
                 const collisionKey = `${paletteId}|${appetite}|${vibrancy}|${harmony}|${track}`;
                 if (SNEAKER_BOTTOM_COLLISION_ALLOWLIST.has(collisionKey)) {
-                  const hasUnclaimedSneakerAlt = palette.swatches.some(
-                    (swatch) =>
-                      swatch.name !== sneakers[0]?.colorName &&
-                      !coreBottomColors.has(swatch.name) &&
-                      swatch.role !== "accent" &&
+                  const hasUnclaimedSneakerAlt = resolveSlotCandidates(
+                    "sneakers",
+                    track,
+                    palette,
+                  ).some(
+                    (candidate) =>
+                      candidate.swatch.name !== sneakers[0]?.colorName &&
+                      !coreBottomColors.has(candidate.swatch.name) &&
+                      candidate.swatch.role !== "accent" &&
                       evaluateGarmentColorFit(
                         "sneakers",
-                        swatch,
+                        candidate.swatch,
                         1,
                         undefined,
                         track,
+                        candidate.reducedFrom !== undefined,
                       ).tier !== "forbidden",
                   );
                   if (!hasUnclaimedSneakerAlt) {

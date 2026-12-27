@@ -17,6 +17,7 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+import { findReductionLineage, resolveSlotCandidates } from "./gamutReduction";
 import {
   createVividTracker,
   getTanBeltBoost,
@@ -33,6 +34,7 @@ function getLeadShoppabilityRank(
   swatch: ColorSwatch,
   palette: ColorPalette,
   track: WardrobeTrack,
+  isReduced = false,
 ): number {
   const shop0 = evaluateGarmentColorFit(
     garmentType,
@@ -40,6 +42,7 @@ function getLeadShoppabilityRank(
     0,
     undefined,
     track,
+    isReduced,
   );
   if (shop0.tier === "forbidden") {
     return Number.NEGATIVE_INFINITY;
@@ -57,6 +60,7 @@ function getMaxOrdinalShoppability(
   garmentType: GarmentType,
   swatch: ColorSwatch,
   track: WardrobeTrack,
+  isReduced = false,
 ): number {
   let best = Number.NEGATIVE_INFINITY;
   for (const ord of [0, 1, 2] as const) {
@@ -66,6 +70,7 @@ function getMaxOrdinalShoppability(
       ord,
       undefined,
       track,
+      isReduced,
     );
     if (evaluation.tier !== "forbidden" && evaluation.score > best) {
       best = evaluation.score;
@@ -78,10 +83,11 @@ function isPermittedAtOrd0(
   garmentType: GarmentType,
   swatch: ColorSwatch,
   track: WardrobeTrack,
+  isReduced = false,
 ): boolean {
   return (
-    evaluateGarmentColorFit(garmentType, swatch, 0, undefined, track).tier !==
-    "forbidden"
+    evaluateGarmentColorFit(garmentType, swatch, 0, undefined, track, isReduced)
+      .tier !== "forbidden"
   );
 }
 
@@ -111,15 +117,38 @@ export function getCoachGarmentRotation(
   const tracker = createVividTracker(activePalette, params.existingItems ?? []);
   const statementAllowed = isStatementAllowed(garmentType, category, tracker);
 
-  const nonForbidden = activePalette.swatches.filter((swatch) =>
-    [0, 1, 2].some(
-      (ord) =>
-        evaluateGarmentColorFit(garmentType, swatch, ord, undefined, track)
-          .tier !== "forbidden",
-    ),
+  const candidates = resolveSlotCandidates(garmentType, track, activePalette);
+  const candidateByHex = new Map(
+    candidates.map((candidate) => [
+      normalizeHex(candidate.swatch.hex),
+      candidate,
+    ]),
   );
+  const isReducedForSwatch = (swatch: ColorSwatch): boolean =>
+    candidateByHex.get(normalizeHex(swatch.hex))?.reducedFrom !== undefined;
+
+  const nonForbidden = candidates
+    .filter((candidate) => {
+      const isReduced = candidate.reducedFrom !== undefined;
+      return [0, 1, 2].some(
+        (ord) =>
+          evaluateGarmentColorFit(
+            garmentType,
+            candidate.swatch,
+            ord,
+            undefined,
+            track,
+            isReduced,
+          ).tier !== "forbidden",
+      );
+    })
+    .map((candidate) => candidate.swatch);
   const baseCandidates =
-    nonForbidden.length > 0 ? nonForbidden : activePalette.swatches;
+    nonForbidden.length > 0
+      ? nonForbidden
+      : candidates.length > 0
+        ? candidates.map((candidate) => candidate.swatch)
+        : activePalette.swatches;
 
   let filtered: readonly ColorSwatch[] = baseCandidates.filter((swatch) => {
     if (swatch.isStatement !== true) {
@@ -145,9 +174,9 @@ export function getCoachGarmentRotation(
   }
 
   const indexByHex = new Map<string, number>(
-    activePalette.swatches.map((swatch, idx) => [
-      normalizeHex(swatch.hex),
-      idx,
+    candidates.map((candidate) => [
+      normalizeHex(candidate.swatch.hex),
+      candidate.paletteIndex,
     ]),
   );
 
@@ -156,29 +185,54 @@ export function getCoachGarmentRotation(
   const ord0NonStatement = filtered.filter(
     (swatch) =>
       swatch.isStatement !== true &&
-      isPermittedAtOrd0(garmentType, swatch, track),
+      isPermittedAtOrd0(garmentType, swatch, track, isReducedForSwatch(swatch)),
   );
   const leadPool =
     ord0NonStatement.length > 0
       ? ord0NonStatement
       : filtered.filter((swatch) =>
-          isPermittedAtOrd0(garmentType, swatch, track),
+          isPermittedAtOrd0(
+            garmentType,
+            swatch,
+            track,
+            isReducedForSwatch(swatch),
+          ),
         );
 
   let leadSwatch: ColorSwatch | undefined;
   if (leadPool.length > 0) {
     leadSwatch = [...leadPool].sort((a, b) => {
+      const reducedA = isReducedForSwatch(a);
+      const reducedB = isReducedForSwatch(b);
       const scoreDelta =
-        getLeadShoppabilityRank(garmentType, b, activePalette, track) -
-        getLeadShoppabilityRank(garmentType, a, activePalette, track);
+        getLeadShoppabilityRank(
+          garmentType,
+          b,
+          activePalette,
+          track,
+          reducedB,
+        ) -
+        getLeadShoppabilityRank(garmentType, a, activePalette, track, reducedA);
       if (scoreDelta !== 0) {
         return scoreDelta;
       }
       const tierDelta =
-        evaluateGarmentColorFit(garmentType, a, 0, activePalette, track)
-          .subTier -
-        evaluateGarmentColorFit(garmentType, b, 0, activePalette, track)
-          .subTier;
+        evaluateGarmentColorFit(
+          garmentType,
+          a,
+          0,
+          activePalette,
+          track,
+          reducedA,
+        ).subTier -
+        evaluateGarmentColorFit(
+          garmentType,
+          b,
+          0,
+          activePalette,
+          track,
+          reducedB,
+        ).subTier;
       if (tierDelta !== 0) {
         return tierDelta;
       }
@@ -196,22 +250,26 @@ export function getCoachGarmentRotation(
       : [...filtered];
 
   remaining.sort((a, b) => {
-    const permA = isPermittedAtOrd0(garmentType, a, track) ? 0 : 1;
-    const permB = isPermittedAtOrd0(garmentType, b, track) ? 0 : 1;
+    const reducedA = isReducedForSwatch(a);
+    const reducedB = isReducedForSwatch(b);
+    const permA = isPermittedAtOrd0(garmentType, a, track, reducedA) ? 0 : 1;
+    const permB = isPermittedAtOrd0(garmentType, b, track, reducedB) ? 0 : 1;
     if (permA !== permB) {
       return permA - permB;
     }
 
     const tierDelta =
-      evaluateGarmentColorFit(garmentType, a, 0, activePalette, track).subTier -
-      evaluateGarmentColorFit(garmentType, b, 0, activePalette, track).subTier;
+      evaluateGarmentColorFit(garmentType, a, 0, activePalette, track, reducedA)
+        .subTier -
+      evaluateGarmentColorFit(garmentType, b, 0, activePalette, track, reducedB)
+        .subTier;
     if (tierDelta !== 0) {
       return tierDelta;
     }
 
     const shopDelta =
-      getMaxOrdinalShoppability(garmentType, b, track) -
-      getMaxOrdinalShoppability(garmentType, a, track);
+      getMaxOrdinalShoppability(garmentType, b, track, reducedB) -
+      getMaxOrdinalShoppability(garmentType, a, track, reducedA);
     if (shopDelta !== 0) {
       return shopDelta;
     }
@@ -306,6 +364,16 @@ export function planCoachNeedColors(
     const matched = swatchByHex.get(normalizeHex(item.colorHex));
     if (matched !== undefined) {
       coreBottomClaims.add(matched.name);
+      continue;
+    }
+    const lineage = findReductionLineage(
+      item.colorHex,
+      item.garmentType,
+      track,
+      palette,
+    );
+    if (lineage !== null) {
+      coreBottomClaims.add(lineage.targetSwatch.name);
     }
   }
 
@@ -347,6 +415,19 @@ export function planCoachNeedColors(
         typeColorCounts.set(
           matched.name,
           (typeColorCounts.get(matched.name) ?? 0) + 1,
+        );
+        continue;
+      }
+      const lineage = findReductionLineage(
+        kept.colorHex,
+        kept.garmentType,
+        track,
+        palette,
+      );
+      if (lineage !== null) {
+        typeColorCounts.set(
+          lineage.targetSwatch.name,
+          (typeColorCounts.get(lineage.targetSwatch.name) ?? 0) + 1,
         );
       }
     }

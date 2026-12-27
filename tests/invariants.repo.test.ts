@@ -1907,6 +1907,7 @@ describe("seeding pipeline & façade isolation boundaries (#78)", () => {
     ]);
 
     const REGISTERED_SEEDING_MODULES = new Set([
+      "gamutReduction",
       "idAllocation",
       "index",
       "needColors",
@@ -3091,6 +3092,89 @@ describe("retail shoppability vs. styling rules seam (#188)", () => {
   });
 });
 
+describe("gamut reduction boundary (#191)", () => {
+  it("allows only gamutReduction's strict Stage 3 imports and rejects runtime data or upward imports (#191)", () => {
+    const dataDir = join(SRC_DIR, "data");
+    const seedingDir = join(SRC_DIR, "lib", "seeding");
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/gamutReduction.ts",
+        join(seedingDir, "gamutReduction.ts"),
+        [
+          'import type { RetailAvailabilityTier } from "@/data/garmentShoppability";',
+          'import type { SwatchId } from "@/data/swatchCatalog";',
+          'import { hexToOklch, normalizeHex, oklabDistance } from "@/lib/color";',
+          'import type { ColorPalette, ColorSwatch } from "@/types/wardrobe";',
+          'import { evaluateRetailAvailability } from "./shoppability";',
+          'import { CATALOG_SWATCH_BY_ID } from "./swatchIndex";',
+        ].join("\n"),
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([]);
+
+    expect(
+      collectSeedingBoundaryViolations(
+        "lib/seeding/gamutReduction.ts",
+        join(seedingDir, "gamutReduction.ts"),
+        [
+          'import { SHOPPABILITY_PROFILES_BY_GARMENT_TYPE } from "@/data/garmentShoppability";',
+          'import { COLOR_LANE_BY_RETAIL_FAMILY } from "@/data/swatchCatalog";',
+          'import { allocateWardrobeColors } from "./styleCoach";',
+          'import { buildStarterCapsule } from "./capsuleAssembly";',
+          'import { App } from "@/App";',
+        ].join("\n"),
+        seedingDir,
+        dataDir,
+      ),
+    ).toEqual([
+      "lib/seeding/gamutReduction.ts: Stage 3 gamutReduction must not import or re-export module outside its allowlist: @/data/garmentShoppability",
+      "lib/seeding/gamutReduction.ts: Stage 3 gamutReduction must not import or re-export module outside its allowlist: @/data/swatchCatalog",
+      "lib/seeding/gamutReduction.ts: Stage 3 gamutReduction must not import or re-export module outside its allowlist: ./styleCoach",
+      "lib/seeding/gamutReduction.ts: Stage 3 gamutReduction must not import or re-export module outside its allowlist: ./capsuleAssembly",
+      "lib/seeding/gamutReduction.ts: Stage 3 gamutReduction must not import or re-export module outside its allowlist: @/App",
+    ]);
+
+    for (const consumer of [
+      "rackLedger",
+      "slotScoring",
+      "styleCoach",
+      "needColors",
+    ] as const) {
+      expect(
+        collectSeedingBoundaryViolations(
+          `lib/seeding/${consumer}.ts`,
+          join(seedingDir, `${consumer}.ts`),
+          'import { reduceToGarmentGamut } from "./gamutReduction";',
+          seedingDir,
+          dataDir,
+        ),
+      ).toEqual([]);
+    }
+  });
+
+  it("re-exports gamutReduction symbols from the seeding façade (#191)", () => {
+    const indexSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    const facadeExport =
+      indexSource.match(/export \{[^}]*\} from "\.\/gamutReduction"/)?.[0] ??
+      "";
+    expect(facadeExport).not.toBe("");
+    for (const symbol of [
+      "EffectiveSlotCandidate",
+      "findReductionLineage",
+      "GamutReductionResult",
+      "ReductionLineage",
+      "reduceToGarmentGamut",
+      "resolveSlotCandidates",
+    ]) {
+      expect(facadeExport).toContain(symbol);
+    }
+  });
+});
+
 describe("swatch catalog index single-homing (#157, #153)", () => {
   it("keeps derived SWATCH_CATALOG_LIST lookup maps single-homed in swatchIndex.ts and removes swatchCatalog imports from consumers", () => {
     const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
@@ -3101,6 +3185,10 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
       "RETAIL_FAMILY_BY_SWATCH_NAME",
       "CATALOG_VALUE_BY_HEX",
       "CATALOG_VALUE_BY_LOWER_NAME",
+      "CATALOG_SWATCH_BY_ID",
+      "CATALOG_SWATCH_ID_BY_HEX",
+      "CATALOG_SWATCH_ID_BY_LOWER_NAME",
+      "CATALOG_SWATCH_IDS_BY_LANE",
       "VIVID_CATALOG_NAMES",
       "VIVID_CATALOG_HEX_TO_NAME",
     ]) {
@@ -3115,8 +3203,13 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
       indexSource.match(/export \{[^}]*\} from "\.\/swatchIndex"/)?.[0] ?? "";
     expect(swatchIndexFacadeExport).not.toBe("");
     for (const symbol of [
+      "CATALOG_SWATCH_BY_ID",
+      "CATALOG_SWATCH_ID_BY_HEX",
+      "CATALOG_SWATCH_ID_BY_LOWER_NAME",
+      "CATALOG_SWATCH_IDS_BY_LANE",
       "CATALOG_VALUE_BY_HEX",
       "CATALOG_VALUE_BY_LOWER_NAME",
+      "getSwatchRackCueOverride",
       "VIVID_CATALOG_HEX_TO_NAME",
       "VIVID_CATALOG_NAMES",
     ]) {
@@ -3157,7 +3250,7 @@ describe("swatch catalog index single-homing (#157, #153)", () => {
     const SWATCH_CATALOG_PATH = join(SRC_DIR, "data", "swatchCatalog.ts");
     const SWATCH_INDEX_PATH = join(SRC_DIR, "lib", "seeding", "swatchIndex.ts");
     const DERIVED_LOOKUP_DECL =
-      /\b(?:const|let|var)\s+(?:RETAIL_FAMILY_BY_SWATCH_NAME|VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_HEX|CATALOG_VALUE_BY_LOWER_NAME|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/;
+      /\b(?:const|let|var)\s+(?:RETAIL_FAMILY_BY_SWATCH_NAME|VALUE_BY_HEX|VALUE_BY_NAME|CATALOG_VALUE_BY_HEX|CATALOG_VALUE_BY_LOWER_NAME|CATALOG_SWATCH_BY_ID|CATALOG_SWATCH_ID_BY_HEX|CATALOG_SWATCH_ID_BY_LOWER_NAME|CATALOG_SWATCH_IDS_BY_LANE|VIVID_CATALOG_NAMES|VIVID_CATALOG_HEX_TO_NAME)\b/;
 
     // Positive/negative controls (#134/#140 mold): keep the detector non-vacuous.
     expect(

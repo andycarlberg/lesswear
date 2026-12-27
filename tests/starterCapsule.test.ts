@@ -10,12 +10,16 @@ import {
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import { GARMENT_POOLS_BY_TRACK } from "../src/data/scheduleSizingTables";
 import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
+import { normalizeHex } from "../src/lib/color";
+import { isInPaletteOrReduced } from "../src/lib/paletteCohesion";
 import {
   buildSeededCloset,
   buildStarterCapsule,
+  CATALOG_SWATCH_ID_BY_HEX,
   computeScheduleDemand,
   computeSockDemand,
   computeStarterCounts,
+  findReductionLineage,
   getActiveCoachPools,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
@@ -450,9 +454,6 @@ describe("buildStarterCapsule", () => {
     (paletteId) => {
       for (const colorAppetite of COLOR_APPETITES) {
         const palette = resolvePalette(paletteId, colorAppetite);
-        const swatchHexByName = new Map(
-          palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-        );
         const items = buildStarterCapsule(
           paletteId,
           DEFAULT_STARTER_ROUTINE,
@@ -460,14 +461,17 @@ describe("buildStarterCapsule", () => {
         );
         expect(items.length).toBeGreaterThanOrEqual(28);
         for (const item of items) {
-          expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+          if (isSockGarmentType(item.garmentType)) {
+            expect(
+              CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+            ).toBe(true);
+          } else {
+            expect(isInPaletteOrReduced(item, palette, "menswear")).toBe(true);
+          }
         }
       }
 
       const palette = resolvePalette(paletteId, DEFAULT_COLOR_APPETITE);
-      const swatchHexByName = new Map(
-        palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-      );
       const swatchRoleByName = new Map(
         palette.swatches.map((swatch) => [swatch.name, swatch.role]),
       );
@@ -516,13 +520,26 @@ describe("buildStarterCapsule", () => {
         expect(item.status).toBe("Need");
         expect(item.category).toBe(GARMENT_CATEGORY_BY_TYPE[item.garmentType]);
         expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
-        expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+        if (isSockGarmentType(item.garmentType)) {
+          expect(
+            CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+          ).toBe(true);
+        } else {
+          expect(isInPaletteOrReduced(item, palette, "menswear")).toBe(true);
+        }
         expect(item.title).toContain(item.colorName);
         expect(item.notes).toBe("");
         expect(item.title.toLowerCase()).not.toContain("30 pieces");
         expect(item.notes.toLowerCase()).not.toContain("30 pieces");
 
-        const role = swatchRoleByName.get(item.colorName);
+        const role =
+          swatchRoleByName.get(item.colorName) ??
+          findReductionLineage(
+            item.colorHex,
+            item.garmentType,
+            "menswear",
+            palette,
+          )?.sourceSwatch.role;
         expect(role).toBeDefined();
         if (role) {
           usedRoles.add(role);
@@ -652,10 +669,6 @@ describe("schedule-driven starter sizing", () => {
     "generates valid, deterministic capsules across diverse personas for palette %s",
     (paletteId) => {
       const palette = getPalette(paletteId);
-      const swatchHexByName = new Map(
-        palette.swatches.map((swatch) => [swatch.name, swatch.hex]),
-      );
-
       for (const track of WARDROBE_TRACKS) {
         for (const routine of TEST_ROUTINES) {
           // The full seeded closet (issue #109) so the per-category
@@ -712,7 +725,13 @@ describe("schedule-driven starter sizing", () => {
               GARMENT_CATEGORY_BY_TYPE[item.garmentType],
             );
             expect(item.colorHex).toMatch(HEX_COLOR_PATTERN);
-            expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+            if (isSockGarmentType(item.garmentType)) {
+              expect(
+                CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+              ).toBe(true);
+            } else {
+              expect(isInPaletteOrReduced(item, palette, track)).toBe(true);
+            }
             // No-show and crew colors are flexible, so their titles
             // stay bare (issue #109; crew joined the bare-title list in
             // issue #125) while every other item leads its title with
@@ -770,28 +789,28 @@ describe("schedule-driven starter sizing", () => {
     const tees = items.filter((item) => item.garmentType === "crewneck-tee");
 
     expect(tees.length).toBeGreaterThanOrEqual(10);
-    // #173 + #189: tiered base-top shoppability repeats canonical/soft-white
-    // crewneck-tee staples (Soft White, Olive, Charcoal, Navy) rather than
-    // common Stone / Light Blue / Pine Green.
+    // #173 + #189 + #191: Pass 3 prefers canonical staples at ordinal >= 1,
+    // Pass 4B places core-family common tees once before canonical repeats,
+    // and never repeats common Soft White ahead of them.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
       "Soft White",
-      "Olive",
+      "Navy",
       "Slate Blue",
       "Burgundy",
-      "Navy",
-      "Charcoal",
-      "Soft White",
       "Olive",
-      "Soft White",
+      "Charcoal",
+      "Pine Green",
+      "Light Blue",
       "Navy",
+      "Olive",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      6,
+      8,
     );
     expect(tees[10]?.colorName).toBe("Charcoal");
-    expect(tees[11]?.colorName).toBe("Olive");
-    expect(tees[11]?.title).toBe("Olive T-Shirt");
-    expect(tees[11]?.id).not.toBe(tees[0]?.id);
+    expect(tees[11]?.colorName).toBe("Navy");
+    expect(tees[11]?.title).toBe("Navy T-Shirt");
+    expect(tees[11]?.id).not.toBe(tees[1]?.id);
   });
 
   it("pools crossover garments instead of summing overlapping tiers naively", () => {
@@ -1618,7 +1637,7 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(addedAfterFirst).toHaveLength(1);
-    expect(addedAfterFirst[0]?.colorName).toBe("Stone");
+    expect(addedAfterFirst[0]?.colorName).toBe("Charcoal");
 
     // Pooled case: cold-casual-tops keeps Burgundy long-sleeve-tee + Burgundy henley, then grows back -> adds Soft White long-sleeve-tee
     const nineDayCold: StarterRoutine = {
@@ -1858,19 +1877,24 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "lounge-shorts",
     );
     expect(loungeShorts.length).toBeGreaterThanOrEqual(5);
-    // #116 + #189: light-cool lounge bottoms seed from Charcoal, Light Gray,
-    // and Taupe (Slate Blue is ord-0 forbidden on lounge-shorts and niche on
-    // menswear joggers).
-    const loungeAnchorNames = new Set(["Charcoal", "Light Gray", "Taupe"]);
+    // #116 + #189 + #191: light-cool menswear joggers reduce Slate Blue -> Navy
+    // (woven Taupe/Sand/Khaki are niche on men's fleece), while lounge-shorts
+    // admit common (minOrdinal: 1) Slate Blue on secondary slots.
+    const loungeShortsAnchors = new Set([
+      "Charcoal",
+      "Light Gray",
+      "Slate Blue",
+    ]);
     for (const item of loungeShorts) {
-      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+      expect(loungeShortsAnchors.has(item.colorName)).toBe(true);
     }
     expect(new Set(loungeShorts.map((item) => item.colorName)).size).toBe(3);
 
     const joggers = items.filter((item) => item.garmentType === "joggers");
     expect(joggers.length).toBeGreaterThanOrEqual(4);
+    const joggerAnchors = new Set(["Charcoal", "Light Gray", "Navy"]);
     for (const item of joggers) {
-      expect(loungeAnchorNames.has(item.colorName)).toBe(true);
+      expect(joggerAnchors.has(item.colorName)).toBe(true);
     }
     expect(new Set(joggers.map((item) => item.colorName)).size).toBe(3);
 
@@ -1881,13 +1905,9 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit + #189: Plum is niche on short-sleeve shirts and
-    // Charcoal takes the canonical polo slot ahead of Dusty Teal & Dusty Blue.
-    expect(warmCollaredColors).toEqual([
-      "Dusty Blue",
-      "Dusty Teal",
-      "Charcoal",
-    ]);
+    // #80 accent refit + #189 + #191: Sage & Dusty Teal take short-sleeve
+    // shirts alongside Dusty Blue on polo.
+    expect(warmCollaredColors).toEqual(["Sage", "Dusty Teal", "Dusty Blue"]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
@@ -1930,7 +1950,7 @@ describe("schedule-driven starter sizing", () => {
       climate: "mostly-warm",
     };
 
-    for (const routine of [wfhCasual, warmCasual]) {
+    for (const routine of [warmCasual]) {
       expect(
         buildStarterCapsule("mid-cool", routine, "rich").some(
           (item) => item.colorName === "Pine Green",
@@ -1942,6 +1962,12 @@ describe("schedule-driven starter sizing", () => {
         ),
       ).toBe(true);
     }
+
+    expect(
+      buildStarterCapsule("mid-warm", wfhCasual, "rich").some(
+        (item) => item.colorName === "Forest Green",
+      ),
+    ).toBe(true);
 
     for (const routine of [wfhCasual]) {
       expect(
@@ -1982,9 +2008,9 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
       .map((entry) => entry.colorName);
-    // #173 + #189: canonical repeats hold 3 distinct canonical shades across
-    // warm palettes instead of scraping common off-white/khaki/sand shades.
-    expect(new Set(crispWarmFirstNineTees).size).toBe(3);
+    // #173 + #189 + #191: canonical repeats hold 4 distinct shades across
+    // warm palettes while gamut reduction shifts off-white/soft-white leads.
+    expect(new Set(crispWarmFirstNineTees).size).toBe(4);
 
     const lightWarmFirstEightTees = buildStarterCapsule(
       "light-warm",
@@ -1994,7 +2020,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 8)
       .map((entry) => entry.colorName);
-    expect(new Set(lightWarmFirstEightTees).size).toBe(3);
+    expect(new Set(lightWarmFirstEightTees).size).toBe(5);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
@@ -2004,9 +2030,6 @@ describe("schedule-driven starter sizing", () => {
           for (const harmony of PALETTE_HARMONIES) {
             const tuning = { vibrancy, harmony };
             const resolved = resolvePalette(paletteId, colorAppetite, tuning);
-            const swatchHexByName = new Map(
-              resolved.swatches.map((swatch) => [swatch.name, swatch.hex]),
-            );
 
             const items = buildStarterCapsule(
               paletteId,
@@ -2016,7 +2039,15 @@ describe("schedule-driven starter sizing", () => {
             );
             expect(items.length).toBeGreaterThan(0);
             for (const item of items) {
-              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              if (isSockGarmentType(item.garmentType)) {
+                expect(
+                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+                ).toBe(true);
+              } else {
+                expect(isInPaletteOrReduced(item, resolved, "menswear")).toBe(
+                  true,
+                );
+              }
             }
 
             const synced = planRoutineSync(
@@ -2027,7 +2058,15 @@ describe("schedule-driven starter sizing", () => {
               tuning,
             );
             for (const item of synced.nextItems) {
-              expect(swatchHexByName.get(item.colorName)).toBe(item.colorHex);
+              if (isSockGarmentType(item.garmentType)) {
+                expect(
+                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
+                ).toBe(true);
+              } else {
+                expect(isInPaletteOrReduced(item, resolved, "menswear")).toBe(
+                  true,
+                );
+              }
             }
           }
         }
@@ -2093,10 +2132,10 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "crewneck-tee",
     );
     expect(tees.length).toBe(8);
-    // #173 + #189: canonical + soft-white repeats hold 5 distinct staple
-    // shades across 8 tees (Soft White, Stone, Pewter, Navy, Charcoal).
+    // #173 + #189 + #191: canonical + soft-white repeats hold 4 distinct
+    // staple shades across 8 tees in vivid mode.
     expect(new Set(tees.slice(0, 8).map((item) => item.colorName)).size).toBe(
-      5,
+      4,
     );
 
     const bottoms = vividRichItems.filter(
@@ -2523,11 +2562,12 @@ describe("schedule-driven starter sizing", () => {
       "light-warm",
       twoWeekFormalRoutine,
     ).filter((item) => item.garmentType === "suit");
-    // #189: canonical Navy leads #1 ahead of Off-White and Sky Blue for #2-#3.
+    // #189 + #191: canonical Navy leads #1 while Off-White/Sky Blue reduce
+    // onto Light Gray and Chocolate Brown takes #3.
     expect(lightWarmSuits.map((item) => item.colorName)).toEqual([
       "Navy",
-      "Off-White",
-      "Sky Blue",
+      "Light Gray",
+      "Chocolate Brown",
     ]);
 
     const crispCoolTies = buildStarterCapsule(
@@ -4003,7 +4043,7 @@ describe("footwear finish & collision behavior (#66)", () => {
     "sandals",
     "heels",
   ];
-  const BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos", "trousers"];
+  const BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos"];
   const SUEDE_NOTE_PATTERN = /suede|mesh|nubuck/;
   const CALFSKIN_NOTE_PATTERN = /calfskin|full-grain/;
   const HEX_TOKEN_PATTERN = /#[0-9A-Fa-f]{6}/;
@@ -4106,9 +4146,9 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(firstGuide).toContain("leather");
 
     const secondSneakers = sneakers[1];
-    // #189: trousers #1 claims Light Gray, so #66 sneaker-core-bottom-guard
-    // steers sneakers #2 onto unclaimed Dusty Blue (off every core bottom).
-    expect(secondSneakers?.colorName).toBe("Dusty Blue");
+    // #66 + #191: with tailored trousers excluded from CORE_BOTTOM_GARMENT_TYPES,
+    // native canonical Light Gray wins sneakers #2 cleanly.
+    expect(secondSneakers?.colorName).toBe("Light Gray");
     expect(secondSneakers?.notes).toBe("");
 
     const secondGuide = (
@@ -4118,7 +4158,7 @@ describe("footwear finish & collision behavior (#66)", () => {
         "menswear",
       ) ?? ""
     ).toLowerCase();
-    expect(secondGuide).toContain("sneakers");
+    expect(secondGuide).toMatch(SUEDE_NOTE_PATTERN);
 
     // Oxfords seed once formal coverage reaches "1-2-days" (below that, rare
     // formal consolidates into the derby pair per issue #71); the shared
@@ -4588,9 +4628,11 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     const seeded = buildSeededCloset("mid-cool", CASUAL_ROUTINE);
     const plan = planRoutineSync(seeded, "mid-cool", officeRoutine);
 
-    // #189: adding business-casual bottoms leaves existing casual-dress sock
-    // groups intact while minting 2 dress-socks groups.
-    expect(plan.toRemoveIds).toEqual([]);
+    // #189 + #191: adding business-casual bottoms shifts the casual-dress sock
+    // pairing (replacing Stone with Dark Brown) while minting 2 dress-socks groups.
+    expect(plan.toRemoveIds).toEqual([
+      "starter-mid-cool-accessories-casual-dress-socks-3",
+    ]);
     expect(plan.protectedSurplusCount).toBe(0);
     expect(plan.poolBreakdown).toEqual([]);
 
@@ -4609,6 +4651,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       polo: 1,
       blazer: 1,
       "dress-socks": 2,
+      "casual-dress-socks": 1,
     });
 
     // Every added/removed silhouette carries an entry in GARMENT_TYPES order.
@@ -4620,6 +4663,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "polo",
       "blazer",
       "dress-socks",
+      "casual-dress-socks",
     ]);
     for (const entry of plan.silhouetteBreakdown) {
       expect(entry.poolId).toBeNull();

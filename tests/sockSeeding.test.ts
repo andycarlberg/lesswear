@@ -317,10 +317,9 @@ describe("planSockGroups", () => {
   const palette = resolvePalette("mid-cool");
 
   it("mirrors dress-socks colors to the built capsule's trousers (largest-remainder rounding included)", () => {
-    // mid-cool biz+formal capsule seeds trousers Charcoal/Navy/Olive (chinos
-    // are OUT of the narrowed dress band): qualifying neutrals are
-    // Charcoal 1 and Navy 2, the Olive trouser's weight absorbs, and the
-    // 10-pair demand splits across the two groups — pinned as observed.
+    // mid-cool 2-weeks biz+formal capsule weights formal (suit Navy) evenly
+    // against biz (trousers Charcoal/Navy/Olive), so the 10-pair demand
+    // splits Charcoal 5 / Navy 5.
     const routine = routineWith(
       { "business-casual": "2-weeks", formal: "2-weeks" },
       "four-season",
@@ -336,13 +335,13 @@ describe("planSockGroups", () => {
         garmentType: "dress-socks",
         colorName: "Charcoal",
         colorHex: expect.any(String),
-        targetCount: 7,
+        targetCount: 5,
       },
       {
         garmentType: "dress-socks",
         colorName: "Navy",
         colorHex: expect.any(String),
-        targetCount: 3,
+        targetCount: 5,
       },
     ]);
     // The planned colors resolve to the palette's own swatches.
@@ -1078,7 +1077,8 @@ describe("buildSeededCloset sock groups", () => {
         (item) => `${item.garmentType}:${item.colorName}:${item.targetCount}`,
       );
     expect(sockGroups).toEqual([
-      "dress-socks:Light Gray:3",
+      "dress-socks:Light Gray:2",
+      "dress-socks:Charcoal:1",
       "casual-dress-socks:Charcoal:2",
       "casual-dress-socks:Light Gray:2",
       "casual-dress-socks:Slate Blue:1",
@@ -1090,10 +1090,108 @@ describe("buildSeededCloset sock groups", () => {
       capsule.filter((item) => isSockGarmentType(item.garmentType)),
     );
     expect(summary).toEqual({
-      groupCount: 7,
+      groupCount: 8,
       ownedPairs: 0,
       targetPairs: 30,
     });
+  });
+
+  it("guarantees the suit color in the dress band while weighting pair splits by routine demand", () => {
+    const lightCoolPalette = resolvePalette("light-cool");
+    const suitAndTrousers = [
+      { ...bottomItem("trousers", "Light Gray"), colorHex: "#9FA6AD" },
+      {
+        ...bottomItem("trousers", "Charcoal", "-suit"),
+        id: "starter-light-cool-layers-suit",
+        category: "Layers & Outerwear" as const,
+        garmentType: "suit" as const,
+        title: "Charcoal Suit",
+        colorHex: "#363B40",
+      },
+    ];
+    const dressSplit = (
+      routine: StarterRoutine,
+      items: readonly WardrobeItem[],
+    ) =>
+      planSockGroups({ routine, items, palette: lightCoolPalette })
+        .filter((group) => group.garmentType === "dress-socks")
+        .map((g) => [g.colorName, g.targetCount]);
+
+    // 1. formal only -> suit gets the majority.
+    expect(
+      dressSplit(
+        routineWith(
+          {
+            formal: "1-2-days",
+            "business-casual": "never",
+            "smart-casual": "never",
+          },
+          "four-season",
+        ),
+        suitAndTrousers,
+      ),
+    ).toEqual([
+      ["Charcoal", 2],
+      ["Light Gray", 1],
+    ]);
+
+    // 2. rarely formal/biz + 1-2-days smart-casual -> trousers gets the extra pair.
+    expect(
+      dressSplit(
+        routineWith(
+          {
+            formal: "rarely",
+            "business-casual": "rarely",
+            "smart-casual": "1-2-days",
+          },
+          "four-season",
+        ),
+        suitAndTrousers,
+      ),
+    ).toEqual([
+      ["Light Gray", 2],
+      ["Charcoal", 1],
+    ]);
+
+    // 3. formal-heavy -> suit gets the majority.
+    expect(
+      dressSplit(
+        routineWith(
+          {
+            formal: "3-5-days",
+            "business-casual": "rarely",
+            "smart-casual": "1-2-days",
+          },
+          "four-season",
+        ),
+        suitAndTrousers,
+      ),
+    ).toEqual([
+      ["Charcoal", 4],
+      ["Light Gray", 2],
+    ]);
+
+    // 4. Suit-inclusion guarantee across 3 distinct dress-band colors.
+    const suitAndTwoTrousers = [
+      ...suitAndTrousers,
+      { ...bottomItem("trousers", "Taupe", "-2"), colorHex: "#9F9389" },
+    ];
+    expect(
+      dressSplit(
+        routineWith(
+          {
+            formal: "rarely",
+            "business-casual": "3-5-days",
+            "smart-casual": "1-2-days",
+          },
+          "four-season",
+        ),
+        suitAndTwoTrousers,
+      ),
+    ).toEqual([
+      ["Light Gray", 4],
+      ["Charcoal", 2],
+    ]);
   });
 
   it("seeds casual dress socks Warm-season on mostly-warm while crew stays Year-Round", () => {
@@ -1159,9 +1257,9 @@ describe("planRoutineSync sock rules", () => {
     expect(added?.targetCount).toBe(
       computeSockDemand(formalRoutine)["dress-socks"],
     );
-    // Formal-only routines seed no trousers/chinos, so the planned color is
-    // the mid-cool leatherTone fallback (dark-brown -> Dark Brown).
-    expect(added?.colorName).toBe("Dark Brown");
+    // Formal-only routines seed a Charcoal suit (no trousers), so dress-socks
+    // match the suit directly instead of falling back to leatherTone.
+    expect(added?.colorName).toBe("Charcoal");
     expect(added?.id).toBe("starter-mid-cool-accessories-dress-socks");
   });
 
@@ -1235,18 +1333,13 @@ describe("planRoutineSync sock rules", () => {
     expect(keptAfterShift?.ownedCount).toBe(2);
     expect(keptAfterShift?.targetCount).toBe(5);
     expect(keptAfterShift?.status).toBe("Need");
-    // No duplicate mints: the heavier routine's planned dress color is the
-    // SAME Charcoal the protected group already holds (the fixture's only
-    // trouser), so the match re-attaches it — no second Charcoal dress
-    // group mints and the plan carries no dress delta at all.
+    // The heavier routine adds a Navy trouser alongside the Charcoal suit,
+    // so the protected Charcoal group stays untouched while a Navy group mints.
     expect(
-      shiftPlan.toAdd.filter((item) => item.garmentType === "dress-socks"),
-    ).toEqual([]);
-    expect(
-      shiftPlan.silhouetteBreakdown.some(
-        (entry) => entry.garmentType === "dress-socks",
-      ),
-    ).toBe(false);
+      shiftPlan.toAdd
+        .filter((item) => item.garmentType === "dress-socks")
+        .map((item) => item.colorName),
+    ).toEqual(["Navy"]);
   });
 
   it("keeps targetEdited targets even when demand differs and never removes them at owned 0", () => {
@@ -1332,15 +1425,15 @@ describe("planRoutineSync sock rules", () => {
     );
 
     const plan = planRoutineSync(items, "mid-cool", formalRoutine);
-    // The Burgundy group matches no planned (dress-socks, Dark Brown) group,
+    // The Burgundy group matches no planned (dress-socks, Charcoal) group,
     // but colorEdited means the user picked the color: never auto-trimmed.
     expect(plan.toRemoveIds).not.toContain(recoloredItem.id);
     expect(plan.nextItems.find((item) => item.id === recoloredItem.id)).toEqual(
       recoloredItem,
     );
-    // The planned Dark Brown group still mints alongside the kept group.
+    // The planned Charcoal group (matching the suit) still mints alongside it.
     const minted = sockItemByType(plan.toAdd, "dress-socks");
-    expect(minted?.colorName).toBe("Dark Brown");
+    expect(minted?.colorName).toBe("Charcoal");
     expect(plan.protectedSurplusCount).toBeGreaterThan(0);
   });
 

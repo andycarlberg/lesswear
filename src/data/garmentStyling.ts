@@ -124,6 +124,8 @@ export interface GarmentColorFitEvaluation {
   readonly retailTier: RetailAvailabilityTier;
   readonly score: number;
   readonly subTier: number;
+  readonly isReduced?: boolean;
+  readonly hasFashionLead?: boolean;
 }
 
 /** Declarative swatch traits interpreted by `src/lib/seeding/stylingRules.ts`. */
@@ -188,6 +190,12 @@ export interface OrderedLeadsConfig {
 
 export interface GarmentRepeatableConfig {
   readonly maxCopiesPerSwatch: number;
+  /**
+   * Retail color families whose non-accent `common` swatches place 1 distinct
+   * copy on repeatable base tops before retail-canonical staples repeat,
+   * keeping #173's base-top variety decoupled from #189's big-box retail seam.
+   */
+  readonly firstPassCommonFamilies?: readonly RetailColorFamily[];
 }
 
 export interface GarmentStylingProfile {
@@ -363,6 +371,7 @@ const BASE_TEE_RULES: readonly StylingRule[] = [
 
 const BASE_TEE_REPEATABLE: GarmentRepeatableConfig = {
   maxCopiesPerSwatch: 2,
+  firstPassCommonFamilies: ["dark-blues", "shirting-blues", "earth-greens"],
 };
 
 const CREWNECK_TEE_SUB_TIER_BUCKETS: readonly SubTierMatcher[] = [
@@ -573,6 +582,7 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
       },
       { when: { families: ["earth-greens"], swatches: ["Tan"] }, score: 2.4 },
       { when: { families: ["dark-blues"] }, score: 2.1 },
+      { when: { families: ["dark-neutrals"] }, score: 1.8 },
     ],
   },
   trousers: {
@@ -855,6 +865,10 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
         when: { maxOrdinal: 0, families: ["soft-whites"] },
         tier: "niche",
         score: -1.2,
+      },
+      {
+        when: { minOrdinal: 1, families: ["soft-whites"] },
+        score: 0.2,
       },
       {
         when: {

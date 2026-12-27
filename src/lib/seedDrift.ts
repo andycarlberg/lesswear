@@ -2,6 +2,7 @@ import { normalizeHex } from "@/lib/color";
 import {
   buildStarterCapsule,
   computeStarterCounts,
+  findReductionLineage,
   resolvePalette,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
@@ -357,9 +358,19 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   // Coverage gaps: active palette swatches absent from every item of the
   // FULL items list — an owned or manually added piece represents its color
   // regardless of routine alignment.
-  const presentHexes = new Set(
-    params.items.map((item) => normalizeHex(item.colorHex)),
-  );
+  const presentHexes = new Set<string>();
+  for (const item of params.items) {
+    presentHexes.add(normalizeHex(item.colorHex));
+    const lineage = findReductionLineage(
+      item.colorHex,
+      item.garmentType,
+      track,
+      palette,
+    );
+    if (lineage !== null) {
+      presentHexes.add(normalizeHex(lineage.sourceSwatch.hex));
+    }
+  }
   const coverageGaps = palette.swatches.filter(
     (swatch) => !presentHexes.has(normalizeHex(swatch.hex)),
   );

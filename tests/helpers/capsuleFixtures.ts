@@ -117,11 +117,7 @@ export const SMOOTH_LEATHER_SUEDE_AFFINE: ReadonlySet<string> = new Set([
   "Tan",
 ]);
 
-export const CORE_BOTTOM_TYPES: readonly GarmentType[] = [
-  "jeans",
-  "chinos",
-  "trousers",
-];
+export const CORE_BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos"];
 
 export const FOOTWEAR_TYPES: readonly GarmentType[] = [
   "sneakers",

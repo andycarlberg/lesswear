@@ -15,6 +15,14 @@ export {
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
 export {
+  type EffectiveSlotCandidate,
+  findReductionLineage,
+  type GamutReductionResult,
+  type ReductionLineage,
+  reduceToGarmentGamut,
+  resolveSlotCandidates,
+} from "./gamutReduction";
+export {
   type GetCoachGarmentRotationParams,
   getCoachGarmentRotation,
   type PlanCoachNeedColorAssignment,
@@ -60,6 +68,8 @@ export {
 export {
   evaluateRetailAvailability,
   getAccentHueFitTier,
+  getGarmentGamutReductionConfig,
+  getGarmentMaterialDomain,
   getSwatchFinishAffinities,
   type ResolvedShoppabilityProfile,
   resolveShoppabilityProfile,
@@ -100,9 +110,14 @@ export {
 export {
   CATALOG_RACK_CUE_BY_HEX,
   CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
+  CATALOG_SWATCH_ID_BY_LOWER_NAME,
+  CATALOG_SWATCH_IDS_BY_LANE,
   CATALOG_SWATCH_NAMES,
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
+  getSwatchRackCueOverride,
   VIVID_CATALOG_HEX_TO_NAME,
   VIVID_CATALOG_NAMES,
 } from "./swatchIndex";
