@@ -17,7 +17,11 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
-import { findReductionLineage, resolveSlotCandidates } from "./gamutReduction";
+import {
+  findGarmentMaterialSwatch,
+  findReductionLineage,
+  resolveSlotCandidates,
+} from "./gamutReduction";
 import {
   createVividTracker,
   getTanBeltBoost,
@@ -410,7 +414,9 @@ export function planCoachNeedColors(
       if (kept.garmentType !== garmentType) {
         continue;
       }
-      const matched = swatchByHex.get(normalizeHex(kept.colorHex));
+      const matched =
+        swatchByHex.get(normalizeHex(kept.colorHex)) ??
+        findGarmentMaterialSwatch(kept.colorHex, kept.garmentType, palette);
       if (matched !== undefined) {
         typeColorCounts.set(
           matched.name,

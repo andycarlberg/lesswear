@@ -16,8 +16,10 @@ export {
 } from "./capsuleAssembly";
 export {
   type EffectiveSlotCandidate,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   type GamutReductionResult,
+  getGarmentMaterialSwatches,
   type ReductionLineage,
   reduceToGarmentGamut,
   resolveSlotCandidates,
@@ -71,6 +73,7 @@ export {
   getGarmentGamutReductionConfig,
   getGarmentMaterialDomain,
   getSwatchFinishAffinities,
+  getSwatchFinishAffinitiesForGarment,
   type ResolvedShoppabilityProfile,
   resolveShoppabilityProfile,
 } from "./shoppability";

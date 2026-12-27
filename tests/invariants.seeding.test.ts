@@ -21,6 +21,7 @@ import {
   areZonesCoWearable,
   buildStarterCapsule,
   evaluateGarmentColorFit,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getAccentHueFitTier,
   getGarmentColorRotation,
@@ -46,8 +47,8 @@ import {
   type WardrobeTrack,
 } from "../src/types/wardrobe";
 import {
-  CASE_COLOR_NAMES,
   CASUAL_EARTH_NAMES,
+  CASUAL_TEXTILE_BELT_NAMES,
   COLD_MID_LAYER_TYPES,
   CORE_BOTTOM_TYPES,
   FOCAL_SIBLING_TYPES,
@@ -58,10 +59,14 @@ import {
   NON_SNEAKER_FOOTWEAR_TYPES,
   PASTEL_SWATCH_NAMES,
   SMOOTH_LEATHER_SUEDE_AFFINE,
+  SUEDE_BELT_NAMES,
   SUEDE_FIRST_FOOTWEAR_TYPES,
   SUEDE_NEUTRAL_NAMES,
   SUNGLASSES_FRAME_NAMES,
-  WATCH_CASE_ALLOWED_NAMES,
+  WATCH_CASUAL_STRAP_NAMES,
+  WATCH_METAL_BRACELET_NAMES,
+  WATCH_STRAP_ALLOWED_NAMES,
+  WATCH_SUEDE_STRAP_NAMES,
 } from "./helpers/capsuleFixtures";
 import { deltaE76 } from "./helpers/colorMath";
 
@@ -416,8 +421,16 @@ describe("palette core slot integrity", () => {
                   const nativeSwatch = swatchByHex.get(
                     item.colorHex.trim().toUpperCase(),
                   );
-                  const lineage =
+                  const materialSwatch =
                     nativeSwatch === undefined
+                      ? findGarmentMaterialSwatch(
+                          item.colorHex,
+                          item.garmentType,
+                          palette,
+                        )
+                      : undefined;
+                  const lineage =
+                    nativeSwatch === undefined && materialSwatch === undefined
                       ? findReductionLineage(
                           item.colorHex,
                           item.garmentType,
@@ -425,9 +438,12 @@ describe("palette core slot integrity", () => {
                           palette,
                         )
                       : null;
-                  const swatch = nativeSwatch ?? lineage?.targetSwatch;
+                  const swatch =
+                    nativeSwatch ?? materialSwatch ?? lineage?.targetSwatch;
                   const isReduced =
-                    nativeSwatch === undefined && lineage !== null;
+                    nativeSwatch === undefined &&
+                    materialSwatch === undefined &&
+                    lineage !== null;
                   if (swatch === undefined) {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} missing palette swatch for ${item.colorName}`,
@@ -502,8 +518,16 @@ describe("palette core slot integrity", () => {
                   const nativeSwatch = swatchByHex.get(
                     item.colorHex.trim().toUpperCase(),
                   );
-                  const lineage =
+                  const materialSwatch =
                     nativeSwatch === undefined
+                      ? findGarmentMaterialSwatch(
+                          item.colorHex,
+                          item.garmentType,
+                          palette,
+                        )
+                      : undefined;
+                  const lineage =
+                    nativeSwatch === undefined && materialSwatch === undefined
                       ? findReductionLineage(
                           item.colorHex,
                           item.garmentType,
@@ -511,7 +535,8 @@ describe("palette core slot integrity", () => {
                           palette,
                         )
                       : null;
-                  const swatch = nativeSwatch ?? lineage?.targetSwatch;
+                  const swatch =
+                    nativeSwatch ?? materialSwatch ?? lineage?.targetSwatch;
                   if (swatch === undefined) {
                     violations.push(
                       `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}, ${routineLabel}): ${item.garmentType} #${ordinal + 1} missing palette swatch for ${item.colorName}`,
@@ -1463,9 +1488,21 @@ describe("capsule material & formal safety", () => {
 
                 const watchColors = colorsByType.get("watch") ?? [];
                 watchColors.forEach((colorName, index) => {
-                  const allowed =
-                    index === 0 ? LEATHER_TONE_NAMES : WATCH_CASE_ALLOWED_NAMES;
-                  if (!allowed.has(colorName)) {
+                  if (index === 0) {
+                    const expectedMetal =
+                      palette.characteristics.temperature === "warm" &&
+                      track === "womenswear"
+                        ? "Soft Gold"
+                        : "Brushed Steel";
+                    if (
+                      !WATCH_METAL_BRACELET_NAMES.has(colorName) ||
+                      colorName !== expectedMetal
+                    ) {
+                      violations.push(
+                        `${context}: watch #1 = ${colorName} (expected ${expectedMetal})`,
+                      );
+                    }
+                  } else if (!WATCH_STRAP_ALLOWED_NAMES.has(colorName)) {
                     violations.push(
                       `${context}: watch #${index + 1} = ${colorName}`,
                     );
@@ -1531,6 +1568,11 @@ describe("capsule material & formal safety", () => {
               undefined,
               track,
             );
+            const watchOnlyNonLeatherNames = new Set([
+              ...WATCH_METAL_BRACELET_NAMES,
+              ...WATCH_SUEDE_STRAP_NAMES,
+              ...WATCH_CASUAL_STRAP_NAMES,
+            ]);
             for (const type of ["oxfords", "dress-shoes"] as const) {
               const colors = items
                 .filter((item) => item.garmentType === type)
@@ -1541,9 +1583,12 @@ describe("capsule material & formal safety", () => {
                     `${paletteId} (${appetite}, ${track}): ${type} #${index + 1} = ${colorName}`,
                   );
                 }
-                if (CASE_COLOR_NAMES.has(colorName)) {
+                if (
+                  watchOnlyNonLeatherNames.has(colorName) &&
+                  !LEATHER_TONE_NAMES.has(colorName)
+                ) {
                   violations.push(
-                    `${paletteId} (${appetite}, ${track}): ${type} #${index + 1} = ${colorName} is a case color, not leather`,
+                    `${paletteId} (${appetite}, ${track}): ${type} #${index + 1} = ${colorName} is a watch metal/strap color, not leather`,
                   );
                 }
               });
@@ -1552,9 +1597,20 @@ describe("capsule material & formal safety", () => {
               .filter((item) => item.garmentType === "watch")
               .map((item) => item.colorName);
             watchColors.forEach((colorName, index) => {
-              if (index > 0 && !WATCH_CASE_ALLOWED_NAMES.has(colorName)) {
+              if (index === 0 && !WATCH_METAL_BRACELET_NAMES.has(colorName)) {
                 violations.push(
-                  `${paletteId} (${appetite}, ${track}): watch #${index + 1} = ${colorName} is neither leather nor a case color`,
+                  `${paletteId} (${appetite}, ${track}): watch #1 = ${colorName} is not a metal bracelet`,
+                );
+              } else if (index === 1 && !LEATHER_TONE_NAMES.has(colorName)) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${track}): watch #2 = ${colorName} is not a leather strap tone`,
+                );
+              } else if (
+                index > 1 &&
+                !WATCH_STRAP_ALLOWED_NAMES.has(colorName)
+              ) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${track}): watch #${index + 1} = ${colorName} is not an allowed watch strap`,
                 );
               }
             });
@@ -2077,6 +2133,81 @@ describe("capsule material & formal safety", () => {
       expect(violations, violations.join("\n")).toEqual([]);
     },
   );
+
+  it("aligns belt and watch Shopping Guide finish copy across all 3 tracks without hex leaks (#192)", () => {
+    const violations: string[] = [];
+
+    const checkGuide = (
+      garmentType: "belt" | "watch",
+      colorName: string,
+      track: WardrobeTrack,
+      pattern: RegExp,
+      expectedDescription: string,
+    ): void => {
+      const guide = resolveGarmentGuide(garmentType, colorName, track);
+      const context = `${track}: ${garmentType} (${colorName})`;
+      if (guide === null || guide.trim().length === 0) {
+        violations.push(`${context}: missing guide copy`);
+        return;
+      }
+      if (!pattern.test(guide)) {
+        violations.push(
+          `${context}: guide "${guide}" does not mention ${expectedDescription}`,
+        );
+      }
+      if (/#[0-9A-Fa-f]{6}/.test(guide)) {
+        violations.push(`${context}: guide contains a #RRGGBB hex token`);
+      }
+    };
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const colorName of LEATHER_TONE_NAMES) {
+        checkGuide(
+          "belt",
+          colorName,
+          track,
+          /leather|full-grain/i,
+          "leather/full-grain",
+        );
+        checkGuide("watch", colorName, track, /leather/i, "leather");
+      }
+      for (const colorName of SUEDE_BELT_NAMES) {
+        checkGuide("belt", colorName, track, /suede/i, "suede");
+      }
+      for (const colorName of CASUAL_TEXTILE_BELT_NAMES) {
+        checkGuide(
+          "belt",
+          colorName,
+          track,
+          /woven|braided|web/i,
+          "woven/braided/web",
+        );
+      }
+      for (const colorName of WATCH_METAL_BRACELET_NAMES) {
+        checkGuide(
+          "watch",
+          colorName,
+          track,
+          /bracelet|mesh/i,
+          "bracelet/mesh",
+        );
+      }
+      for (const colorName of WATCH_SUEDE_STRAP_NAMES) {
+        checkGuide("watch", colorName, track, /suede/i, "suede");
+      }
+      for (const colorName of WATCH_CASUAL_STRAP_NAMES) {
+        checkGuide(
+          "watch",
+          colorName,
+          track,
+          /nylon|nato|perlon|fluoroelastomer/i,
+          "nylon/NATO/perlon/fluoroelastomer",
+        );
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
 
   it("pins the WHITE_CANVAS_OVERSHIRT_NAMES whitelist to production WHITE_SWATCH_NAMES (#132)", () => {
     // Subset, not toEqual: the whitelist deliberately omits plain "White" —

@@ -267,6 +267,12 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Belt",
     notes:
       "1.25-inch full-grain vegetable-tanned leather strap with a matte brushed buckle.",
+    notesByFinish: {
+      suede:
+        "1.25-inch brushed suede belt with a matte brushed buckle matched to suede loafers or boots for everyday and smart-casual wear.",
+      textile:
+        "1.25-inch woven, braided, or heavyweight cotton-web belt with a matte brushed buckle for casual denim and chinos.",
+    },
   },
   {
     slotKey: "accessories-watch",
@@ -275,6 +281,14 @@ export const MENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "38mm brushed steel case with a clean dial and interchangeable leather or nylon strap.",
+    notesByFinish: {
+      metal:
+        "38mm brushed steel case on a matching stainless link or Milanese mesh bracelet that bridges everyday through business-casual and pairs with any shoe leather.",
+      suede:
+        "38mm brushed steel case with a clean dial on a matte suede strap matched to suede footwear or belts for smart-casual wear.",
+      textile:
+        "38mm brushed steel case with a clean dial on a matte nylon, NATO, perlon, or fluoroelastomer strap for lounge and everyday wear.",
+    },
   },
   {
     slotKey: "accessories-sunglasses",
@@ -624,6 +638,12 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Belt",
     notes:
       "1-inch full-grain leather belt with subtle hardware to define trouser waists, jeans, and belted layers.",
+    notesByFinish: {
+      suede:
+        "1-inch brushed suede belt with subtle hardware matched to suede flats or loafers for everyday and smart-casual layers.",
+      textile:
+        "1-inch woven, braided, or cotton-web belt with subtle hardware for casual jeans, chinos, and linen.",
+    },
   },
   {
     slotKey: "accessories-scarf",
@@ -648,6 +668,14 @@ export const WOMENSWEAR_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Watch",
     notes:
       "Clean low-profile 34mm watch case on a leather or mesh strap that blends with everyday and tailored pieces.",
+    notesByFinish: {
+      metal:
+        "Clean low-profile 34mm watch case on a matching link or Milanese mesh bracelet that bridges everyday through tailored wear and pairs with any leather.",
+      suede:
+        "Clean low-profile 34mm watch case on a matte suede strap suited to smart-casual layers and suede shoes.",
+      textile:
+        "Clean low-profile 34mm watch case on a matte nylon, woven, or fluoroelastomer strap for casual everyday wear.",
+    },
   },
 ];
 
@@ -873,6 +901,12 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     titleSuffix: "Belt",
     notes:
       "1.25-inch full-grain vegetable-tanned leather belt with a clean brushed buckle that anchors denim and trousers.",
+    notesByFinish: {
+      suede:
+        "1.25-inch brushed suede belt with a clean brushed buckle matched to suede loafers or boots for everyday and smart-casual wear.",
+      textile:
+        "1.25-inch woven, braided, or heavyweight cotton-web belt with a clean brushed buckle for casual denim and chinos.",
+    },
   },
   {
     slotKey: "accessories-watch",
@@ -880,7 +914,15 @@ export const GENDER_NEUTRAL_TEMPLATES: readonly StarterTemplate[] = [
     season: "Year-Round",
     titleSuffix: "Watch",
     notes:
-      "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
+      "36mm brushed steel case with a clean legible dial and quick-release leather strap for everyday and formal wear.",
+    notesByFinish: {
+      metal:
+        "36mm brushed steel case on a matching link or Milanese mesh bracelet that bridges everyday through smart-casual and pairs with any leather.",
+      suede:
+        "36mm brushed steel case with a clean dial on a matte suede strap for smart-casual wear.",
+      textile:
+        "36mm brushed steel case with a clean dial on a matte nylon, NATO, perlon, or fluoroelastomer strap for casual everyday wear.",
+    },
   },
   {
     slotKey: "accessories-sunglasses",

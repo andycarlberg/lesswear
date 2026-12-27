@@ -940,7 +940,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Dark Brown",
-          "watch(Y):Dark Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Charcoal",
           // #189 + #191: canonical Burgundy leads tie; pocket-square reduces
           // Soft White -> White and avoids matching the tie.
@@ -1000,7 +1000,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Dark Brown",
-          "watch(Y):Dark Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Charcoal",
         ],
       },
@@ -1066,7 +1066,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Chocolate Brown",
-          "watch(Y):Chocolate Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Chocolate Brown",
           "tie(Y):Forest Green",
           "pocket-square(Y):White",
@@ -1127,7 +1127,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "belt(Y):Dark Brown",
           "scarf(C):Burgundy",
           "sunglasses(Y):Charcoal",
-          "watch(Y):Dark Brown",
+          "watch(Y):Brushed Steel",
         ],
       },
     },
@@ -1180,7 +1180,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Tan",
-          "watch(Y):Chocolate Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Chocolate Brown",
         ],
       },
@@ -1236,7 +1236,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Dark Brown",
-          "watch(Y):Dark Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Charcoal",
           "sling(Y):Navy",
           "scarf(Y):Burgundy",
@@ -1302,7 +1302,11 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "dress-shoes(Y):Black",
           "dress-shoes(Y):Burgundy",
         ],
-        Accessories: ["belt(Y):Black", "watch(Y):Black", "sunglasses(Y):Black"],
+        Accessories: [
+          "belt(Y):Black",
+          "watch(Y):Brushed Steel",
+          "sunglasses(Y):Black",
+        ],
       },
     },
     {
@@ -1357,7 +1361,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Accessories: [
           "belt(Y):Dark Brown",
-          "watch(Y):Dark Brown",
+          "watch(Y):Brushed Steel",
           "sunglasses(Y):Charcoal",
         ],
       },
@@ -3360,6 +3364,7 @@ describe("retail availability vs styling overlay seam (#188)", () => {
       subTier: 0,
     });
     expect(evaluateGarmentStyling("watch", charcoal, 1)).toEqual({
+      score: 1.2,
       subTier: 0,
     });
     expect(evaluateGarmentColorFit("watch", charcoal, 0)).toEqual({
@@ -4151,6 +4156,347 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
         evaluateGarmentColorFit(type, getSwatch("mid-cool", "Navy"), 0).tier,
       ).not.toBe("forbidden");
     }
+  });
+
+  it("enforces belt suede/woven/niche and watch metal/suede/textile shoppability, ordinal scoring, and rotations (#192)", () => {
+    const brushedSteel: ColorSwatch = {
+      name: SWATCH_CATALOG["brushed-steel"].name,
+      hex: SWATCH_CATALOG["brushed-steel"].hex,
+      role: "anchor",
+    };
+    const softGold: ColorSwatch = {
+      name: SWATCH_CATALOG["soft-gold"].name,
+      hex: SWATCH_CATALOG["soft-gold"].hex,
+      role: "anchor",
+    };
+    const darkBrown = getSwatch("light-cool", "Dark Brown");
+    const black = getSwatch("crisp-cool", "Black");
+    const chocolateBrown = getSwatch("mid-warm", "Chocolate Brown");
+    const espresso = getSwatch("deep-warm", "Espresso");
+    const tan = getSwatch("light-warm", "Tan");
+    const burgundy = getSwatch("light-cool", "Burgundy");
+    const taupe = getSwatch("light-cool", "Taupe");
+    const sand = getSwatch("light-warm", "Sand");
+    const stone = getSwatch("mid-cool", "Stone");
+    const camel = getSwatch("deep-warm", "Camel");
+    const navy = getSwatch("mid-cool", "Navy");
+    const darkIndigo = getSwatch("mid-warm", "Dark Indigo");
+    const olive = getSwatch("mid-cool", "Olive");
+    const khaki = getSwatch("mid-warm", "Khaki");
+    const charcoal = getSwatch("light-cool", "Charcoal");
+    const lightGray = getSwatch("light-cool", "Light Gray");
+    const warmGray = getSwatch("deep-warm", "Warm Gray");
+    const pewter = getSwatch("crisp-cool", "Pewter");
+    const sage = getSwatch("light-cool", "Sage");
+    const oatmeal = getSwatch("light-warm", "Oatmeal");
+    const slateBlue = getSwatch("light-cool", "Slate Blue");
+    const softWhite = getSwatch("light-cool", "Soft White");
+    const plum = getResolvedSwatch(
+      "light-cool",
+      "rich",
+      { vibrancy: "muted", harmony: "balanced" },
+      "Plum",
+    );
+
+    // belt retail availability: calfskin canonical, Burgundy/suede/classic woven
+    // common, edge woven niche, unrelated unavailable.
+    for (const name of [
+      "Black",
+      "Dark Brown",
+      "Chocolate Brown",
+      "Espresso",
+      "Tan",
+    ] as const) {
+      expect(evaluateRetailAvailability("belt", name)).toBe("canonical");
+    }
+    for (const name of [
+      "Burgundy",
+      "Taupe",
+      "Sand",
+      "Stone",
+      "Camel",
+      "Navy",
+      "Dark Indigo",
+      "Olive",
+      "Khaki",
+      "Charcoal",
+    ] as const) {
+      expect(evaluateRetailAvailability("belt", name)).toBe("common");
+    }
+    for (const name of [
+      "Light Gray",
+      "Warm Gray",
+      "Pewter",
+      "Sage",
+      "Oatmeal",
+    ] as const) {
+      expect(evaluateRetailAvailability("belt", name)).toBe("niche");
+    }
+    for (const name of [
+      "Soft White",
+      "Plum",
+      "Brushed Steel",
+      "Slate Blue",
+    ] as const) {
+      expect(evaluateRetailAvailability("belt", name)).toBe("unavailable");
+    }
+
+    // belt ordinal-0: calfskin-only; ordinal-1+: calfskin 3.5 > Burgundy 1.4 >
+    // suede 1.2 > classic woven 1.0 > Charcoal 0.8 > niche woven -0.5.
+    expect(evaluateGarmentColorFit("belt", darkBrown, 0)).toMatchObject({
+      tier: "canonical",
+      retailTier: "canonical",
+      score: 3.5,
+    });
+    for (const nonCalfskin of [
+      taupe,
+      burgundy,
+      navy,
+      charcoal,
+      lightGray,
+    ] as const) {
+      expect(evaluateGarmentColorFit("belt", nonCalfskin, 0)).toMatchObject({
+        tier: "forbidden",
+        score: Number.NEGATIVE_INFINITY,
+      });
+    }
+    expect(evaluateGarmentColorFit("belt", softWhite, 1)).toMatchObject({
+      tier: "forbidden",
+      retailTier: "unavailable",
+      score: Number.NEGATIVE_INFINITY,
+    });
+
+    expect(evaluateGarmentColorFit("belt", darkBrown, 1)).toMatchObject({
+      tier: "canonical",
+      score: 3.5,
+    });
+    for (const suedeSwatch of [taupe, sand, stone, camel] as const) {
+      expect(evaluateGarmentColorFit("belt", suedeSwatch, 1)).toMatchObject({
+        tier: "common",
+        score: 1.2,
+      });
+    }
+    expect(evaluateGarmentColorFit("belt", burgundy, 1)).toMatchObject({
+      tier: "common",
+      score: 1.4,
+    });
+    for (const classicWoven of [navy, darkIndigo, olive, khaki] as const) {
+      expect(evaluateGarmentColorFit("belt", classicWoven, 1)).toMatchObject({
+        tier: "common",
+        score: 1.0,
+      });
+    }
+    expect(evaluateGarmentColorFit("belt", charcoal, 1)).toMatchObject({
+      tier: "common",
+      score: 0.8,
+    });
+    for (const nicheWoven of [
+      lightGray,
+      warmGray,
+      pewter,
+      sage,
+      oatmeal,
+    ] as const) {
+      expect(evaluateGarmentColorFit("belt", nicheWoven, 1)).toMatchObject({
+        tier: "niche",
+        retailTier: "niche",
+        score: -0.5,
+      });
+    }
+
+    // belt getCoachGarmentRotation ordering: calfskin > Burgundy > suede >
+    // classic woven > Charcoal > niche woven.
+    expect(
+      getCoachGarmentRotation({
+        garmentType: "belt",
+        activePalette: resolvePalette("light-cool", "rich"),
+        wardrobeTrack: "menswear",
+      }).map((swatch) => swatch.name),
+    ).toEqual([
+      "Dark Brown",
+      "Burgundy",
+      "Taupe",
+      "Charcoal",
+      "Light Gray",
+      "Sage",
+    ]);
+    expect(
+      getCoachGarmentRotation({
+        garmentType: "belt",
+        activePalette: resolvePalette("light-warm", "rich"),
+        wardrobeTrack: "menswear",
+      }).map((swatch) => swatch.name),
+    ).toEqual([
+      "Tan",
+      "Chocolate Brown",
+      "Burgundy",
+      "Sand",
+      "Navy",
+      "Oatmeal",
+      "Sage",
+    ]);
+
+    // watch retail availability: metal bracelet + calfskin canonical;
+    // Burgundy/casual strap common; suede straps niche; unrelated unavailable.
+    for (const swatch of [
+      brushedSteel,
+      softGold,
+      black,
+      darkBrown,
+      chocolateBrown,
+      espresso,
+      tan,
+    ] as const) {
+      expect(evaluateRetailAvailability("watch", swatch.name)).toBe(
+        "canonical",
+      );
+    }
+    for (const swatch of [
+      burgundy,
+      charcoal,
+      navy,
+      darkIndigo,
+      slateBlue,
+      olive,
+      sage,
+      khaki,
+    ] as const) {
+      expect(evaluateRetailAvailability("watch", swatch.name)).toBe("common");
+    }
+    for (const swatch of [taupe, sand, stone] as const) {
+      expect(evaluateRetailAvailability("watch", swatch.name)).toBe("niche");
+    }
+    for (const swatch of [softWhite, lightGray, plum, camel] as const) {
+      expect(evaluateRetailAvailability("watch", swatch.name)).toBe(
+        "unavailable",
+      );
+    }
+
+    // watch ordinal-0: metal-only; Soft Gold 4.0 on warm womenswear vs 3.5 on
+    // warm menswear/gender-neutral, Brushed Steel 3.8 across tracks.
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      expect(
+        evaluateGarmentColorFit("watch", brushedSteel, 0, undefined, track),
+      ).toMatchObject({
+        tier: "canonical",
+        retailTier: "canonical",
+        score: 3.8,
+      });
+    }
+    expect(
+      evaluateGarmentColorFit("watch", softGold, 0, undefined, "womenswear"),
+    ).toMatchObject({
+      tier: "canonical",
+      score: 4.0,
+    });
+    for (const track of ["menswear", "gender-neutral"] as const) {
+      expect(
+        evaluateGarmentColorFit("watch", softGold, 0, undefined, track),
+      ).toMatchObject({
+        tier: "canonical",
+        score: 3.5,
+      });
+    }
+    for (const nonMetal of [
+      darkBrown,
+      burgundy,
+      charcoal,
+      navy,
+      taupe,
+    ] as const) {
+      expect(evaluateGarmentColorFit("watch", nonMetal, 0)).toMatchObject({
+        tier: "forbidden",
+        score: Number.NEGATIVE_INFINITY,
+      });
+    }
+
+    // watch ordinal-1+: calfskin 3.0 > metal 1.6 > Burgundy/Charcoal/Navy 1.2 >
+    // other casual straps 1.0 > suede straps (niche) -0.5.
+    expect(evaluateGarmentColorFit("watch", darkBrown, 1)).toMatchObject({
+      tier: "canonical",
+      score: 3.0,
+    });
+    for (const metal of [brushedSteel, softGold] as const) {
+      expect(evaluateGarmentColorFit("watch", metal, 1)).toMatchObject({
+        tier: "canonical",
+        score: 1.6,
+      });
+    }
+    for (const dressStrap of [burgundy, charcoal, navy] as const) {
+      expect(evaluateGarmentColorFit("watch", dressStrap, 1)).toMatchObject({
+        tier: "common",
+        score: 1.2,
+      });
+    }
+    for (const suedeStrap of [taupe, sand, stone] as const) {
+      expect(evaluateGarmentColorFit("watch", suedeStrap, 1)).toMatchObject({
+        tier: "niche",
+        retailTier: "niche",
+        score: -0.5,
+      });
+    }
+    for (const casualStrap of [
+      darkIndigo,
+      slateBlue,
+      olive,
+      sage,
+      khaki,
+    ] as const) {
+      expect(evaluateGarmentColorFit("watch", casualStrap, 1)).toMatchObject({
+        tier: "common",
+        score: 1.0,
+      });
+    }
+
+    // watch getCoachGarmentRotation ordering across cool/warm and tracks.
+    expect(
+      getCoachGarmentRotation({
+        garmentType: "watch",
+        activePalette: resolvePalette("mid-cool", "rich"),
+        wardrobeTrack: "menswear",
+      }).map((swatch) => swatch.name),
+    ).toEqual([
+      "Brushed Steel",
+      "Dark Brown",
+      "Navy",
+      "Charcoal",
+      "Burgundy",
+      "Olive",
+      "Slate Blue",
+      "Stone",
+    ]);
+    expect(
+      getCoachGarmentRotation({
+        garmentType: "watch",
+        activePalette: resolvePalette("light-warm", "rich"),
+        wardrobeTrack: "menswear",
+      }).map((swatch) => swatch.name),
+    ).toEqual([
+      "Brushed Steel",
+      "Soft Gold",
+      "Chocolate Brown",
+      "Tan",
+      "Navy",
+      "Burgundy",
+      "Sage",
+      "Sand",
+    ]);
+    expect(
+      getCoachGarmentRotation({
+        garmentType: "watch",
+        activePalette: resolvePalette("light-warm", "rich"),
+        wardrobeTrack: "womenswear",
+      }).map((swatch) => swatch.name),
+    ).toEqual([
+      "Soft Gold",
+      "Brushed Steel",
+      "Chocolate Brown",
+      "Tan",
+      "Navy",
+      "Burgundy",
+      "Sage",
+      "Sand",
+    ]);
   });
 });
 

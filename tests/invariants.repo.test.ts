@@ -3164,8 +3164,10 @@ describe("gamut reduction boundary (#191)", () => {
     expect(facadeExport).not.toBe("");
     for (const symbol of [
       "EffectiveSlotCandidate",
+      "findGarmentMaterialSwatch",
       "findReductionLineage",
       "GamutReductionResult",
+      "getGarmentMaterialSwatches",
       "ReductionLineage",
       "reduceToGarmentGamut",
       "resolveSlotCandidates",

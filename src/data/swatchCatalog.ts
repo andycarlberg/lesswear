@@ -22,6 +22,7 @@ export const RETAIL_COLOR_FAMILIES = [
   "bright-blues",
   "earth-accents",
   "citrus",
+  "metals",
 ] as const;
 
 export type RetailColorFamily = (typeof RETAIL_COLOR_FAMILIES)[number];
@@ -37,6 +38,8 @@ export const MATERIAL_DOMAINS = [
   "footwear-sneaker",
   "strict-leather",
   "soft-shoe",
+  "belt",
+  "watch",
   "knit-jersey",
   "shirting",
   "shirting-flannel",
@@ -62,6 +65,7 @@ export const COLOR_LANES = [
   "earth-greens",
   "shirting-blues",
   "leather",
+  "metals",
   "wine",
   "teal",
   "purple",
@@ -93,6 +97,7 @@ export const COLOR_LANE_BY_RETAIL_FAMILY: Readonly<
   "earth-accents": "earth-accents",
   "pink-rose": "statement-accents",
   citrus: "statement-accents",
+  metals: "metals",
 };
 
 export interface CatalogSwatch {
@@ -697,6 +702,26 @@ export const SWATCH_CATALOG = {
     retailFamily: "teal",
     rackCue: "Sea glass, light turquoise, or pale teal.",
   },
+  "brushed-steel": {
+    name: "Brushed Steel",
+    hex: "#B5BAC0",
+    temperature: "cool",
+    value: "light",
+    chroma: "muted",
+    retailFamily: "metals",
+    rackCue:
+      "Brushed stainless steel, matte titanium, or silver Milanese mesh bracelet.",
+  },
+  "soft-gold": {
+    name: "Soft Gold",
+    hex: "#C5B084",
+    temperature: "warm",
+    value: "light",
+    chroma: "muted",
+    retailFamily: "metals",
+    rackCue:
+      "Brushed soft gold, champagne-steel, or muted brass link or Milanese mesh bracelet.",
+  },
 } as const satisfies Record<string, CatalogSwatch>;
 
 export type SwatchId = keyof typeof SWATCH_CATALOG;
@@ -710,6 +735,8 @@ const OLIVE_RACK_CUE_OVERRIDES: Readonly<
   twill: "Muted or garment-dyed olive cotton twill.",
   "outerwear-casual": "Matte waxed canvas or brushed twill olive.",
   carry: "Muted olive waxed canvas or nylon.",
+  belt: "Woven or web olive cotton/nylon belt.",
+  watch: "Matte olive nylon, NATO, or canvas field strap.",
 };
 
 const TAUPE_STONE_RACK_CUE_OVERRIDES: Readonly<
@@ -759,6 +786,8 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     carry: "Ballistic nylon, waxed canvas, or structured leather navy.",
     neckwear: "Grenadine, knit, or matte woven silk navy.",
     socks: "Fine merino, Pima cotton, or ribbed crew navy.",
+    belt: "Woven, braided, or cotton-web navy belt.",
+    watch: "Matte navy nylon, NATO, or fluoroelastomer watch strap.",
   },
   charcoal: {
     denim: "Soft-washed charcoal denim without heavy distressing.",
@@ -766,6 +795,8 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     tailoring: "Heathered or micro-weave worsted charcoal.",
     "outerwear-formal": "Wool, cashmere, or gabardine charcoal.",
     "athletic-knit": "Opaque matte charcoal interlock knit.",
+    belt: "Woven or braided dark charcoal cotton/nylon belt.",
+    watch: "Matte charcoal nylon, perlon, or fluoroelastomer strap.",
   },
   "light-gray": {
     "fleece-lounge": "Athletic heather gray fleece or French terry.",
@@ -773,19 +804,55 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     tailoring: "Heathered light gray worsted or crepe.",
     "outerwear-formal": "Herringbone or heathered light gray.",
     socks: "Heather light gray merino or cotton crew.",
+    belt: "Woven or braided light gray cotton/nylon belt.",
+  },
+  "warm-gray": {
+    belt: "Woven or braided warm gray cotton/nylon belt.",
+  },
+  pewter: {
+    belt: "Woven or braided pewter cotton/nylon belt.",
+  },
+  oatmeal: {
+    belt: "Woven or braided oatmeal cotton/nylon belt.",
   },
   "dark-indigo": {
     denim: "Raw, rinse, or clean dark indigo denim without heavy distressing.",
+    belt: "Woven or braided dark indigo cotton-web belt.",
+    watch: "Matte dark indigo nylon, NATO, or canvas strap.",
   },
   "cool-olive": OLIVE_RACK_CUE_OVERRIDES,
   "warm-olive": OLIVE_RACK_CUE_OVERRIDES,
-  taupe: TAUPE_STONE_RACK_CUE_OVERRIDES,
-  stone: TAUPE_STONE_RACK_CUE_OVERRIDES,
+  sage: {
+    belt: "Woven or braided sage cotton-web belt.",
+    watch: "Matte sage nylon, NATO, or canvas strap.",
+  },
+  taupe: {
+    ...TAUPE_STONE_RACK_CUE_OVERRIDES,
+    belt: "Brushed taupe suede strap matched to suede footwear.",
+    watch: "Matte taupe suede watch strap for smart-casual wear.",
+  },
+  stone: {
+    ...TAUPE_STONE_RACK_CUE_OVERRIDES,
+    belt: "Brushed stone suede strap matched to cool suede footwear.",
+    watch: "Matte stone suede watch strap for smart-casual wear.",
+  },
+  sand: {
+    belt: "Brushed sand suede strap matched to warm suede footwear.",
+    watch: "Matte sand suede watch strap for smart-casual wear.",
+  },
+  camel: {
+    belt: "Brushed camel suede or warm saddle-tan strap.",
+  },
+  khaki: {
+    belt: "Woven, braided, or heavyweight cotton-web khaki belt.",
+    watch: "Matte khaki nylon, NATO, or canvas field strap.",
+  },
   "slate-blue": {
     denim: "Clean mid-to-light vintage wash, skip heavy distressing.",
     shirting: "Chambray or muted blue woven shirt.",
     tailoring: "Textured mid-blue hopsack or birdseye.",
     socks: "Tonal blue 3- or 5-pack casual-dress crew.",
+    watch: "Matte slate-blue nylon, NATO, or canvas strap.",
   },
   "forest-green": {
     "shirting-flannel": "Deep brushed plaid or heather forest green.",
@@ -795,10 +862,15 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     "strict-leather":
       "Oxblood, merlot, or dark cordovan (skip bright cherry red).",
     neckwear: "Grenadine, knit, or matte woven silk burgundy.",
+    belt: "Oxblood, merlot, or dark cordovan leather (skip bright cherry red).",
+    watch:
+      "Oxblood, merlot, or dark cordovan leather strap (skip bright cherry red).",
   },
   tan: {
     "strict-leather": "Cognac or walnut smooth calfskin.",
     "soft-shoe": "Cognac or walnut leather or brushed suede.",
+    belt: "Cognac or walnut smooth calfskin.",
+    watch: "Cognac or walnut smooth leather watch strap.",
   },
   "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,

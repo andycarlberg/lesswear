@@ -1408,4 +1408,79 @@ describe("gamut-reduced cohesion (#191)", () => {
       planNeedRecolor(reducedItems, lightCool, { wardrobeTrack: "menswear" }),
     ).toEqual([]);
   });
+
+  it("handles watch metal material swatches in isInPaletteOrReduced across cool/warm palettes and non-watch garments (#192)", () => {
+    const steel = SWATCH_CATALOG["brushed-steel"];
+    const gold = SWATCH_CATALOG["soft-gold"];
+
+    const steelWatch = makeItem({
+      id: "steel-watch",
+      title: "Brushed Steel Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: steel.name,
+      colorHex: steel.hex,
+    });
+    const goldWatch = makeItem({
+      id: "gold-watch",
+      title: "Soft Gold Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: gold.name,
+      colorHex: gold.hex,
+    });
+
+    for (const coolId of [
+      "light-cool",
+      "mid-cool",
+      "deep-cool",
+      "crisp-cool",
+    ] as const) {
+      const coolPalette = resolvePalette(coolId, "balanced");
+      expect(isInPaletteOrReduced(steelWatch, coolPalette), coolId).toBe(true);
+      expect(isInPaletteOrReduced(goldWatch, coolPalette), coolId).toBe(false);
+    }
+
+    for (const warmId of [
+      "light-warm",
+      "mid-warm",
+      "deep-warm",
+      "crisp-warm",
+    ] as const) {
+      const warmPalette = resolvePalette(warmId, "balanced");
+      expect(isInPaletteOrReduced(steelWatch, warmPalette), warmId).toBe(true);
+      expect(isInPaletteOrReduced(goldWatch, warmPalette), warmId).toBe(true);
+    }
+
+    const warmPalette = resolvePalette("mid-warm", "balanced");
+    for (const [garmentType, category] of [
+      ["trousers", "Bottoms"],
+      ["ocbd", "Base Tops"],
+      ["belt", "Accessories"],
+    ] as const) {
+      const nonWatchSteel = makeItem({
+        id: `steel-${garmentType}`,
+        title: `Brushed Steel ${garmentType}`,
+        category,
+        garmentType,
+        colorName: steel.name,
+        colorHex: steel.hex,
+      });
+      const nonWatchGold = makeItem({
+        id: `gold-${garmentType}`,
+        title: `Soft Gold ${garmentType}`,
+        category,
+        garmentType,
+        colorName: gold.name,
+        colorHex: gold.hex,
+      });
+      expect(
+        isInPaletteOrReduced(nonWatchSteel, warmPalette),
+        garmentType,
+      ).toBe(false);
+      expect(isInPaletteOrReduced(nonWatchGold, warmPalette), garmentType).toBe(
+        false,
+      );
+    }
+  });
 });

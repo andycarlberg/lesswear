@@ -138,7 +138,8 @@ export type StylingSwatchTrait =
   | "formalSafeAccent"
   | "calfskin"
   | "strictLeather"
-  | "watchCaseAllowed"
+  | "watchMetalBracelet"
+  | "watchStrapAllowed"
   | "sunglassesFrame"
   | "footwearLeadBlocked";
 
@@ -318,7 +319,7 @@ const CARRY_COMMON_RULES: readonly StylingRule[] = [
 
 const CARRY_TIER_SCORES: GarmentStylingProfile["tierScores"] = {
   canonical: 2.3,
-  common: 0.6,
+  common: 1.4,
   niche: -1.0,
 };
 
@@ -1049,21 +1050,65 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
     rules: [{ when: { maxOrdinal: 0 }, tier: "forbidden" }],
   },
   belt: {
-    tierScores: { canonical: 1.6, common: 1.0 },
+    tierScores: { canonical: 1.6, common: 1.4, niche: -0.5 },
     rules: [
-      { when: { maxOrdinal: 0, swatches: ["Burgundy"] }, tier: "forbidden" },
+      {
+        when: { maxOrdinal: 0, excludeTraits: ["calfskin"] },
+        tier: "forbidden",
+      },
       { when: { traits: ["calfskin"] }, score: 3.5 },
+      { when: { minOrdinal: 1, swatches: ["Burgundy"] }, score: 1.4 },
+      {
+        when: { minOrdinal: 1, swatches: ["Taupe", "Sand", "Stone", "Camel"] },
+        score: 1.2,
+      },
+      {
+        when: {
+          minOrdinal: 1,
+          swatches: ["Navy", "Dark Indigo", "Olive", "Khaki"],
+        },
+        score: 1.0,
+      },
+      { when: { minOrdinal: 1, swatches: ["Charcoal"] }, score: 0.8 },
+    ],
+    subTierBuckets: [
+      { traits: ["calfskin"] },
+      { swatches: ["Burgundy"] },
+      { swatches: ["Taupe", "Sand", "Stone", "Camel"] },
+      { swatches: ["Navy", "Dark Indigo", "Olive", "Khaki"] },
+      { swatches: ["Charcoal"] },
     ],
   },
   watch: {
-    tierScores: { canonical: 1.6, common: 1.2 },
+    tierScores: { canonical: 1.6, common: 1.2, niche: -0.5 },
     rules: [
-      { when: { maxOrdinal: 0, traits: ["calfskin"] }, score: 3.5 },
       {
-        when: { maxOrdinal: 0, swatches: ["Burgundy", "Charcoal", "Navy"] },
+        when: {
+          maxOrdinal: 0,
+          tracks: ["womenswear"],
+          swatches: ["Soft Gold"],
+        },
+        score: 4.0,
+      },
+      { when: { maxOrdinal: 0, swatches: ["Brushed Steel"] }, score: 3.8 },
+      { when: { maxOrdinal: 0, traits: ["watchMetalBracelet"] }, score: 3.5 },
+      {
+        when: { maxOrdinal: 0, excludeTraits: ["watchMetalBracelet"] },
         tier: "forbidden",
       },
-      { when: { traits: ["calfskin"] }, score: 2.4 },
+      { when: { minOrdinal: 1, traits: ["calfskin"] }, score: 3.0 },
+      { when: { minOrdinal: 1, traits: ["watchMetalBracelet"] }, score: 1.6 },
+      {
+        when: { minOrdinal: 1, swatches: ["Burgundy", "Charcoal", "Navy"] },
+        score: 1.2,
+      },
+      {
+        when: {
+          minOrdinal: 1,
+          swatches: ["Dark Indigo", "Slate Blue", "Olive", "Sage", "Khaki"],
+        },
+        score: 1.0,
+      },
     ],
   },
   sunglasses: {

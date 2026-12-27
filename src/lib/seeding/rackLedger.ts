@@ -35,7 +35,10 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
-import { findReductionLineage } from "./gamutReduction";
+import {
+  findGarmentMaterialSwatch,
+  findReductionLineage,
+} from "./gamutReduction";
 import { areZonesCoWearable, getGarmentPoolId } from "./silhouetteCoaching";
 import { VIVID_CATALOG_HEX_TO_NAME, VIVID_CATALOG_NAMES } from "./swatchIndex";
 
@@ -256,7 +259,9 @@ export function createRackLedger(params: {
     lockedOrdinalByType.set(item.garmentType, ordinal + 1);
 
     const normalizedHex = normalizeHex(item.colorHex);
-    const matchedSwatch = swatchByHex.get(normalizedHex);
+    const matchedSwatch =
+      swatchByHex.get(normalizedHex) ??
+      findGarmentMaterialSwatch(item.colorHex, item.garmentType, palette);
     const lineage =
       matchedSwatch === undefined
         ? findReductionLineage(item.colorHex, item.garmentType, track, palette)

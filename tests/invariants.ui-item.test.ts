@@ -45,6 +45,7 @@ import {
   createVividTracker,
   evaluateGarmentColorFit,
   explainSwatchScore,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
@@ -1911,6 +1912,15 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
                   expect(swatch.name).toBe(nativeSwatch.name);
                   return;
                 }
+                const materialSwatch = findGarmentMaterialSwatch(
+                  swatch.hex,
+                  garmentType,
+                  palette,
+                );
+                if (materialSwatch !== undefined) {
+                  expect(swatch.name).toBe(materialSwatch.name);
+                  return;
+                }
                 const lineage = findReductionLineage(
                   swatch.hex,
                   garmentType,
@@ -1987,6 +1997,15 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               );
               if (nativeSwatch !== undefined) {
                 expect(swatch.name).toBe(nativeSwatch.name);
+                return;
+              }
+              const materialSwatch = findGarmentMaterialSwatch(
+                swatch.hex,
+                garmentType,
+                palette,
+              );
+              if (materialSwatch !== undefined) {
+                expect(swatch.name).toBe(materialSwatch.name);
                 return;
               }
               const lineage = findReductionLineage(

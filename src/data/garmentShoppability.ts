@@ -14,7 +14,11 @@ export type RetailAvailabilityTier =
 
 /** Material-level swatch traits interpreted by `src/lib/seeding/shoppability.ts`. */
 export type RetailMaterialTrait =
-  "calfskin" | "strictLeather" | "watchCaseAllowed" | "sunglassesFrame";
+  | "calfskin"
+  | "strictLeather"
+  | "watchMetalBracelet"
+  | "watchStrapAllowed"
+  | "sunglassesFrame";
 
 /**
  * Declarative predicate over `(RetailColorFamily, swatchName, materialTraits)`.
@@ -2082,10 +2086,32 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     profile: {
       rules: [
         { when: { traits: ["calfskin"] }, tier: "canonical" },
-        { when: { swatches: ["Burgundy"] }, tier: "common" },
+        {
+          when: {
+            swatches: [
+              "Burgundy",
+              "Taupe",
+              "Sand",
+              "Stone",
+              "Camel",
+              "Navy",
+              "Dark Indigo",
+              "Olive",
+              "Khaki",
+              "Charcoal",
+            ],
+          },
+          tier: "common",
+        },
+        {
+          when: {
+            swatches: ["Light Gray", "Warm Gray", "Pewter", "Sage", "Oatmeal"],
+          },
+          tier: "niche",
+        },
       ],
       defaultTier: "unavailable",
-      materialDomain: "strict-leather",
+      materialDomain: "belt",
       gamutReduction: GAMUT_REDUCTION_DISABLED,
     },
   },
@@ -2093,14 +2119,15 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     kind: "shared",
     profile: {
       rules: [
-        { when: { traits: ["calfskin"] }, tier: "canonical" },
         {
-          when: { swatches: ["Burgundy", "Charcoal", "Navy"] },
-          tier: "common",
+          when: { traits: ["watchMetalBracelet", "calfskin"] },
+          tier: "canonical",
         },
+        { when: { swatches: ["Taupe", "Sand", "Stone"] }, tier: "niche" },
+        { when: { traits: ["watchStrapAllowed"] }, tier: "common" },
       ],
       defaultTier: "unavailable",
-      materialDomain: "strict-leather",
+      materialDomain: "watch",
       gamutReduction: GAMUT_REDUCTION_DISABLED,
     },
   },

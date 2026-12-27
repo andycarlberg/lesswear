@@ -10,7 +10,7 @@ import {
   findReductionLineage,
   getGarmentMaterialDomain,
   getStarterTemplateForGarment,
-  getSwatchFinishAffinities,
+  getSwatchFinishAffinitiesForGarment,
   getSwatchRackCueOverride,
   isSockGarmentType,
   reduceToGarmentGamut,
@@ -214,9 +214,10 @@ export function resolveGarmentGuide(
     return template.notes;
   }
 
-  const dominantFinish = getSwatchFinishAffinities(colorName).find((finish) =>
-    eligibleFinishes.has(finish),
-  );
+  const dominantFinish = getSwatchFinishAffinitiesForGarment(
+    template.garmentType,
+    colorName,
+  ).find((finish) => eligibleFinishes.has(finish));
   if (dominantFinish === undefined) {
     return template.notes;
   }

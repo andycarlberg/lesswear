@@ -148,7 +148,7 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
   ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
-  ["starter-light-cool-accessories-watch", "Light Gray", "Dark Brown"],
+  ["starter-light-cool-accessories-watch", "Light Gray", "Brushed Steel"],
 ];
 
 describe("planSeedDrift", () => {

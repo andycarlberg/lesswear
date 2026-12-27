@@ -9,10 +9,15 @@ import {
   CARRY_AND_EVENING_ACCESSORY_TYPES,
   CASUAL_EARTH_SUEDE_NAMES,
   CASUAL_EARTH_NAMES as COACH_CASUAL_EARTH_NAMES,
+  CASUAL_TEXTILE_BELT_NAMES as COACH_CASUAL_TEXTILE_BELT_NAMES,
   PASTEL_SWATCH_NAMES as COACH_PASTEL_SWATCH_NAMES,
+  SUEDE_BELT_NAMES as COACH_SUEDE_BELT_NAMES,
   SUEDE_NEUTRAL_NAMES as COACH_SUEDE_NEUTRAL_NAMES,
   SUNGLASSES_FRAME_NAMES as COACH_SUNGLASSES_FRAME_NAMES,
-  WATCH_CASE_ALLOWED_NAMES as COACH_WATCH_CASE_ALLOWED_NAMES,
+  WATCH_CASUAL_STRAP_NAMES as COACH_WATCH_CASUAL_STRAP_NAMES,
+  WATCH_METAL_BRACELET_NAMES as COACH_WATCH_METAL_BRACELET_NAMES,
+  WATCH_STRAP_ALLOWED_NAMES as COACH_WATCH_STRAP_ALLOWED_NAMES,
+  WATCH_SUEDE_STRAP_NAMES as COACH_WATCH_SUEDE_STRAP_NAMES,
   CORE_CALFSKIN_LEATHER_NAMES,
   DARK_BLUE_ANCHOR_NAMES,
   DARK_NEUTRAL_FABRIC_NAMES,
@@ -43,6 +48,7 @@ import {
   CORE_BOTTOM_GARMENT_TYPES,
   ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
+  FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
   FOOTWEAR_FIRST_FORBIDDEN_NAMES as MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES,
   LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES,
   type MaterialFinish,
@@ -110,6 +116,7 @@ import {
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
 } from "../src/data/swatchCatalog";
+import { normalizeHex } from "../src/lib/color";
 import { GARMENT_TYPES_BY_CATEGORY } from "../src/lib/itemPayload";
 import {
   buildItemSearchUrl,
@@ -133,13 +140,16 @@ import {
   computeStarterCounts,
   evaluateRetailAvailability,
   type FunctionalPoolId,
+  findGarmentMaterialSwatch,
   getActiveCoachPools,
   getFocalMultiplier,
+  getGarmentMaterialSwatches,
   getGarmentPoolId,
   getGarmentPools,
   getPalette,
   getStarterTemplates,
   getSwatchFinishAffinities,
+  getSwatchFinishAffinitiesForGarment,
   isFootwearLeadAllowed,
   isSockGarmentType,
   PALETTES,
@@ -162,7 +172,9 @@ import {
   GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
+  PALETTE_HARMONIES,
   PALETTE_IDS,
+  PALETTE_VIBRANCIES,
   type ReferenceProfile,
   SEARCH_ENGINES,
   type StarterRoutine,
@@ -171,6 +183,7 @@ import {
 } from "../src/types/wardrobe";
 import {
   CASUAL_EARTH_NAMES,
+  CASUAL_TEXTILE_BELT_NAMES,
   COLD_MID_LAYER_TYPES,
   CORE_BOTTOM_TYPES,
   FOCAL_SIBLING_TYPES,
@@ -178,9 +191,13 @@ import {
   FOOTWEAR_TYPES,
   LEATHER_TONE_NAMES,
   PASTEL_SWATCH_NAMES,
+  SUEDE_BELT_NAMES,
   SUEDE_NEUTRAL_NAMES,
   SUNGLASSES_FRAME_NAMES,
-  WATCH_CASE_ALLOWED_NAMES,
+  WATCH_CASUAL_STRAP_NAMES,
+  WATCH_METAL_BRACELET_NAMES,
+  WATCH_STRAP_ALLOWED_NAMES,
+  WATCH_SUEDE_STRAP_NAMES,
 } from "./helpers/capsuleFixtures";
 
 const ROOT_DIR = resolve(".");
@@ -785,6 +802,7 @@ describe("domain invariants", () => {
       "smooth-leather",
       "suede",
       "textile",
+      "metal",
     ]);
     const expectedAccentFamilies: readonly AccentHueFamily[] = [
       "wine",
@@ -833,9 +851,26 @@ describe("domain invariants", () => {
       ],
       ["garmentCoaching.SUNGLASSES_FRAME_NAMES", COACH_SUNGLASSES_FRAME_NAMES],
       ["garmentCoaching.STRICT_LEATHER_NAMES", STRICT_LEATHER_NAMES],
+      ["garmentCoaching.SUEDE_BELT_NAMES", COACH_SUEDE_BELT_NAMES],
       [
-        "garmentCoaching.WATCH_CASE_ALLOWED_NAMES",
-        COACH_WATCH_CASE_ALLOWED_NAMES,
+        "garmentCoaching.CASUAL_TEXTILE_BELT_NAMES",
+        COACH_CASUAL_TEXTILE_BELT_NAMES,
+      ],
+      [
+        "garmentCoaching.WATCH_METAL_BRACELET_NAMES",
+        COACH_WATCH_METAL_BRACELET_NAMES,
+      ],
+      [
+        "garmentCoaching.WATCH_SUEDE_STRAP_NAMES",
+        COACH_WATCH_SUEDE_STRAP_NAMES,
+      ],
+      [
+        "garmentCoaching.WATCH_CASUAL_STRAP_NAMES",
+        COACH_WATCH_CASUAL_STRAP_NAMES,
+      ],
+      [
+        "garmentCoaching.WATCH_STRAP_ALLOWED_NAMES",
+        COACH_WATCH_STRAP_ALLOWED_NAMES,
       ],
       ["garmentCoaching.PASTEL_SWATCH_NAMES", COACH_PASTEL_SWATCH_NAMES],
       ["garmentCoaching.CASUAL_EARTH_SUEDE_NAMES", CASUAL_EARTH_SUEDE_NAMES],
@@ -902,7 +937,14 @@ describe("domain invariants", () => {
     );
     expect(STRICT_LEATHER_NAMES).toEqual(LEATHER_TONE_NAMES);
     expect(COACH_SUNGLASSES_FRAME_NAMES).toEqual(SUNGLASSES_FRAME_NAMES);
-    expect(COACH_WATCH_CASE_ALLOWED_NAMES).toEqual(WATCH_CASE_ALLOWED_NAMES);
+    expect(COACH_SUEDE_BELT_NAMES).toEqual(SUEDE_BELT_NAMES);
+    expect(COACH_CASUAL_TEXTILE_BELT_NAMES).toEqual(CASUAL_TEXTILE_BELT_NAMES);
+    expect(COACH_WATCH_METAL_BRACELET_NAMES).toEqual(
+      WATCH_METAL_BRACELET_NAMES,
+    );
+    expect(COACH_WATCH_SUEDE_STRAP_NAMES).toEqual(WATCH_SUEDE_STRAP_NAMES);
+    expect(COACH_WATCH_CASUAL_STRAP_NAMES).toEqual(WATCH_CASUAL_STRAP_NAMES);
+    expect(COACH_WATCH_STRAP_ALLOWED_NAMES).toEqual(WATCH_STRAP_ALLOWED_NAMES);
     expect(MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES).toEqual(
       FOOTWEAR_FIRST_FORBIDDEN,
     );
@@ -937,13 +979,13 @@ describe("domain invariants", () => {
     const eligibleFinishKeys = Object.keys(
       ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
     ).sort();
-    const expectedFootwearKeys = [...FOOTWEAR_TYPES].sort();
+    const expectedFinishKeys = [...FOOTWEAR_TYPES, "belt", "watch"].sort();
     if (
-      eligibleFinishKeys.length !== expectedFootwearKeys.length ||
-      eligibleFinishKeys.some((key, idx) => key !== expectedFootwearKeys[idx])
+      eligibleFinishKeys.length !== expectedFinishKeys.length ||
+      eligibleFinishKeys.some((key, idx) => key !== expectedFinishKeys[idx])
     ) {
       violations.push(
-        `ELIGIBLE_FINISHES_BY_GARMENT_TYPE: key set [${eligibleFinishKeys.join(", ")}] does not match FOOTWEAR_TYPES [${expectedFootwearKeys.join(", ")}]`,
+        `ELIGIBLE_FINISHES_BY_GARMENT_TYPE: key set [${eligibleFinishKeys.join(", ")}] does not match footwear + belt/watch [${expectedFinishKeys.join(", ")}]`,
       );
     }
     for (const [garmentType, eligibleFinishes] of Object.entries(
@@ -1013,6 +1055,88 @@ describe("domain invariants", () => {
     expect(getSwatchFinishAffinities("__proto__")).toEqual([]);
     expect(getSwatchFinishAffinities("constructor")).toEqual([]);
     expect(getSwatchFinishAffinities("toString")).toEqual([]);
+
+    for (const metalName of WATCH_METAL_BRACELET_NAMES) {
+      const affinities = FINISH_AFFINITY_BY_SWATCH_NAME[metalName];
+      if (
+        affinities === undefined ||
+        affinities.length !== 1 ||
+        affinities[0] !== "metal"
+      ) {
+        violations.push(
+          `FINISH_AFFINITY_BY_SWATCH_NAME[${metalName}]: expected ["metal"], got ${JSON.stringify(affinities)}`,
+        );
+      }
+    }
+
+    for (const [garmentType, overrides] of Object.entries(
+      FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
+    )) {
+      if (!validGarmentTypes.has(garmentType)) {
+        violations.push(
+          `FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE: unknown garment type ${garmentType}`,
+        );
+        continue;
+      }
+      if (!overrides) {
+        continue;
+      }
+      for (const [swatchName, affinities] of Object.entries(overrides)) {
+        if (!catalogSwatchNames.has(swatchName)) {
+          violations.push(
+            `FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[${garmentType}]: unknown catalog swatch name "${swatchName}"`,
+          );
+        }
+        if (affinities.length === 0) {
+          violations.push(
+            `FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[${garmentType}][${swatchName}]: must be non-empty`,
+          );
+          continue;
+        }
+        if (new Set(affinities).size !== affinities.length) {
+          violations.push(
+            `FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[${garmentType}][${swatchName}]: contains duplicate finishes`,
+          );
+        }
+        for (const finish of affinities) {
+          if (!validMaterialFinishes.has(finish)) {
+            violations.push(
+              `FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[${garmentType}][${swatchName}]: invalid finish ${finish}`,
+            );
+          }
+        }
+      }
+    }
+
+    for (const garmentType of GARMENT_TYPES) {
+      const overrides = FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[garmentType];
+      for (const swatchName of catalogSwatchNames) {
+        const expected =
+          overrides !== undefined && Object.hasOwn(overrides, swatchName)
+            ? (overrides[swatchName] ?? [])
+            : getSwatchFinishAffinities(swatchName);
+        const actual = getSwatchFinishAffinitiesForGarment(
+          garmentType,
+          swatchName,
+        );
+        if (
+          actual.length !== expected.length ||
+          actual.some((finish, idx) => finish !== expected[idx])
+        ) {
+          violations.push(
+            `getSwatchFinishAffinitiesForGarment(${garmentType}, ${swatchName}) returned [${actual.join(", ")}], expected [${expected.join(", ")}]`,
+          );
+        }
+      }
+    }
+
+    expect(getSwatchFinishAffinitiesForGarment("belt", "__proto__")).toEqual(
+      [],
+    );
+    expect(getSwatchFinishAffinitiesForGarment("watch", "constructor")).toEqual(
+      [],
+    );
+    expect(getSwatchFinishAffinitiesForGarment("belt", "toString")).toEqual([]);
 
     for (const swatchName of catalogSwatchNames) {
       if (!Object.hasOwn(FINISH_AFFINITY_BY_SWATCH_NAME, swatchName)) {
@@ -1098,6 +1222,7 @@ describe("domain invariants", () => {
       ["dark-neutrals", DARK_NEUTRAL_FABRIC_NAMES],
       ["leather-browns", PURE_LEATHER_BROWN_NAMES],
       ["earth-greens", EARTH_GREEN_TWILL_NAMES],
+      ["metals", WATCH_METAL_BRACELET_NAMES],
     ];
     for (const [family, expectedSet] of exactRetailFamilySets) {
       checkNameSetParity(
@@ -1146,7 +1271,8 @@ describe("domain invariants", () => {
     const validRetailTraits = new Set<RetailMaterialTrait>([
       "calfskin",
       "strictLeather",
-      "watchCaseAllowed",
+      "watchMetalBracelet",
+      "watchStrapAllowed",
       "sunglassesFrame",
     ]);
     const validStylingTiers = new Set<GarmentStylingTier>([
@@ -1164,7 +1290,8 @@ describe("domain invariants", () => {
       "formalSafeAccent",
       "calfskin",
       "strictLeather",
-      "watchCaseAllowed",
+      "watchMetalBracelet",
+      "watchStrapAllowed",
       "sunglassesFrame",
       "footwearLeadBlocked",
     ]);
@@ -2782,6 +2909,163 @@ describe("domain invariants", () => {
           if (!Object.hasOwn(SWATCH_CATALOG, id)) {
             violations.push(
               `${definition.id}: avoid entry "${label}" references unknown swatchId "${id}"`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps garment material swatches catalog-valid, non-colliding, retail-canonical, and belt/watch retail swatches finish-covered (#192 reflect)", () => {
+    const violations: string[] = [];
+    const catalogByName = new Map(
+      SWATCH_CATALOG_LIST.map((entry) => [entry.name, entry]),
+    );
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            const palette = resolvePalette(paletteId, appetite, {
+              vibrancy,
+              harmony,
+            });
+            const paletteHexes = new Set(
+              palette.swatches.map((swatch) => normalizeHex(swatch.hex)),
+            );
+            const paletteNames = new Set(
+              palette.swatches.map((swatch) => swatch.name),
+            );
+            const paletteCtx = `${paletteId} (${appetite}, ${vibrancy}/${harmony})`;
+
+            for (const garmentType of GARMENT_TYPES) {
+              const materialSwatches = getGarmentMaterialSwatches(
+                garmentType,
+                palette,
+              );
+              const eligibleFinishes =
+                ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType];
+              const seenMaterialHexes = new Set<string>();
+
+              for (const swatch of materialSwatches) {
+                const normalizedHex = normalizeHex(swatch.hex);
+                const context = `${paletteCtx} ${garmentType} material swatch "${swatch.name}"`;
+
+                if (seenMaterialHexes.has(normalizedHex)) {
+                  violations.push(`${context}: duplicate material hex`);
+                }
+                seenMaterialHexes.add(normalizedHex);
+
+                const catalogEntry = catalogByName.get(swatch.name);
+                if (
+                  catalogEntry === undefined ||
+                  normalizeHex(catalogEntry.hex) !== normalizedHex
+                ) {
+                  violations.push(
+                    `${context}: missing or hex-mismatched in SWATCH_CATALOG`,
+                  );
+                }
+                if (
+                  paletteHexes.has(normalizedHex) ||
+                  paletteNames.has(swatch.name)
+                ) {
+                  violations.push(
+                    `${context}: collides with native palette swatch`,
+                  );
+                }
+                const roundTrip = findGarmentMaterialSwatch(
+                  normalizedHex.toLowerCase(),
+                  garmentType,
+                  palette,
+                );
+                if (
+                  roundTrip === undefined ||
+                  roundTrip.name !== swatch.name ||
+                  normalizeHex(roundTrip.hex) !== normalizedHex
+                ) {
+                  violations.push(
+                    `${context}: failed findGarmentMaterialSwatch round-trip`,
+                  );
+                }
+                for (const track of WARDROBE_TRACKS) {
+                  if (
+                    evaluateRetailAvailability(
+                      garmentType,
+                      swatch.name,
+                      track,
+                    ) !== "canonical"
+                  ) {
+                    violations.push(
+                      `${context} (${track}): must be retail-canonical`,
+                    );
+                  }
+                }
+                if (
+                  eligibleFinishes !== undefined &&
+                  !getSwatchFinishAffinitiesForGarment(
+                    garmentType,
+                    swatch.name,
+                  ).some((finish) => eligibleFinishes.has(finish))
+                ) {
+                  violations.push(
+                    `${context}: has no eligible finish in ELIGIBLE_FINISHES_BY_GARMENT_TYPE`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+
+    for (const garmentType of ["belt", "watch"] as const) {
+      const eligibleFinishes = ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType];
+      if (eligibleFinishes === undefined) {
+        violations.push(
+          `ELIGIBLE_FINISHES_BY_GARMENT_TYPE[${garmentType}]: missing entry`,
+        );
+        continue;
+      }
+      for (const track of WARDROBE_TRACKS) {
+        const template = STARTER_TEMPLATES_BY_TRACK[track].find(
+          (entry) => entry.garmentType === garmentType,
+        );
+        if (template === undefined) {
+          violations.push(`${track}: missing ${garmentType} starter template`);
+          continue;
+        }
+        if (template.notes.trim().length === 0) {
+          violations.push(
+            `${track}: ${garmentType} base notes must be non-empty`,
+          );
+        }
+        for (const finish of eligibleFinishes) {
+          if (finish === "smooth-leather") {
+            continue;
+          }
+          const copy = template.notesByFinish?.[finish];
+          if (copy === undefined || copy.trim().length === 0) {
+            violations.push(
+              `${track}: ${garmentType} missing notesByFinish.${finish}`,
+            );
+          }
+        }
+        for (const entry of SWATCH_CATALOG_LIST) {
+          if (
+            evaluateRetailAvailability(garmentType, entry.name, track) ===
+            "unavailable"
+          ) {
+            continue;
+          }
+          const hasEligibleFinish = getSwatchFinishAffinitiesForGarment(
+            garmentType,
+            entry.name,
+          ).some((finish) => eligibleFinishes.has(finish));
+          if (!hasEligibleFinish) {
+            violations.push(
+              `${track}: ${garmentType} retail-eligible "${entry.name}" lacks an eligible finish affinity`,
             );
           }
         }

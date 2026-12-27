@@ -2,6 +2,7 @@ import { normalizeHex } from "@/lib/color";
 import {
   buildStarterCapsule,
   computeStarterCounts,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   resolvePalette,
   updateDefaultItemTitle,
@@ -249,6 +250,14 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
     // role the palette gives the same color name ("accent" only as the last
     // resort).
     if (templateItem !== undefined) {
+      const materialSwatch = findGarmentMaterialSwatch(
+        hex,
+        templateItem.garmentType,
+        palette,
+      );
+      if (materialSwatch !== undefined) {
+        return materialSwatch;
+      }
       const matchedRole = palette.swatches.find(
         (swatch) => swatch.name === templateItem.colorName,
       )?.role;

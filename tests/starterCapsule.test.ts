@@ -19,6 +19,7 @@ import {
   computeScheduleDemand,
   computeSockDemand,
   computeStarterCounts,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getActiveCoachPools,
   getEligibleSwatchesForGarment,
@@ -534,6 +535,8 @@ describe("buildStarterCapsule", () => {
 
         const role =
           swatchRoleByName.get(item.colorName) ??
+          findGarmentMaterialSwatch(item.colorHex, item.garmentType, palette)
+            ?.role ??
           findReductionLineage(
             item.colorHex,
             item.garmentType,
@@ -2003,7 +2006,7 @@ describe("schedule-driven starter sizing", () => {
     }
     expect(
       crispWarmWfh.find((entry) => entry.garmentType === "watch")?.colorName,
-    ).toBe("Chocolate Brown");
+    ).toBe("Brushed Steel");
     const crispWarmFirstNineTees = crispWarmWfh
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
@@ -2524,8 +2527,8 @@ describe("schedule-driven starter sizing", () => {
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
     expect(watches.map((item) => item.colorName)).toEqual([
+      "Brushed Steel",
       "Dark Brown",
-      "Navy",
     ]);
 
     for (const paletteId of PALETTE_IDS) {
@@ -2534,8 +2537,10 @@ describe("schedule-driven starter sizing", () => {
         regularFormalRoutine,
       ).filter((item) => item.garmentType === "watch");
       expect(paletteWatches).toHaveLength(2);
+      expect(paletteWatches[0]?.colorName, paletteId).toBe("Brushed Steel");
       expect(
-        SMOOTH_LEATHER_TONE_SET.has(paletteWatches[0]?.colorName ?? ""),
+        SMOOTH_LEATHER_TONE_SET.has(paletteWatches[1]?.colorName ?? ""),
+        paletteId,
       ).toBe(true);
       expect(paletteWatches[0]?.colorName).not.toBe(
         paletteWatches[1]?.colorName,
@@ -2547,9 +2552,29 @@ describe("schedule-driven starter sizing", () => {
       regularFormalRoutine,
     ).filter((item) => item.garmentType === "watch");
     expect(crispWarmWatches.map((item) => item.colorName)).toEqual([
+      "Brushed Steel",
       "Chocolate Brown",
-      "Tan",
     ]);
+
+    // Warm womenswear leads Soft Gold for watch #1; cool womenswear leads Brushed Steel (#192).
+    expect(
+      buildStarterCapsule(
+        "mid-warm",
+        DEFAULT_STARTER_ROUTINE,
+        DEFAULT_COLOR_APPETITE,
+        undefined,
+        "womenswear",
+      ).find((item) => item.garmentType === "watch")?.colorName,
+    ).toBe("Soft Gold");
+    expect(
+      buildStarterCapsule(
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        DEFAULT_COLOR_APPETITE,
+        undefined,
+        "womenswear",
+      ).find((item) => item.garmentType === "watch")?.colorName,
+    ).toBe("Brushed Steel");
 
     const twoWeekFormalRoutine: StarterRoutine = {
       ...DEFAULT_STARTER_ROUTINE,

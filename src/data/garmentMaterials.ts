@@ -7,7 +7,7 @@ import type { GarmentType } from "../types/wardrobe";
  * lists together steer palette-native color resolution without any
  * per-palette overrides.
  */
-export type MaterialFinish = "smooth-leather" | "suede" | "textile";
+export type MaterialFinish = "smooth-leather" | "suede" | "textile" | "metal";
 
 /**
  * Swatch names that read as shoe/belt leather. Ground truth for the
@@ -56,17 +56,15 @@ export const FINISH_AFFINITY_BY_SWATCH_NAME: Readonly<
   Pewter: ["suede", "textile"],
   Sage: ["textile"],
   Olive: ["textile"],
+  "Brushed Steel": ["metal"],
+  "Soft Gold": ["metal"],
 };
 
 /**
- * Defines finish eligibility per footwear type (used for `notesByFinish`
- * resolution, sneaker finish-eligibility checks, and Light Gray
- * textile-footwear gating), while #1 retail/calfskin-first scoring lives in
- * `evaluateFootwearShoppability` (`src/lib/seeding/shoppability.ts`). Types
- * without an entry (belts, watches, sunglasses, and all non-footwear
- * templates) keep today's resolution byte-for-byte. There is deliberately NO
- * formality ordering here: smooth-leather shoes legitimately share the
- * palette's primary leather lead (issue #66 pillar 3).
+ * Defines finish eligibility for footwear, belts, and watches (used for
+ * `notesByFinish` resolution, sneaker finish-eligibility checks, and Light
+ * Gray textile-footwear gating), while #1 retail/calfskin-first scoring lives
+ * in `evaluateGarmentColorFit` (`src/lib/seeding/stylingRules.ts`).
  */
 export const ELIGIBLE_FINISHES_BY_GARMENT_TYPE: Readonly<
   Partial<Record<GarmentType, ReadonlySet<MaterialFinish>>>
@@ -79,6 +77,43 @@ export const ELIGIBLE_FINISHES_BY_GARMENT_TYPE: Readonly<
   "dress-shoes": new Set<MaterialFinish>(["smooth-leather"]),
   oxfords: new Set<MaterialFinish>(["smooth-leather"]),
   heels: new Set<MaterialFinish>(["smooth-leather"]),
+  belt: new Set<MaterialFinish>(["smooth-leather", "suede", "textile"]),
+  watch: new Set<MaterialFinish>([
+    "smooth-leather",
+    "metal",
+    "suede",
+    "textile",
+  ]),
+};
+
+/**
+ * Garment-scoped finish overrides for swatches whose footwear material
+ * differs from their accessory strap material (e.g., woven textile belts
+ * and nylon/NATO watch straps).
+ */
+export const FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE: Readonly<
+  Partial<
+    Record<GarmentType, Readonly<Record<string, readonly MaterialFinish[]>>>
+  >
+> = {
+  belt: {
+    Khaki: ["textile"],
+    Oatmeal: ["textile"],
+    "Light Gray": ["textile"],
+    "Warm Gray": ["textile"],
+    Pewter: ["textile"],
+    Charcoal: ["textile"],
+    Navy: ["textile"],
+    "Dark Indigo": ["textile"],
+    "Slate Blue": ["textile"],
+  },
+  watch: {
+    Charcoal: ["textile"],
+    Navy: ["textile"],
+    "Dark Indigo": ["textile"],
+    "Slate Blue": ["textile"],
+    Khaki: ["textile"],
+  },
 };
 
 /**

@@ -15,9 +15,11 @@ import {
   CATALOG_SWATCH_ID_BY_LOWER_NAME,
   CATALOG_SWATCH_IDS_BY_LANE,
   evaluateRetailAvailability,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getGarmentGamutReductionConfig,
   getGarmentMaterialDomain,
+  getGarmentMaterialSwatches,
   getPalette,
   getSwatchRackCueOverride,
   reduceToGarmentGamut,
@@ -172,6 +174,133 @@ describe("layer 1 metadata & data integrity (#191)", () => {
       "polo:womenswear",
       "tank-top:menswear",
     ]);
+  });
+
+  it("includes belt and watch material domains and resolves their SWATCH_RACK_CUE_OVERRIDES (#192)", () => {
+    expect(MATERIAL_DOMAINS).toContain("belt");
+    expect(MATERIAL_DOMAINS).toContain("watch");
+
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      expect(getGarmentMaterialDomain("belt", track)).toBe("belt");
+      expect(getGarmentMaterialDomain("watch", track)).toBe("watch");
+    }
+
+    expect(getSwatchRackCueOverride("taupe", "belt")).toBe(
+      "Brushed taupe suede strap matched to suede footwear.",
+    );
+    expect(getSwatchRackCueOverride("navy", "belt")).toBe(
+      "Woven, braided, or cotton-web navy belt.",
+    );
+    expect(getSwatchRackCueOverride("tan", "belt")).toBe(
+      "Cognac or walnut smooth calfskin.",
+    );
+    expect(getSwatchRackCueOverride("taupe", "watch")).toBe(
+      "Matte taupe suede watch strap for smart-casual wear.",
+    );
+    expect(getSwatchRackCueOverride("navy", "watch")).toBe(
+      "Matte navy nylon, NATO, or fluoroelastomer watch strap.",
+    );
+    expect(getSwatchRackCueOverride("tan", "watch")).toBe(
+      "Cognac or walnut smooth leather watch strap.",
+    );
+  });
+});
+
+describe("getGarmentMaterialSwatches & findGarmentMaterialSwatch (#192)", () => {
+  it("returns [Brushed Steel] for cool/neutral watches, [Brushed Steel, Soft Gold] for warm watches, and [] for non-watch garments", () => {
+    for (const coolId of [
+      "light-cool",
+      "mid-cool",
+      "deep-cool",
+      "crisp-cool",
+    ] as const) {
+      const coolSwatches = getGarmentMaterialSwatches(
+        "watch",
+        getPalette(coolId),
+      );
+      expect(
+        coolSwatches.map((swatch) => swatch.name),
+        coolId,
+      ).toEqual(["Brushed Steel"]);
+      expect(coolSwatches[0]?.role).toBe("anchor");
+    }
+
+    const neutralSwatches = getGarmentMaterialSwatches("watch", {
+      characteristics: {
+        temperature: "neutral",
+        depth: "mid",
+        contrast: "medium",
+        chroma: "muted",
+        leatherTone: "dark-brown",
+      },
+    });
+    expect(neutralSwatches.map((swatch) => swatch.name)).toEqual([
+      "Brushed Steel",
+    ]);
+
+    for (const warmId of [
+      "light-warm",
+      "mid-warm",
+      "deep-warm",
+      "crisp-warm",
+    ] as const) {
+      const warmSwatches = getGarmentMaterialSwatches(
+        "watch",
+        getPalette(warmId),
+      );
+      expect(
+        warmSwatches.map((swatch) => swatch.name),
+        warmId,
+      ).toEqual(["Brushed Steel", "Soft Gold"]);
+      expect(warmSwatches.every((swatch) => swatch.role === "anchor")).toBe(
+        true,
+      );
+    }
+
+    for (const nonWatch of [
+      "belt",
+      "trousers",
+      "ocbd",
+      "sunglasses",
+    ] as const) {
+      expect(
+        getGarmentMaterialSwatches(nonWatch, getPalette("light-warm")),
+        nonWatch,
+      ).toEqual([]);
+    }
+  });
+
+  it("resolves watch material swatches case-insensitively by hex and respects palette temperature", () => {
+    const midCool = getPalette("mid-cool");
+    const midWarm = getPalette("mid-warm");
+    const steelHex = SWATCH_CATALOG["brushed-steel"].hex;
+    const goldHex = SWATCH_CATALOG["soft-gold"].hex;
+
+    expect(
+      findGarmentMaterialSwatch(
+        `  ${steelHex.toLowerCase()}\t`,
+        "watch",
+        midCool,
+      )?.name,
+    ).toBe("Brushed Steel");
+    expect(
+      findGarmentMaterialSwatch(steelHex.toLowerCase(), "watch", midWarm)?.name,
+    ).toBe("Brushed Steel");
+
+    expect(
+      findGarmentMaterialSwatch(goldHex, "watch", midCool),
+    ).toBeUndefined();
+    expect(
+      findGarmentMaterialSwatch(` ${goldHex.toLowerCase()} `, "watch", midWarm)
+        ?.name,
+    ).toBe("Soft Gold");
+
+    expect(
+      findGarmentMaterialSwatch(steelHex, "belt", midWarm),
+    ).toBeUndefined();
+    expect(
+      findGarmentMaterialSwatch(goldHex, "trousers", midWarm),
+    ).toBeUndefined();
   });
 });
 

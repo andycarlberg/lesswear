@@ -50,14 +50,47 @@ export const LEATHER_TONE_NAMES: ReadonlySet<string> = new Set([
   "Burgundy",
 ]);
 
-export const CASE_COLOR_NAMES: ReadonlySet<string> = new Set([
-  "Charcoal",
-  "Navy",
+export const SUEDE_BELT_NAMES: ReadonlySet<string> = new Set([
+  "Taupe",
+  "Sand",
+  "Stone",
+  "Camel",
 ]);
 
-export const WATCH_CASE_ALLOWED_NAMES: ReadonlySet<string> = new Set([
+export const CASUAL_TEXTILE_BELT_NAMES: ReadonlySet<string> = new Set([
+  "Navy",
+  "Dark Indigo",
+  "Olive",
+  "Khaki",
+  "Charcoal",
+]);
+
+export const WATCH_METAL_BRACELET_NAMES: ReadonlySet<string> = new Set([
+  "Brushed Steel",
+  "Soft Gold",
+]);
+
+export const WATCH_SUEDE_STRAP_NAMES: ReadonlySet<string> = new Set([
+  "Taupe",
+  "Sand",
+  "Stone",
+]);
+
+export const WATCH_CASUAL_STRAP_NAMES: ReadonlySet<string> = new Set([
+  "Charcoal",
+  "Navy",
+  "Dark Indigo",
+  "Slate Blue",
+  "Olive",
+  "Sage",
+  "Khaki",
+]);
+
+export const WATCH_STRAP_ALLOWED_NAMES: ReadonlySet<string> = new Set([
   ...LEATHER_TONE_NAMES,
-  ...CASE_COLOR_NAMES,
+  ...WATCH_METAL_BRACELET_NAMES,
+  ...WATCH_SUEDE_STRAP_NAMES,
+  ...WATCH_CASUAL_STRAP_NAMES,
 ]);
 
 export const FOOTWEAR_FIRST_FORBIDDEN: ReadonlySet<string> = new Set([

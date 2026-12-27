@@ -3,10 +3,12 @@ import {
   CORE_CALFSKIN_LEATHER_NAMES,
   STRICT_LEATHER_NAMES,
   SUNGLASSES_FRAME_NAMES,
-  WATCH_CASE_ALLOWED_NAMES,
+  WATCH_METAL_BRACELET_NAMES,
+  WATCH_STRAP_ALLOWED_NAMES,
 } from "@/data/garmentCoaching";
 import {
   FINISH_AFFINITY_BY_SWATCH_NAME,
+  FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
   type MaterialFinish,
 } from "@/data/garmentMaterials";
 import {
@@ -53,6 +55,26 @@ export function getSwatchFinishAffinities(
   return Object.hasOwn(FINISH_AFFINITY_BY_SWATCH_NAME, colorName)
     ? (FINISH_AFFINITY_BY_SWATCH_NAME[colorName] ?? [])
     : [];
+}
+
+/** Garment-scoped finish affinities, checking garment overrides before base catalog affinities. */
+export function getSwatchFinishAffinitiesForGarment(
+  garmentType: GarmentType,
+  colorName: string,
+): readonly MaterialFinish[] {
+  const overrides = Object.hasOwn(
+    FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
+    garmentType,
+  )
+    ? FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE[garmentType]
+    : undefined;
+  if (overrides !== undefined && Object.hasOwn(overrides, colorName)) {
+    const override = overrides[colorName];
+    if (override !== undefined) {
+      return override;
+    }
+  }
+  return getSwatchFinishAffinities(colorName);
 }
 
 /**
@@ -120,8 +142,10 @@ function hasMaterialTrait(
       return CORE_CALFSKIN_LEATHER_NAMES.has(swatchName);
     case "strictLeather":
       return STRICT_LEATHER_NAMES.has(swatchName);
-    case "watchCaseAllowed":
-      return WATCH_CASE_ALLOWED_NAMES.has(swatchName);
+    case "watchMetalBracelet":
+      return WATCH_METAL_BRACELET_NAMES.has(swatchName);
+    case "watchStrapAllowed":
+      return WATCH_STRAP_ALLOWED_NAMES.has(swatchName);
     case "sunglassesFrame":
       return SUNGLASSES_FRAME_NAMES.has(swatchName);
   }

@@ -15,6 +15,7 @@ import type { ItemColorUpdate } from "../src/hooks/useWardrobeStore";
 import { findOffPaletteItems } from "../src/lib/paletteCohesion";
 import {
   buildStarterCapsule,
+  findGarmentMaterialSwatch,
   resolvePalette,
   updateDefaultItemTitle,
 } from "../src/lib/seeding";
@@ -46,10 +47,18 @@ const swatchByName = new Map(
 
 function hexFor(colorName: string): string {
   const swatch = swatchByName.get(colorName);
-  if (swatch === undefined) {
-    throw new Error(`Unknown test swatch: ${colorName}`);
+  if (swatch !== undefined) {
+    return swatch.hex;
   }
-  return swatch.hex;
+  for (const entry of Object.values(SWATCH_CATALOG)) {
+    if (
+      entry.name === colorName &&
+      findGarmentMaterialSwatch(entry.hex, "watch", palette) !== undefined
+    ) {
+      return entry.hex;
+    }
+  }
+  throw new Error(`Unknown test swatch: ${colorName}`);
 }
 
 function escapeRegExp(text: string): string {
@@ -187,7 +196,7 @@ const DRIFT_ROWS: readonly {
     id: "starter-light-cool-accessories-watch",
     title: "Light Gray Watch",
     from: "Light Gray",
-    to: "Dark Brown",
+    to: "Brushed Steel",
   },
 ];
 
@@ -414,7 +423,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
     expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
     // Six unique target swatches (Burgundy, Dusty Teal, Light Gray, Slate
-    // Blue, Sage, Dark Brown), all within the dot cap.
+    // Blue, Dusty Blue, Brushed Steel), all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
     ).toHaveLength(6);
@@ -934,7 +943,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       // deficit — the observed suggested swatch, not Slate Blue.
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
       ["Plum Polo", "Plum", "Dusty Blue"],
-      ["Light Gray Watch", "Light Gray", "Dark Brown"],
+      ["Light Gray Watch", "Light Gray", "Brushed Steel"],
     ]) {
       const [title, from, to] = mapping;
       if (!title || !from || !to) {
@@ -995,8 +1004,8 @@ describe("ReferenceView seed-drift disclosure", () => {
       ["starter-light-cool-base-tops-polo", "Dusty Blue", "Dusty Blue Polo"],
       [
         "starter-light-cool-accessories-watch",
-        "Dark Brown",
-        "Dark Brown Watch",
+        "Brushed Steel",
+        "Brushed Steel Watch",
       ],
     ];
     expect(recolorSpy).toHaveBeenCalledWith(
