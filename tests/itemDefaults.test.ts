@@ -1776,11 +1776,21 @@ describe("ItemDetailSheet Material / Finish selector", () => {
 
     // Switching to another silhouette resets finishTouched back to Suggested
     fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+    const beltFinishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
     expect(
-      within(
-        screen.getByRole("group", { name: "Material / Finish" }),
-      ).getByText("Suggested: Smooth Leather"),
+      within(beltFinishGroup).getByText("Suggested: Smooth Leather"),
     ).toBeTruthy();
+
+    // Re-clicking the already-selected suggested finish stays a no-op (keeps Suggested:)
+    fireEvent.click(
+      within(beltFinishGroup).getByRole("button", { name: "Smooth Leather" }),
+    );
+    expect(
+      within(beltFinishGroup).getByText("Suggested: Smooth Leather"),
+    ).toBeTruthy();
+    expect(within(beltFinishGroup).queryByText("Manual")).toBeNull();
   });
 
   it("maintains Suggested badge parity with draft swatch on zero-match finish fallback", () => {

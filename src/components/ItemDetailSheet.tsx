@@ -635,6 +635,9 @@ export function ItemDetailSheet({
   }
 
   function handleFinishSelect(nextFinish: MaterialFinish) {
+    if (nextFinish === draft.finish) {
+      return;
+    }
     if (isEditMode) {
       setDraft((prev) => ({ ...prev, finish: nextFinish }));
       return;

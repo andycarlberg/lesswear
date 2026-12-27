@@ -127,9 +127,11 @@ export function resolveColorRackCue(
     if (swatchId !== undefined) {
       const domain = getGarmentMaterialDomain(garmentType, track);
       if (explicitFinish !== undefined) {
+        const resolvedColorName =
+          colorName.trim() || CATALOG_SWATCH_BY_ID.get(swatchId)?.name || "";
         const inferredFinish = resolveEffectiveGarmentFinish(
           garmentType,
-          colorName,
+          resolvedColorName,
         );
         if (explicitFinish !== inferredFinish) {
           const finishTemplate = getFinishRackCueTemplate(
@@ -137,12 +139,10 @@ export function resolveColorRackCue(
             explicitFinish,
           );
           if (finishTemplate !== undefined) {
-            const resolvedName = (
-              colorName.trim() ||
-              CATALOG_SWATCH_BY_ID.get(swatchId)?.name ||
-              ""
-            ).toLowerCase();
-            return finishTemplate.replaceAll("{color}", resolvedName);
+            return finishTemplate.replaceAll(
+              "{color}",
+              resolvedColorName.toLowerCase(),
+            );
           }
         }
       }

@@ -206,6 +206,41 @@ describe("resolveColorRackCue", () => {
       expect(steelMetalWatch ?? "").not.toMatch(hexPattern);
     }
   });
+
+  it("keeps hex-resolved lookups with an empty colorName symmetric when explicitFinish matches the catalog swatch finish", () => {
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte navy nylon, NATO, or fluoroelastomer watch strap.");
+
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["brushed-steel"].hex,
+        "   ",
+        "watch",
+        "menswear",
+        undefined,
+        "metal",
+      ),
+    ).toBe(SWATCH_CATALOG["brushed-steel"].rackCue);
+
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.black.hex,
+        "",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.");
+  });
 });
 
 describe("resolveRetailReductionNote (#191)", () => {
