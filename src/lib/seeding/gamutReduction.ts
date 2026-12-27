@@ -51,6 +51,46 @@ const ROLE_PRIORITY: Readonly<Record<SwatchRole, number>> = {
   accent: 2,
 };
 
+/**
+ * Returns garment-specific material swatches (such as watch metal bracelets)
+ * that complement a palette without living inside `PALETTE_DEFINITIONS`.
+ */
+export function getGarmentMaterialSwatches(
+  garmentType: GarmentType,
+  palette: Pick<ColorPalette, "characteristics">,
+): readonly ColorSwatch[] {
+  if (garmentType !== "watch") {
+    return [];
+  }
+  const ids: readonly SwatchId[] =
+    palette.characteristics.temperature === "warm"
+      ? ["brushed-steel", "soft-gold"]
+      : ["brushed-steel"];
+  const swatches: ColorSwatch[] = [];
+  for (const id of ids) {
+    const entry = CATALOG_SWATCH_BY_ID.get(id);
+    if (entry !== undefined) {
+      swatches.push({ name: entry.name, hex: entry.hex, role: "anchor" });
+    }
+  }
+  return swatches;
+}
+
+/**
+ * Resolves a garment-specific material swatch matching `colorHex` for
+ * `(garmentType, palette)`, or `undefined` if none matches.
+ */
+export function findGarmentMaterialSwatch(
+  colorHex: string,
+  garmentType: GarmentType,
+  palette: Pick<ColorPalette, "characteristics">,
+): ColorSwatch | undefined {
+  const normalized = normalizeHex(colorHex);
+  return getGarmentMaterialSwatches(garmentType, palette).find(
+    (swatch) => normalizeHex(swatch.hex) === normalized,
+  );
+}
+
 function isTemperatureCompatibleOlive(
   targetId: SwatchId,
   targetName: string,
@@ -344,6 +384,42 @@ export function resolveSlotCandidates(
         : {}),
       sourceRetailTier: result.sourceRetailTier,
       paletteIndex,
+    };
+    const existing = byHex.get(hexKey);
+    if (existing === undefined || shouldReplaceCandidate(existing, candidate)) {
+      byHex.set(hexKey, candidate);
+    }
+  }
+
+  const domain = getGarmentMaterialDomain(garmentType, track);
+  const materialSwatches = getGarmentMaterialSwatches(garmentType, palette);
+  for (let idx = 0; idx < materialSwatches.length; idx += 1) {
+    const swatch = materialSwatches[idx];
+    if (swatch === undefined) {
+      continue;
+    }
+    const retailTier = evaluateRetailAvailability(
+      garmentType,
+      swatch.name,
+      track,
+    );
+    if (retailTier === "unavailable") {
+      continue;
+    }
+    const hexKey = normalizeHex(swatch.hex);
+    const swatchId =
+      CATALOG_SWATCH_ID_BY_HEX.get(hexKey) ??
+      CATALOG_SWATCH_ID_BY_LOWER_NAME.get(swatch.name.trim().toLowerCase());
+    const cueOverride =
+      swatchId !== undefined
+        ? getSwatchRackCueOverride(swatchId, domain)
+        : undefined;
+    const candidate: EffectiveSlotCandidate = {
+      swatch,
+      sourceSwatch: swatch,
+      ...(cueOverride !== undefined ? { cueOverride } : {}),
+      sourceRetailTier: retailTier,
+      paletteIndex: palette.swatches.length + idx,
     };
     const existing = byHex.get(hexKey);
     if (existing === undefined || shouldReplaceCandidate(existing, candidate)) {

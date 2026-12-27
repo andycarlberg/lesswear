@@ -10,7 +10,7 @@ import {
   findReductionLineage,
   getGarmentMaterialDomain,
   getStarterTemplateForGarment,
-  getSwatchFinishAffinities,
+  getSwatchFinishAffinitiesForGarment,
   getSwatchRackCueOverride,
   isSockGarmentType,
   reduceToGarmentGamut,
@@ -54,6 +54,14 @@ const TEMPLATE_BY_TRACK_AND_TYPE = new Map<
 >();
 const CLOTHING_LEGACY_NOTES_BY_TYPE = new Map<GarmentType, Set<string>>();
 
+const HISTORICAL_SEEDED_NOTES_BY_TYPE: Readonly<
+  Partial<Record<GarmentType, readonly string[]>>
+> = {
+  watch: [
+    "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
+  ],
+};
+
 for (const track of WARDROBE_TRACKS) {
   const byType = new Map<GarmentType, ResolvedTemplate>();
   TEMPLATE_BY_TRACK_AND_TYPE.set(track, byType);
@@ -79,6 +87,19 @@ for (const track of WARDROBE_TRACKS) {
         }
       }
     }
+  }
+}
+
+for (const [garmentType, historicalNotes] of Object.entries(
+  HISTORICAL_SEEDED_NOTES_BY_TYPE,
+) as [GarmentType, readonly string[]][]) {
+  let legacySet = CLOTHING_LEGACY_NOTES_BY_TYPE.get(garmentType);
+  if (legacySet === undefined) {
+    legacySet = new Set<string>();
+    CLOTHING_LEGACY_NOTES_BY_TYPE.set(garmentType, legacySet);
+  }
+  for (const historicalNote of historicalNotes) {
+    legacySet.add(historicalNote);
   }
 }
 
@@ -214,9 +235,10 @@ export function resolveGarmentGuide(
     return template.notes;
   }
 
-  const dominantFinish = getSwatchFinishAffinities(colorName).find((finish) =>
-    eligibleFinishes.has(finish),
-  );
+  const dominantFinish = getSwatchFinishAffinitiesForGarment(
+    template.garmentType,
+    colorName,
+  ).find((finish) => eligibleFinishes.has(finish));
   if (dominantFinish === undefined) {
     return template.notes;
   }

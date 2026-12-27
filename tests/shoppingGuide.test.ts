@@ -218,6 +218,153 @@ describe("resolveGarmentGuide", () => {
     );
   });
 
+  it("resolves belt and watch finish-specific notes across all 3 tracks (#192)", () => {
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      const beltTemplate = getStarterTemplateForGarment("belt", track);
+      const watchTemplate = getStarterTemplateForGarment("watch", track);
+      expect(beltTemplate, track).toBeDefined();
+      expect(watchTemplate, track).toBeDefined();
+
+      expect(resolveGarmentGuide("belt", "Dark Brown", track)).toBe(
+        beltTemplate?.notes,
+      );
+      for (const suedeColor of ["Taupe", "Sand", "Stone", "Camel"] as const) {
+        expect(
+          resolveGarmentGuide("belt", suedeColor, track),
+          `${track} belt ${suedeColor}`,
+        ).toBe(beltTemplate?.notesByFinish?.suede);
+      }
+      for (const textileColor of [
+        "Navy",
+        "Olive",
+        "Khaki",
+        "Charcoal",
+        "Light Gray",
+      ] as const) {
+        expect(
+          resolveGarmentGuide("belt", textileColor, track),
+          `${track} belt ${textileColor}`,
+        ).toBe(beltTemplate?.notesByFinish?.textile);
+      }
+
+      for (const metalColor of ["Brushed Steel", "Soft Gold"] as const) {
+        expect(
+          resolveGarmentGuide("watch", metalColor, track),
+          `${track} watch ${metalColor}`,
+        ).toBe(watchTemplate?.notesByFinish?.metal);
+      }
+      for (const leatherColor of ["Dark Brown", "Tan"] as const) {
+        expect(
+          resolveGarmentGuide("watch", leatherColor, track),
+          `${track} watch ${leatherColor}`,
+        ).toBe(watchTemplate?.notes);
+      }
+      for (const suedeColor of ["Taupe", "Sand", "Stone"] as const) {
+        expect(
+          resolveGarmentGuide("watch", suedeColor, track),
+          `${track} watch ${suedeColor}`,
+        ).toBe(watchTemplate?.notesByFinish?.suede);
+      }
+      for (const textileColor of [
+        "Charcoal",
+        "Navy",
+        "Olive",
+        "Khaki",
+      ] as const) {
+        expect(
+          resolveGarmentGuide("watch", textileColor, track),
+          `${track} watch ${textileColor}`,
+        ).toBe(watchTemplate?.notesByFinish?.textile);
+      }
+    }
+  });
+
+  it("resolves belt and watch material-domain rack cues with zero hex tokens (#192)", () => {
+    const hexPattern = /#[0-9A-Fa-f]{6}/;
+    const cases: readonly {
+      readonly swatchId: keyof typeof SWATCH_CATALOG;
+      readonly colorName: string;
+      readonly garmentType: "belt" | "watch";
+      readonly expected: string;
+    }[] = [
+      {
+        swatchId: "brushed-steel",
+        colorName: "Brushed Steel",
+        garmentType: "watch",
+        expected: SWATCH_CATALOG["brushed-steel"].rackCue,
+      },
+      {
+        swatchId: "soft-gold",
+        colorName: "Soft Gold",
+        garmentType: "watch",
+        expected: SWATCH_CATALOG["soft-gold"].rackCue,
+      },
+      {
+        swatchId: "taupe",
+        colorName: "Taupe",
+        garmentType: "belt",
+        expected: "Brushed taupe suede strap matched to suede footwear.",
+      },
+      {
+        swatchId: "taupe",
+        colorName: "Taupe",
+        garmentType: "watch",
+        expected: "Matte taupe suede watch strap for smart-casual wear.",
+      },
+      {
+        swatchId: "navy",
+        colorName: "Navy",
+        garmentType: "belt",
+        expected: "Woven, braided, or cotton-web navy belt.",
+      },
+      {
+        swatchId: "navy",
+        colorName: "Navy",
+        garmentType: "watch",
+        expected: "Matte navy nylon, NATO, or fluoroelastomer watch strap.",
+      },
+      {
+        swatchId: "charcoal",
+        colorName: "Charcoal",
+        garmentType: "belt",
+        expected: "Woven or braided dark charcoal cotton/nylon belt.",
+      },
+      {
+        swatchId: "charcoal",
+        colorName: "Charcoal",
+        garmentType: "watch",
+        expected: "Matte charcoal nylon, perlon, or fluoroelastomer strap.",
+      },
+      {
+        swatchId: "tan",
+        colorName: "Tan",
+        garmentType: "belt",
+        expected: "Cognac or walnut smooth calfskin.",
+      },
+      {
+        swatchId: "tan",
+        colorName: "Tan",
+        garmentType: "watch",
+        expected: "Cognac or walnut smooth leather watch strap.",
+      },
+    ];
+
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      for (const entry of cases) {
+        const cue = resolveColorRackCue(
+          SWATCH_CATALOG[entry.swatchId].hex,
+          entry.colorName,
+          entry.garmentType,
+          track,
+        );
+        expect(cue, `${track} ${entry.garmentType} ${entry.colorName}`).toBe(
+          entry.expected,
+        );
+        expect(cue ?? "").not.toMatch(hexPattern);
+      }
+    }
+  });
+
   it("interpolates {color} for dress-socks and casual-dress-socks with blank fallback", () => {
     expect(resolveGarmentGuide("dress-socks", "Charcoal")).toBe(
       SOCK_NOTE_BY_TYPE["dress-socks"].replaceAll("{color}", "Charcoal"),
@@ -288,6 +435,57 @@ describe("isLegacySeededNote", () => {
     ).toBe(true);
     expect(
       isLegacySeededNote("flats", womensFlats?.notesByFinish?.suede ?? ""),
+    ).toBe(true);
+  });
+
+  it("recognizes all belt and watch notesByFinish variants as legacy seeded notes across all 3 tracks (#192)", () => {
+    for (const templateTrack of [
+      "menswear",
+      "womenswear",
+      "gender-neutral",
+    ] as const) {
+      const beltTemplate = getStarterTemplateForGarment("belt", templateTrack);
+      const watchTemplate = getStarterTemplateForGarment(
+        "watch",
+        templateTrack,
+      );
+      expect(beltTemplate).toBeDefined();
+      expect(watchTemplate).toBeDefined();
+
+      for (const variant of [
+        beltTemplate?.notesByFinish?.suede,
+        beltTemplate?.notesByFinish?.textile,
+      ]) {
+        expect(variant).toBeDefined();
+        if (variant !== undefined) {
+          expect(isLegacySeededNote("belt", variant, "menswear")).toBe(true);
+          expect(isLegacySeededNote("belt", `${variant}!`, "menswear")).toBe(
+            false,
+          );
+        }
+      }
+
+      for (const variant of [
+        watchTemplate?.notesByFinish?.metal,
+        watchTemplate?.notesByFinish?.suede,
+        watchTemplate?.notesByFinish?.textile,
+      ]) {
+        expect(variant).toBeDefined();
+        if (variant !== undefined) {
+          expect(isLegacySeededNote("watch", variant, "menswear")).toBe(true);
+          expect(isLegacySeededNote("watch", `${variant}!`, "menswear")).toBe(
+            false,
+          );
+        }
+      }
+    }
+
+    expect(
+      isLegacySeededNote(
+        "watch",
+        "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
+        "gender-neutral",
+      ),
     ).toBe(true);
   });
 

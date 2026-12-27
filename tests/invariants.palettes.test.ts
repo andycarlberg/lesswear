@@ -22,6 +22,7 @@ import {
   computeStarterCounts,
   evaluateGarmentColorFit,
   evaluateRetailAvailability,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getGarmentPools,
   getPalette,
@@ -85,6 +86,15 @@ function expectValidItemSwatch(
   );
   if (nativeSwatch !== undefined) {
     expect(item.colorName).toBe(nativeSwatch.name);
+    return;
+  }
+  const materialSwatch = findGarmentMaterialSwatch(
+    item.colorHex,
+    item.garmentType,
+    palette,
+  );
+  if (materialSwatch !== undefined) {
+    expect(item.colorName).toBe(materialSwatch.name);
     return;
   }
   const lineage = findReductionLineage(
@@ -936,8 +946,16 @@ describe("palette & starter-capsule integrity", () => {
             const nativeSwatch = swatchByHex.get(
               item.colorHex.trim().toUpperCase(),
             );
-            const lineage =
+            const materialSwatch =
               nativeSwatch === undefined
+                ? findGarmentMaterialSwatch(
+                    item.colorHex,
+                    item.garmentType,
+                    palette,
+                  )
+                : undefined;
+            const lineage =
+              nativeSwatch === undefined && materialSwatch === undefined
                 ? findReductionLineage(
                     item.colorHex,
                     item.garmentType,
@@ -945,8 +963,12 @@ describe("palette & starter-capsule integrity", () => {
                     palette,
                   )
                 : null;
-            let resolvedSwatch = nativeSwatch ?? lineage?.targetSwatch;
-            const isReduced = nativeSwatch === undefined && lineage !== null;
+            let resolvedSwatch =
+              nativeSwatch ?? materialSwatch ?? lineage?.targetSwatch;
+            const isReduced =
+              nativeSwatch === undefined &&
+              materialSwatch === undefined &&
+              lineage !== null;
             if (
               resolvedSwatch === undefined &&
               isSockGarmentType(item.garmentType)

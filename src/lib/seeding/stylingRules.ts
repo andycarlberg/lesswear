@@ -7,7 +7,8 @@ import {
   STRICT_LEATHER_NAMES,
   SUNGLASSES_FRAME_NAMES,
   VIVID_ELIGIBLE_GARMENT_TYPES,
-  WATCH_CASE_ALLOWED_NAMES,
+  WATCH_METAL_BRACELET_NAMES,
+  WATCH_STRAP_ALLOWED_NAMES,
 } from "@/data/garmentCoaching";
 import {
   ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
@@ -60,6 +61,7 @@ export function isFootwearLeadAllowed(
   }
   return (
     colorName === "Light Gray" &&
+    GARMENT_CATEGORY_BY_TYPE[garmentType] === "Shoes" &&
     (ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType]?.has("textile") ?? false)
   );
 }
@@ -111,8 +113,10 @@ function hasTrait(
       return CORE_CALFSKIN_LEATHER_NAMES.has(name);
     case "strictLeather":
       return STRICT_LEATHER_NAMES.has(name);
-    case "watchCaseAllowed":
-      return WATCH_CASE_ALLOWED_NAMES.has(name);
+    case "watchMetalBracelet":
+      return WATCH_METAL_BRACELET_NAMES.has(name);
+    case "watchStrapAllowed":
+      return WATCH_STRAP_ALLOWED_NAMES.has(name);
     case "sunglassesFrame":
       return SUNGLASSES_FRAME_NAMES.has(name);
     case "footwearLeadBlocked":

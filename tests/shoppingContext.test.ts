@@ -1984,6 +1984,180 @@ describe("buildItemShoppingContextMarkdown", () => {
     );
   });
 
+  it("renders Brushed Steel watch, suede Taupe belt, and woven Navy belt with finish guides, material cues, and zero hex tokens (#192)", () => {
+    const brushedSteelWatch = makeBriefItem({
+      id: "brief-brushed-steel-watch",
+      title: "Brushed Steel Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const taupeBelt = makeBriefItem({
+      id: "brief-taupe-belt",
+      title: "Taupe Belt",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const navyBelt = makeBriefItem({
+      id: "brief-navy-belt",
+      title: "Navy Belt",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Navy",
+      colorHex: SWATCH_CATALOG.navy.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+
+    const metalWatchGuide = shoppingGuide.resolveGarmentGuide(
+      "watch",
+      "Brushed Steel",
+      "menswear",
+    );
+    const suedeBeltGuide = shoppingGuide.resolveGarmentGuide(
+      "belt",
+      "Taupe",
+      "menswear",
+    );
+    const wovenBeltGuide = shoppingGuide.resolveGarmentGuide(
+      "belt",
+      "Navy",
+      "menswear",
+    );
+    expect(metalWatchGuide).toContain("Milanese mesh bracelet");
+    expect(suedeBeltGuide).toContain("brushed suede belt");
+    expect(wovenBeltGuide).toContain(
+      "woven, braided, or heavyweight cotton-web",
+    );
+
+    const watchBrief = buildItemShoppingContextMarkdown(
+      brushedSteelWatch,
+      makeBriefProfile({ activePaletteId: "mid-cool" }),
+    );
+    expect(watchBrief).toContain(
+      `- **Color:** Brushed Steel — ${SWATCH_CATALOG["brushed-steel"].rackCue}`,
+    );
+    expect(watchBrief).toContain(`- **Fabric & Fit:** ${metalWatchGuide}`);
+    expect(watchBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const taupeBeltBrief = buildItemShoppingContextMarkdown(
+      taupeBelt,
+      makeBriefProfile({ activePaletteId: "mid-cool" }),
+    );
+    expect(taupeBeltBrief).toContain(
+      "- **Color:** Taupe — Brushed taupe suede strap matched to suede footwear.",
+    );
+    expect(taupeBeltBrief).toContain(`- **Fabric & Fit:** ${suedeBeltGuide}`);
+    expect(taupeBeltBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const navyBeltBrief = buildItemShoppingContextMarkdown(
+      navyBelt,
+      makeBriefProfile({ activePaletteId: "mid-cool" }),
+    );
+    expect(navyBeltBrief).toContain(
+      "- **Color:** Navy — Woven, braided, or cotton-web navy belt.",
+    );
+    expect(navyBeltBrief).toContain(`- **Fabric & Fit:** ${wovenBeltGuide}`);
+    expect(navyBeltBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const listMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [brushedSteelWatch, taupeBelt, navyBelt],
+      }),
+    );
+    expect(listMd).toContain(
+      `- **Brushed Steel:** ${SWATCH_CATALOG["brushed-steel"].rackCue}`,
+    );
+    expect(listMd).toContain(
+      "- **Taupe:** Brushed taupe suede strap matched to suede footwear.",
+    );
+    expect(listMd).toContain(
+      `- **Brushed Steel Watch** (Accessories) — Brushed Steel · Year-Round — ${metalWatchGuide}`,
+    );
+    expect(listMd).toContain(
+      `- **Taupe Belt** (Accessories) — Taupe · Year-Round — ${suedeBeltGuide}`,
+    );
+    expect(listMd).toContain(
+      `- **Navy Belt** (Accessories) — Navy · Year-Round — ${wovenBeltGuide}`,
+    );
+    expect(listMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // On a palette without Navy (mid-warm), the Shopping List Rack-Match Guide
+    // surfaces the belt material-domain cue directly for Navy.
+    const warmListMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-warm",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [navyBelt],
+      }),
+    );
+    expect(warmListMd).toContain(
+      "- **Navy:** Woven, braided, or cotton-web navy belt.",
+    );
+    expect(warmListMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("suppresses the historical gender-neutral watch note unless notesEdited is true (#192)", () => {
+    const legacyWatchNote =
+      "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.";
+    const uneditedWatch = makeBriefItem({
+      id: "legacy-watch",
+      title: "Brushed Steel Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Brushed Steel",
+      colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+      notes: legacyWatchNote,
+    });
+    const editedWatch = { ...uneditedWatch, notesEdited: true as const };
+
+    const uneditedMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "gender-neutral",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [uneditedWatch],
+      }),
+    );
+    expect(uneditedMd).not.toContain(`Notes: ${legacyWatchNote}`);
+
+    const editedMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-cool",
+          wardrobeTrack: "gender-neutral",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [editedWatch],
+      }),
+    );
+    expect(editedMd).toContain(`Notes: ${legacyWatchNote}`);
+  });
+
   it("throws on a Need sock item missing owned/target counts", () => {
     expect(() =>
       buildItemShoppingContextMarkdown(

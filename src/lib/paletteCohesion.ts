@@ -1,6 +1,7 @@
 import { hexToOklab, normalizeHex, squaredOklabDistance } from "@/lib/color";
 import {
   type CuratedNeedColorOptions,
+  findGarmentMaterialSwatch,
   findReductionLineage,
   getEligibleSwatchesForGarment,
   planCuratedNeedColors,
@@ -40,8 +41,10 @@ export function isInPaletteOrReduced(
   }
   if (isFullColorPalette(palette)) {
     return (
+      findGarmentMaterialSwatch(item.colorHex, item.garmentType, palette) !==
+        undefined ||
       findReductionLineage(item.colorHex, item.garmentType, track, palette) !==
-      null
+        null
     );
   }
   return false;
