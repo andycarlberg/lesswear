@@ -324,6 +324,15 @@ export const SOCK_GARMENT_TYPES = [
 
 export type SockGarmentType = (typeof SOCK_GARMENT_TYPES)[number];
 
+export const MATERIAL_FINISHES = [
+  "smooth-leather",
+  "suede",
+  "textile",
+  "metal",
+] as const;
+
+export type MaterialFinish = (typeof MATERIAL_FINISHES)[number];
+
 export interface WardrobeItem {
   id: string;
   title: string;
@@ -334,6 +343,7 @@ export interface WardrobeItem {
   season: Season;
   status: ItemStatus;
   notes: string;
+  finish?: MaterialFinish | undefined;
   colorEdited?: boolean | undefined;
   /**
    * Sock quantity contract (issue #109): only sock garment types carry
@@ -559,7 +569,7 @@ export interface ReferenceProfile {
   fieldUpdatedAt?: ProfileFieldTimestamps | undefined;
 }
 
-export const SCHEMA_VERSION = 10 as const;
+export const SCHEMA_VERSION = 11 as const;
 
 export type DeletedItemTombstones = Record<string, number>;
 

@@ -2,18 +2,26 @@ import {
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
   getGarmentColorRotation,
+  getMultiFinishOptionsForGarment,
   getStarterTemplateForGarment,
+  getSwatchFinishAffinitiesForGarment,
+  isValidExplicitFinish,
+  resolveEffectiveGarmentFinish,
 } from "@/lib/seeding";
 import type {
   ColorAppetite,
   ColorPalette,
   ColorSwatch,
   GarmentType,
+  MaterialFinish,
   PaletteMoodTuning,
   Season,
+  StarterRoutine,
   WardrobeItem,
   WardrobeTrack,
 } from "../types/wardrobe";
+
+export { isValidExplicitFinish };
 
 const FALLBACK_SWATCH: ColorSwatch = {
   name: "Navy",
@@ -40,6 +48,106 @@ export interface RecommendItemColorParams {
   wardrobeTrack?: WardrobeTrack | undefined;
   colorAppetite?: ColorAppetite | undefined;
   paletteMood?: PaletteMoodTuning | undefined;
+  finish?: MaterialFinish | undefined;
+}
+
+export interface RecommendItemFinishParams {
+  garmentType: GarmentType;
+  existingItems?: readonly WardrobeItem[] | undefined;
+  starterRoutine?: StarterRoutine | undefined;
+  wardrobeTrack?: WardrobeTrack | undefined;
+}
+
+function getFinishPriorityLadder(
+  garmentType: GarmentType,
+  starterRoutine: StarterRoutine | undefined,
+): readonly MaterialFinish[] {
+  const coverage = starterRoutine?.coverage;
+  const hasSmartOrHigher =
+    coverage === undefined ||
+    coverage["smart-casual"] !== "never" ||
+    coverage["business-casual"] !== "never" ||
+    coverage.formal !== "never";
+  const hasCasual =
+    coverage === undefined ||
+    coverage.lounge !== "never" ||
+    coverage.everyday !== "never";
+  const hasLounge = coverage !== undefined && coverage.lounge !== "never";
+
+  switch (garmentType) {
+    case "watch":
+      if (!hasSmartOrHigher) {
+        return ["metal", "textile", "smooth-leather", "suede"];
+      }
+      return hasCasual
+        ? ["metal", "smooth-leather", "textile", "suede"]
+        : ["metal", "smooth-leather", "suede", "textile"];
+    case "belt":
+      return !hasSmartOrHigher
+        ? ["smooth-leather", "textile", "suede"]
+        : ["smooth-leather", "suede", "textile"];
+    case "sneakers":
+      return !hasSmartOrHigher || hasLounge
+        ? ["smooth-leather", "textile", "suede"]
+        : ["smooth-leather", "suede", "textile"];
+    case "loafers":
+    case "flats":
+    case "sandals":
+      return ["smooth-leather", "suede"];
+    default:
+      return getMultiFinishOptionsForGarment(garmentType);
+  }
+}
+
+/**
+ * Recommends the next material finish for a multi-finish silhouette by picking
+ * the first finish in the routine-aware priority ladder with the fewest
+ * existing same-silhouette items.
+ */
+export function recommendDefaultFinishForGarment(
+  params: RecommendItemFinishParams,
+): MaterialFinish | undefined {
+  if (getMultiFinishOptionsForGarment(params.garmentType).length <= 1) {
+    return undefined;
+  }
+  const ladder = getFinishPriorityLadder(
+    params.garmentType,
+    params.starterRoutine,
+  );
+  const firstFinish = ladder[0];
+  if (firstFinish === undefined) {
+    return undefined;
+  }
+
+  const counts = new Map<MaterialFinish, number>();
+  for (const item of params.existingItems ?? []) {
+    if (item.garmentType !== params.garmentType) {
+      continue;
+    }
+    const effectiveFinish = resolveEffectiveGarmentFinish(
+      item.garmentType,
+      item.colorName,
+      item.finish,
+    );
+    if (effectiveFinish !== undefined) {
+      counts.set(effectiveFinish, (counts.get(effectiveFinish) ?? 0) + 1);
+    }
+  }
+
+  let bestFinish = firstFinish;
+  let bestCount = counts.get(firstFinish) ?? 0;
+  for (let index = 1; index < ladder.length; index += 1) {
+    const finish = ladder[index];
+    if (finish === undefined) {
+      continue;
+    }
+    const count = counts.get(finish) ?? 0;
+    if (count < bestCount) {
+      bestFinish = finish;
+      bestCount = count;
+    }
+  }
+  return bestFinish;
 }
 
 function getSwatchValue(swatch: ColorSwatch) {
@@ -88,7 +196,26 @@ function countMatchingItems(
 export function recommendNextColorForGarment(
   params: RecommendItemColorParams,
 ): ColorSwatch {
-  const candidates = getGarmentColorRotation(params);
+  const rotation = getGarmentColorRotation(params);
+  const targetFinish = params.finish;
+  let candidates = rotation;
+  if (targetFinish !== undefined) {
+    const matchesFinish = (swatch: ColorSwatch): boolean =>
+      getSwatchFinishAffinitiesForGarment(
+        params.garmentType,
+        swatch.name,
+      ).includes(targetFinish);
+    const rotationMatches = rotation.filter(matchesFinish);
+    if (rotationMatches.length > 0) {
+      candidates = rotationMatches;
+    } else {
+      const paletteMatches =
+        params.activePalette.swatches.filter(matchesFinish);
+      if (paletteMatches.length > 0) {
+        candidates = paletteMatches;
+      }
+    }
+  }
   const firstCandidate = candidates[0];
   if (firstCandidate === undefined) {
     return params.activePalette.swatches[0] ?? FALLBACK_SWATCH;

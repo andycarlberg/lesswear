@@ -7,9 +7,13 @@ import {
   WATCH_STRAP_ALLOWED_NAMES,
 } from "@/data/garmentCoaching";
 import {
+  DEFAULT_FINISH_LABELS,
+  ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
   FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
+  FINISH_LABEL_BY_GARMENT_TYPE,
   type MaterialFinish,
+  MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE,
 } from "@/data/garmentMaterials";
 import {
   type GamutReductionConfig,
@@ -75,6 +79,55 @@ export function getSwatchFinishAffinitiesForGarment(
     }
   }
   return getSwatchFinishAffinities(colorName);
+}
+
+/** Ordered finish options for multi-finish silhouettes; empty otherwise. */
+export function getMultiFinishOptionsForGarment(
+  garmentType: GarmentType,
+): readonly MaterialFinish[] {
+  return MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[garmentType] ?? [];
+}
+
+/** Returns true when `finish` is one of the valid options on a multi-finish silhouette. */
+export function isValidExplicitFinish(
+  garmentType: GarmentType,
+  finish: MaterialFinish,
+): boolean {
+  const eligible = ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType];
+  return eligible !== undefined && eligible.size > 1 && eligible.has(finish);
+}
+
+/** Returns the display label for `(garmentType, finish)`. */
+export function getGarmentFinishLabel(
+  garmentType: GarmentType,
+  finish: MaterialFinish,
+): string {
+  return (
+    FINISH_LABEL_BY_GARMENT_TYPE[garmentType]?.[finish] ??
+    DEFAULT_FINISH_LABELS[finish]
+  );
+}
+
+/**
+ * Resolves the effective finish for `(garmentType, colorName)` by preferring an
+ * eligible `explicitFinish` and otherwise picking the first eligible catalog
+ * finish affinity for the swatch name.
+ */
+export function resolveEffectiveGarmentFinish(
+  garmentType: GarmentType,
+  colorName: string,
+  explicitFinish?: MaterialFinish,
+): MaterialFinish | undefined {
+  const eligible = ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType];
+  if (eligible === undefined) {
+    return undefined;
+  }
+  if (explicitFinish !== undefined && eligible.has(explicitFinish)) {
+    return explicitFinish;
+  }
+  return getSwatchFinishAffinitiesForGarment(garmentType, colorName).find(
+    (finish) => eligible.has(finish),
+  );
 }
 
 /**

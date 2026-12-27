@@ -1,3 +1,4 @@
+import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import {
   formatInvalidValue,
   isNonNegativeInteger,
@@ -35,6 +36,8 @@ import {
   type HairColor,
   ITEM_STATUSES,
   type ItemStatus,
+  MATERIAL_FINISHES,
+  type MaterialFinish,
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
@@ -74,6 +77,7 @@ const VALID_CATEGORIES = new Set<string>(GARMENT_CATEGORIES);
 const VALID_GARMENT_TYPES = new Set<string>(GARMENT_TYPES);
 const VALID_SEASONS = new Set<string>(SEASONS);
 const VALID_STATUSES = new Set<string>(ITEM_STATUSES);
+const VALID_MATERIAL_FINISHES = new Set<string>(MATERIAL_FINISHES);
 const VALID_PALETTES = new Set<string>(PALETTE_IDS);
 const VALID_COLOR_APPETITES = new Set<string>(COLOR_APPETITES);
 const VALID_PALETTE_VIBRANCIES = new Set<string>(PALETTE_VIBRANCIES);
@@ -201,6 +205,30 @@ function validateItem(
     };
   }
 
+  let validatedFinish: MaterialFinish | undefined;
+  if (input.finish !== undefined) {
+    const finish = validateEnum<MaterialFinish>(
+      input.finish,
+      VALID_MATERIAL_FINISHES,
+      `items[${index}].finish`,
+    );
+    if (!finish.ok) return finish;
+    const eligible = ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType.value];
+    if (eligible === undefined || eligible.size <= 1) {
+      return {
+        ok: false,
+        error: `items[${index}].finish is only valid for multi-finish items`,
+      };
+    }
+    if (!eligible.has(finish.value)) {
+      return {
+        ok: false,
+        error: `items[${index}].finish "${finish.value}" is not valid for garmentType "${garmentType.value}"`,
+      };
+    }
+    validatedFinish = finish.value;
+  }
+
   // Sock quantity contract (issue #109): a sock item represents a homogeneous
   // group of pairs with required owned/target counts; status derives
   // Need/Owned from those counts and is never "Upgrade". Non-sock items must
@@ -306,6 +334,9 @@ function validateItem(
     status: status.value,
     notes: input.notes,
   };
+  if (validatedFinish !== undefined) {
+    item.finish = validatedFinish;
+  }
   if (input.colorEdited !== undefined) {
     item.colorEdited = input.colorEdited;
   }

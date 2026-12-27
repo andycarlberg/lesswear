@@ -105,6 +105,7 @@ function canonicalizeState(state: AppState): AppState {
         status: item.status,
         notes: item.notes,
       };
+      if (item.finish !== undefined) cloned.finish = item.finish;
       if (item.colorEdited !== undefined) cloned.colorEdited = item.colorEdited;
       if (item.ownedCount !== undefined) cloned.ownedCount = item.ownedCount;
       if (item.targetCount !== undefined) cloned.targetCount = item.targetCount;
@@ -922,7 +923,7 @@ function generateRandomState(rng: () => number): AppState {
 }
 
 describe("mergeAppState algebraic property tests", () => {
-  it("satisfies commutativity, associativity, idempotency, and v10 validity across 120 generated triples", () => {
+  it("satisfies commutativity, associativity, idempotency, and v11 validity across 120 generated triples", () => {
     const rng = createRng(20251222);
 
     for (let trial = 0; trial < 120; trial += 1) {
@@ -1170,5 +1171,118 @@ describe("mergeAppState algebraic property tests", () => {
 
     expect(replayed.state.profile.sizingNotes).toBe("M");
     expect(replayed.state.profile.fieldUpdatedAt?.sizingNotes).toBe(1001);
+  });
+
+  it("preserves item.finish through LWW finish-only edits, finish clears, same-timestamp tie-breaks, and replayLocalChanges (#199)", () => {
+    const watchBase = makeItem({
+      id: "watch-1",
+      title: "Black Field Watch",
+      category: "Accessories",
+      garmentType: "watch",
+      colorName: "Black",
+      colorHex: "#1C1E21",
+      status: "Owned",
+      notes: "",
+    });
+
+    // 1. LWW finish-only edit (newer timestamp adds/changes finish)
+    const olderNoFinish = makeState({
+      items: [{ ...watchBase, updatedAt: 100 }],
+    });
+    const newerTextiled = makeState({
+      items: [{ ...watchBase, finish: "textile", updatedAt: 200 }],
+    });
+    const addedMerged = mergeAppState(olderNoFinish, newerTextiled);
+    expect(addedMerged.items[0]?.finish).toBe("textile");
+    expect(mergeAppState(newerTextiled, olderNoFinish)).toStrictEqual(
+      addedMerged,
+    );
+
+    const newerSuede = makeState({
+      items: [{ ...watchBase, finish: "suede", updatedAt: 300 }],
+    });
+    const changedMerged = mergeAppState(newerTextiled, newerSuede);
+    expect(changedMerged.items[0]?.finish).toBe("suede");
+    expect(mergeAppState(newerSuede, newerTextiled)).toStrictEqual(
+      changedMerged,
+    );
+
+    // 2. LWW finish-clearing edit (newer timestamp clears finish -> key absent)
+    const newerCleared = makeState({
+      items: [{ ...watchBase, updatedAt: 400 }],
+    });
+    const clearedMerged = mergeAppState(newerSuede, newerCleared);
+    expect(clearedMerged.items[0]).toBeDefined();
+    expect(Object.hasOwn(clearedMerged.items[0] ?? {}, "finish")).toBe(false);
+    expect(mergeAppState(newerCleared, newerSuede)).toStrictEqual(
+      clearedMerged,
+    );
+
+    // 3. Same-timestamp tie-break differing only in finish (commutativity, associativity, idempotency)
+    const tieMetal = makeState({
+      items: [{ ...watchBase, finish: "metal", updatedAt: 500 }],
+    });
+    const tieSuede = makeState({
+      items: [{ ...watchBase, finish: "suede", updatedAt: 500 }],
+    });
+    const tieTextile = makeState({
+      items: [{ ...watchBase, finish: "textile", updatedAt: 500 }],
+    });
+    const ab = mergeAppState(tieMetal, tieSuede);
+    const ba = mergeAppState(tieSuede, tieMetal);
+    expect(ab).toStrictEqual(ba);
+    expect(mergeAppState(ab, tieTextile)).toStrictEqual(
+      mergeAppState(tieTextile, mergeAppState(tieMetal, tieSuede)),
+    );
+    expect(mergeAppState(ab, ab)).toStrictEqual(ab);
+    expect(validateAppState(ab).ok).toBe(true);
+
+    // 4. replayLocalChanges preserves both a local finish-only edit and a local finish-clearing edit over newer remote items
+    const beltBase = makeItem({
+      id: "belt-1",
+      title: "Taupe Belt",
+      category: "Accessories",
+      garmentType: "belt",
+      colorName: "Taupe",
+      colorHex: "#8A7E72",
+      status: "Owned",
+      notes: "",
+    });
+    const baseline = makeState({
+      items: [
+        { ...watchBase, finish: "smooth-leather", updatedAt: 100 },
+        { ...beltBase, finish: "suede", updatedAt: 100 },
+      ],
+    });
+    const remote = makeState({
+      items: [
+        { ...watchBase, finish: "metal", updatedAt: 1000 },
+        { ...beltBase, finish: "textile", updatedAt: 1000 },
+      ],
+    });
+    const merged = mergeAppState(baseline, remote);
+    const currentLocal = makeState({
+      items: [
+        { ...watchBase, finish: "textile", updatedAt: 200 },
+        { ...beltBase, updatedAt: 200 },
+      ],
+    });
+
+    const replayed = replayLocalChanges(baseline, currentLocal, merged);
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+
+    const replayedWatch = replayed.state.items.find(
+      (item) => item.id === "watch-1",
+    );
+    const replayedBelt = replayed.state.items.find(
+      (item) => item.id === "belt-1",
+    );
+    expect(replayedWatch?.finish).toBe("textile");
+    expect(replayedWatch?.updatedAt).toBe(1001);
+    expect(replayedBelt).toBeDefined();
+    expect(Object.hasOwn(replayedBelt ?? {}, "finish")).toBe(false);
+    expect(replayedBelt?.updatedAt).toBe(1001);
+    expect(validateAppState(replayed.state).ok).toBe(true);
   });
 });

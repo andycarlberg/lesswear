@@ -3,6 +3,7 @@ import { createElement } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ItemDetailSheet } from "@/components/ItemDetailSheet";
 import { WardrobeView } from "@/components/WardrobeView";
+import { MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import { DRESS_TIER_LABEL_BY_TIER } from "@/data/routineOptions";
 import {
   formatGarmentDressTiers,
@@ -13,9 +14,12 @@ import {
   DRESS_TIERS,
   type DressTier,
   GARMENT_TYPES,
+  type GarmentType,
+  type MaterialFinish,
   type StarterRoutine,
   WARDROBE_TRACKS,
   type WardrobeItem,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 afterEach(cleanup);
@@ -244,6 +248,228 @@ describe("getGarmentDressTiers & formatGarmentDressTiers", () => {
         "smart-casual",
         "business-casual",
       ]);
+    }
+  });
+
+  it("narrows dress tiers by finish and intersects with track across all 6 multi-finish silhouettes and 3 tracks", () => {
+    const multiFinishSilhouettes = [
+      "watch",
+      "belt",
+      "sneakers",
+      "loafers",
+      "flats",
+      "sandals",
+    ] as const satisfies readonly GarmentType[];
+
+    const expectedBySilhouetteAndTrack: Record<
+      (typeof multiFinishSilhouettes)[number],
+      Record<
+        WardrobeTrack,
+        Partial<Record<MaterialFinish, readonly DressTier[]>>
+      >
+    > = {
+      watch: {
+        menswear: {
+          metal: ["everyday", "smart-casual", "business-casual"],
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+        womenswear: {
+          metal: ["everyday", "smart-casual", "business-casual"],
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+        "gender-neutral": {
+          metal: ["everyday", "smart-casual", "business-casual"],
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+      },
+      belt: {
+        menswear: {
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["everyday"],
+        },
+        womenswear: {
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["everyday"],
+        },
+        "gender-neutral": {
+          "smooth-leather": [
+            "everyday",
+            "smart-casual",
+            "business-casual",
+            "formal",
+          ],
+          suede: ["everyday", "smart-casual"],
+          textile: ["everyday"],
+        },
+      },
+      sneakers: {
+        menswear: {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+        womenswear: {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+        "gender-neutral": {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday", "smart-casual"],
+          textile: ["lounge", "everyday"],
+        },
+      },
+      loafers: {
+        menswear: {
+          "smooth-leather": ["smart-casual", "business-casual"],
+          suede: ["smart-casual"],
+        },
+        womenswear: {
+          "smooth-leather": ["smart-casual", "business-casual"],
+          suede: ["smart-casual"],
+        },
+        "gender-neutral": {
+          "smooth-leather": ["smart-casual", "business-casual", "formal"],
+          suede: ["smart-casual"],
+        },
+      },
+      flats: {
+        menswear: {
+          "smooth-leather": ["everyday", "smart-casual", "business-casual"],
+          suede: ["everyday", "smart-casual"],
+        },
+        womenswear: {
+          "smooth-leather": ["everyday", "smart-casual", "business-casual"],
+          suede: ["everyday", "smart-casual"],
+        },
+        "gender-neutral": {
+          "smooth-leather": ["everyday", "smart-casual", "business-casual"],
+          suede: ["everyday", "smart-casual"],
+        },
+      },
+      sandals: {
+        menswear: {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday"],
+        },
+        womenswear: {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday"],
+        },
+        "gender-neutral": {
+          "smooth-leather": ["everyday", "smart-casual"],
+          suede: ["everyday"],
+        },
+      },
+    };
+
+    for (const garmentType of multiFinishSilhouettes) {
+      const options = MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[garmentType] ?? [];
+      expect(options.length).toBeGreaterThan(1);
+
+      for (const track of WARDROBE_TRACKS) {
+        const baseTiers = getGarmentDressTiers(garmentType, track);
+        expect(getGarmentDressTiers(garmentType, track, undefined)).toEqual(
+          baseTiers,
+        );
+        expect(formatGarmentDressTiers(garmentType, track, undefined)).toBe(
+          formatGarmentDressTiers(garmentType, track),
+        );
+
+        for (const finish of options) {
+          const expected =
+            expectedBySilhouetteAndTrack[garmentType][track][finish];
+          expect(
+            expected,
+            `${garmentType} / ${track} / ${finish}`,
+          ).toBeDefined();
+          if (expected === undefined) {
+            continue;
+          }
+          expect(
+            getGarmentDressTiers(garmentType, track, finish),
+            `${garmentType} / ${track} / ${finish}`,
+          ).toEqual(expected);
+          expect(
+            formatGarmentDressTiers(garmentType, track, finish),
+            `${garmentType} / ${track} / ${finish} formatted`,
+          ).toBe(
+            expected.map((tier) => DRESS_TIER_LABEL_BY_TIER[tier]).join(", "),
+          );
+        }
+      }
+    }
+
+    // Pin watch narrowing across all 4 finishes.
+    expect(formatGarmentDressTiers("watch", "menswear", "metal")).toBe(
+      "Everyday, Smart Casual, Business Casual",
+    );
+    expect(formatGarmentDressTiers("watch", "menswear", "smooth-leather")).toBe(
+      "Everyday, Smart Casual, Business Casual, Formal",
+    );
+    expect(formatGarmentDressTiers("watch", "menswear", "suede")).toBe(
+      "Everyday, Smart Casual",
+    );
+    expect(formatGarmentDressTiers("watch", "menswear", "textile")).toBe(
+      "Lounge, Everyday",
+    );
+
+    // Pin track intersection on loafers.
+    expect(
+      formatGarmentDressTiers("loafers", "gender-neutral", "smooth-leather"),
+    ).toBe("Smart Casual, Business Casual, Formal");
+    expect(
+      formatGarmentDressTiers("loafers", "menswear", "smooth-leather"),
+    ).toBe("Smart Casual, Business Casual");
+    expect(
+      formatGarmentDressTiers("loafers", "womenswear", "smooth-leather"),
+    ).toBe("Smart Casual, Business Casual");
+    for (const track of WARDROBE_TRACKS) {
+      expect(formatGarmentDressTiers("loafers", track, "suede")).toBe(
+        "Smart Casual",
+      );
+    }
+
+    // Omitting finish returns exact existing base/track tiers verbatim for every silhouette.
+    for (const garmentType of GARMENT_TYPES) {
+      for (const track of WARDROBE_TRACKS) {
+        expect(getGarmentDressTiers(garmentType, track, undefined)).toEqual(
+          getGarmentDressTiers(garmentType, track),
+        );
+      }
     }
   });
 });

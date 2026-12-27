@@ -1,3 +1,4 @@
+import { isValidMultiFinish } from "@/lib/finishContract";
 import {
   type ColorAppetite,
   DEFAULT_SEARCH_ENGINE,
@@ -489,6 +490,41 @@ export function migrateV9ToV10(
   };
 }
 
+/**
+ * Tolerant v10→v11 migration (issue #199): never mutates input and never
+ * invents `finish` on items without the key. When an item already carries an
+ * own `finish` key, keep it only if it is valid for that item's multi-finish
+ * garmentType; otherwise delete the key before stamping schemaVersion: 11.
+ */
+export function migrateV10ToV11(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (Array.isArray(state.items)) {
+    let normalizedAny = false;
+    const items = state.items.map((item) => {
+      if (!isRecord(item) || !Object.hasOwn(item, "finish")) {
+        return item;
+      }
+      if (
+        typeof item.garmentType === "string" &&
+        isValidMultiFinish(item.garmentType, item.finish)
+      ) {
+        return item;
+      }
+      normalizedAny = true;
+      const normalized = { ...item };
+      delete normalized.finish;
+      return normalized;
+    });
+
+    if (normalizedAny) {
+      return { ok: true, state: { ...state, items, schemaVersion: 11 } };
+    }
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 11 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -499,6 +535,7 @@ export const MIGRATIONS: MigrationRegistry = {
   7: migrateV7ToV8,
   8: migrateV8ToV9,
   9: migrateV9ToV10,
+  10: migrateV10ToV11,
 };
 
 export function runMigrationPipeline(

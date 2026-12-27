@@ -52,6 +52,9 @@ function cloneItem(item: WardrobeItem): WardrobeItem {
     status: item.status,
     notes: item.notes,
   };
+  if (item.finish !== undefined) {
+    cloned.finish = item.finish;
+  }
   if (item.colorEdited !== undefined) {
     cloned.colorEdited = item.colorEdited;
   }
@@ -386,7 +389,7 @@ function mergeProfile(
 
 /**
  * Pure, deterministic, commutative, associative, and idempotent state merge
- * producing a canonical v10 AppState without mutating either input.
+ * producing a canonical AppState without mutating either input.
  */
 export function mergeAppState(local: AppState, remote: AppState): AppState {
   const localEntries = buildSideItemEntries(local);

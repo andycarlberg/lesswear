@@ -1,4 +1,9 @@
-import type { DressTier, GarmentType, WardrobeTrack } from "../types/wardrobe";
+import type {
+  DressTier,
+  GarmentType,
+  MaterialFinish,
+  WardrobeTrack,
+} from "../types/wardrobe";
 
 export const BASE_GARMENT_DRESS_TIERS: Readonly<
   Record<GarmentType, readonly DressTier[]>
@@ -100,5 +105,43 @@ export const TRACK_GARMENT_DRESS_TIERS: Readonly<
     loafers: ["smart-casual", "business-casual", "formal"],
     jacket: ["lounge", "everyday"],
     tote: ["business-casual"],
+  },
+};
+
+export const FINISH_GARMENT_DRESS_TIERS: Readonly<
+  Partial<
+    Record<
+      GarmentType,
+      Readonly<Partial<Record<MaterialFinish, readonly DressTier[]>>>
+    >
+  >
+> = {
+  watch: {
+    metal: ["everyday", "smart-casual", "business-casual"],
+    "smooth-leather": ["everyday", "smart-casual", "business-casual", "formal"],
+    suede: ["everyday", "smart-casual"],
+    textile: ["lounge", "everyday"],
+  },
+  belt: {
+    "smooth-leather": ["everyday", "smart-casual", "business-casual", "formal"],
+    suede: ["everyday", "smart-casual"],
+    textile: ["everyday"],
+  },
+  sneakers: {
+    "smooth-leather": ["everyday", "smart-casual"],
+    suede: ["everyday", "smart-casual"],
+    textile: ["lounge", "everyday"],
+  },
+  loafers: {
+    "smooth-leather": ["smart-casual", "business-casual", "formal"],
+    suede: ["smart-casual"],
+  },
+  flats: {
+    "smooth-leather": ["everyday", "smart-casual", "business-casual"],
+    suede: ["everyday", "smart-casual"],
+  },
+  sandals: {
+    "smooth-leather": ["everyday", "smart-casual"],
+    suede: ["everyday"],
   },
 };

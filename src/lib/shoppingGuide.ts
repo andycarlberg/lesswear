@@ -1,25 +1,27 @@
-import { ELIGIBLE_FINISHES_BY_GARMENT_TYPE } from "@/data/garmentMaterials";
 import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
 import { normalizeHex } from "@/lib/color";
 import {
   CATALOG_RACK_CUE_BY_HEX,
   CATALOG_RACK_CUE_BY_LOWER_NAME,
+  CATALOG_SWATCH_BY_ID,
   CATALOG_SWATCH_ID_BY_HEX,
   CATALOG_SWATCH_ID_BY_LOWER_NAME,
   CATALOG_SWATCH_NAMES,
   findReductionLineage,
+  getFinishRackCueTemplate,
   getGarmentMaterialDomain,
   getStarterTemplateForGarment,
-  getSwatchFinishAffinitiesForGarment,
   getSwatchRackCueOverride,
   isSockGarmentType,
   reduceToGarmentGamut,
+  resolveEffectiveGarmentFinish,
 } from "@/lib/seeding";
 import {
   type ColorPalette,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_TYPES,
   type GarmentType,
+  type MaterialFinish,
   type SockGarmentType,
   WARDROBE_TRACKS,
   type WardrobeTrack,
@@ -114,6 +116,7 @@ export function resolveColorRackCue(
   garmentType?: GarmentType,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
   _reducedFrom?: string,
+  explicitFinish?: MaterialFinish,
 ): string | null {
   const normalizedHex = normalizeHex(colorHex);
   const lowerName = colorName.trim().toLowerCase();
@@ -123,6 +126,26 @@ export function resolveColorRackCue(
       CATALOG_SWATCH_ID_BY_LOWER_NAME.get(lowerName);
     if (swatchId !== undefined) {
       const domain = getGarmentMaterialDomain(garmentType, track);
+      if (explicitFinish !== undefined) {
+        const inferredFinish = resolveEffectiveGarmentFinish(
+          garmentType,
+          colorName,
+        );
+        if (explicitFinish !== inferredFinish) {
+          const finishTemplate = getFinishRackCueTemplate(
+            domain,
+            explicitFinish,
+          );
+          if (finishTemplate !== undefined) {
+            const resolvedName = (
+              colorName.trim() ||
+              CATALOG_SWATCH_BY_ID.get(swatchId)?.name ||
+              ""
+            ).toLowerCase();
+            return finishTemplate.replaceAll("{color}", resolvedName);
+          }
+        }
+      }
       const override = getSwatchRackCueOverride(swatchId, domain);
       if (override !== undefined) {
         return override;
@@ -218,6 +241,7 @@ export function resolveGarmentGuide(
   garmentType: GarmentType,
   colorName: string,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+  explicitFinish?: MaterialFinish,
 ): string | null {
   if (isSockGarmentType(garmentType)) {
     const resolvedColor = colorName.trim() || "matching";
@@ -229,16 +253,15 @@ export function resolveGarmentGuide(
     return null;
   }
 
-  const eligibleFinishes =
-    ELIGIBLE_FINISHES_BY_GARMENT_TYPE[template.garmentType];
-  if (template.notesByFinish === undefined || eligibleFinishes === undefined) {
+  if (template.notesByFinish === undefined) {
     return template.notes;
   }
 
-  const dominantFinish = getSwatchFinishAffinitiesForGarment(
+  const dominantFinish = resolveEffectiveGarmentFinish(
     template.garmentType,
     colorName,
-  ).find((finish) => eligibleFinishes.has(finish));
+    explicitFinish,
+  );
   if (dominantFinish === undefined) {
     return template.notes;
   }

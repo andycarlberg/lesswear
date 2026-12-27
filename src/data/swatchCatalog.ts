@@ -1,6 +1,7 @@
 import type {
   ColorTemperature,
   ColorValue,
+  MaterialFinish,
   SwatchChroma,
 } from "../types/wardrobe";
 
@@ -878,4 +879,35 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   "off-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
   ivory: SOFT_WHITE_RACK_CUE_OVERRIDES,
   cream: SOFT_WHITE_RACK_CUE_OVERRIDES,
+};
+
+export const FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN: Readonly<
+  Partial<
+    Record<MaterialDomain, Readonly<Partial<Record<MaterialFinish, string>>>>
+  >
+> = {
+  watch: {
+    "smooth-leather":
+      "Smooth matte {color} leather watch strap (skip glossy patent).",
+    suede: "Matte {color} suede watch strap for smart-casual wear.",
+    textile:
+      "Matte {color} nylon, NATO, perlon, or fluoroelastomer watch strap.",
+    metal:
+      "Brushed {color} stainless steel, titanium, or Milanese mesh bracelet.",
+  },
+  belt: {
+    "smooth-leather": "Smooth full-grain {color} calfskin belt strap.",
+    suede: "Brushed {color} suede belt strap matched to suede footwear.",
+    textile: "Woven, braided, or heavyweight cotton-web {color} belt.",
+  },
+  "footwear-sneaker": {
+    "smooth-leather":
+      "Smooth matte {color} full-grain leather court sneaker upper.",
+    suede: "Brushed {color} suede trainer upper.",
+    textile: "Matte {color} breathable mesh or canvas trainer upper.",
+  },
+  "soft-shoe": {
+    "smooth-leather": "Smooth matte {color} leather.",
+    suede: "Brushed {color} suede.",
+  },
 };

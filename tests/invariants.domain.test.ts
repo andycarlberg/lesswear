@@ -46,13 +46,17 @@ import {
 } from "../src/data/garmentCoaching";
 import {
   CORE_BOTTOM_GARMENT_TYPES,
+  DEFAULT_FINISH_LABELS,
   ELIGIBLE_FINISHES_BY_GARMENT_TYPE,
   FINISH_AFFINITY_BY_SWATCH_NAME,
   FINISH_AFFINITY_OVERRIDES_BY_GARMENT_TYPE,
+  FINISH_LABEL_BY_GARMENT_TYPE,
   FOOTWEAR_FIRST_FORBIDDEN_NAMES as MATERIAL_FOOTWEAR_FIRST_FORBIDDEN_NAMES,
   LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES,
   type MaterialFinish,
+  MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE,
 } from "../src/data/garmentMaterials";
+import { FINISH_GARMENT_DRESS_TIERS } from "../src/data/garmentPurpose";
 import {
   type GarmentShoppabilityProfile,
   type RetailAvailabilityMatcher,
@@ -110,6 +114,7 @@ import {
 import {
   COLOR_LANE_BY_RETAIL_FAMILY,
   COLOR_LANES,
+  FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN,
   MATERIAL_DOMAINS,
   RETAIL_COLOR_FAMILIES,
   SWATCH_CATALOG,
@@ -117,6 +122,7 @@ import {
   SWATCH_RACK_CUE_OVERRIDES,
 } from "../src/data/swatchCatalog";
 import { normalizeHex } from "../src/lib/color";
+import { getGarmentDressTiers } from "../src/lib/garmentPurpose";
 import { GARMENT_TYPES_BY_CATEGORY } from "../src/lib/itemPayload";
 import {
   buildItemSearchUrl,
@@ -135,6 +141,7 @@ import {
 import { planSeedDrift, type SeedDriftItem } from "../src/lib/seedDrift";
 import {
   areZonesCoWearable,
+  buildSeededCloset,
   buildStarterCapsule,
   computeScheduleDemand,
   computeStarterCounts,
@@ -142,18 +149,24 @@ import {
   type FunctionalPoolId,
   findGarmentMaterialSwatch,
   getActiveCoachPools,
+  getFinishRackCueTemplate,
   getFocalMultiplier,
+  getGarmentFinishLabel,
+  getGarmentMaterialDomain,
   getGarmentMaterialSwatches,
   getGarmentPoolId,
   getGarmentPools,
+  getMultiFinishOptionsForGarment,
   getPalette,
   getStarterTemplates,
   getSwatchFinishAffinities,
   getSwatchFinishAffinitiesForGarment,
   isFootwearLeadAllowed,
   isSockGarmentType,
+  isValidExplicitFinish,
   PALETTES,
   PALETTES_BY_ID,
+  resolveEffectiveGarmentFinish,
   resolvePalette,
   resolveShoppabilityProfile,
   selectCoachSilhouettes,
@@ -166,12 +179,14 @@ import {
   COLOR_APPETITES,
   DEFAULT_WARDROBE_TRACK,
   DRESS_TIERS,
+  type DressTier,
   GARMENT_CATEGORIES,
   GARMENT_CATEGORY_BY_TYPE,
   GARMENT_LABEL_BY_TYPE,
   GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
   type GarmentType,
+  MATERIAL_FINISHES,
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
@@ -3067,6 +3082,370 @@ describe("domain invariants", () => {
             violations.push(
               `${track}: ${garmentType} retail-eligible "${entry.name}" lacks an eligible finish affinity`,
             );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("pins multi-finish table parity, track-intersected FINISH_GARMENT_DRESS_TIERS subset/union contracts, zero-hex rack cue templates, and watch seeding (#199)", () => {
+    const EXPECTED_MULTI_FINISH_TYPES: readonly GarmentType[] = [
+      "belt",
+      "flats",
+      "loafers",
+      "sandals",
+      "sneakers",
+      "watch",
+    ];
+    const validMultiFinishSet = new Set<GarmentType>(
+      EXPECTED_MULTI_FINISH_TYPES,
+    );
+    const validFinishes = new Set<string>(MATERIAL_FINISHES);
+    const validDomains = new Set<string>(MATERIAL_DOMAINS);
+    const tierIndexByTier = new Map<DressTier, number>(
+      DRESS_TIERS.map((tier, index) => [tier, index]),
+    );
+    const hexPattern = /#[0-9A-Fa-f]{3,6}/;
+    const violations: string[] = [];
+
+    // 1. MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE === exact set of ELIGIBLE_FINISHES_BY_GARMENT_TYPE with size > 1.
+    const multiEligibleTypes = (
+      Object.entries(ELIGIBLE_FINISHES_BY_GARMENT_TYPE) as [
+        GarmentType,
+        ReadonlySet<MaterialFinish> | undefined,
+      ][]
+    )
+      .filter(([, set]) => set !== undefined && set.size > 1)
+      .map(([type]) => type)
+      .sort();
+    expect(multiEligibleTypes).toEqual([...EXPECTED_MULTI_FINISH_TYPES]);
+    expect(Object.keys(MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE).sort()).toEqual([
+      ...EXPECTED_MULTI_FINISH_TYPES,
+    ]);
+    expect(Object.keys(FINISH_LABEL_BY_GARMENT_TYPE).sort()).toEqual([
+      ...EXPECTED_MULTI_FINISH_TYPES,
+    ]);
+    expect(Object.keys(FINISH_GARMENT_DRESS_TIERS).sort()).toEqual([
+      ...EXPECTED_MULTI_FINISH_TYPES,
+    ]);
+
+    for (const finish of MATERIAL_FINISHES) {
+      const defaultLabel = DEFAULT_FINISH_LABELS[finish];
+      if (defaultLabel.trim().length === 0) {
+        violations.push(`DEFAULT_FINISH_LABELS[${finish}] must be non-empty`);
+      }
+    }
+
+    for (const garmentType of GARMENT_TYPES) {
+      const eligible = ELIGIBLE_FINISHES_BY_GARMENT_TYPE[garmentType];
+      const options = MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[garmentType];
+      if (!validMultiFinishSet.has(garmentType)) {
+        if (options !== undefined) {
+          violations.push(
+            `MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[${garmentType}] must be absent for non-multi-finish type`,
+          );
+        }
+        if (getMultiFinishOptionsForGarment(garmentType).length !== 0) {
+          violations.push(
+            `getMultiFinishOptionsForGarment(${garmentType}) must return []`,
+          );
+        }
+        for (const finish of MATERIAL_FINISHES) {
+          if (isValidExplicitFinish(garmentType, finish)) {
+            violations.push(
+              `isValidExplicitFinish(${garmentType}, ${finish}) must be false`,
+            );
+          }
+        }
+        continue;
+      }
+
+      if (eligible === undefined || eligible.size <= 1) {
+        violations.push(
+          `ELIGIBLE_FINISHES_BY_GARMENT_TYPE[${garmentType}] must have size > 1`,
+        );
+        continue;
+      }
+      if (options === undefined) {
+        violations.push(
+          `MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[${garmentType}] is missing`,
+        );
+        continue;
+      }
+      if (new Set(options).size !== options.length) {
+        violations.push(
+          `MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[${garmentType}] contains duplicate entries`,
+        );
+      }
+      if (
+        options.length !== eligible.size ||
+        options.some((finish) => !eligible.has(finish))
+      ) {
+        violations.push(
+          `MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE[${garmentType}] [${options.join(", ")}] does not match ELIGIBLE_FINISHES_BY_GARMENT_TYPE [${[...eligible].join(", ")}]`,
+        );
+      }
+      if (getMultiFinishOptionsForGarment(garmentType) !== options) {
+        violations.push(
+          `getMultiFinishOptionsForGarment(${garmentType}) diverged from MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE`,
+        );
+      }
+
+      const labelMap = FINISH_LABEL_BY_GARMENT_TYPE[garmentType];
+      if (labelMap === undefined) {
+        violations.push(
+          `FINISH_LABEL_BY_GARMENT_TYPE[${garmentType}] is missing`,
+        );
+      } else {
+        for (const labelFinish of Object.keys(labelMap)) {
+          if (!eligible.has(labelFinish as MaterialFinish)) {
+            violations.push(
+              `FINISH_LABEL_BY_GARMENT_TYPE[${garmentType}] has ineligible finish "${labelFinish}"`,
+            );
+          }
+        }
+      }
+
+      for (const finish of eligible) {
+        if (!isValidExplicitFinish(garmentType, finish)) {
+          violations.push(
+            `isValidExplicitFinish(${garmentType}, ${finish}) must be true`,
+          );
+        }
+        const label = labelMap?.[finish] ?? DEFAULT_FINISH_LABELS[finish];
+        if (label.trim().length === 0) {
+          violations.push(
+            `FINISH_LABEL_BY_GARMENT_TYPE[${garmentType}][${finish}] / DEFAULT_FINISH_LABELS[${finish}] must be non-empty`,
+          );
+        }
+        if (getGarmentFinishLabel(garmentType, finish) !== label) {
+          violations.push(
+            `getGarmentFinishLabel(${garmentType}, ${finish}) returned "${getGarmentFinishLabel(garmentType, finish)}", expected "${label}"`,
+          );
+        }
+      }
+
+      // 2. Track-aware FINISH_GARMENT_DRESS_TIERS subset and union contracts.
+      const finishTierEntry = FINISH_GARMENT_DRESS_TIERS[garmentType];
+      if (finishTierEntry === undefined) {
+        violations.push(`FINISH_GARMENT_DRESS_TIERS[${garmentType}] missing`);
+        continue;
+      }
+      for (const finishKey of Object.keys(finishTierEntry)) {
+        if (!eligible.has(finishKey as MaterialFinish)) {
+          violations.push(
+            `FINISH_GARMENT_DRESS_TIERS[${garmentType}] has ineligible finish "${finishKey}"`,
+          );
+        }
+      }
+      for (const finish of eligible) {
+        const tableTiers = finishTierEntry[finish];
+        if (tableTiers === undefined || tableTiers.length === 0) {
+          violations.push(
+            `FINISH_GARMENT_DRESS_TIERS[${garmentType}][${finish}] missing or empty`,
+          );
+        } else {
+          for (const tier of tableTiers) {
+            if (!tierIndexByTier.has(tier)) {
+              violations.push(
+                `FINISH_GARMENT_DRESS_TIERS[${garmentType}][${finish}] has unknown tier "${tier}"`,
+              );
+            }
+          }
+        }
+      }
+
+      for (const track of WARDROBE_TRACKS) {
+        const baseTiers = getGarmentDressTiers(garmentType, track);
+        const baseTierSet = new Set<DressTier>(baseTiers);
+        const unionTiers = new Set<DressTier>();
+
+        for (const finish of eligible) {
+          const intersected = getGarmentDressTiers(garmentType, track, finish);
+          if (intersected.length === 0) {
+            violations.push(
+              `getGarmentDressTiers(${garmentType}, ${track}, ${finish}) must be non-empty`,
+            );
+            continue;
+          }
+          let prevOrder = -1;
+          for (const tier of intersected) {
+            const order = tierIndexByTier.get(tier);
+            if (order === undefined || order <= prevOrder) {
+              violations.push(
+                `getGarmentDressTiers(${garmentType}, ${track}, ${finish}) is not strictly ordered per DRESS_TIERS: [${intersected.join(", ")}]`,
+              );
+              break;
+            }
+            prevOrder = order;
+            if (!baseTierSet.has(tier)) {
+              violations.push(
+                `getGarmentDressTiers(${garmentType}, ${track}, ${finish}) tier "${tier}" is not in base track tiers [${baseTiers.join(", ")}]`,
+              );
+            }
+            unionTiers.add(tier);
+          }
+        }
+
+        const orderedUnion = DRESS_TIERS.filter((tier) => unionTiers.has(tier));
+        if (orderedUnion.join("|") !== baseTiers.join("|")) {
+          violations.push(
+            `getGarmentDressTiers(${garmentType}, ${track}) union [${orderedUnion.join(", ")}] != base [${baseTiers.join(", ")}]`,
+          );
+        }
+
+        // 3. FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN completeness & zero-hex guard.
+        const domain = getGarmentMaterialDomain(garmentType, track);
+        for (const finish of eligible) {
+          const template = FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[domain]?.[finish];
+          if (template === undefined || template.trim().length === 0) {
+            violations.push(
+              `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}][${finish}] missing or empty for ${garmentType}/${track}`,
+            );
+            continue;
+          }
+          if (getFinishRackCueTemplate(domain, finish) !== template) {
+            violations.push(
+              `getFinishRackCueTemplate(${domain}, ${finish}) diverged from FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN`,
+            );
+          }
+          if (!template.includes("{color}")) {
+            violations.push(
+              `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}][${finish}] must include "{color}": ${template}`,
+            );
+          }
+          if (hexPattern.test(template) || template.includes("#")) {
+            violations.push(
+              `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}][${finish}] leaked hex/hash: ${template}`,
+            );
+          }
+        }
+      }
+    }
+
+    for (const [domain, byFinish] of Object.entries(
+      FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN,
+    )) {
+      if (!validDomains.has(domain)) {
+        violations.push(
+          `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN has unknown domain "${domain}"`,
+        );
+      }
+      if (byFinish === undefined) {
+        continue;
+      }
+      for (const [finish, template] of Object.entries(byFinish)) {
+        if (!validFinishes.has(finish)) {
+          violations.push(
+            `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}] has unknown finish "${finish}"`,
+          );
+        }
+        if (template !== undefined) {
+          if (template.trim().length === 0 || !template.includes("{color}")) {
+            violations.push(
+              `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}][${finish}] must be non-empty with {color}`,
+            );
+          }
+          if (hexPattern.test(template) || template.includes("#")) {
+            violations.push(
+              `FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN[${domain}][${finish}] leaked hex/hash: ${template}`,
+            );
+          }
+        }
+      }
+    }
+
+    // 4. Watch #1 (metal) / watch #2 (smooth leather) seeding rules stay unchanged
+    // and seeded items never persist item.finish.
+    const twoWatchRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "1-2-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "1-2-days",
+        formal: "3-5-days",
+      },
+      climate: "four-season",
+    };
+
+    for (const paletteId of PALETTE_IDS) {
+      const palette = PALETTE_DEFINITIONS_BY_ID[paletteId];
+      for (const track of WARDROBE_TRACKS) {
+        for (const [routineLabel, routine] of [
+          ["default", DEFAULT_STARTER_ROUTINE],
+          ["two-watch", twoWatchRoutine],
+        ] as const) {
+          const clothingCapsule = buildStarterCapsule(
+            paletteId,
+            routine,
+            "balanced",
+            undefined,
+            track,
+          );
+          const fullCloset = buildSeededCloset(
+            paletteId,
+            routine,
+            "balanced",
+            undefined,
+            track,
+          );
+          for (const item of [...clothingCapsule, ...fullCloset]) {
+            if (Object.hasOwn(item, "finish") || item.finish !== undefined) {
+              violations.push(
+                `${paletteId}/${track}/${routineLabel}: seeded item ${item.id} persisted finish=${String(item.finish)}`,
+              );
+            }
+          }
+
+          const watches = clothingCapsule.filter(
+            (item) => item.garmentType === "watch",
+          );
+          const expectedCount = routineLabel === "two-watch" ? 2 : 1;
+          if (watches.length !== expectedCount) {
+            violations.push(
+              `${paletteId}/${track}/${routineLabel}: expected ${expectedCount} watches, got ${watches.length}`,
+            );
+            continue;
+          }
+
+          const watch1 = watches[0];
+          const expectedMetal =
+            palette.characteristics.temperature === "warm" &&
+            track === "womenswear"
+              ? "Soft Gold"
+              : "Brushed Steel";
+          if (
+            watch1 === undefined ||
+            watch1.colorName !== expectedMetal ||
+            !WATCH_METAL_BRACELET_NAMES.has(watch1.colorName) ||
+            resolveEffectiveGarmentFinish(
+              "watch",
+              watch1.colorName,
+              watch1.finish,
+            ) !== "metal"
+          ) {
+            violations.push(
+              `${paletteId}/${track}/${routineLabel}: watch #1 (${watch1?.colorName ?? "missing"}) must be metal (${expectedMetal})`,
+            );
+          }
+
+          if (routineLabel === "two-watch") {
+            const watch2 = watches[1];
+            if (
+              watch2 === undefined ||
+              !MATERIAL_LEATHER_TONE_NAMES.has(watch2.colorName) ||
+              resolveEffectiveGarmentFinish(
+                "watch",
+                watch2.colorName,
+                watch2.finish,
+              ) !== "smooth-leather"
+            ) {
+              violations.push(
+                `${paletteId}/${track}/${routineLabel}: watch #2 (${watch2?.colorName ?? "missing"}) must be smooth-leather tone`,
+              );
+            }
           }
         }
       }

@@ -1,13 +1,6 @@
-import type { GarmentType } from "../types/wardrobe";
+import type { GarmentType, MaterialFinish } from "../types/wardrobe";
 
-/**
- * Material/finish vocabulary for the generalized garment-class layer
- * (issue #66). Swatches express which finishes they credibly read as, and
- * garment classes express which finishes lead their silhouettes — the two
- * lists together steer palette-native color resolution without any
- * per-palette overrides.
- */
-export type MaterialFinish = "smooth-leather" | "suede" | "textile" | "metal";
+export type { MaterialFinish } from "../types/wardrobe";
 
 /**
  * Swatch names that read as shoe/belt leather. Ground truth for the
@@ -84,6 +77,63 @@ export const ELIGIBLE_FINISHES_BY_GARMENT_TYPE: Readonly<
     "suede",
     "textile",
   ]),
+};
+
+/**
+ * Display order and option lists for the six multi-finish silhouettes
+ * (issue #199).
+ */
+export const MULTI_FINISH_OPTIONS_BY_GARMENT_TYPE: Readonly<
+  Partial<Record<GarmentType, readonly MaterialFinish[]>>
+> = {
+  watch: ["metal", "smooth-leather", "suede", "textile"],
+  belt: ["smooth-leather", "suede", "textile"],
+  sneakers: ["smooth-leather", "suede", "textile"],
+  loafers: ["smooth-leather", "suede"],
+  flats: ["smooth-leather", "suede"],
+  sandals: ["smooth-leather", "suede"],
+};
+
+export const DEFAULT_FINISH_LABELS: Readonly<Record<MaterialFinish, string>> = {
+  "smooth-leather": "Smooth Leather",
+  suede: "Suede",
+  textile: "Textile",
+  metal: "Metal Bracelet",
+};
+
+export const FINISH_LABEL_BY_GARMENT_TYPE: Readonly<
+  Partial<
+    Record<GarmentType, Readonly<Partial<Record<MaterialFinish, string>>>>
+  >
+> = {
+  watch: {
+    metal: "Metal Bracelet",
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+    textile: "Nylon & Sport",
+  },
+  belt: {
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+    textile: "Woven & Web",
+  },
+  sneakers: {
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+    textile: "Mesh & Canvas",
+  },
+  loafers: {
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+  },
+  flats: {
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+  },
+  sandals: {
+    "smooth-leather": "Smooth Leather",
+    suede: "Suede",
+  },
 };
 
 /**
