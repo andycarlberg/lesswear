@@ -403,32 +403,52 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   const needItems = state.items.filter((item) => item.status === "Need");
   const upgradeItems = state.items.filter((item) => item.status === "Upgrade");
 
-  // Rack cues: palette swatches first, then off-palette shopping-list item
-  // colors in first-appearance order (Need then Upgrade). Name-keyed so a
-  // same-name different-hex variant (e.g. cool vs warm Olive) never renders
-  // two identically-labeled cue lines — the palette's cue wins; suppressed
-  // no-show placeholder shades and Owned-only colors never enter the map.
-  const rackCueByName = new Map<string, string>();
+  // Rack cues: palette swatches keep a single generic cue line; off-palette
+  // and reduced shopping-list colors (Need then Upgrade) group distinct
+  // material-domain cues by garment label so matching color names never
+  // overwrite each other regardless of item order. Owned-only colors never
+  // enter either map.
+  const paletteCueByName = new Map<string, string>();
   for (const swatch of palette.swatches) {
     const cue = resolveColorRackCue(swatch.hex, swatch.name);
     if (cue !== null) {
-      rackCueByName.set(swatch.name, cue);
+      paletteCueByName.set(swatch.name, cue);
     }
   }
+  const itemCuesByColor = new Map<string, Map<string, Set<string>>>();
+  const recordItemCue = (
+    colorName: string,
+    cue: string,
+    garmentLabel: string,
+  ) => {
+    if (paletteCueByName.has(colorName)) {
+      return;
+    }
+    let cueMap = itemCuesByColor.get(colorName);
+    if (cueMap === undefined) {
+      cueMap = new Map<string, Set<string>>();
+      itemCuesByColor.set(colorName, cueMap);
+    }
+    let labels = cueMap.get(cue);
+    if (labels === undefined) {
+      labels = new Set<string>();
+      cueMap.set(cue, labels);
+    }
+    labels.add(garmentLabel);
+  };
   for (const item of [...needItems, ...upgradeItems]) {
     if (!isUserPickedColor(item)) {
       continue;
     }
-    if (!rackCueByName.has(item.colorName)) {
-      const cue = resolveColorRackCue(
-        item.colorHex,
-        item.colorName,
-        item.garmentType,
-        track,
-      );
-      if (cue !== null) {
-        rackCueByName.set(item.colorName, cue);
-      }
+    const garmentLabel = GARMENT_LABEL_BY_TYPE[item.garmentType];
+    const cue = resolveColorRackCue(
+      item.colorHex,
+      item.colorName,
+      item.garmentType,
+      track,
+    );
+    if (cue !== null) {
+      recordItemCue(item.colorName, cue, garmentLabel);
     }
     if (!SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
       const lineage = findReductionLineage(
@@ -437,7 +457,7 @@ export function buildShoppingContextMarkdown(state: AppState): string {
         track,
         palette,
       );
-      if (lineage !== null && !rackCueByName.has(lineage.targetSwatch.name)) {
+      if (lineage !== null) {
         const targetCue =
           lineage.cueOverride ??
           resolveColorRackCue(
@@ -448,14 +468,34 @@ export function buildShoppingContextMarkdown(state: AppState): string {
             lineage.reducedFrom,
           );
         if (targetCue !== null) {
-          rackCueByName.set(lineage.targetSwatch.name, targetCue);
+          recordItemCue(lineage.targetSwatch.name, targetCue, garmentLabel);
         }
       }
     }
   }
-  const rackMatchLines = [...rackCueByName].map(
-    ([name, cue]) => `- **${name}:** ${cue}`,
-  );
+  const rackMatchLines: string[] = [
+    ...[...paletteCueByName].map(([name, cue]) => `- **${name}:** ${cue}`),
+  ];
+  for (const [colorName, cueMap] of itemCuesByColor) {
+    if (cueMap.size === 1) {
+      const onlyCue = [...cueMap.keys()][0];
+      if (onlyCue !== undefined) {
+        rackMatchLines.push(`- **${colorName}:** ${onlyCue}`);
+      }
+      continue;
+    }
+    const qualifiedEntries = [...cueMap.entries()]
+      .map(([cue, labelSet]) => ({
+        cue,
+        labelText: [...labelSet].sort((a, b) => a.localeCompare(b)).join(", "),
+      }))
+      .sort((a, b) => a.labelText.localeCompare(b.labelText));
+    for (const entry of qualifiedEntries) {
+      rackMatchLines.push(
+        `- **${colorName} (${entry.labelText}):** ${entry.cue}`,
+      );
+    }
+  }
 
   const profileBullets = [
     `- **Wardrobe Track:** ${getWardrobeTrackLabel(track)}`,

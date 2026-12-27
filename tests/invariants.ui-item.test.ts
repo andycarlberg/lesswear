@@ -22,7 +22,7 @@ import {
 import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
-import { hexToOklch, type OklchColor } from "../src/lib/color";
+import { hexToOklch, normalizeHex, type OklchColor } from "../src/lib/color";
 import {
   formatGarmentDressTiers,
   getGarmentDressTiers,
@@ -45,6 +45,7 @@ import {
   createVividTracker,
   evaluateGarmentColorFit,
   explainSwatchScore,
+  findReductionLineage,
   getEligibleSwatchesForGarment,
   getGarmentColorRotation,
   getGarmentPools,
@@ -1891,7 +1892,10 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               expect(new Set(rotation.map((swatch) => swatch.hex)).size).toBe(
                 rotation.length,
               );
-              for (const swatch of rotation) {
+              const assertValidSwatch = (swatch: {
+                readonly name: string;
+                readonly hex: string;
+              }) => {
                 expect(
                   isInPaletteOrReduced(
                     { colorHex: swatch.hex, garmentType },
@@ -1899,6 +1903,25 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
                     "menswear",
                   ),
                 ).toBe(true);
+                const normalizedHex = normalizeHex(swatch.hex);
+                const nativeSwatch = palette.swatches.find(
+                  (entry) => normalizeHex(entry.hex) === normalizedHex,
+                );
+                if (nativeSwatch !== undefined) {
+                  expect(swatch.name).toBe(nativeSwatch.name);
+                  return;
+                }
+                const lineage = findReductionLineage(
+                  swatch.hex,
+                  garmentType,
+                  "menswear",
+                  palette,
+                );
+                expect(lineage).not.toBeNull();
+                expect(swatch.name).toBe(lineage?.targetSwatch.name);
+              };
+              for (const swatch of rotation) {
+                assertValidSwatch(swatch);
               }
 
               const allowVivid =
@@ -1919,13 +1942,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
                   colorAppetite: appetite,
                   paletteMood: mood,
                 });
-                expect(
-                  isInPaletteOrReduced(
-                    { colorHex: picked.hex, garmentType },
-                    palette,
-                    "menswear",
-                  ),
-                ).toBe(true);
+                assertValidSwatch(picked);
                 if (!allowVivid) {
                   expect(picked.isStatement).not.toBe(true);
                 }
@@ -1953,7 +1970,10 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               paletteMood: mood,
             });
             expect(rotation.length).toBeGreaterThan(0);
-            for (const swatch of rotation) {
+            const assertValidTrackSwatch = (swatch: {
+              readonly name: string;
+              readonly hex: string;
+            }) => {
               expect(
                 isInPaletteOrReduced(
                   { colorHex: swatch.hex, garmentType },
@@ -1961,6 +1981,25 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
                   track,
                 ),
               ).toBe(true);
+              const normalizedHex = normalizeHex(swatch.hex);
+              const nativeSwatch = palette.swatches.find(
+                (entry) => normalizeHex(entry.hex) === normalizedHex,
+              );
+              if (nativeSwatch !== undefined) {
+                expect(swatch.name).toBe(nativeSwatch.name);
+                return;
+              }
+              const lineage = findReductionLineage(
+                swatch.hex,
+                garmentType,
+                track,
+                palette,
+              );
+              expect(lineage).not.toBeNull();
+              expect(swatch.name).toBe(lineage?.targetSwatch.name);
+            };
+            for (const swatch of rotation) {
+              assertValidTrackSwatch(swatch);
             }
 
             const picked = recommendNextColorForGarment({
@@ -1971,13 +2010,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
               colorAppetite: "rich",
               paletteMood: mood,
             });
-            expect(
-              isInPaletteOrReduced(
-                { colorHex: picked.hex, garmentType },
-                palette,
-                track,
-              ),
-            ).toBe(true);
+            assertValidTrackSwatch(picked);
 
             if (
               GARMENT_CATEGORY_BY_TYPE[garmentType] === "Bottoms" ||

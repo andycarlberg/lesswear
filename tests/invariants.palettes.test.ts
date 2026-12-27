@@ -59,6 +59,44 @@ afterEach(() => {
   window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
 });
 
+function expectValidItemSwatch(
+  item: {
+    readonly colorHex: string;
+    readonly colorName: string;
+    readonly garmentType: GarmentType;
+  },
+  palette: ReturnType<typeof resolvePalette>,
+  track: (typeof WARDROBE_TRACKS)[number],
+): void {
+  const normalizedHex = normalizeHex(item.colorHex);
+  if (isSockGarmentType(item.garmentType)) {
+    const catalogId = CATALOG_SWATCH_ID_BY_HEX.get(normalizedHex);
+    expect(catalogId).toBeDefined();
+    expect(item.colorName).toBe(
+      catalogId === undefined
+        ? undefined
+        : CATALOG_SWATCH_BY_ID.get(catalogId)?.name,
+    );
+    return;
+  }
+  expect(isInPaletteOrReduced(item, palette, track)).toBe(true);
+  const nativeSwatch = palette.swatches.find(
+    (swatch) => normalizeHex(swatch.hex) === normalizedHex,
+  );
+  if (nativeSwatch !== undefined) {
+    expect(item.colorName).toBe(nativeSwatch.name);
+    return;
+  }
+  const lineage = findReductionLineage(
+    item.colorHex,
+    item.garmentType,
+    track,
+    palette,
+  );
+  expect(lineage).not.toBeNull();
+  expect(item.colorName).toBe(lineage?.targetSwatch.name);
+}
+
 describe("palette & starter-capsule integrity", () => {
   it("enforces non-empty plain-English rackCue without hex codes on every SWATCH_CATALOG entry", () => {
     expect(SWATCH_CATALOG_LIST.length).toBeGreaterThan(0);
@@ -188,15 +226,7 @@ describe("palette & starter-capsule integrity", () => {
               expect(item.category).toBe(
                 GARMENT_CATEGORY_BY_TYPE[item.garmentType],
               );
-              if (isSockGarmentType(item.garmentType)) {
-                expect(
-                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
-                ).toBe(true);
-              } else {
-                expect(isInPaletteOrReduced(item, palette, "menswear")).toBe(
-                  true,
-                );
-              }
+              expectValidItemSwatch(item, palette, "menswear");
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
@@ -434,13 +464,7 @@ describe("palette & starter-capsule integrity", () => {
                 GARMENT_CATEGORY_BY_TYPE[item.garmentType],
               );
               expect(item.colorHex).toMatch(HEX_SWATCH_PATTERN);
-              if (isSockGarmentType(item.garmentType)) {
-                expect(
-                  CATALOG_SWATCH_ID_BY_HEX.has(normalizeHex(item.colorHex)),
-                ).toBe(true);
-              } else {
-                expect(isInPaletteOrReduced(item, palette, track)).toBe(true);
-              }
+              expectValidItemSwatch(item, palette, track);
               expect(item.title).not.toMatch(/#[0-9A-Fa-f]{6}/);
               expect(item.notes).not.toMatch(/#[0-9A-Fa-f]{6}/);
             }
