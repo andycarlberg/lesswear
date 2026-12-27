@@ -2096,53 +2096,12 @@ describe("footwear finish & collision safety (#66)", () => {
       // Collect-all sweep over every (palette x appetite x vibrancy x harmony x
       // track x MATERIAL_ROUTINES) build: when a capsule seeds >= 2 sneakers,
       // sneakers #2 must not repeat a color already allocated to a seeded
-      // jeans/chinos/trousers item (issue #66's light-cool Taupe foot-to-hem
-      // match). Genuinely starved combinations — a palette whose active
-      // neutrals offer no alternative sneaker color — may be allowlisted,
-      // and the sweep asserts both that every allowlisted hit truly has zero
-      // unclaimed non-accent, non-forbidden sneaker alternatives and that no
-      // stale allowlist entries sit unused.
+      // jeans/chinos item (issue #66's light-cool Taupe foot-to-hem match;
+      // tailored wool trousers stay on soft co-wear-contrast).
+      // All 33 prior vivid-compression entries retired once trousers left
+      // CORE_BOTTOM_GARMENT_TYPES.
       const SNEAKER_BOTTOM_COLLISION_ALLOWLIST: ReadonlySet<string> =
-        new Set<string>([
-          // #189 promoted Dark Brown/Tan/Espresso to retail common on
-          // chinos/shorts, and #191 projects Light Blue -> Light Gray on
-          // sneakers, so under vivid neutral compression OFFICE_BIZ and
-          // OFFICE_FORMAL bottoms exhaust every unclaimed non-accent sneaker
-          // slot in these 33 combinations.
-          "crisp-cool|minimal|vivid|tonal|menswear",
-          "crisp-cool|balanced|vivid|tonal|menswear",
-          "crisp-cool|rich|vivid|tonal|menswear",
-          "mid-warm|minimal|vivid|tonal|menswear",
-          "mid-warm|minimal|vivid|balanced|menswear",
-          "mid-warm|minimal|vivid|balanced|gender-neutral",
-          "mid-warm|minimal|vivid|contrast|menswear",
-          "mid-warm|minimal|vivid|contrast|gender-neutral",
-          "mid-warm|balanced|vivid|tonal|menswear",
-          "mid-warm|balanced|vivid|balanced|menswear",
-          "mid-warm|balanced|vivid|balanced|gender-neutral",
-          "mid-warm|balanced|vivid|contrast|menswear",
-          "mid-warm|balanced|vivid|contrast|gender-neutral",
-          "mid-warm|rich|vivid|tonal|menswear",
-          "mid-warm|rich|vivid|balanced|menswear",
-          "mid-warm|rich|vivid|balanced|gender-neutral",
-          "mid-warm|rich|vivid|contrast|menswear",
-          "mid-warm|rich|vivid|contrast|gender-neutral",
-          "deep-warm|minimal|vivid|tonal|menswear",
-          "deep-warm|minimal|vivid|balanced|menswear",
-          "deep-warm|minimal|vivid|balanced|gender-neutral",
-          "deep-warm|minimal|vivid|contrast|menswear",
-          "deep-warm|minimal|vivid|contrast|gender-neutral",
-          "deep-warm|balanced|vivid|tonal|menswear",
-          "deep-warm|balanced|vivid|balanced|menswear",
-          "deep-warm|balanced|vivid|balanced|gender-neutral",
-          "deep-warm|balanced|vivid|contrast|menswear",
-          "deep-warm|balanced|vivid|contrast|gender-neutral",
-          "deep-warm|rich|vivid|tonal|menswear",
-          "deep-warm|rich|vivid|balanced|menswear",
-          "deep-warm|rich|vivid|balanced|gender-neutral",
-          "deep-warm|rich|vivid|contrast|menswear",
-          "deep-warm|rich|vivid|contrast|gender-neutral",
-        ]);
+        new Set<string>([]);
       const usedAllowlistKeys = new Set<string>();
       const violations: string[] = [];
       let combinations = 0;

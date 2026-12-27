@@ -243,7 +243,7 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
     const secondary = firstSync.nextItems.find(
       (item) => item.garmentType === "sneakers" && item.id !== customSneaker.id,
     );
-    expect(secondary?.colorName).toBe("Navy");
+    expect(secondary?.colorName).toBe("Light Gray");
     expect(secondary?.id).toBe("starter-light-cool-shoes-sneakers");
     if (!secondary) {
       return;
@@ -274,7 +274,7 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
     );
     expect(sortedSneakers.map((item) => item.colorName)).toEqual([
       "Soft White",
-      "Navy",
+      "Light Gray",
     ]);
   });
 
@@ -320,9 +320,9 @@ describe("curated color ranks beat allocation suffixes (#73 review finding)", ()
       id: "starter-light-cool-shoes-sneakers-2",
       category: "Shoes",
       garmentType: "sneakers",
-      colorName: "Navy",
-      colorHex: "#1E2A3A",
-      title: "Navy Sneakers",
+      colorName: "Light Gray",
+      colorHex: "#B9BEC4",
+      title: "Light Gray Sneakers",
     });
     const custom = makeCustomItem({
       id: "uuid-user-sneaker",

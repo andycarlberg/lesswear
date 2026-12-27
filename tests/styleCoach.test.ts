@@ -892,16 +892,16 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
           "henley(C):Plum",
-          "ocbd(Y):White",
           "ocbd(Y):Dusty Blue",
+          "ocbd(Y):Sage",
           "ocbd(Y):Plum",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Blue",
           "short-sleeve-shirt(W):Soft White",
           "short-sleeve-shirt(W):Dusty Teal",
           "short-sleeve-shirt(W):Dusty Blue",
-          "polo(W):Sage",
-          "polo(W):Dusty Teal",
+          "polo(W):Slate Blue",
+          "polo(W):Taupe",
           "dress-shirt(Y):White",
         ],
         Bottoms: [
@@ -932,7 +932,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Shoes: [
           "sneakers(Y):Soft White",
-          "sneakers(Y):Navy",
+          "sneakers(Y):Light Gray",
           "boots(C):Dark Brown",
           "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
@@ -993,7 +993,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Shoes: [
           "sneakers(Y):Soft White",
-          "sneakers(Y):Navy",
+          "sneakers(Y):Light Gray",
           "boots(C):Dark Brown",
           "loafers(W):Dark Brown",
           "dress-shoes(Y):Dark Brown",
@@ -1229,7 +1229,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         Shoes: [
           "sneakers(Y):Stone",
-          "sneakers(Y):Light Gray",
+          "sneakers(Y):Charcoal",
           "boots(C):Dark Brown",
           "loafers(Y):Dark Brown",
           "sandals(W):Dark Brown",
@@ -4378,7 +4378,7 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     expect(colorsFor("shorts")).toEqual(["Light Gray", "Olive"]);
     expect(colorsFor("blazer")).toEqual(["Navy"]);
     expect(colorsFor("jacket")).toEqual(["Taupe"]);
-    expect(colorsFor("sneakers")).toEqual(["Soft White", "Navy"]);
+    expect(colorsFor("sneakers")).toEqual(["Soft White", "Light Gray"]);
   });
 
   it("enforces systemic pocket-square, blazer/trousers, casual-fleece, flannel, lounge-shorts, and Pass 3 tee guards across all 8 palettes", () => {

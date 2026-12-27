@@ -4043,7 +4043,7 @@ describe("footwear finish & collision behavior (#66)", () => {
     "sandals",
     "heels",
   ];
-  const BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos", "trousers"];
+  const BOTTOM_TYPES: readonly GarmentType[] = ["jeans", "chinos"];
   const SUEDE_NOTE_PATTERN = /suede|mesh|nubuck/;
   const CALFSKIN_NOTE_PATTERN = /calfskin|full-grain/;
   const HEX_TOKEN_PATTERN = /#[0-9A-Fa-f]{6}/;
@@ -4146,9 +4146,9 @@ describe("footwear finish & collision behavior (#66)", () => {
     expect(firstGuide).toContain("leather");
 
     const secondSneakers = sneakers[1];
-    // #189 + #191: Slate Blue reduces to Navy on sneakers (unclaimed by core
-    // bottoms), so #66 sneaker-core-bottom-guard steers sneakers #2 onto Navy.
-    expect(secondSneakers?.colorName).toBe("Navy");
+    // #66 + #191: with tailored trousers excluded from CORE_BOTTOM_GARMENT_TYPES,
+    // native canonical Light Gray wins sneakers #2 cleanly.
+    expect(secondSneakers?.colorName).toBe("Light Gray");
     expect(secondSneakers?.notes).toBe("");
 
     const secondGuide = (
@@ -4158,7 +4158,7 @@ describe("footwear finish & collision behavior (#66)", () => {
         "menswear",
       ) ?? ""
     ).toLowerCase();
-    expect(secondGuide).toContain("sneakers");
+    expect(secondGuide).toMatch(SUEDE_NOTE_PATTERN);
 
     // Oxfords seed once formal coverage reaches "1-2-days" (below that, rare
     // formal consolidates into the derby pair per issue #71); the shared
