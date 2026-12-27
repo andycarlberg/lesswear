@@ -315,11 +315,8 @@ describe("styleCoach Tier 1 isolated rules", () => {
 
   describe("getActiveCoachPools", () => {
     it("keeps menswear knitwear unified as [sweater, cardigan] regardless of business-casual coverage and omits cold-casual-tops", () => {
-      const demand = computeScheduleDemand(DEFAULT_STARTER_ROUTINE, "menswear");
-
       for (const tier of ["never", "rarely", "1-2-days"] as const) {
         const pools = getActiveCoachPools(
-          demand,
           {
             ...DEFAULT_STARTER_ROUTINE,
             coverage: {
@@ -358,7 +355,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
 
       for (const routine of [outwardRoutine, loungeDominantRoutine]) {
         const demand = computeScheduleDemand(routine, "menswear");
-        const pools = getActiveCoachPools(demand, routine, "menswear");
+        const pools = getActiveCoachPools(routine, "menswear");
         expect(demand.fixedCounts["long-sleeve-tee"]).toBeGreaterThan(0);
         expect("cold-casual-tops" in demand.poolTotals).toBe(false);
         expect(pools.some((p) => p.id === "knitwear")).toBe(true);
@@ -367,13 +364,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
     });
 
     it("filters womenswear pools for mostly-warm climate and preserves GARMENT_POOLS_BY_TRACK elsewhere", () => {
-      const demand = computeScheduleDemand(MOSTLY_WARM_ROUTINE, "womenswear");
-
-      const warmPools = getActiveCoachPools(
-        demand,
-        MOSTLY_WARM_ROUTINE,
-        "womenswear",
-      );
+      const warmPools = getActiveCoachPools(MOSTLY_WARM_ROUTINE, "womenswear");
       expect(warmPools).toEqual([
         { id: "knitwear", types: ["cardigan"] },
         { id: "lounge-bottoms", types: ["leggings"] },
@@ -382,7 +373,6 @@ describe("styleCoach Tier 1 isolated rules", () => {
 
       for (const climate of ["four-season", "mostly-cold"] as const) {
         const nonWarmPools = getActiveCoachPools(
-          demand,
           { ...MOSTLY_WARM_ROUTINE, climate },
           "womenswear",
         );
@@ -392,7 +382,6 @@ describe("styleCoach Tier 1 isolated rules", () => {
       for (const climate of CLIMATES) {
         expect(
           getActiveCoachPools(
-            demand,
             { ...MOSTLY_WARM_ROUTINE, climate },
             "gender-neutral",
           ),
@@ -420,8 +409,7 @@ describe("styleCoach Tier 1 isolated rules", () => {
         for (const baseRoutine of routines) {
           for (const climate of CLIMATES) {
             const routine = { ...baseRoutine, climate };
-            const demand = computeScheduleDemand(routine, track);
-            const activePools = getActiveCoachPools(demand, routine, track);
+            const activePools = getActiveCoachPools(routine, track);
 
             expect(activePools.map((pool) => pool.id)).toEqual(
               canonicalPools.map((pool) => pool.id),
@@ -2401,6 +2389,7 @@ import type { OklchColor } from "../src/lib/color";
 import {
   createVividTracker,
   explainSwatchScore,
+  isSwatchFeasibleForSlot,
   type PlacedRackEntry,
   type RackLedger,
   type ScoreSlotOptions,
@@ -2958,6 +2947,109 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
       );
       expect(entry?.delta).toBe(shop.score - 2000);
     }
+  });
+
+  it("restricts the Cold long-sleeve-tee Pass 4A common-accent exemption to only the final ordinal (#201)", () => {
+    const palette = resolvePalette("mid-cool", "rich");
+    const plum = getSwatch("mid-cool", "Plum");
+    expect(plum.role).toBe("accent");
+    expect(
+      evaluateGarmentColorFit("long-sleeve-tee", plum, 1, undefined, "menswear")
+        .tier,
+    ).toBe("common");
+
+    const ledger = buildBreakdownLedger(palette);
+    const baseOptions: ScoreSlotOptions = {
+      allowAccents: true,
+      forceAccentOnly: true,
+      hasColdFocalLayers: true,
+      swatchIndex: 0,
+    };
+
+    expect(
+      isSwatchFeasibleForSlot(
+        ledger,
+        { garmentType: "long-sleeve-tee", season: "Cold", ordinal: 1 },
+        plum,
+        { ...baseOptions, totalSlotsForType: 3 },
+      ),
+    ).toBe(false);
+    expect(
+      isSwatchFeasibleForSlot(
+        ledger,
+        { garmentType: "long-sleeve-tee", season: "Cold", ordinal: 2 },
+        plum,
+        { ...baseOptions, totalSlotsForType: 3 },
+      ),
+    ).toBe(true);
+    expect(
+      isSwatchFeasibleForSlot(
+        ledger,
+        { garmentType: "long-sleeve-tee", season: "Cold", ordinal: 1 },
+        plum,
+        { ...baseOptions, totalSlotsForType: 2 },
+      ),
+    ).toBe(true);
+    expect(
+      isSwatchFeasibleForSlot(
+        ledger,
+        { garmentType: "long-sleeve-tee", season: "Year-Round", ordinal: 2 },
+        plum,
+        { ...baseOptions, totalSlotsForType: 3 },
+      ),
+    ).toBe(false);
+
+    const makeSlots = (lstCount: number): CoachSlotRequest[] => [
+      ...Array.from({ length: lstCount }, (_, ordinal) => ({
+        garmentType: "long-sleeve-tee" as const,
+        season: "Cold" as const,
+        ordinal,
+      })),
+      { garmentType: "sweater", season: "Cold", ordinal: 0 },
+      { garmentType: "cardigan", season: "Cold", ordinal: 0 },
+    ];
+
+    const routine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "never",
+        formal: "never",
+      },
+      climate: "four-season",
+    };
+
+    const threeSlotResults = allocateWardrobeColors({
+      palette,
+      routine,
+      colorAppetite: "rich",
+      track: "menswear",
+      slotsToFill: makeSlots(3),
+    }).slice(0, 3);
+    expect(threeSlotResults.map((swatch) => swatch.role)).toEqual([
+      "top",
+      "anchor",
+      "accent",
+    ]);
+    expect(
+      threeSlotResults.filter((swatch) => swatch.role !== "accent"),
+    ).toHaveLength(2);
+    expect(
+      threeSlotResults.filter((swatch) => swatch.role === "accent"),
+    ).toHaveLength(1);
+
+    const twoSlotResults = allocateWardrobeColors({
+      palette,
+      routine,
+      colorAppetite: "rich",
+      track: "menswear",
+      slotsToFill: makeSlots(2),
+    }).slice(0, 2);
+    expect(
+      twoSlotResults.filter((swatch) => swatch.role === "accent"),
+    ).toHaveLength(1);
+    expect(twoSlotResults[1]?.role).toBe("accent");
   });
 
   it("caps per-accent concentration at Math.ceil(rawBudget / activeAccents.length) in Pass 4A across 3-accent rich four-season routines", () => {

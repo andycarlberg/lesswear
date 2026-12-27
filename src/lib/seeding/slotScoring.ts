@@ -189,11 +189,17 @@ export function isSwatchFeasibleForSlot(
     // Issue #173: when cold focal layers are in scope, keep common accents
     // (Plum, Dusty Teal) off Year-Round/Warm repeatable base tops in Pass 4A;
     // warm/layerless routines stay open so rich users still receive accents
-    // on tees, and Cold long-sleeve-tee (#201 henley consolidation) keeps
-    // its Cold-season accent slot so Plum remains reachable.
+    // on tees, and only the final Cold long-sleeve-tee slot (#201 henley
+    // consolidation) keeps the single common-accent slot formerly held by
+    // henley while earlier ordinals stay neutral for cold-weather layering.
     if (
       options.hasColdFocalLayers === true &&
-      !(slot.garmentType === "long-sleeve-tee" && slot.season === "Cold") &&
+      !(
+        slot.garmentType === "long-sleeve-tee" &&
+        slot.season === "Cold" &&
+        options.totalSlotsForType !== undefined &&
+        slot.ordinal === options.totalSlotsForType - 1
+      ) &&
       getGarmentRepeatConfig(slot.garmentType) !== undefined &&
       shopTier !== "canonical"
     ) {

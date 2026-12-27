@@ -68,12 +68,11 @@ export function getFocalMultiplier(type: GarmentType, ordinal: number): number {
 }
 
 /**
- * Returns active interchangeable garment pools for `(demand, routine, track)`
- * derived from `GARMENT_POOLS_BY_TRACK` with routine-aware priority orderings
- * and `mostly-warm` climate filters.
+ * Returns active interchangeable garment pools for `(routine, track)`
+ * derived from `GARMENT_POOLS_BY_TRACK` with `womenswear` `mostly-warm`
+ * climate filters.
  */
 export function getActiveCoachPools(
-  _demand: FunctionalScheduleDemand,
   routine: StarterRoutine,
   track: WardrobeTrack,
 ): readonly GarmentPool[] {
@@ -177,7 +176,7 @@ export function selectCoachSilhouettes(
   lockedItems?: readonly Pick<WardrobeItem, "garmentType">[],
 ): Record<GarmentType, number> {
   const counts: Record<GarmentType, number> = { ...demand.fixedCounts };
-  const activePools = getActiveCoachPools(demand, routine, track);
+  const activePools = getActiveCoachPools(routine, track);
 
   for (const pool of activePools) {
     allocateCoachPool(

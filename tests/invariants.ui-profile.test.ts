@@ -618,11 +618,9 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     // non-pooled garment type whose Owned count exceeds its fixed target.
     const demand = computeScheduleDemand(shrunkRoutine, DEFAULT_WARDROBE_TRACK);
     const pooledTypes = new Set<GarmentType>(
-      getActiveCoachPools(
-        demand,
-        shrunkRoutine,
-        DEFAULT_WARDROBE_TRACK,
-      ).flatMap((pool) => pool.types),
+      getActiveCoachPools(shrunkRoutine, DEFAULT_WARDROBE_TRACK).flatMap(
+        (pool) => pool.types,
+      ),
     );
     const existingCountByType = new Map<GarmentType, number>();
     for (const item of protectedState.items) {

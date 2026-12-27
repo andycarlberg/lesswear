@@ -4528,11 +4528,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
 
     // Contract point 3: poolId tags active-pool membership (including
     // climate-ineligible members); null marks the fixed-count branch.
-    const activePools = getActiveCoachPools(
-      computeScheduleDemand(routine, track),
-      routine,
-      track,
-    );
+    const activePools = getActiveCoachPools(routine, track);
     for (const entry of silhouette) {
       const owningPool = activePools.find((pool) =>
         pool.types.includes(entry.garmentType),

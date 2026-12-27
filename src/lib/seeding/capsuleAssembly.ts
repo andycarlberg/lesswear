@@ -338,7 +338,7 @@ export function planRoutineSync(
   const demand = computeScheduleDemand(routine, track);
   const targetCounts = selectCoachSilhouettes(demand, routine, track);
   const templates = getStarterTemplates(track);
-  const garmentPools = getActiveCoachPools(demand, routine, track);
+  const garmentPools = getActiveCoachPools(routine, track);
   const usedIds = new Set(currentItems.map((item) => item.id));
   const templateByType = new Map(
     templates.map((template) => [template.garmentType, template]),

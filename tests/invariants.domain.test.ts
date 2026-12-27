@@ -552,8 +552,7 @@ describe("domain invariants", () => {
       for (const climate of CLIMATES) {
         for (const { label, coverage } of representativeCoverages) {
           const routine: StarterRoutine = { coverage, climate };
-          const demand = computeScheduleDemand(routine, track);
-          const activePools = getActiveCoachPools(demand, routine, track);
+          const activePools = getActiveCoachPools(routine, track);
           const seenPoolIds = new Set<FunctionalPoolId>();
 
           for (const activePool of activePools) {
