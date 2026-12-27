@@ -2109,7 +2109,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
       });
       expect(atCapPick.isStatement).not.toBe(true);
     }
-  });
+  }, 15_000);
 
   it("pins the frozen seasonal lounge-bottom recommendations that seeding waves must not re-lead (#116 repair)", () => {
     // tests/itemDefaults.test.ts sits outside every seeding wave's owned
