@@ -127,11 +127,11 @@ export function resolveColorRackCue(
     if (swatchId !== undefined) {
       const domain = getGarmentMaterialDomain(garmentType, track);
       if (explicitFinish !== undefined) {
-        const resolvedColorName =
-          colorName.trim() || CATALOG_SWATCH_BY_ID.get(swatchId)?.name || "";
+        const catalogSwatchName =
+          CATALOG_SWATCH_BY_ID.get(swatchId)?.name ?? "";
         const inferredFinish = resolveEffectiveGarmentFinish(
           garmentType,
-          resolvedColorName,
+          catalogSwatchName,
         );
         if (explicitFinish !== inferredFinish) {
           const finishTemplate = getFinishRackCueTemplate(
@@ -139,6 +139,7 @@ export function resolveColorRackCue(
             explicitFinish,
           );
           if (finishTemplate !== undefined) {
+            const resolvedColorName = colorName.trim() || catalogSwatchName;
             return finishTemplate.replaceAll(
               "{color}",
               resolvedColorName.toLowerCase(),
@@ -184,21 +185,34 @@ export function resolveRetailReductionNote(
   garmentType: GarmentType,
   track: WardrobeTrack,
   palette: ColorPalette,
+  explicitFinish?: MaterialFinish,
 ): RetailReductionNote | null {
   const lineage = findReductionLineage(colorHex, garmentType, track, palette);
   if (lineage !== null) {
+    const cue =
+      explicitFinish !== undefined
+        ? (resolveColorRackCue(
+            colorHex,
+            colorName,
+            garmentType,
+            track,
+            lineage.reducedFrom,
+            explicitFinish,
+          ) ??
+          lineage.cueOverride ??
+          null)
+        : (lineage.cueOverride ??
+          resolveColorRackCue(
+            colorHex,
+            colorName,
+            garmentType,
+            track,
+            lineage.reducedFrom,
+          ));
     return {
       kind: "reduced-stand-in",
       sourceColorName: lineage.sourceSwatch.name,
-      cue:
-        lineage.cueOverride ??
-        resolveColorRackCue(
-          colorHex,
-          colorName,
-          garmentType,
-          track,
-          lineage.reducedFrom,
-        ),
+      cue,
     };
   }
 
@@ -214,18 +228,30 @@ export function resolveRetailReductionNote(
       palette,
     );
     if (reduced !== null && reduced.reducedFrom !== undefined) {
+      const cue =
+        explicitFinish !== undefined
+          ? (resolveColorRackCue(
+              reduced.swatch.hex,
+              reduced.swatch.name,
+              garmentType,
+              track,
+              reduced.reducedFrom,
+              explicitFinish,
+            ) ??
+            reduced.cueOverride ??
+            null)
+          : (reduced.cueOverride ??
+            resolveColorRackCue(
+              reduced.swatch.hex,
+              reduced.swatch.name,
+              garmentType,
+              track,
+              reduced.reducedFrom,
+            ));
       return {
         kind: "niche-alternative",
         targetColorName: reduced.swatch.name,
-        cue:
-          reduced.cueOverride ??
-          resolveColorRackCue(
-            reduced.swatch.hex,
-            reduced.swatch.name,
-            garmentType,
-            track,
-            reduced.reducedFrom,
-          ),
+        cue,
       };
     }
   }

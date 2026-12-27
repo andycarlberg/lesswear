@@ -1232,7 +1232,10 @@ describe("mergeAppState algebraic property tests", () => {
     const ba = mergeAppState(tieSuede, tieMetal);
     expect(ab).toStrictEqual(ba);
     expect(mergeAppState(ab, tieTextile)).toStrictEqual(
-      mergeAppState(tieTextile, mergeAppState(tieMetal, tieSuede)),
+      mergeAppState(tieMetal, mergeAppState(tieSuede, tieTextile)),
+    );
+    expect(mergeAppState(ab, tieTextile)).toStrictEqual(
+      mergeAppState(tieTextile, ab),
     );
     expect(mergeAppState(ab, ab)).toStrictEqual(ab);
     expect(validateAppState(ab).ok).toBe(true);

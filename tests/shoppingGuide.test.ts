@@ -241,6 +241,31 @@ describe("resolveColorRackCue", () => {
       ),
     ).toBe("Matte black nylon, NATO, perlon, or fluoroelastomer watch strap.");
   });
+
+  it("compares explicitFinish against the hex-resolved catalog swatch when colorName is relabeled", () => {
+    // Taupe hex relabeled "Khaki" with finish: "textile" must not fall through
+    // to Taupe's suede watch override just because "Khaki" infers textile.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.taupe.hex,
+        "Khaki",
+        "watch",
+        "menswear",
+        undefined,
+        "textile",
+      ),
+    ).toBe("Matte khaki nylon, NATO, perlon, or fluoroelastomer watch strap.");
+
+    // Omitted-finish behavior stays unchanged for the same relabeled input.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.taupe.hex,
+        "Khaki",
+        "watch",
+        "menswear",
+      ),
+    ).toBe("Matte taupe suede watch strap for smart-casual wear.");
+  });
 });
 
 describe("resolveRetailReductionNote (#191)", () => {
@@ -291,6 +316,51 @@ describe("resolveRetailReductionNote (#191)", () => {
         lightCool,
       ),
     ).toBeNull();
+  });
+
+  it("honors explicitFinish before generic reduction cue overrides while keeping omitted-finish cues unchanged", () => {
+    const lightWarm = resolvePalette("light-warm", "balanced");
+
+    const suedeStandIn = resolveRetailReductionNote(
+      SWATCH_CATALOG.white.hex,
+      "White",
+      "sneakers",
+      "menswear",
+      lightWarm,
+      "suede",
+    );
+    expect(suedeStandIn).toEqual({
+      kind: "reduced-stand-in",
+      sourceColorName: "Sky Blue",
+      cue: "Brushed white suede trainer upper.",
+    });
+
+    const suedeNicheTip = resolveRetailReductionNote(
+      SWATCH_CATALOG["sky-blue"].hex,
+      "Sky Blue",
+      "sneakers",
+      "menswear",
+      lightWarm,
+      "suede",
+    );
+    expect(suedeNicheTip).toEqual({
+      kind: "niche-alternative",
+      targetColorName: "White",
+      cue: "Brushed white suede trainer upper.",
+    });
+
+    const omittedFinishTip = resolveRetailReductionNote(
+      SWATCH_CATALOG["sky-blue"].hex,
+      "Sky Blue",
+      "sneakers",
+      "menswear",
+      lightWarm,
+    );
+    expect(omittedFinishTip).toEqual({
+      kind: "niche-alternative",
+      targetColorName: "White",
+      cue: "Matte leather or canvas white.",
+    });
   });
 });
 

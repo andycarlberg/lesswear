@@ -297,6 +297,7 @@ export function ItemDetailSheet({
     draft.garmentType,
     wardrobeTrack,
     activePalette,
+    draft.finish,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item

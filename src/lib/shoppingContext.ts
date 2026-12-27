@@ -249,6 +249,7 @@ function formatShoppingItem(
           item.garmentType,
           track,
           palette,
+          item.finish,
         )
       : null;
   const colorLabel =
@@ -478,15 +479,25 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       );
       if (lineage !== null) {
         const targetCue =
-          lineage.cueOverride ??
-          resolveColorRackCue(
-            lineage.targetSwatch.hex,
-            lineage.targetSwatch.name,
-            item.garmentType,
-            track,
-            lineage.reducedFrom,
-            item.finish,
-          );
+          item.finish !== undefined
+            ? (resolveColorRackCue(
+                lineage.targetSwatch.hex,
+                lineage.targetSwatch.name,
+                item.garmentType,
+                track,
+                lineage.reducedFrom,
+                item.finish,
+              ) ??
+              lineage.cueOverride ??
+              null)
+            : (lineage.cueOverride ??
+              resolveColorRackCue(
+                lineage.targetSwatch.hex,
+                lineage.targetSwatch.name,
+                item.garmentType,
+                track,
+                lineage.reducedFrom,
+              ));
         if (targetCue !== null) {
           recordItemCue(
             lineage.targetSwatch.name,
@@ -642,6 +653,7 @@ export function buildItemShoppingContextMarkdown(
     item.garmentType,
     track,
     palette,
+    item.finish,
   );
   if (isUserPickedColor(item) && item.colorName.trim() !== "") {
     const trimmedColorName = item.colorName.trim();

@@ -2387,6 +2387,59 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(omittedFinishBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(omittedFinishBrief).not.toMatch(/Wear for:/i);
   });
+
+  it("applies explicit finish before reduction cue overrides in both full export Rack-Match Guide and single-item Store Tip", () => {
+    const whiteSuedeSneakers = makeBriefItem({
+      id: "white-suede-sneakers",
+      title: "White Suede Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      finish: "suede",
+    });
+
+    const fullMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          ...makeState().profile,
+          activePaletteId: "light-warm",
+        },
+        items: [whiteSuedeSneakers],
+      }),
+    );
+    expect(fullMd).toContain("- **White:** Brushed white suede trainer upper.");
+    expect(fullMd).not.toContain("Matte leather or canvas white.");
+    expect(fullMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const skyBlueSuedeSneakers = makeBriefItem({
+      id: "sky-blue-suede-sneakers",
+      title: "Sky Blue Sneakers",
+      category: "Shoes",
+      garmentType: "sneakers",
+      colorName: "Sky Blue",
+      colorHex: SWATCH_CATALOG["sky-blue"].hex,
+      season: "Warm",
+      status: "Need",
+      notes: "",
+      finish: "suede",
+    });
+
+    const briefMd = buildItemShoppingContextMarkdown(
+      skyBlueSuedeSneakers,
+      makeBriefProfile({ activePaletteId: "light-warm" }),
+    );
+    expect(briefMd).toContain("- **Material:** Suede");
+    expect(briefMd).toContain(
+      "- **Store Tip:** Hard to find off the rack; White is the closest staple — Brushed white suede trainer upper.",
+    );
+    expect(briefMd).not.toContain("Matte leather or canvas white.");
+    expect(briefMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(briefMd).not.toMatch(/Wear for:/i);
+  });
 });
 
 describe("categorySizing", () => {
