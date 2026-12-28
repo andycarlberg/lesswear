@@ -1569,6 +1569,80 @@ describe("planRoutineSync sock rules", () => {
     expect(casualEntry?.toRemoveCount).toBeGreaterThan(0);
   });
 
+  it("never trims or retargets a user-added untouched zero-owned group (#207)", () => {
+    // Mirror of the colorEdited-group pins, but for provenance: a custom-id
+    // group is user content even with zero edits, so the sock pass never
+    // treats it as an untouched seed — no trim when its demand disappears,
+    // and no retarget when a planned group matches its color.
+    const seeded = buildSeededCloset("mid-cool", formalRoutine);
+    const dressItem = sockItemByType(seeded, "dress-socks");
+    if (dressItem === undefined) throw new Error("missing dress-socks seed");
+    const customGroup: WardrobeItem = {
+      ...dressItem,
+      id: "custom-dress-socks-charcoal",
+      title: "Charcoal Dress Socks",
+    };
+    const items = seeded.map((item) =>
+      item.id === dressItem?.id ? customGroup : item,
+    );
+
+    // Demand gone: the seeded untouched twin would trim; the custom stands.
+    const planNever = planRoutineSync(items, "mid-cool", neverRoutine);
+    expect(planNever.toRemoveIds).not.toContain(customGroup.id);
+    const kept = planNever.nextItems.find((item) => item.id === customGroup.id);
+    expect(kept?.targetCount).toBe(customGroup.targetCount);
+    expect(kept?.season).toBe(customGroup.season);
+    expect(planNever.protectedSurplusCount).toBeGreaterThan(0);
+
+    // Demand present: matching the planned (dress-socks, Charcoal) group
+    // must not retarget or re-season it either — the user's numbers stand.
+    const driftedGroup: WardrobeItem = {
+      ...customGroup,
+      targetCount: (customGroup.targetCount ?? 0) + 2,
+    };
+    const driftedItems = seeded.map((item) =>
+      item.id === dressItem?.id ? driftedGroup : item,
+    );
+    const planFormal = planRoutineSync(driftedItems, "mid-cool", formalRoutine);
+    expect(planFormal.toRemoveIds).not.toContain(driftedGroup.id);
+    expect(
+      planFormal.sockTargetUpdates.some(
+        (update) => update.id === driftedGroup.id,
+      ),
+    ).toBe(false);
+    const keptDrifted = planFormal.nextItems.find(
+      (item) => item.id === driftedGroup.id,
+    );
+    expect(keptDrifted?.targetCount).toBe(driftedGroup.targetCount);
+    expect(keptDrifted?.season).toBe(driftedGroup.season);
+  });
+
+  it("prefers a user-added group as the match over an untouched seeded duplicate and trims the duplicate (#207)", () => {
+    const seeded = buildSeededCloset("mid-cool", formalRoutine);
+    const dressItem = sockItemByType(seeded, "dress-socks");
+    if (dressItem === undefined) throw new Error("missing dress-socks seed");
+    const plannedTarget = computeSockDemand(formalRoutine)["dress-socks"];
+    const customGroup: WardrobeItem = {
+      ...dressItem,
+      id: "custom-dress-socks-charcoal",
+      title: "Charcoal Dress Socks",
+      targetCount: plannedTarget + 2,
+    };
+    const items = [...seeded, customGroup];
+
+    const plan = planRoutineSync(items, "mid-cool", formalRoutine);
+    // The custom group's identical color matches the planned group, and
+    // provenance prefers it over the untouched seeded duplicate — so the
+    // user target stands un-retargeted while the duplicate trims.
+    expect(plan.toRemoveIds).toContain(dressItem.id);
+    expect(plan.toRemoveIds).not.toContain(customGroup.id);
+    expect(
+      plan.sockTargetUpdates.some((update) => update.id === customGroup.id),
+    ).toBe(false);
+    const kept = plan.nextItems.find((item) => item.id === customGroup.id);
+    expect(kept?.targetCount).toBe(plannedTarget + 2);
+  });
+
   it("keeps a surviving custom sock group out of clothing color allocation", () => {
     // A protected (owned) vivid sock group rides outside the allocation
     // ledger: the clothing plan synced with the group present must equal

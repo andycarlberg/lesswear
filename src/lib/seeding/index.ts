@@ -24,6 +24,7 @@ export {
   reduceToGarmentGamut,
   resolveSlotCandidates,
 } from "./gamutReduction";
+export { isSeededItemId, STARTER_ID_PREFIX } from "./idAllocation";
 export {
   type GetCoachGarmentRotationParams,
   getCoachGarmentRotation,

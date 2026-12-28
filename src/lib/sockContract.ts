@@ -127,9 +127,20 @@ export function normalizeSockContract(item: WardrobeItem): WardrobeItem {
   return { ...item, ownedCount, targetCount, status };
 }
 
-/** Untouched = a zero-owned Need group the user never edited in any way. */
+/** Untouched = a zero-owned seeded Need group the user never edited in any
+ * way. User-added (non-starter) groups are never "untouched": creating the
+ * group is itself user input (Issue #207), so the sock pass never trims,
+ * retargets, or re-seasons it, and it is preferred as a match over an
+ * untouched seeded duplicate.
+ *
+ * The starter- id convention is single-homed in seeding/idAllocation's
+ * isSeededItemId; like the SOCK_GARMENT_TYPE_SET derivation above, the check
+ * is re-derived inline because this module must not import seeding internals
+ * (façade-only boundary) or the façade itself (import cycle through
+ * sockSync). */
 export function isUntouchedSockGroup(item: WardrobeItem): boolean {
   return (
+    item.id.startsWith("starter-") &&
     item.status === "Need" &&
     (item.ownedCount ?? 0) === 0 &&
     !item.targetEdited &&

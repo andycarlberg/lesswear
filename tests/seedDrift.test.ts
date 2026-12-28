@@ -390,6 +390,120 @@ describe("planSeedDrift", () => {
     expect(plan.suggestions).toHaveLength(8);
   });
 
+  it("never flags user-added items: a custom watch beside the seeded one rides above the routine target (#207)", () => {
+    // The repro: a custom (non-starter) watch beside the seeded watch under a
+    // watch-target-1 routine. The two-watch multiset {Brushed Steel, Charcoal}
+    // vs the target {Brushed Steel} is pure surplus — no deficit, so the old
+    // composition could only have surfaced it as a drift row; under ADR 0007
+    // the plan must stay silent and never name either watch. Charcoal IS a
+    // light-cool anchor, so the off-palette disclosure also stays empty.
+    const customWatch: SeedDriftItem = {
+      id: "2fb0c36c-58a9-4885-b41d-59136fabfb6d",
+      title: "Charcoal Sport Watch Band for Pixel Watch 4",
+      garmentType: "watch",
+      colorName: "Charcoal",
+      colorHex: hexFor("Charcoal"),
+      status: "Need",
+    };
+    const wardrobe = [
+      ...buildTarget().filter((item) => item.garmentType === "watch"),
+      customWatch,
+    ];
+    const plan = planSeedDrift({
+      items: wardrobe,
+      paletteId: PALETTE_ID,
+      routine: TEST_ROUTINE,
+      colorAppetite: APPETITE,
+      track: TRACK,
+    });
+
+    expect(plan.suggestions).toEqual([]);
+    expect(plan.suggestions.some((row) => row.item.id === customWatch.id)).toBe(
+      false,
+    );
+    expect(
+      plan.suggestions.some(
+        (row) =>
+          row.item.colorName === "Charcoal" &&
+          row.toSwatch.name === "Brushed Steel",
+      ),
+    ).toBe(false);
+    // No watch-driven coverage gap either: Charcoal is a light-cool anchor,
+    // so the custom piece represents its color like any manual add.
+    expect(plan.coverageGaps.some((swatch) => swatch.name === "Charcoal")).toBe(
+      false,
+    );
+  });
+
+  it("never names a user-added absorber even when it holds surplus (#207)", () => {
+    // The canonical seeded sweater (recolored to Plum, NOT colorEdited) would
+    // emit a drift row; a custom Need sweater beside it holds surplus of an
+    // unrelated color. The custom item comes FIRST so the absorber scan
+    // encounters it before the seeded piece — the seeded-only filter, not
+    // scan order, is what keeps the row off the custom piece: drift rewrites
+    // engine pieces only.
+    const customSweater: SeedDriftItem = {
+      id: "item-manual-1",
+      title: "Charcoal Sweater",
+      garmentType: "sweater",
+      colorName: "Charcoal",
+      colorHex: hexFor("Charcoal"),
+      status: "Need",
+    };
+    const wardrobe = [customSweater, ...buildCanonicalWardrobe()];
+    const plan = planSeedDrift({
+      items: wardrobe,
+      paletteId: PALETTE_ID,
+      routine: TEST_ROUTINE,
+      colorAppetite: APPETITE,
+      track: TRACK,
+    });
+
+    const sweaterRows = plan.suggestions.filter(
+      (row) => row.item.garmentType === "sweater",
+    );
+    expect(sweaterRows).toHaveLength(1);
+    expect(sweaterRows[0]?.item.id).toBe("starter-light-cool-layers-sweater");
+    expect(
+      plan.suggestions.some((row) => row.item.id === customSweater.id),
+    ).toBe(false);
+  });
+
+  it("never emits an informational row naming a user-added surplus holder (#207)", () => {
+    // The only surplus holder of a type is a custom Owned piece beside an
+    // existing deficit: the old representative scan would disclose the
+    // deficit through the custom item. Under ADR 0007 drift discloses
+    // through seeded pieces only, so the plan stays silent for the type.
+    const customOwnedSweater: SeedDriftItem = {
+      id: "item-manual-1",
+      title: "Plum Sweater",
+      garmentType: "sweater",
+      colorName: "Plum",
+      colorHex: hexFor("Plum"),
+      status: "Owned",
+    };
+    const wardrobe = [
+      ...buildCanonicalWardrobe().filter(
+        (item) => item.garmentType !== "sweater",
+      ),
+      customOwnedSweater,
+    ];
+    const plan = planSeedDrift({
+      items: wardrobe,
+      paletteId: PALETTE_ID,
+      routine: TEST_ROUTINE,
+      colorAppetite: APPETITE,
+      track: TRACK,
+    });
+
+    expect(
+      plan.suggestions.filter((row) => row.item.garmentType === "sweater"),
+    ).toEqual([]);
+    expect(
+      plan.suggestions.some((row) => row.item.id === customOwnedSweater.id),
+    ).toBe(false);
+  });
+
   it("excludes trailing surplus Need items from the baseline", () => {
     const target = buildTarget();
     const targetFlannels = target.filter(

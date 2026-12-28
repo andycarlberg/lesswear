@@ -1,6 +1,6 @@
 import { DEFAULT_COLOR_APPETITE } from "@/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "@/data/routineOptions";
-import { buildStarterCapsule } from "@/lib/seeding";
+import { buildStarterCapsule, isSeededItemId } from "@/lib/seeding";
 import {
   type ColorAppetite,
   DEFAULT_WARDROBE_TRACK,
@@ -34,7 +34,6 @@ export type CuratedColorRanks = ReadonlyMap<
   ReadonlyMap<string, number>
 >;
 
-const STARTER_ID_PREFIX = "starter-";
 const TRAILING_ORDINAL = /-(\d+)$/;
 const UNRANKED = Number.MAX_SAFE_INTEGER;
 
@@ -52,7 +51,7 @@ const curatedRankCache = new Map<string, CuratedColorRanks>();
  * order comes from `getCuratedColorRanks`.
  */
 export function getStarterSlotOrdinal(id: string): number | null {
-  if (!id.startsWith(STARTER_ID_PREFIX)) {
+  if (!isSeededItemId(id)) {
     return null;
   }
   const match = TRAILING_ORDINAL.exec(id);

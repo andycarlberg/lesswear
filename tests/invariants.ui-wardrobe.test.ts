@@ -1559,8 +1559,11 @@ describe("3-track UI & silhouette filtering invariants", () => {
         undefined,
         "gender-neutral",
       );
+      // Issue #207 (ADR 0007): both crossbody pieces are user-added
+      // (non-starter ids) — never trimmed, even the unbought Need one that
+      // gender-neutral never seeds. They surface as protected surplus.
       expect(syncPlan.toRemoveIds).not.toContain(ownedCrossbody.id);
-      expect(syncPlan.toRemoveIds).toContain(needCrossbody.id);
+      expect(syncPlan.toRemoveIds).not.toContain(needCrossbody.id);
       expect(
         syncPlan.nextItems.find((item) => item.id === ownedCrossbody.id),
       ).toEqual({
@@ -1568,6 +1571,10 @@ describe("3-track UI & silhouette filtering invariants", () => {
         notes: "Updated strap note",
         updatedAt: expect.any(Number),
       });
+      expect(
+        syncPlan.nextItems.find((item) => item.id === needCrossbody.id),
+      ).toEqual(needCrossbody);
+      expect(syncPlan.protectedSurplusCount).toBeGreaterThanOrEqual(2);
     } finally {
       scrollToSpy.mockRestore();
       window.localStorage.clear();

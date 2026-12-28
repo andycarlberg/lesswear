@@ -4,6 +4,7 @@ import {
   computeStarterCounts,
   findGarmentMaterialSwatch,
   findReductionLineage,
+  isSeededItemId,
   resolvePalette,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
@@ -69,8 +70,6 @@ export interface PlanSeedDriftParams {
   readonly track?: WardrobeTrack | undefined;
 }
 
-const STARTER_ID_PREFIX = "starter-";
-
 function bumpCount(map: Map<string, number>, hex: string): void {
   map.set(hex, (map.get(hex) ?? 0) + 1);
 }
@@ -126,14 +125,19 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   const wardrobeGroups = groupByType(params.items);
   const wardrobeByType = wardrobeGroups.byType;
 
-  // Baseline composition per garment type. When the wardrobe holds more
-  // pieces of a type than the routine targets, trailing starter `Need` items
-  // are excluded until counts match (mirroring planRoutineSync's
-  // trailing-Need removal); manual adds and Owned/Upgrade pieces always
-  // count — they are real pieces that can satisfy composition.
+  // Baseline composition per garment type. Mirrors planRoutineSync's
+  // trim accounting (Issue #207): user-added items are protected content
+  // that rides ABOVE the routine target, so only the trailing seeded
+  // `Need` items the trim would remove are excluded. Manual adds and
+  // Owned/Upgrade pieces always count — they are real pieces that can
+  // satisfy composition.
   const baselineByType = new Map<GarmentType, readonly SeedDriftItem[]>();
   for (const [garmentType, typeItems] of wardrobeByType) {
-    let excess = typeItems.length - targetCounts[garmentType];
+    const customCount = typeItems.filter(
+      (item) => !isSeededItemId(item.id),
+    ).length;
+    const coreCount = typeItems.length - customCount;
+    let excess = Math.max(0, coreCount - targetCounts[garmentType]);
     const excludedIds = new Set<string>();
     for (
       let index = typeItems.length - 1;
@@ -144,7 +148,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
       if (
         candidate !== undefined &&
         candidate.status === "Need" &&
-        candidate.id.startsWith(STARTER_ID_PREFIX)
+        isSeededItemId(candidate.id)
       ) {
         excludedIds.add(candidate.id);
         excess -= 1;
@@ -301,13 +305,17 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
     const toSwatch = resolveDeficitSwatch(deficitHex, templateItem);
 
     // Pair each deficit unit with the first eligible Need absorber holding
-    // a still-unconsumed surplus color for this type (1:1 pairing).
+    // a still-unconsumed surplus color for this type (1:1 pairing). Drift
+    // rows never name user-added items (Issue #207): only seeded pieces are
+    // recolor candidates, so a manual add can satisfy composition but is
+    // never rewritten behind the user's back.
     let remainingDeficit = deficitCount;
     for (const absorber of baseline) {
       if (remainingDeficit <= 0) {
         break;
       }
       if (
+        !isSeededItemId(absorber.id) ||
         absorber.status !== "Need" ||
         absorber.colorEdited === true ||
         consumedAbsorberIds.has(absorber.id)
@@ -345,10 +353,13 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
     // dismiss the disclosure, but they stay in the baseline so their color
     // still contributes to composition. Need rows with colorEdited === true
     // are never suggested, never shown, and never counted as absorbers —
-    // the user's explicit choice wins.
+    // the user's explicit choice wins. Informational disclosures likewise
+    // never name a user-added item (Issue #207): drift speaks only for the
+    // engine's own pieces.
     if (remainingDeficit > 0) {
       const protectedRow = baseline.find(
         (item) =>
+          isSeededItemId(item.id) &&
           (item.status === "Owned" || item.status === "Upgrade") &&
           item.colorEdited !== true &&
           (remainingSurplus?.get(normalizeHex(item.colorHex)) ?? 0) > 0,

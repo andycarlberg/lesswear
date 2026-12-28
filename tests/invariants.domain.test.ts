@@ -162,6 +162,7 @@ import {
   getSwatchFinishAffinities,
   getSwatchFinishAffinitiesForGarment,
   isFootwearLeadAllowed,
+  isSeededItemId,
   isSockGarmentType,
   isValidExplicitFinish,
   PALETTES,
@@ -190,11 +191,13 @@ import {
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
+  type PaletteId,
   type ReferenceProfile,
   SEARCH_ENGINES,
   type StarterRoutine,
   TIER_COVERAGES,
   WARDROBE_TRACKS,
+  type WardrobeTrack,
 } from "../src/types/wardrobe";
 import {
   CASUAL_EARTH_NAMES,
@@ -2594,6 +2597,63 @@ describe("domain invariants", () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  it("mints only starter- ids across every seeding surface so provenance stays derivable from the id convention (#207)", () => {
+    // ADR 0007: item provenance is derived from the id convention, not a
+    // schema field — sync's trim/baseline/absorber accounting treats any
+    // non-starter id as user content. That derivation is only sound if the
+    // engine mints starter- ids and nothing else, swept across every
+    // palette x track plus a heavier routine that exercises minted surplus
+    // suffixes (-2, -3, ...).
+    const violations: string[] = [];
+    const heavyRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "3-5-days",
+        everyday: "3-5-days",
+        "smart-casual": "3-5-days",
+        "business-casual": "3-5-days",
+        formal: "3-5-days",
+      },
+      climate: "four-season",
+    };
+    const surfaces: [PaletteId, StarterRoutine, WardrobeTrack][] = [];
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        surfaces.push([paletteId, DEFAULT_STARTER_ROUTINE, track]);
+      }
+    }
+    surfaces.push(["light-cool", heavyRoutine, "menswear"]);
+
+    let mintedCount = 0;
+    for (const [paletteId, routine, track] of surfaces) {
+      for (const item of buildSeededCloset(
+        paletteId,
+        routine,
+        "balanced",
+        undefined,
+        track,
+      )) {
+        mintedCount += 1;
+        if (!isSeededItemId(item.id)) {
+          violations.push(
+            `${paletteId} (${track}): seeded item id "${item.id}" does not satisfy isSeededItemId`,
+          );
+        }
+      }
+    }
+    expect(mintedCount).toBeGreaterThan(0);
+    expect(violations).toEqual([]);
+
+    // Representative user-side ids (the exact fixtures used across the
+    // suite) must classify as user content, never as engine-minted.
+    for (const userId of [
+      "2fb0c36c-58a9-4885-b41d-59136fabfb6d",
+      "item-manual-1",
+      "custom-vivid-casual-dress-socks",
+    ]) {
+      expect(isSeededItemId(userId)).toBe(false);
+    }
   });
 
   it("aligns SEARCH_ENGINE_OPTIONS 1-to-1 with SEARCH_ENGINES and keeps starter capsule search URLs free of hex codes", () => {

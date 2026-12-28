@@ -75,7 +75,7 @@ export function formatSyncSummary(plan: RoutineSyncPlan): string {
     const noun = plan.sockTargetUpdates.length === 1 ? "group" : "groups";
     parts.push(`Adjusts ${plan.sockTargetUpdates.length} sock ${noun}`);
   }
-  return `${parts.join(" · ")}. Owned, Upgrade, and edited pieces stay untouched.`;
+  return `${parts.join(" · ")}. Owned, Upgrade, edited, and manually added pieces stay untouched.`;
 }
 
 export function formatSyncStatus(

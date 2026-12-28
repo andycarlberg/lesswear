@@ -793,6 +793,30 @@ describe("buildItemPayload base payload", () => {
   });
 });
 
+describe("buildItemPayload non-sock add provenance (Issue #207)", () => {
+  it("stamps colorEdited in add mode when the color was touched", () => {
+    const payload = payloadOf(
+      runBuild(makeDraft(), null, { ...NO_TOUCHES, colorTouched: true }),
+    );
+    expect("colorEdited" in payload).toBe(true);
+    expect(payload.colorEdited).toBe(true);
+  });
+
+  it("stamps no provenance keys on a non-sock add when nothing was touched", () => {
+    const payload = payloadOf(runBuild(makeDraft(), null, NO_TOUCHES));
+    for (const key of ["colorEdited", "notesEdited", "targetEdited"] as const) {
+      expect(key in payload).toBe(false);
+    }
+  });
+
+  it("does not stamp colorEdited on an edit-mode non-sock save (UPDATE_ITEM owns edit-mode stamping)", () => {
+    const payload = payloadOf(
+      runBuild(makeDraft(), storedTee(), { ...NO_TOUCHES, colorTouched: true }),
+    );
+    expect("colorEdited" in payload).toBe(false);
+  });
+});
+
 describe("buildItemPayload sock add provenance", () => {
   const sockAddDraft = () =>
     makeDraft({

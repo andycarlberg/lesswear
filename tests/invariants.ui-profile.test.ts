@@ -174,7 +174,9 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     );
 
     expect(
-      screen.getByText(/Owned, Upgrade, and edited pieces stay untouched\./),
+      screen.getByText(
+        /Owned, Upgrade, edited, and manually added pieces stay untouched\./,
+      ),
     ).toBeTruthy();
     const pendingSyncButton = screen.getByRole("button", {
       name: "Sync roadmap to routine",
@@ -790,7 +792,7 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
     );
 
     const statusRowCopy = screen.getByText(
-      /Owned, Upgrade, and edited pieces stay untouched\./,
+      /Owned, Upgrade, edited, and manually added pieces stay untouched\./,
     );
     const disclosureToggle = screen.getByRole("button", {
       name: /See the exact pieces/i,
@@ -816,7 +818,9 @@ describe("ReferenceView Wardrobe Routine and Re-seed", () => {
 
     // The pre-existing pending-sync assertions of the first test still hold.
     expect(
-      screen.getByText(/Owned, Upgrade, and edited pieces stay untouched\./),
+      screen.getByText(
+        /Owned, Upgrade, edited, and manually added pieces stay untouched\./,
+      ),
     ).toBeTruthy();
     expect(
       screen.queryByText("Your wardrobe already matches this routine."),
@@ -2317,6 +2321,74 @@ describe("seed drift disclosure boundaries (#63)", () => {
     expect(screen.queryByText(/earlier capsule/i)).toBeNull();
     expect(screen.queryByText(/not your wardrobe/i)).toBeNull();
     expect(screen.queryByRole("button", { name: /Review|Hide/i })).toBeNull();
+  });
+
+  it("discloses a user-added watch as protected surplus and never as drift (#207)", () => {
+    // The #207 repro inside Profile: a seeded light-cool menswear capsule for
+    // a watch-target-1 routine plus the custom Charcoal textile watch. Roadmap
+    // sync reports the custom piece as protected surplus (the seeded core
+    // still matches the routine), and seed drift stays silent — the custom
+    // item's title may not render anywhere in the disclosure.
+    const watchTargetOneRoutine: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+    const customWatch: WardrobeItem = {
+      id: "2fb0c36c-58a9-4885-b41d-59136fabfb6d",
+      title: "Charcoal Sport Watch Band for Pixel Watch 4",
+      category: GARMENT_CATEGORY_BY_TYPE.watch,
+      garmentType: "watch",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      finish: "textile",
+    };
+    const baseState = createDefaultState(DRIFT_PALETTE_ID);
+    const reproState: AppState = {
+      ...baseState,
+      seeded: true,
+      items: [
+        ...buildSeededCloset(
+          DRIFT_PALETTE_ID,
+          watchTargetOneRoutine,
+          DRIFT_APPETITE,
+          undefined,
+          DRIFT_TRACK,
+        ),
+        customWatch,
+      ],
+      profile: {
+        ...baseState.profile,
+        starterRoutine: watchTargetOneRoutine,
+        colorAppetite: DRIFT_APPETITE,
+        wardrobeTrack: DRIFT_TRACK,
+      },
+    };
+
+    render(
+      createElement(StatefulReferenceTrackHarness, {
+        initialState: reproState,
+        onProfileUpdate: () => {},
+        onResetAndReseed: () => {},
+        onSyncRoutine: () => {},
+      }),
+    );
+
+    expect(
+      screen.getByText(
+        "Nothing to change—1 extra protected piece above this routine stays untouched.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/earlier capsule/i)).toBeNull();
+    expect(screen.queryByText(/Charcoal Sport Watch Band/i)).toBeNull();
   });
 
   it("aggregates seed-drift plan integrity across all 72 (8 palettes x 3 appetites x 3 tracks) combinations", () => {

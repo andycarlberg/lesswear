@@ -6,6 +6,14 @@ import type { PaletteId } from "@/types/wardrobe";
  * dependency graph stays downward-only (capsuleAssembly → sockItems without
  * a cycle through the id allocator).
  */
+export const STARTER_ID_PREFIX = "starter-";
+
+/** Issue #207: engine-minted ids are always starter-...; anything else is
+ * user content that sync must never trim or drift-flag. */
+export function isSeededItemId(id: string): boolean {
+  return id.startsWith(STARTER_ID_PREFIX);
+}
+
 export function allocateUniqueId(
   paletteId: PaletteId,
   slotKey: string,
