@@ -438,8 +438,10 @@ describe("planSeedDrift", () => {
   it("never names a user-added absorber even when it holds surplus (#207)", () => {
     // The canonical seeded sweater (recolored to Plum, NOT colorEdited) would
     // emit a drift row; a custom Need sweater beside it holds surplus of an
-    // unrelated color. The seeded row stays, the custom piece is never
-    // suggested — drift rewrites engine pieces only.
+    // unrelated color. The custom item comes FIRST so the absorber scan
+    // encounters it before the seeded piece — the seeded-only filter, not
+    // scan order, is what keeps the row off the custom piece: drift rewrites
+    // engine pieces only.
     const customSweater: SeedDriftItem = {
       id: "item-manual-1",
       title: "Charcoal Sweater",
@@ -448,7 +450,7 @@ describe("planSeedDrift", () => {
       colorHex: hexFor("Charcoal"),
       status: "Need",
     };
-    const wardrobe = [...buildCanonicalWardrobe(), customSweater];
+    const wardrobe = [customSweater, ...buildCanonicalWardrobe()];
     const plan = planSeedDrift({
       items: wardrobe,
       paletteId: PALETTE_ID,
