@@ -4968,3 +4968,50 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     expect(midWarmTees).toContain("Chambray Blue");
   });
 });
+
+describe("collared sibling preference locked-wardrobe regression (#206)", () => {
+  it("retains the usable duplicate pool when the only distinct button-down color is forbidden at ordinal 0", () => {
+    // Issue #206 review: crisp-cool (minimal, vivid/balanced) with five owned
+    // dress shirts leaves Black as the single distinct button-down color, and
+    // Black is forbidden at button-down ordinal 0 on womenswear. Narrowing to
+    // that forbidden candidate pushed the slot into the palette fallback
+    // (seeding Black); the sibling preference must retain the duplicate pool
+    // instead, matching the pre-#206 seed (Crisp White).
+    const routine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "rarely",
+      },
+    };
+    const ownedDressShirts = [
+      "Charcoal",
+      "Navy",
+      "Crisp White",
+      "Light Gray",
+      "Pewter",
+    ].map((colorName) =>
+      makeLockedItem("crisp-cool", "dress-shirt", colorName),
+    );
+
+    const plan = planRoutineSync(
+      ownedDressShirts,
+      "crisp-cool",
+      routine,
+      "minimal",
+      { vibrancy: "vivid", harmony: "balanced" },
+      "womenswear",
+    );
+
+    // Scenario integrity: the owned dress shirts stay locked in the wardrobe.
+    for (const item of ownedDressShirts) {
+      expect(plan.toRemoveIds).not.toContain(item.id);
+    }
+
+    const addedButtonDowns = plan.toAdd.filter(
+      (item) => item.garmentType === "button-down",
+    );
+    expect(addedButtonDowns).toHaveLength(1);
+    expect(addedButtonDowns[0]?.colorName).toBe("Crisp White");
+  });
+});
