@@ -1767,7 +1767,38 @@ describe("schedule-driven starter sizing", () => {
       expect(rich.distinctNames).toEqual(new Set(fullPalette.accents));
       expect(minimal.total).toBeGreaterThan(0);
       expect(minimal.total).toBeLessThan(balanced.total);
-      expect(balanced.total).toBeLessThan(rich.total);
+      if (paletteId === "light-cool") {
+        // Menswear knitwear excludes Plum and Dusty Teal, so both share the
+        // single final Cold long-sleeve-tee Pass 4A slot; rich still expands
+        // distinctNames 2 -> 3 at total 4 while womenswear stays strictly higher.
+        expect(balanced.total).toBeLessThanOrEqual(rich.total);
+        expect(balanced.distinctNames.size).toBe(2);
+        expect(rich.distinctNames.size).toBe(3);
+        expect(rich.distinctNames.size).toBeGreaterThan(
+          balanced.distinctNames.size,
+        );
+        const womensBalanced = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+          undefined,
+          "womenswear",
+        ).filter((item) =>
+          new Set(balancedPalette.accents).has(item.colorName),
+        ).length;
+        const womensRich = buildStarterCapsule(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          "rich",
+          undefined,
+          "womenswear",
+        ).filter((item) =>
+          new Set(fullPalette.accents).has(item.colorName),
+        ).length;
+        expect(womensBalanced).toBeLessThan(womensRich);
+      } else {
+        expect(balanced.total).toBeLessThan(rich.total);
+      }
     }
   });
 
@@ -1826,12 +1857,23 @@ describe("schedule-driven starter sizing", () => {
     // while Plum lands on Cold layers/base-tops instead.
     expect(teeColors.has("Plum")).toBe(false);
 
-    for (const accentName of ["Burgundy", "Dusty Teal"]) {
-      const count = items.filter(
-        (item) => item.colorName === accentName,
-      ).length;
-      expect(count).toBeGreaterThanOrEqual(2);
-    }
+    expect(
+      items.filter((item) => item.colorName === "Burgundy").length,
+    ).toBeGreaterThanOrEqual(2);
+    // Menswear cardigan no longer takes niche Dusty Teal; short-sleeve-shirt
+    // holds the warm-season placement while knitwear stays clear of it.
+    expect(
+      items.filter((item) => item.colorName === "Dusty Teal").length,
+    ).toBeGreaterThanOrEqual(1);
+    const knitwear = items.filter(
+      (item) =>
+        item.garmentType === "cardigan" || item.garmentType === "sweater",
+    );
+    expect(knitwear.some((item) => item.garmentType === "sweater")).toBe(true);
+    expect(knitwear.some((item) => item.garmentType === "cardigan")).toBe(true);
+    expect(knitwear.some((item) => item.colorName === "Dusty Teal")).toBe(
+      false,
+    );
     const plumCount = items.filter((item) => item.colorName === "Plum").length;
     expect(plumCount).toBeGreaterThanOrEqual(1);
     expect(

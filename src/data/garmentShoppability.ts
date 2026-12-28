@@ -205,6 +205,50 @@ const HOODIE_AND_SWEATSHIRT_PROFILE: GarmentShoppabilityProfile = {
   },
 };
 
+const KNITWEAR_CANONICAL_SWATCHES: readonly string[] = [
+  "Charcoal",
+  "Black",
+  "Navy",
+  "Light Gray",
+  "Warm Gray",
+  "Oatmeal",
+  "Olive",
+  "Forest Green",
+  "Camel",
+  "Taupe",
+  "Burgundy",
+];
+
+const KNITWEAR_MENSWEAR_COMMON_SWATCHES: readonly string[] = [
+  "Dark Brown",
+  "Chocolate Brown",
+  "Espresso",
+  "Stone",
+  "Sand",
+  "Khaki",
+  "Pewter",
+  "Tan",
+  "Dark Indigo",
+  "Slate Blue",
+  "Dusty Blue",
+  "Rust",
+];
+
+const KNITWEAR_WOMENSWEAR_PROFILE: GarmentShoppabilityProfile = {
+  rules: [
+    {
+      when: {
+        families: ["soft-whites"],
+        swatches: KNITWEAR_CANONICAL_SWATCHES,
+      },
+      tier: "canonical",
+    },
+  ],
+  defaultTier: "common",
+  materialDomain: "knitwear",
+  gamutReduction: GAMUT_REDUCTION_DISABLED,
+};
+
 const CHINOS_CANONICAL_SWATCHES: readonly string[] = [
   "Khaki",
   "Sand",
@@ -1595,62 +1639,83 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     profile: HOODIE_AND_SWEATSHIRT_PROFILE,
   },
   sweater: {
-    kind: "shared",
-    profile: {
+    kind: "track-split",
+    menswear: {
       rules: [
         {
           when: {
             families: ["soft-whites"],
-            swatches: [
-              "Charcoal",
-              "Black",
-              "Navy",
-              "Light Gray",
-              "Warm Gray",
-              "Oatmeal",
-              "Olive",
-              "Forest Green",
-              "Burgundy",
-              "Camel",
-              "Taupe",
-            ],
+            swatches: KNITWEAR_CANONICAL_SWATCHES,
           },
           tier: "canonical",
         },
+        {
+          when: {
+            swatches: [
+              ...KNITWEAR_MENSWEAR_COMMON_SWATCHES,
+              "Sage",
+              "Pine Green",
+            ],
+          },
+          tier: "common",
+        },
+        {
+          when: {
+            families: ["teal"],
+            excludeSwatches: PASTEL_SWATCHES,
+          },
+          tier: "niche",
+        },
       ],
-      defaultTier: "common",
+      defaultTier: "unavailable",
       materialDomain: "knitwear",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
+      gamutReduction: {
+        enabled: true,
+        familyOverrides: {
+          teal: ["forest-green", "navy"],
+        },
+      },
     },
+    womenswear: KNITWEAR_WOMENSWEAR_PROFILE,
   },
   cardigan: {
-    kind: "shared",
-    profile: {
+    kind: "track-split",
+    menswear: {
       rules: [
         {
           when: {
             families: ["soft-whites"],
-            swatches: [
-              "Charcoal",
-              "Black",
-              "Navy",
-              "Light Gray",
-              "Warm Gray",
-              "Oatmeal",
-              "Olive",
-              "Forest Green",
-              "Camel",
-              "Taupe",
-              "Burgundy",
-            ],
+            swatches: KNITWEAR_CANONICAL_SWATCHES,
           },
           tier: "canonical",
         },
+        {
+          when: { swatches: KNITWEAR_MENSWEAR_COMMON_SWATCHES },
+          tier: "common",
+        },
+        {
+          when: {
+            families: ["teal"],
+            swatches: ["Sage", "Pine Green"],
+            excludeSwatches: PASTEL_SWATCHES,
+          },
+          tier: "niche",
+        },
       ],
-      defaultTier: "common",
+      defaultTier: "unavailable",
       materialDomain: "knitwear",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
+      gamutReduction: {
+        enabled: true,
+        familyOverrides: {
+          teal: ["forest-green", "navy"],
+        },
+        laneOverrides: {
+          sage: ["cool-olive", "warm-olive", "forest-green"],
+          "pine-green": ["forest-green", "navy"],
+        },
+      },
     },
+    womenswear: KNITWEAR_WOMENSWEAR_PROFILE,
   },
   overshirt: {
     kind: "shared",

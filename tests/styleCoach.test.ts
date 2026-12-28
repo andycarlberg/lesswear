@@ -804,7 +804,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Plum",
+          "long-sleeve-tee(C):Dusty Teal",
           "button-down(Y):Dusty Blue",
           "button-down(Y):Sage",
           "button-down(Y):Plum",
@@ -836,7 +836,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Layers & Outerwear": [
           "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
-          "cardigan(C):Dusty Teal",
+          "cardigan(C):Light Gray",
           "overshirt(C):Sage",
           "blazer(Y):Navy",
           "suit(Y):Charcoal",
@@ -875,7 +875,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Slate Blue",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Charcoal",
+          "long-sleeve-tee(C):Dusty Teal",
           "button-down(Y):White",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Blue",
@@ -896,9 +896,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
+          "hoodie(C):Dark Brown",
           "sweater(C):Burgundy",
-          "cardigan(C):Dusty Teal",
+          "cardigan(C):Light Gray",
           "overshirt(C):Sage",
           "blazer(Y):Navy",
           "jacket(Y):Taupe",
@@ -931,7 +931,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Olive",
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Cream",
-          "long-sleeve-tee(C):Olive",
+          "long-sleeve-tee(C):Deep Teal",
           "button-down(Y):Chambray Blue",
           "button-down(Y):Olive",
           "button-down(Y):Deep Teal",
@@ -941,7 +941,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "short-sleeve-shirt(W):Rust",
           "short-sleeve-shirt(W):Taupe",
           "polo(W):Dark Indigo",
-          "polo(W):Rust",
+          "polo(W):Khaki",
           "dress-shirt(Y):White",
         ],
         Bottoms: [
@@ -962,7 +962,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Layers & Outerwear": [
           "hoodie(C):Chambray Blue",
           "sweater(C):Burgundy",
-          "cardigan(C):Deep Teal",
+          "cardigan(C):Rust",
           "overshirt(C):Olive",
           "blazer(Y):Light Gray",
           "suit(Y):Chocolate Brown",
@@ -1166,16 +1166,16 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         "Base Tops": [
           "crewneck-tee(Y):Crisp White",
           "crewneck-tee(Y):Light Gray",
+          "crewneck-tee(Y):Black",
           "crewneck-tee(Y):Charcoal",
-          "crewneck-tee(Y):Navy",
           "long-sleeve-tee(C):Crisp White",
-          "long-sleeve-tee(C):Black",
+          "long-sleeve-tee(C):Royal Blue",
           "button-down(Y):Crisp White",
           "button-down(Y):Light Blue",
-          "button-down(Y):Burgundy",
           "button-down(Y):Royal Blue",
-          "flannel(C):Burgundy",
+          "button-down(Y):Burgundy",
           "flannel(C):Royal Blue",
+          "flannel(C):Emerald",
           "short-sleeve-shirt(W):Pewter",
           "short-sleeve-shirt(W):Emerald",
           "short-sleeve-shirt(W):Light Blue",
@@ -1198,9 +1198,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
-          "sweater(C):Royal Blue",
-          "cardigan(C):Emerald",
+          "hoodie(C):Light Blue",
+          "sweater(C):Burgundy",
+          "cardigan(C):Light Gray",
           "overshirt(C):Light Gray",
           "blazer(Y):Light Gray",
           "blazer(Y):Pewter",
@@ -1237,7 +1237,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Navy",
           "crewneck-tee(Y):Charcoal",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Pewter",
+          "long-sleeve-tee(C):Electric Blue",
           "button-down(Y):White",
           "flannel(C):Crimson",
           "flannel(C):Dark Brown",
@@ -1257,9 +1257,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Charcoal",
-          "sweater(C):Electric Blue",
-          "cardigan(C):Crimson",
+          "hoodie(C):Stone",
+          "sweater(C):Soft White",
+          "cardigan(C):Charcoal",
           "overshirt(C):Stone",
           "blazer(Y):Navy",
           "jacket(Y):Pewter",
@@ -1526,18 +1526,38 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       );
     });
 
-    it("guardrail: knitwear keeps plum accents common (never niche/forbidden) alongside crewneck-tee (#173, #189)", () => {
-      // #189/#201: cardigan and sweater canonical lists hold core neutrals +
-      // Burgundy, placing Plum in "common" (still strictly ahead of niche/forbidden).
-      expect(evaluateGarmentColorFit("crewneck-tee", plumAccent, 0).tier).toBe(
-        "common",
-      );
-      expect(evaluateGarmentColorFit("cardigan", plumAccent, 0).tier).toBe(
-        "common",
-      );
-      expect(evaluateGarmentColorFit("sweater", plumAccent, 0).tier).toBe(
-        "common",
-      );
+    it("guardrail: crewneck-tee and womenswear/gender-neutral knitwear keep plum common while menswear knitwear marks plum unavailable", () => {
+      for (const track of WARDROBE_TRACKS) {
+        expect(
+          evaluateGarmentColorFit(
+            "crewneck-tee",
+            plumAccent,
+            0,
+            undefined,
+            track,
+          ).tier,
+          `crewneck-tee/${track}`,
+        ).toBe("common");
+      }
+      for (const knitType of ["cardigan", "sweater"] as const) {
+        expect(
+          evaluateGarmentColorFit(
+            knitType,
+            plumAccent,
+            0,
+            undefined,
+            "menswear",
+          ),
+          `${knitType}/menswear`,
+        ).toMatchObject({ tier: "forbidden", retailTier: "unavailable" });
+        for (const track of ["womenswear", "gender-neutral"] as const) {
+          expect(
+            evaluateGarmentColorFit(knitType, plumAccent, 0, undefined, track)
+              .tier,
+            `${knitType}/${track}`,
+          ).toBe("common");
+        }
+      }
     });
 
     it("guardrail: forbidden stays forbidden on flannel for statement swatches", () => {
@@ -3110,8 +3130,8 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
       { garmentType: "polo", season: "Warm", ordinal: 0 },
       { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
       { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 1 },
-      { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 2 },
       { garmentType: "long-sleeve-tee", season: "Cold", ordinal: 0 },
+      { garmentType: "long-sleeve-tee", season: "Cold", ordinal: 1 },
     ];
     // 12 total non-lounge clothing items -> rawBudget = Math.round(12 * 0.28) = 3,
     // maxPerAccent = Math.ceil(3 / 3) = 1. With 1 locked Owned Burgundy item,
@@ -3623,6 +3643,39 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
       ],
     },
     {
+      garmentType: "sweater",
+      divergences: [
+        { swatch: "Dusty Teal", menswear: "niche", womenswear: "common" },
+        { swatch: "Plum", menswear: "unavailable", womenswear: "common" },
+        {
+          swatch: "Powder Pink",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+        { swatch: "Cool Mint", menswear: "unavailable", womenswear: "common" },
+        {
+          swatch: "Hyper Magenta",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
+      garmentType: "cardigan",
+      divergences: [
+        { swatch: "Dusty Teal", menswear: "niche", womenswear: "common" },
+        { swatch: "Sage", menswear: "niche", womenswear: "common" },
+        { swatch: "Pine Green", menswear: "niche", womenswear: "common" },
+        { swatch: "Plum", menswear: "unavailable", womenswear: "common" },
+        { swatch: "Cool Mint", menswear: "unavailable", womenswear: "common" },
+        {
+          swatch: "Hyper Magenta",
+          menswear: "unavailable",
+          womenswear: "common",
+        },
+      ],
+    },
+    {
       garmentType: "blazer",
       divergences: [
         {
@@ -3698,8 +3751,8 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
     },
   ];
 
-  it("diverges menswear vs womenswear across all 16 retail-split garments and resolves gender-neutral to maxRetailTier across SWATCH_CATALOG_LIST", () => {
-    expect(RETAIL_SPLIT_CASES).toHaveLength(16);
+  it("diverges menswear vs womenswear across all 18 retail-split garments and resolves gender-neutral to maxRetailTier across SWATCH_CATALOG_LIST", () => {
+    expect(RETAIL_SPLIT_CASES).toHaveLength(18);
 
     for (const { garmentType, divergences } of RETAIL_SPLIT_CASES) {
       expect(resolveShoppabilityProfile(garmentType, "menswear").kind).toBe(
@@ -3753,6 +3806,34 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
     expect(
       getAccentHueFitTier("flannel", "Powder Pink", "gender-neutral"),
     ).toBe("common");
+  });
+
+  it("never seeds Dusty Teal cardigan or sweater in light-cool menswear capsules", () => {
+    for (const appetite of ["balanced", "rich"] as const) {
+      const items = buildStarterCapsule(
+        "light-cool",
+        DEFAULT_STARTER_ROUTINE,
+        appetite,
+        undefined,
+        "menswear",
+      );
+      const knitwear = items.filter(
+        (item) =>
+          item.garmentType === "cardigan" || item.garmentType === "sweater",
+      );
+      expect(
+        knitwear.some((item) => item.garmentType === "sweater"),
+        `light-cool/${appetite}/menswear sweater`,
+      ).toBe(true);
+      expect(
+        knitwear.some((item) => item.garmentType === "cardigan"),
+        `light-cool/${appetite}/menswear cardigan`,
+      ).toBe(true);
+      expect(
+        knitwear.some((item) => item.colorName === "Dusty Teal"),
+        `light-cool/${appetite}/menswear`,
+      ).toBe(false);
+    }
   });
 
   it("keeps button-down track-split gamut reduction and contrast caution scoped strictly to menswear (#201)", () => {
@@ -4863,7 +4944,8 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     const repeatedColors = lightCoolTees.filter(
       (color, index) => lightCoolTees.indexOf(color) !== index,
     );
-    expect(repeatedColors).toEqual(["Light Gray"]);
+    // Menswear cardigan shifted to Light Gray, putting Light Gray at the 25% cap.
+    expect(repeatedColors).toEqual(["Charcoal"]);
 
     const midWarmTees = buildStarterCapsule(
       "mid-warm",

@@ -24,6 +24,7 @@ import {
   getSwatchRackCueOverride,
   reduceToGarmentGamut,
   resolvePalette,
+  resolveShoppabilityProfile,
   resolveSlotCandidates,
 } from "@/lib/seeding";
 import {
@@ -798,6 +799,362 @@ describe("findReductionLineage and resolveSlotCandidates (#191)", () => {
       );
       expect(reducedJacket?.reducedFrom).toBe(swatchId);
       expect(["Navy", "Charcoal"]).toContain(reducedJacket?.swatch.name);
+    }
+  });
+});
+
+describe("menswear knitwear track-split shoppability & gamut reduction", () => {
+  const KNITWEAR_TYPES = ["cardigan", "sweater"] as const;
+  const SHARED_CANONICAL = [
+    "Soft White",
+    "Cream",
+    "Ivory",
+    "Off-White",
+    "Charcoal",
+    "Black",
+    "Navy",
+    "Light Gray",
+    "Warm Gray",
+    "Oatmeal",
+    "Olive",
+    "Forest Green",
+    "Camel",
+    "Taupe",
+    "Burgundy",
+  ] as const;
+  const MENSWEAR_SHARED_COMMON = [
+    "Dark Brown",
+    "Chocolate Brown",
+    "Espresso",
+    "Stone",
+    "Sand",
+    "Khaki",
+    "Pewter",
+    "Tan",
+    "Dark Indigo",
+    "Slate Blue",
+    "Dusty Blue",
+    "Rust",
+  ] as const;
+  const TEAL_NON_PASTELS = ["Dusty Teal", "Deep Teal", "Teal"] as const;
+  const MENSWEAR_UNAVAILABLE = [
+    "Plum",
+    "Violet",
+    "Soft Lavender",
+    "Coral",
+    "Hyper Magenta",
+    "Powder Pink",
+    "Cool Mint",
+    "Butter Yellow",
+    "Soft Peach",
+    "Pistachio",
+    "Warm Aqua",
+    "Ice Blue",
+    "Electric Blue",
+    "Bright Cyan",
+    "Vivid Cobalt",
+    "Acid Lime",
+    "Bright Tangerine",
+    "Kelly Green",
+    "Sun Yellow",
+  ] as const;
+
+  it("splits retail availability cleanly across menswear, womenswear, and gender-neutral union", () => {
+    for (const garmentType of KNITWEAR_TYPES) {
+      expect(
+        resolveShoppabilityProfile(garmentType, "gender-neutral").kind,
+      ).toBe("union");
+
+      for (const swatchName of SHARED_CANONICAL) {
+        for (const track of [
+          "menswear",
+          "womenswear",
+          "gender-neutral",
+        ] as const) {
+          expect(
+            evaluateRetailAvailability(garmentType, swatchName, track),
+            `${garmentType}/${track}/${swatchName}`,
+          ).toBe("canonical");
+        }
+      }
+
+      for (const swatchName of MENSWEAR_SHARED_COMMON) {
+        for (const track of [
+          "menswear",
+          "womenswear",
+          "gender-neutral",
+        ] as const) {
+          expect(
+            evaluateRetailAvailability(garmentType, swatchName, track),
+            `${garmentType}/${track}/${swatchName}`,
+          ).toBe("common");
+        }
+      }
+
+      for (const swatchName of ["Sage", "Pine Green"] as const) {
+        expect(
+          evaluateRetailAvailability(garmentType, swatchName, "menswear"),
+        ).toBe(garmentType === "sweater" ? "common" : "niche");
+        for (const track of ["womenswear", "gender-neutral"] as const) {
+          expect(
+            evaluateRetailAvailability(garmentType, swatchName, track),
+          ).toBe("common");
+        }
+      }
+
+      for (const swatchName of TEAL_NON_PASTELS) {
+        expect(
+          evaluateRetailAvailability(garmentType, swatchName, "menswear"),
+        ).toBe("niche");
+        for (const track of ["womenswear", "gender-neutral"] as const) {
+          expect(
+            evaluateRetailAvailability(garmentType, swatchName, track),
+          ).toBe("common");
+        }
+      }
+
+      for (const swatchName of MENSWEAR_UNAVAILABLE) {
+        expect(
+          evaluateRetailAvailability(garmentType, swatchName, "menswear"),
+          `${garmentType}/menswear/${swatchName}`,
+        ).toBe("unavailable");
+        for (const track of ["womenswear", "gender-neutral"] as const) {
+          expect(
+            evaluateRetailAvailability(garmentType, swatchName, track),
+            `${garmentType}/${track}/${swatchName}`,
+          ).toBe("common");
+        }
+      }
+    }
+  });
+
+  it("reduces menswear niche knitwear swatches into temperature-compatible canonical targets and rejects unavailable swatches", () => {
+    const lightCool = getPalette("light-cool");
+    const lightWarm = getPalette("light-warm");
+    const midWarm = getPalette("mid-warm");
+    const avoidNavyLightCool: ColorPalette = {
+      ...lightCool,
+      avoid: [
+        ...lightCool.avoid,
+        {
+          label: "No Navy",
+          sampleHexes: [SWATCH_CATALOG.navy.hex],
+          swatchNames: ["Navy"],
+        },
+      ],
+    };
+    const avoidOliveLightCool: ColorPalette = {
+      ...lightCool,
+      avoid: [
+        ...lightCool.avoid,
+        {
+          label: "No Olive",
+          sampleHexes: [SWATCH_CATALOG["cool-olive"].hex],
+          swatchNames: ["Olive"],
+        },
+      ],
+    };
+    const lightCoolHardAvoids = new Set(
+      lightCool.avoid.flatMap((entry) => entry.swatchNames ?? []),
+    );
+    const lightCoolCautions = new Set(
+      lightCool.contrastCautions.flatMap((entry) => entry.swatchNames ?? []),
+    );
+
+    for (const garmentType of KNITWEAR_TYPES) {
+      const coolTeal = reduceToGarmentGamut(
+        swatchFromId("dusty-teal", "accent"),
+        garmentType,
+        "menswear",
+        lightCool,
+      );
+      expect(coolTeal?.sourceRetailTier).toBe("niche");
+      expect(coolTeal?.reducedFrom).toBe("dusty-teal");
+      expect(coolTeal?.swatch.name).toBe("Navy");
+      expect(
+        evaluateRetailAvailability(
+          garmentType,
+          coolTeal?.swatch.name ?? "",
+          "menswear",
+        ),
+      ).toBe("canonical");
+      expect(lightCoolHardAvoids.has(coolTeal?.swatch.name ?? "")).toBe(false);
+      expect(lightCoolCautions.has(coolTeal?.swatch.name ?? "")).toBe(false);
+
+      const avoidNavyTeal = reduceToGarmentGamut(
+        swatchFromId("dusty-teal", "accent"),
+        garmentType,
+        "menswear",
+        avoidNavyLightCool,
+      );
+      expect(avoidNavyTeal?.reducedFrom).toBe("dusty-teal");
+      expect(avoidNavyTeal?.swatch.name).toBe("Forest Green");
+
+      const warmTeal = reduceToGarmentGamut(
+        swatchFromId("dusty-teal", "accent"),
+        garmentType,
+        "menswear",
+        midWarm,
+      );
+      expect(warmTeal?.reducedFrom).toBe("dusty-teal");
+      expect(warmTeal?.swatch.name).toBe("Forest Green");
+
+      const lightWarmTeal = reduceToGarmentGamut(
+        swatchFromId("teal", "accent"),
+        garmentType,
+        "menswear",
+        lightWarm,
+      );
+      expect(lightWarmTeal?.reducedFrom).toBe("teal");
+      expect(lightWarmTeal?.swatch.name).toBe("Forest Green");
+
+      for (const unavailId of [
+        "plum",
+        "violet",
+        "powder-pink",
+        "soft-lavender",
+        "cool-mint",
+        "warm-aqua",
+        "electric-blue",
+        "hyper-magenta",
+      ] as const) {
+        expect(
+          reduceToGarmentGamut(
+            swatchFromId(unavailId, "accent"),
+            garmentType,
+            "menswear",
+            lightCool,
+          ),
+        ).toBeNull();
+      }
+
+      for (const track of ["womenswear", "gender-neutral"] as const) {
+        for (const swatchId of [
+          "dusty-teal",
+          "plum",
+          "powder-pink",
+          "cool-mint",
+        ] as const) {
+          const kept = reduceToGarmentGamut(
+            swatchFromId(swatchId, "accent"),
+            garmentType,
+            track,
+            lightCool,
+          );
+          expect(kept?.sourceRetailTier).toBe("common");
+          expect(kept?.reducedFrom).toBeUndefined();
+          expect(kept?.swatch.name).toBe(SWATCH_CATALOG[swatchId].name);
+        }
+      }
+    }
+
+    // Cardigan-specific niche laneOverrides: Sage and Pine Green reduce cleanly.
+    const coolSageCardigan = reduceToGarmentGamut(
+      swatchFromId("sage", "top"),
+      "cardigan",
+      "menswear",
+      lightCool,
+    );
+    expect(coolSageCardigan?.reducedFrom).toBe("sage");
+    expect(coolSageCardigan?.swatch.name).toBe("Olive");
+    expect(coolSageCardigan?.swatch.hex).toBe(SWATCH_CATALOG["cool-olive"].hex);
+
+    const warmSageCardigan = reduceToGarmentGamut(
+      swatchFromId("sage", "top"),
+      "cardigan",
+      "menswear",
+      lightWarm,
+    );
+    expect(warmSageCardigan?.reducedFrom).toBe("sage");
+    expect(warmSageCardigan?.swatch.name).toBe("Olive");
+    expect(warmSageCardigan?.swatch.hex).toBe(SWATCH_CATALOG["warm-olive"].hex);
+
+    const avoidOliveSageCardigan = reduceToGarmentGamut(
+      swatchFromId("sage", "top"),
+      "cardigan",
+      "menswear",
+      avoidOliveLightCool,
+    );
+    expect(avoidOliveSageCardigan?.reducedFrom).toBe("sage");
+    expect(avoidOliveSageCardigan?.swatch.name).toBe("Forest Green");
+
+    const coolPineCardigan = reduceToGarmentGamut(
+      swatchFromId("pine-green", "top"),
+      "cardigan",
+      "menswear",
+      lightCool,
+    );
+    expect(coolPineCardigan?.reducedFrom).toBe("pine-green");
+    expect(coolPineCardigan?.swatch.name).toBe("Navy");
+
+    const warmPineCardigan = reduceToGarmentGamut(
+      swatchFromId("pine-green", "top"),
+      "cardigan",
+      "menswear",
+      midWarm,
+    );
+    expect(warmPineCardigan?.reducedFrom).toBe("pine-green");
+    expect(warmPineCardigan?.swatch.name).toBe("Forest Green");
+
+    // Sweater keeps Sage and Pine Green unreduced as menswear common.
+    for (const commonId of ["sage", "pine-green"] as const) {
+      const kept = reduceToGarmentGamut(
+        swatchFromId(commonId, "top"),
+        "sweater",
+        "menswear",
+        lightCool,
+      );
+      expect(kept?.sourceRetailTier).toBe("common");
+      expect(kept?.reducedFrom).toBeUndefined();
+      expect(kept?.swatch.name).toBe(SWATCH_CATALOG[commonId].name);
+    }
+  });
+
+  it("deduplicates slot candidates cleanly and keeps native Navy ahead of reduced Dusty Teal", () => {
+    const lightCool = getPalette("light-cool");
+    const lightCoolHardAvoids = new Set(
+      lightCool.avoid.flatMap((entry) => entry.swatchNames ?? []),
+    );
+    const lightCoolCautions = new Set(
+      lightCool.contrastCautions.flatMap((entry) => entry.swatchNames ?? []),
+    );
+    const midCoolWithDustyTeal: ColorPalette = {
+      ...getPalette("mid-cool"),
+      swatches: [
+        ...getPalette("mid-cool").swatches,
+        swatchFromId("dusty-teal", "accent"),
+      ],
+    };
+
+    for (const garmentType of KNITWEAR_TYPES) {
+      const lightCoolCandidates = resolveSlotCandidates(
+        garmentType,
+        "menswear",
+        lightCool,
+      );
+      const hexKeys = lightCoolCandidates.map((c) =>
+        normalizeHex(c.swatch.hex),
+      );
+      expect(new Set(hexKeys).size).toBe(hexKeys.length);
+      for (const candidate of lightCoolCandidates) {
+        expect(candidate.swatch.name).not.toBe("Dusty Teal");
+        expect(lightCoolHardAvoids.has(candidate.swatch.name)).toBe(false);
+        expect(lightCoolCautions.has(candidate.swatch.name)).toBe(false);
+      }
+
+      const midCoolCandidates = resolveSlotCandidates(
+        garmentType,
+        "menswear",
+        midCoolWithDustyTeal,
+      );
+      const navyCandidates = midCoolCandidates.filter(
+        (candidate) =>
+          normalizeHex(candidate.swatch.hex) ===
+          normalizeHex(SWATCH_CATALOG.navy.hex),
+      );
+      expect(navyCandidates).toHaveLength(1);
+      expect(navyCandidates[0]?.sourceSwatch.name).toBe("Navy");
+      expect(navyCandidates[0]?.reducedFrom).toBeUndefined();
     }
   });
 });

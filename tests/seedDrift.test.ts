@@ -143,10 +143,11 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // yield to classic heritage shades at ordinal >= 1, so flannel #2 seeds Dusty Blue.
   ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
   // #191: short-sleeve-shirt #1 seeds Sage, polo seeds Dusty Blue, and
-  // sweatshirt seeds Sage (casual-fleece deduplicates against Light Gray hoodie).
+  // sweatshirt seeds Dark Brown (menswear cardigan shifted to Light Gray,
+  // moving hoodie onto Sage and casual-fleece deduplicating sweatshirt).
   ["starter-light-cool-base-tops-short-sleeve-shirt", "Dusty Blue", "Sage"],
   ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
-  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
+  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Dark Brown"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Brushed Steel"],
 ];
