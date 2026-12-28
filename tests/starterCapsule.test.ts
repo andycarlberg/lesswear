@@ -1772,6 +1772,11 @@ describe("schedule-driven starter sizing", () => {
         // single final Cold long-sleeve-tee Pass 4A slot; rich still expands
         // distinctNames 2 -> 3 at total 4 while womenswear stays strictly higher.
         expect(balanced.total).toBeLessThanOrEqual(rich.total);
+        expect(balanced.distinctNames.size).toBe(2);
+        expect(rich.distinctNames.size).toBe(3);
+        expect(rich.distinctNames.size).toBeGreaterThan(
+          balanced.distinctNames.size,
+        );
         const womensBalanced = buildStarterCapsule(
           paletteId,
           DEFAULT_STARTER_ROUTINE,
