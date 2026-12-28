@@ -3817,13 +3817,20 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
         undefined,
         "menswear",
       );
+      const knitwear = items.filter(
+        (item) =>
+          item.garmentType === "cardigan" || item.garmentType === "sweater",
+      );
       expect(
-        items.some(
-          (item) =>
-            (item.garmentType === "cardigan" ||
-              item.garmentType === "sweater") &&
-            item.colorName === "Dusty Teal",
-        ),
+        knitwear.some((item) => item.garmentType === "sweater"),
+        `light-cool/${appetite}/menswear sweater`,
+      ).toBe(true);
+      expect(
+        knitwear.some((item) => item.garmentType === "cardigan"),
+        `light-cool/${appetite}/menswear cardigan`,
+      ).toBe(true);
+      expect(
+        knitwear.some((item) => item.colorName === "Dusty Teal"),
         `light-cool/${appetite}/menswear`,
       ).toBe(false);
     }

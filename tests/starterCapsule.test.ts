@@ -1865,13 +1865,15 @@ describe("schedule-driven starter sizing", () => {
     expect(
       items.filter((item) => item.colorName === "Dusty Teal").length,
     ).toBeGreaterThanOrEqual(1);
-    expect(
-      items.some(
-        (item) =>
-          (item.garmentType === "cardigan" || item.garmentType === "sweater") &&
-          item.colorName === "Dusty Teal",
-      ),
-    ).toBe(false);
+    const knitwear = items.filter(
+      (item) =>
+        item.garmentType === "cardigan" || item.garmentType === "sweater",
+    );
+    expect(knitwear.some((item) => item.garmentType === "sweater")).toBe(true);
+    expect(knitwear.some((item) => item.garmentType === "cardigan")).toBe(true);
+    expect(knitwear.some((item) => item.colorName === "Dusty Teal")).toBe(
+      false,
+    );
     const plumCount = items.filter((item) => item.colorName === "Plum").length;
     expect(plumCount).toBeGreaterThanOrEqual(1);
     expect(
