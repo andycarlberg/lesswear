@@ -277,6 +277,12 @@ export function buildItemPayload(
       : clearingStoredFinish
         ? { finish: undefined }
         : {}),
+    // Issue #207: add-mode color provenance rides in basePayload so a
+    // non-sock add with a user-picked color also stamps colorEdited (sock
+    // saves keep the identical payload; edit-mode saves keep stamping via
+    // UPDATE_ITEM's change comparison). colorTouched is only ever set by
+    // explicit user input, so engine-chosen colors stay suggestion-eligible.
+    ...(input.colorTouched && !isEditMode ? { colorEdited: true } : {}),
   };
 
   const isDraftSock = isSockGarmentType(draft.garmentType);
@@ -286,7 +292,8 @@ export function buildItemPayload(
     // a user-touched target/color/notes marks the saved group as
     // user-owned content that routine sync never retargets or trims
     // (edit-mode saves get the same stamps from the UPDATE_ITEM reducer,
-    // which compares the patch against the stored item).
+    // which compares the patch against the stored item; the add-mode
+    // color stamp lives in basePayload since Issue #207).
     // A non-sock→sock CONVERSION with carried notes also stamps: the
     // stored item's notes become sock-group notes the engine never
     // seeded, and the reducer's change-comparison alone would miss them
@@ -306,7 +313,6 @@ export function buildItemPayload(
         ownedCount: input.sockOwnedCount,
         targetCount: input.sockTargetCount,
         ...(input.targetTouched ? { targetEdited: true } : {}),
-        ...(input.colorTouched && !isEditMode ? { colorEdited: true } : {}),
         ...(input.notesTouched || conversionCarriesNotes
           ? { notesEdited: true }
           : {}),

@@ -26,7 +26,7 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
-import { allocateUniqueId } from "./idAllocation";
+import { allocateUniqueId, isSeededItemId } from "./idAllocation";
 import { resolvePalette } from "./palettes";
 import { computeStarterCounts } from "./pipeline";
 import type { CoachSlotRequest } from "./rackLedger";
@@ -377,24 +377,39 @@ export function planRoutineSync(
       (item) => item.garmentType === garmentType,
     );
 
+    // Issue #207: user-added (non-starter) items are protected content that
+    // rides ABOVE the routine target — the trim measures the seeded core
+    // against the target and never removes a user-added piece, mirroring
+    // planSeedDrift's baseline accounting.
+    const customCount = existing.filter(
+      (item) => !isSeededItemId(item.id),
+    ).length;
+    const coreCount = existing.length - customCount;
     if (existing.length > target) {
-      let remainingToRemove = existing.length - target;
+      const trimmable = Math.max(0, coreCount - target);
+      let remainingToRemove = trimmable;
       for (
         let index = existing.length - 1;
         index >= 0 && remainingToRemove > 0;
         index -= 1
       ) {
         const candidate = existing[index];
-        if (candidate && candidate.status === "Need") {
+        if (
+          candidate &&
+          candidate.status === "Need" &&
+          isSeededItemId(candidate.id)
+        ) {
           toRemoveIds.push(candidate.id);
           remainingToRemove -= 1;
         }
       }
-      protectedSurplusCount += remainingToRemove;
-      if (remainingToRemove > 0) {
+      const removedCount = trimmable - remainingToRemove;
+      const protectedSurplus = existing.length - target - removedCount;
+      protectedSurplusCount += protectedSurplus;
+      if (protectedSurplus > 0) {
         protectedSurplusByType.set(
           garmentType,
-          (protectedSurplusByType.get(garmentType) ?? 0) + remainingToRemove,
+          (protectedSurplusByType.get(garmentType) ?? 0) + protectedSurplus,
         );
       }
     }
@@ -409,9 +424,11 @@ export function planRoutineSync(
       for (let index = existingIneligible.length - 1; index >= 0; index -= 1) {
         const candidate = existingIneligible[index];
         if (!candidate) continue;
-        if (candidate.status === "Need") {
+        if (candidate.status === "Need" && isSeededItemId(candidate.id)) {
           toRemoveIds.push(candidate.id);
         } else {
+          // Issue #207: seeded Owned/Upgrade pieces and user-added items of
+          // a dropped silhouette are protected content, never removed.
           protectedSurplusCount += 1;
           protectedSurplusByType.set(
             candidate.garmentType,
@@ -431,7 +448,12 @@ export function planRoutineSync(
     );
 
     if (poolExisting.length > partition.poolTarget) {
-      let remainingToRemove = poolExisting.length - partition.poolTarget;
+      const poolCustomCount = poolExisting.filter(
+        (item) => !isSeededItemId(item.id),
+      ).length;
+      const poolCoreCount = poolExisting.length - poolCustomCount;
+      const trimmable = Math.max(0, poolCoreCount - partition.poolTarget);
+      let remainingToRemove = trimmable;
       for (
         let typeIdx = partition.eligibleTypes.length - 1;
         typeIdx >= 0 && remainingToRemove > 0;
@@ -448,18 +470,25 @@ export function planRoutineSync(
           index -= 1
         ) {
           const candidate = itemsOfType[index];
-          if (candidate && candidate.status === "Need") {
+          if (
+            candidate &&
+            candidate.status === "Need" &&
+            isSeededItemId(candidate.id)
+          ) {
             toRemoveIds.push(candidate.id);
             remainingToRemove -= 1;
           }
         }
       }
+      const removedCount = trimmable - remainingToRemove;
+      const protectedSurplus =
+        poolExisting.length - partition.poolTarget - removedCount;
       // The eligible-pool remainder is pool-level, never attributed to member silhouettes.
-      protectedSurplusCount += remainingToRemove;
-      if (remainingToRemove > 0) {
+      protectedSurplusCount += protectedSurplus;
+      if (protectedSurplus > 0) {
         protectedSurplusByPool.set(
           pool.id,
-          (protectedSurplusByPool.get(pool.id) ?? 0) + remainingToRemove,
+          (protectedSurplusByPool.get(pool.id) ?? 0) + protectedSurplus,
         );
       }
     }

@@ -36,7 +36,10 @@ import {
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
 import { buildShoppingContextMarkdown } from "../src/lib/shoppingContext";
-import { SOCK_QUANTITY_KEYS } from "../src/lib/sockContract";
+import {
+  isUntouchedSockGroup,
+  SOCK_QUANTITY_KEYS,
+} from "../src/lib/sockContract";
 import {
   createDefaultState,
   loadAppState,
@@ -968,13 +971,18 @@ describe("sock quantity validator contract (#109)", () => {
         ownedCount: 0,
         targetEdited: true,
       });
-      // The untouched control trims — provenance is what protects, not
-      // zero-ownership itself.
-      expect(
-        result.current.state.items.find(
-          (item) => item.title === "Plain No-Show Socks",
-        ),
-      ).toBeUndefined();
+      // Issue #207 (ADR 0007): every store-added group is user content by
+      // id convention — the "untouched" control survives sync too. The
+      // engine-seeded untouched-control trim stays pinned in
+      // tests/sockSeeding.test.ts ("keeps targetEdited targets...").
+      const controlAfter = result.current.state.items.find(
+        (item) => item.title === "Plain No-Show Socks",
+      );
+      expect(controlAfter).toMatchObject({
+        garmentType: "no-show-socks",
+        ownedCount: 0,
+        targetCount: 4,
+      });
       expect(validateAppState(result.current.state).ok).toBe(true);
     } finally {
       unmount();
@@ -1540,6 +1548,36 @@ describe("sock quantity validator contract (#109)", () => {
 });
 
 describe("sock seeding data invariants (#109)", () => {
+  it("keeps isUntouchedSockGroup seeded-id-gated: user-added groups are never untouched (#207)", () => {
+    // ADR 0007: creating a group is user input, so untouched now ALSO
+    // requires a seeded id — a custom-id group with zero edits must never
+    // qualify, no matter how pristine it looks.
+    const seeded = buildSeededCloset("mid-cool");
+    const dressGroup = seeded.find(
+      (item) => item.garmentType === "dress-socks",
+    );
+    expect(dressGroup).toBeDefined();
+    if (!dressGroup) return;
+    expect(isUntouchedSockGroup(dressGroup)).toBe(true);
+
+    const customTwin: WardrobeItem = {
+      ...dressGroup,
+      id: "custom-dress-socks-charcoal",
+    };
+    expect(isUntouchedSockGroup(customTwin)).toBe(false);
+
+    // The other untouched gates stay intact: each edit flag independently
+    // disqualifies a seeded zero-owned group.
+    for (const override of [
+      { status: "Owned" as const, ownedCount: 2, targetCount: 2 },
+      { targetEdited: true },
+      { colorEdited: true },
+      { notesEdited: true },
+    ]) {
+      expect(isUntouchedSockGroup({ ...dressGroup, ...override })).toBe(false);
+    }
+  });
+
   it("seeds per-type-contiguous sock color groups from the default routine, in SOCK_GARMENT_TYPES order", () => {
     const capsule = buildSeededCloset("mid-cool");
     const socks = capsule

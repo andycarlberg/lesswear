@@ -3450,6 +3450,127 @@ describe("storage guard single-homing (#148, #146)", () => {
   });
 });
 
+describe("item provenance id-convention single-homing (#207)", () => {
+  it("keeps STARTER_ID_PREFIX/isSeededItemId declarations single-homed in seeding/idAllocation.ts (#207 reflect)", () => {
+    // #207 deduped the accreted private prefix copies (wardrobeOrder.ts,
+    // seedDrift.ts) into idAllocation.ts and shipped only behavioral pins —
+    // a restored private copy compiles fine and would drift the provenance
+    // predicate (#148 mold: a dedupe order owes its single-homing backstop
+    // in the same diff).
+    const PROVENANCE_DECL =
+      /\b(?:function|const|let|var)\s+(?:STARTER_ID_PREFIX|isSeededItemId)\b/;
+    // Positive/negative controls (#134 mold): declarations are caught while
+    // imports, call usages, and longer symbol names stay legal.
+    expect(PROVENANCE_DECL.test('const STARTER_ID_PREFIX = "starter-";')).toBe(
+      true,
+    );
+    expect(PROVENANCE_DECL.test("function isSeededItemId(id: string) {")).toBe(
+      true,
+    );
+    expect(
+      PROVENANCE_DECL.test(
+        'import { isSeededItemId, STARTER_ID_PREFIX } from "@/lib/seeding";',
+      ),
+    ).toBe(false);
+    expect(
+      PROVENANCE_DECL.test("if (!isSeededItemId(item.id)) continue;"),
+    ).toBe(false);
+    expect(PROVENANCE_DECL.test("const isSeededItemIdRef = ref(false);")).toBe(
+      false,
+    );
+
+    const ID_ALLOCATION_PATH = join(
+      SRC_DIR,
+      "lib",
+      "seeding",
+      "idAllocation.ts",
+    );
+    const idAllocationSource = readFileSync(ID_ALLOCATION_PATH, "utf8");
+    expect(
+      idAllocationSource,
+      "issue #207: STARTER_ID_PREFIX must stay single-homed in src/lib/seeding/idAllocation.ts",
+    ).toContain("export const STARTER_ID_PREFIX");
+    expect(
+      idAllocationSource,
+      "issue #207: isSeededItemId must stay single-homed in src/lib/seeding/idAllocation.ts",
+    ).toContain("export function isSeededItemId(");
+
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      if (file === ID_ALLOCATION_PATH) {
+        continue;
+      }
+      expect(
+        readFileSync(file, "utf8"),
+        `issue #207: STARTER_ID_PREFIX/isSeededItemId are single-homed in src/lib/seeding/idAllocation.ts (consume the seeding façade outside seeding/) — a named copy in ${getRelativePathWithin(file, SRC_DIR) ?? file} compiles fine and would drift`,
+      ).not.toMatch(PROVENANCE_DECL);
+    }
+  });
+
+  it("keeps the seeding façade re-sourcing the provenance predicate and prefix (#207 reflect)", () => {
+    // External consumers (seedDrift, wardrobeOrder) may only reach
+    // idAllocation through the barrel — the #78 façade-only boundary
+    // forbids direct internal imports — so the re-export block is
+    // load-bearing, not decorative.
+    const facadeSource = readFileSync(
+      join(SRC_DIR, "lib", "seeding", "index.ts"),
+      "utf8",
+    );
+    // `[^}]*` anchors the match to one export block, so a symbol dropped
+    // from the ./idAllocation block cannot pass by lingering elsewhere.
+    const idAllocationFacadeExport =
+      facadeSource.match(/export \{[^}]*\} from "\.\/idAllocation"/)?.[0] ?? "";
+    expect(
+      idAllocationFacadeExport,
+      "issue #207: the façade must re-source the provenance predicate via a ./idAllocation export block",
+    ).not.toBe("");
+    for (const symbol of ["isSeededItemId", "STARTER_ID_PREFIX"]) {
+      expect(
+        idAllocationFacadeExport,
+        `issue #207: the façade must re-source ${symbol} from ./idAllocation`,
+      ).toContain(symbol);
+    }
+  });
+
+  it("confines the inline starter- id predicate to the frozen sockContract residual (#207 reflect)", () => {
+    // sockContract cannot consume the single home: the #78 boundary forbids
+    // importing seeding/idAllocation directly, and importing the façade
+    // would cycle (façade → sockSync → sockContract) — the #139
+    // two-frozen-boundaries inline residual, frozen like #146's
+    // resetGeneration. The contract is subset, not equality: the inventory
+    // shrinks via a dependency-inversion wave silently and grows only by
+    // deliberate triage.
+    const INLINE_STARTER_PREDICATE = /\.startsWith\(\s*["'`]starter-/;
+    expect(
+      INLINE_STARTER_PREDICATE.test('item.id.startsWith("starter-")'),
+    ).toBe(true);
+    expect(
+      INLINE_STARTER_PREDICATE.test("id.startsWith(STARTER_ID_PREFIX)"),
+      "the home's symbol-keyed call is the sanctioned shape, not a literal",
+    ).toBe(false);
+    expect(
+      INLINE_STARTER_PREDICATE.test('const note = "starter-template copy";'),
+      "prose and template literals are not predicates",
+    ).toBe(false);
+
+    const FROZEN_INLINE_RESIDUAL_INVENTORY = new Set(["lib/sockContract.ts"]);
+    // Non-vacuity control: the scanner must enumerate the residual's file.
+    expect(collectSourceFiles(SRC_DIR)).toContain(
+      join(SRC_DIR, "lib", "sockContract.ts"),
+    );
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      const source = readFileSync(file, "utf8");
+      if (!INLINE_STARTER_PREDICATE.test(source)) {
+        continue;
+      }
+      const rel = getRelativePathWithin(file, SRC_DIR);
+      expect(
+        rel !== null && FROZEN_INLINE_RESIDUAL_INVENTORY.has(rel),
+        `inline starter- id predicate in ${rel ?? file} — consume isSeededItemId from src/lib/seeding/idAllocation.ts via the seeding façade (issue #207); the only frozen residual is lib/sockContract.ts (façade import would cycle through sockSync; brain.md #207)`,
+      ).toBe(true);
+    }
+  });
+});
+
 // Issue #45: explicit stateless OAuth broker exception to client-side network
 // confinement; token exchange/refresh/revoke is isolated to server/googleAuthBroker.ts.
 describe("google auth broker boundaries (#45)", () => {

@@ -4977,16 +4977,19 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "gender-neutral",
     );
 
-    expect(plan.toRemoveIds).toEqual([leggingsItem.id]);
+    // Issue #207 (ADR 0007): the Need leggings is a user-added (non-starter
+    // id) piece — protected surplus, never trimmed — and the Owned joggers
+    // is protected per-type; both stay tagged to their (ineligible)
+    // lounge-bottoms pool.
+    expect(plan.toRemoveIds).toEqual([]);
 
-    // The Need leggings is trimmed per-type; the Owned joggers is protected
-    // per-type; both stay tagged to their (ineligible) lounge-bottoms pool.
+    // Both members keep their per-type protected-surplus rows.
     const leggingsEntry = plan.silhouetteBreakdown.find(
       (entry) => entry.garmentType === "leggings",
     );
     expect(leggingsEntry, "leggings missing a silhouette entry").toBeDefined();
-    expect(leggingsEntry?.toRemoveCount).toBe(1);
-    expect(leggingsEntry?.protectedSurplusCount).toBe(0);
+    expect(leggingsEntry?.toRemoveCount).toBe(0);
+    expect(leggingsEntry?.protectedSurplusCount).toBe(1);
     expect(leggingsEntry?.poolId).toBe("lounge-bottoms");
     const joggersEntry = plan.silhouetteBreakdown.find(
       (entry) => entry.garmentType === "joggers",
@@ -5091,5 +5094,251 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       }
     }
     expect(violations).toEqual([]);
+  });
+
+  // Issue #207 (ADR 0007): user-added (non-starter) items are protected
+  // content that rides ABOVE the routine target. The trim measures the
+  // seeded core against the target and never removes a custom piece.
+  describe("provenance-aware trim accounting (issue #207)", () => {
+    // Watch target 1 (f < 5), mirroring the seedDrift.test.ts repro.
+    const WATCH_TARGET_ONE_ROUTINE: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "3-5-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+
+    const customCharcoalWatch: WardrobeItem = {
+      id: "2fb0c36c-58a9-4885-b41d-59136fabfb6d",
+      title: "Charcoal Sport Watch Band for Pixel Watch 4",
+      category: GARMENT_CATEGORY_BY_TYPE.watch,
+      garmentType: "watch",
+      colorName: "Charcoal",
+      colorHex: "#363B40",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      finish: "textile",
+    };
+
+    it("never trims a user-added item that rides above the routine target (the #207 repro)", () => {
+      const seededWatch = buildStarterCapsule(
+        "light-cool",
+        WATCH_TARGET_ONE_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      ).filter((item) => item.garmentType === "watch");
+      expect(seededWatch).toHaveLength(1);
+
+      const plan = planRoutineSync(
+        [...seededWatch, customCharcoalWatch],
+        "light-cool",
+        WATCH_TARGET_ONE_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      );
+
+      expect(plan.toRemoveIds).toEqual([]);
+      expect(plan.protectedSurplusCount).toBe(1);
+      const watchEntry = plan.silhouetteBreakdown.find(
+        (entry) => entry.garmentType === "watch",
+      );
+      expect(watchEntry).toEqual({
+        garmentType: "watch",
+        label: GARMENT_LABEL_BY_TYPE.watch,
+        poolId: null,
+        targetCount: 1,
+        existingCount: 2,
+        toAddCount: 0,
+        toRemoveCount: 0,
+        protectedSurplusCount: 1,
+      });
+      expect(
+        plan.nextItems.some((item) => item.id === customCharcoalWatch.id),
+      ).toBe(true);
+      expect(
+        plan.nextItems.some((item) => item.id === seededWatch[0]?.id),
+      ).toBe(true);
+    });
+
+    it("measures the seeded core against the trim target and removes only trailing seeded Needs when customs ride along", () => {
+      // DEFAULT_STARTER_ROUTINE seeds 4 menswear crewneck-tees; LEAN_ROUTINE
+      // targets 2. With one custom tee appended, the old total-based trim
+      // removed 3 pieces (the custom included); the new core-based trim
+      // removes exactly the 2 trailing seeded Needs.
+      const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
+      const seededTees = seeded.filter(
+        (item) => item.garmentType === "crewneck-tee",
+      );
+      expect(seededTees.length).toBeGreaterThan(2);
+      const customTee: WardrobeItem = {
+        id: "custom-tee-1",
+        title: "Charcoal Tee",
+        category: GARMENT_CATEGORY_BY_TYPE["crewneck-tee"],
+        garmentType: "crewneck-tee",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      };
+      const plan = planRoutineSync(
+        [...seededTees, customTee],
+        "mid-cool",
+        LEAN_ROUTINE,
+      );
+
+      const removedTeeIds = plan.toRemoveIds.filter((id) =>
+        [...seededTees, customTee].some((item) => item.id === id),
+      );
+      expect(removedTeeIds).toHaveLength(seededTees.length - 2);
+      // Only trailing seeded Needs are removed; the custom piece survives.
+      const trailingSeeded = seededTees.slice(-(seededTees.length - 2));
+      expect(new Set(removedTeeIds)).toEqual(
+        new Set(trailingSeeded.map((item) => item.id)),
+      );
+      expect(plan.toRemoveIds).not.toContain(customTee.id);
+      expect(plan.protectedSurplusCount).toBe(1);
+    });
+
+    it("counts customs toward deficits like Owned items: custom replaces deleted seed with no add and no remove", () => {
+      const seeded = buildSeededCloset("mid-cool", DEFAULT_STARTER_ROUTINE);
+      const seededBelt = seeded.find((item) => item.garmentType === "belt");
+      expect(seededBelt).toBeDefined();
+      const customBelt: WardrobeItem = {
+        id: "custom-belt-1",
+        title: "Tan Belt",
+        category: GARMENT_CATEGORY_BY_TYPE.belt,
+        garmentType: "belt",
+        colorName: "Tan",
+        colorHex: "#A87D50",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      };
+      const plan = planRoutineSync(
+        [...seeded.filter((item) => item.garmentType !== "belt"), customBelt],
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+      );
+
+      expect(plan.toRemoveIds).toEqual([]);
+      expect(plan.toAdd.some((item) => item.garmentType === "belt")).toBe(
+        false,
+      );
+      expect(plan.nextItems.some((item) => item.id === customBelt.id)).toBe(
+        true,
+      );
+    });
+
+    it("protects a custom Need item of a climate-ineligible type instead of trimming it", () => {
+      // Womenswear mostly-warm: the Cold-season sweater drops out of the
+      // knitwear pool (the Year-Round cardigan holds its demand), so a
+      // custom Need sweater is protected surplus instead of being trimmed.
+      const seeded = buildSeededCloset(
+        "mid-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "balanced",
+        undefined,
+        "womenswear",
+      );
+      const seededSweaters = seeded.filter(
+        (item) => item.garmentType === "sweater",
+      );
+      expect(seededSweaters.length).toBeGreaterThan(0);
+      const customSweater: WardrobeItem = {
+        id: "custom-sweater-1",
+        title: "Charcoal Sweater",
+        category: GARMENT_CATEGORY_BY_TYPE.sweater,
+        garmentType: "sweater",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        season: "Cold",
+        status: "Need",
+        notes: "",
+      };
+      const mostlyWarmRoutine: StarterRoutine = {
+        ...DEFAULT_STARTER_ROUTINE,
+        climate: "mostly-warm",
+      };
+      expect(
+        computeScheduleDemand(mostlyWarmRoutine, "womenswear").fixedCounts
+          .sweater,
+      ).toBe(0);
+      const plan = planRoutineSync(
+        [
+          ...seeded.filter((item) => item.garmentType !== "sweater"),
+          customSweater,
+        ],
+        "mid-cool",
+        mostlyWarmRoutine,
+        "balanced",
+        undefined,
+        "womenswear",
+      );
+
+      expect(plan.toRemoveIds).not.toContain(customSweater.id);
+      expect(plan.nextItems.some((item) => item.id === customSweater.id)).toBe(
+        true,
+      );
+      const sweaterEntry = plan.silhouetteBreakdown.find(
+        (entry) => entry.garmentType === "sweater",
+      );
+      expect(sweaterEntry?.protectedSurplusCount).toBe(1);
+      expect(plan.protectedSurplusCount).toBe(1);
+    });
+
+    it("reports pool-level protected surplus when a custom piece pushes a pool over target", () => {
+      // gender-neutral NEUTRAL_LOUNGE_NEVER_ROUTINE keeps a knitwear target
+      // of 1: the seeded sweater plus a custom cardigan rides one above it.
+      // The old pool trim removed the trailing Need cardigan (custom); the
+      // core-based trim removes nothing and reports pool-level surplus.
+      const seeded = buildSeededCloset(
+        "mid-cool",
+        NEUTRAL_LOUNGE_NEVER_ROUTINE,
+        "balanced",
+        undefined,
+        "gender-neutral",
+      );
+      const seededSweater = seeded.find(
+        (item) => item.garmentType === "sweater",
+      );
+      expect(seededSweater).toBeDefined();
+      const customCardigan: WardrobeItem = {
+        id: "custom-cardigan-1",
+        title: "Charcoal Cardigan",
+        category: GARMENT_CATEGORY_BY_TYPE.cardigan,
+        garmentType: "cardigan",
+        colorName: "Charcoal",
+        colorHex: "#363B40",
+        season: "Cold",
+        status: "Need",
+        notes: "",
+      };
+      const plan = planRoutineSync(
+        [seededSweater as WardrobeItem, customCardigan],
+        "mid-cool",
+        NEUTRAL_LOUNGE_NEVER_ROUTINE,
+        "balanced",
+        undefined,
+        "gender-neutral",
+      );
+
+      expect(plan.toRemoveIds).toEqual([]);
+      const knitwearPool = plan.poolBreakdown.find(
+        (pool) => pool.poolId === "knitwear",
+      );
+      expect(knitwearPool?.protectedSurplusCount).toBe(1);
+      expect(knitwearPool?.toRemoveCount).toBe(0);
+      expect(plan.nextItems.some((item) => item.id === customCardigan.id)).toBe(
+        true,
+      );
+    });
   });
 });
