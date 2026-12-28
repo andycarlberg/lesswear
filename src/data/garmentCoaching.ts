@@ -1,4 +1,4 @@
-import type { Category, GarmentType } from "../types/wardrobe";
+import type { Category, ColorValue, GarmentType } from "../types/wardrobe";
 import { LEATHER_TONE_NAMES } from "./garmentMaterials";
 
 /** Maximum number of vivid statement pieces recommended across a starter capsule. */
@@ -240,6 +240,29 @@ export const WARM_SEASON_DEEP_ACCENT_PENALTY = 2.0;
 
 /** Minimum OKLab distance between same-type focal siblings in a seeded closet. */
 export const SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE = 0.08;
+
+/**
+ * Scored penalty per depth-value rank step for Pass 4B repeat-capacity
+ * candidates on repeatable basic tops. Sized to flip sandwich/co-wear
+ * tie-breaks (each bounded near ±2) without overriding shoppability tiers.
+ */
+export const DEPTH_ALIGNED_REPEAT_PENALTY = 1.1;
+
+/**
+ * Ranks a swatch's catalog VALUE against the palette's depth characteristic
+ * for basic-top repeat fallbacks. `light` palettes prefer light neutrals and
+ * demote dark repeats; `dark` (deep) palettes prefer dark/mid neutrals over
+ * light repeats; `mid` palettes keep a balanced spread (no ranking). Applied
+ * only inside the Pass 4B repeat-capacity branch, so first-choice placement
+ * and non-repeatable silhouettes are untouched.
+ */
+export const DEPTH_VALUE_RANK_BY_PALETTE_DEPTH: Readonly<
+  Record<ColorValue, Readonly<Record<ColorValue, number>>>
+> = {
+  light: { light: 0, mid: 1, dark: 2 },
+  mid: { light: 0, mid: 0, dark: 0 },
+  dark: { dark: 0, mid: 0, light: 1 },
+};
 
 /** Scored penalty per near-duplicate same-type focal sibling pair. */
 export const SIBLING_NEAR_DUPLICATE_PENALTY = 1.5;

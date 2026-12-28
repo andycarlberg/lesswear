@@ -50,6 +50,7 @@ export {
 export { computeStarterCounts } from "./pipeline";
 export {
   type CoachSlotRequest,
+  createRackLedger,
   createVividTracker,
   isStatementAllowed,
   type PlacedRackEntry,
@@ -90,6 +91,7 @@ export {
 } from "./silhouetteCoaching";
 export {
   explainSwatchScore,
+  getRepeatableCanonicalState,
   isSwatchFeasibleForSlot,
   type ScoreSlotOptions,
   type SwatchScoreContribution,

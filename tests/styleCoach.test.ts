@@ -896,7 +896,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Dark Brown",
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "cardigan(C):Light Gray",
           "overshirt(C):Sage",
@@ -1001,7 +1001,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "knit-top(Y):Dusty Teal",
           "button-down(Y):Chambray Blue",
           "blouse(Y):Soft White",
-          "turtleneck(C):Dark Brown",
+          "turtleneck(C):Sage",
         ],
         Bottoms: [
           "jeans(Y):Slate Blue",
@@ -4757,7 +4757,10 @@ describe("gamut reduction RackLedger integration (#191)", () => {
       (item) => item.colorName === "Light Gray",
     ).length;
 
-    expect(lightGrayCount).toBe(6);
+    // Depth-aligned Pass 4B repeats keep Light Gray (the depth-light palette's
+    // light canonical) at exactly the 25% concentration cap instead of
+    // spilling a dark-neutral repeat.
+    expect(lightGrayCount).toBe(7);
     expect(lightGrayCount / clothing.length).toBeLessThanOrEqual(0.25);
   });
 
@@ -4944,8 +4947,10 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     const repeatedColors = lightCoolTees.filter(
       (color, index) => lightCoolTees.indexOf(color) !== index,
     );
-    // Menswear cardigan shifted to Light Gray, putting Light Gray at the 25% cap.
-    expect(repeatedColors).toEqual(["Charcoal"]);
+    // Depth-aligned repeat ranking: with the leather-tone anchor no longer
+    // absorbing near-face layers, Light Gray stays uncapped and the 25%-cap
+    // repeat lands on the palette's light canonical instead of Charcoal.
+    expect(repeatedColors).toEqual(["Light Gray"]);
 
     const midWarmTees = buildStarterCapsule(
       "mid-warm",
@@ -4961,5 +4966,52 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     expect(midWarmTees.filter((color) => color === "Cream")).toEqual(["Cream"]);
     expect(midWarmTees).toContain("Dark Indigo");
     expect(midWarmTees).toContain("Chambray Blue");
+  });
+});
+
+describe("collared sibling preference locked-wardrobe regression (#206)", () => {
+  it("retains the usable duplicate pool when the only distinct button-down color is forbidden at ordinal 0", () => {
+    // Issue #206 review: crisp-cool (minimal, vivid/balanced) with five owned
+    // dress shirts leaves Black as the single distinct button-down color, and
+    // Black is forbidden at button-down ordinal 0 on womenswear. Narrowing to
+    // that forbidden candidate pushed the slot into the palette fallback
+    // (seeding Black); the sibling preference must retain the duplicate pool
+    // instead, matching the pre-#206 seed (Crisp White).
+    const routine: StarterRoutine = {
+      ...DEFAULT_STARTER_ROUTINE,
+      coverage: {
+        ...DEFAULT_STARTER_ROUTINE.coverage,
+        formal: "rarely",
+      },
+    };
+    const ownedDressShirts = [
+      "Charcoal",
+      "Navy",
+      "Crisp White",
+      "Light Gray",
+      "Pewter",
+    ].map((colorName) =>
+      makeLockedItem("crisp-cool", "dress-shirt", colorName),
+    );
+
+    const plan = planRoutineSync(
+      ownedDressShirts,
+      "crisp-cool",
+      routine,
+      "minimal",
+      { vibrancy: "vivid", harmony: "balanced" },
+      "womenswear",
+    );
+
+    // Scenario integrity: the owned dress shirts stay locked in the wardrobe.
+    for (const item of ownedDressShirts) {
+      expect(plan.toRemoveIds).not.toContain(item.id);
+    }
+
+    const addedButtonDowns = plan.toAdd.filter(
+      (item) => item.garmentType === "button-down",
+    );
+    expect(addedButtonDowns).toHaveLength(1);
+    expect(addedButtonDowns[0]?.colorName).toBe("Crisp White");
   });
 });

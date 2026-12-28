@@ -1,5 +1,6 @@
 import {
   CARRY_AND_EVENING_ACCESSORY_TYPES,
+  DEPTH_ALIGNED_REPEAT_PENALTY,
   EARTH_GREEN_TWILL_NAMES,
   FLAGSHIP_OVERCOAT_LEAD_TYPES,
   FORMAL_ACCESSORY_TYPES,
@@ -39,8 +40,11 @@ import {
   type CoachSlotRequest,
   computeCoWearContrastScore,
   computeSandwichScore,
+  getDepthValueRank,
   getTanBeltBoost,
   isClothingCategory,
+  isFaceClashingLeatherAnchor,
+  isNearFaceGarment,
   isSamePlacedColor,
   isStatementAllowed,
   type RackLedger,
@@ -63,6 +67,12 @@ export interface ScoreSlotOptions {
   readonly hasColdFocalLayers?: boolean | undefined;
   readonly maxPerAccent?: number | undefined;
   readonly isReduced?: boolean | undefined;
+  /**
+   * Depth-aware Pass 4B repeat ranking: set for repeatable basic-top slots
+   * (repeat-capacity state active) so repeat fallbacks rank candidates by
+   * palette depth vs. swatch value instead of the fixed neutral order.
+   */
+  readonly depthAlignRepeat?: boolean | undefined;
   readonly swatchIndex: number;
 }
 
@@ -164,6 +174,20 @@ export function isSwatchFeasibleForSlot(
   swatch: ColorSwatch,
   options: ScoreSlotOptions,
 ): boolean {
+  // Near-face vs. grounding/leather anchor separation: the palette's
+  // leather-tone anchor stays off face-framing silhouettes when it clashes
+  // with the palette characteristics (e.g. a dark leather tone on a
+  // light-depth palette, a warm leather tone on a cool palette) instead of
+  // absorbing sibling-deduplication spill-over next to the face. The same
+  // swatch remains fully eligible for footwear, belts, bottoms, and every
+  // palette where it harmonizes near the face.
+  if (
+    isNearFaceGarment(slot.garmentType) &&
+    isFaceClashingLeatherAnchor(ledger.palette, swatch.name)
+  ) {
+    return false;
+  }
+
   if (options.forceAccentOnly) {
     if (options.isReduced === true) {
       return false;
@@ -414,6 +438,33 @@ function scoreWarmSeasonDepth(
     ];
   }
   return [];
+}
+
+/**
+ * Depth-aware Pass 4B repeat ranking (repeatable basic tops only): ranks
+ * repeat-fallback candidates by palette depth against the swatch's catalog
+ * value so a depth-light palette does not duplicate a dark neutral while an
+ * uncapped light neutral exists, and a deep palette does not repeat light
+ * neutrals ahead of dark/mid ones. Mid palettes rank all values equal.
+ */
+function scoreDepthAlignedRepeat(
+  ledger: RackLedger,
+  options: ScoreSlotOptions,
+  swatch: ColorSwatch,
+): readonly SwatchScoreContribution[] {
+  if (options.depthAlignRepeat !== true) {
+    return [];
+  }
+  const rank = getDepthValueRank(ledger.palette, swatch.name);
+  if (rank === 0) {
+    return [];
+  }
+  return [
+    {
+      rule: "depth-alignment",
+      delta: -(rank * DEPTH_ALIGNED_REPEAT_PENALTY),
+    },
+  ];
 }
 
 function scoreSiblingDistinctness(
@@ -845,6 +896,7 @@ function composeSwatchScoreRules(
       effectiveSameCount,
     ),
     ...scoreWarmSeasonDepth(slot, swatch, options, swatchOklch),
+    ...scoreDepthAlignedRepeat(ledger, options, swatch),
     ...scoreSiblingDistinctness(ledger, slot, swatchOklch),
     ...scoreCoWearContrast(
       ledger,

@@ -2,6 +2,7 @@ import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   ACCENT_HUE_FAMILY_BY_NAME,
+  LOUNGE_BOTTOM_TYPES,
   SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE,
   WHITE_SWATCH_NAMES,
 } from "../src/data/garmentCoaching";
@@ -9,6 +10,7 @@ import { LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES } from "../src/data/g
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentStyling";
 import { DEFAULT_COLOR_APPETITE } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { NEAR_FACE_GARMENT_TYPES } from "../src/data/silhouetteCoachingTables";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import { getGarmentDressTiers } from "../src/lib/garmentPurpose";
 import {
@@ -20,12 +22,17 @@ import {
   allocateWardrobeColors,
   areZonesCoWearable,
   buildStarterCapsule,
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_VALUE_BY_LOWER_NAME,
+  createRackLedger,
   evaluateGarmentColorFit,
   findGarmentMaterialSwatch,
   findReductionLineage,
   getAccentHueFitTier,
   getGarmentColorRotation,
   getGarmentPoolId,
+  getGarmentRepeatConfig,
+  getRepeatableCanonicalState,
   isSockGarmentType,
   resolvePalette,
   resolveSlotCandidates,
@@ -34,6 +41,7 @@ import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
   COLOR_APPETITES,
   type ColorAppetite,
+  type ColorValue,
   GARMENT_TRACKS_BY_TYPE,
   type GarmentType,
   PALETTE_HARMONIES,
@@ -2677,6 +2685,361 @@ describe("footwear finish & collision safety (#66)", () => {
         }
       }
     }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});
+
+describe("metadata-driven seeding generalization (near-face anchors, depth repeats, collared siblings)", () => {
+  /** Resolves a seeded color name's catalog VALUE (undefined outside the catalog). */
+  function catalogValueByName(colorName: string): ColorValue | undefined {
+    return CATALOG_VALUE_BY_LOWER_NAME.get(colorName.toLowerCase());
+  }
+
+  /** Counts seeded pieces per color name for one garment type. */
+  function countColorsByType(
+    items: readonly WardrobeItem[],
+    garmentType: GarmentType,
+  ): Map<string, number> {
+    const counts = new Map<string, number>();
+    for (const item of items) {
+      if (item.garmentType !== garmentType) {
+        continue;
+      }
+      counts.set(item.colorName, (counts.get(item.colorName) ?? 0) + 1);
+    }
+    return counts;
+  }
+
+  it("never repeats a value:dark crewneck tee on a depth:light palette while an uncapped value:light canonical neutral is available", () => {
+    // Collect-all sweep (default mood): one capsule per
+    // (palette x appetite x track x routine). The depth ranking only binds
+    // depth:light palettes, so the other six cores sweep vacuously but keep
+    // the invariant palette-agnostic (a future depth:light core inherits it).
+    const violations: string[] = [];
+    let combinations = 0;
+    let checkedLightCapsules = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const track of WARDROBE_TRACKS) {
+          for (const [routineLabel, routine] of [
+            ...STANDARD_COACH_ROUTINES,
+            ["maxWrap", MAX_WRAP],
+            ["everydayMinimalist", EVERYDAY_MINIMALIST],
+          ] as const) {
+            combinations += 1;
+            const palette = resolvePalette(paletteId, appetite);
+            if (palette.characteristics.depth !== "light") {
+              continue;
+            }
+            const items = getCachedStarterCapsule(
+              paletteId,
+              routine,
+              appetite,
+              undefined,
+              track,
+            );
+            const teeCounts = countColorsByType(items, "crewneck-tee");
+            if (teeCounts.size === 0) {
+              continue;
+            }
+            checkedLightCapsules += 1;
+            const context = `${paletteId} (${appetite}, ${track}, ${routineLabel})`;
+
+            // Canonical-tier, non-accent, value:light candidates for the
+            // crewneck-tee silhouette (metadata-driven: catalog VALUE + the
+            // unified fit evaluation, no per-palette exceptions).
+            const canonicalLightCandidates = resolveSlotCandidates(
+              "crewneck-tee",
+              track,
+              palette,
+            )
+              .filter(
+                (candidate) =>
+                  candidate.reducedFrom === undefined &&
+                  candidate.swatch.role !== "accent" &&
+                  candidate.swatch.isStatement !== true &&
+                  catalogValueByName(candidate.swatch.name) === "light",
+              )
+              .filter(
+                (candidate) =>
+                  evaluateGarmentColorFit(
+                    "crewneck-tee",
+                    candidate.swatch,
+                    0,
+                    undefined,
+                    track,
+                  ).tier === "canonical",
+              )
+              .map((candidate) => candidate.swatch.name);
+
+            // Repeat capacity mirrors the allocation-time state: the ledger
+            // is seeded with the finished capsule so canonical pool size and
+            // the 25% clothing-concentration cap read exactly as they did
+            // when the last tee slot was placed. A light neutral is only
+            // "uncapped" when neither its copy cap nor the concentration cap
+            // blocked another light copy.
+            const ledger = createRackLedger({
+              palette,
+              routine,
+              track,
+              slotsToFill: [],
+              lockedItems: items,
+            });
+            const teeItemCount = [...teeCounts.values()].reduce(
+              (total, count) => total + count,
+              0,
+            );
+            const repeatState = getRepeatableCanonicalState(
+              ledger,
+              { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+              { allowAccents: false, totalSlotsForType: teeItemCount },
+            );
+            const maxCopies =
+              repeatState?.maxCopies ??
+              getGarmentRepeatConfig("crewneck-tee")?.maxCopiesPerSwatch ??
+              1;
+            const clothingCountWithColor = (colorName: string): number => {
+              let count = 0;
+              for (const entry of ledger.placed) {
+                if (
+                  entry.category !== "Shoes" &&
+                  entry.category !== "Accessories" &&
+                  !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+                  entry.swatchName === colorName
+                ) {
+                  count += 1;
+                }
+              }
+              return count;
+            };
+            const isConcentrationCapped = (colorName: string): boolean => {
+              const teeCount = teeCounts.get(colorName) ?? 0;
+              const clothingCount = clothingCountWithColor(colorName);
+              return (
+                clothingCount > teeCount &&
+                (clothingCount + 1) / ledger.totalClothingCount > 0.25
+              );
+            };
+
+            for (const [colorName, count] of teeCounts) {
+              if (
+                count < 2 ||
+                catalogValueByName(colorName) !== "dark" ||
+                palette.swatches.some(
+                  (swatch) =>
+                    swatch.name === colorName &&
+                    (swatch.role === "accent" || swatch.isStatement === true),
+                )
+              ) {
+                continue;
+              }
+              for (const lightName of canonicalLightCandidates) {
+                const lightCount = teeCounts.get(lightName) ?? 0;
+                // "Available" = the light neutral had genuine room for
+                // another copy: fewer tee copies than the dark color being
+                // repeated, under its own repeat cap, under the 25%
+                // concentration cap, and less concentrated in the wardrobe
+                // than the dark color. A light neutral at equal-or-greater
+                // share is correctly passed over by the concentration
+                // budget, and equal tee counts are a balanced spread.
+                if (
+                  lightCount < count &&
+                  lightCount < maxCopies &&
+                  !isConcentrationCapped(lightName) &&
+                  clothingCountWithColor(lightName) <
+                    clothingCountWithColor(colorName)
+                ) {
+                  violations.push(
+                    `${context}: crewneck-tee repeats value:dark "${colorName}" (${count}x) while canonical value:light "${lightName}" sits uncapped at ${lightCount}/${maxCopies}`,
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(432);
+    // Non-vacuity guard: the two depth:light cores must produce checkable
+    // capsules across the sweep.
+    expect(checkedLightCapsules).toBe(2 * 3 * 3 * 6);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("never seeds a palette's clashing leather-tone anchor on face-framing silhouettes while keeping it eligible away from the face", () => {
+    // Collect-all sweep (default mood): the clash rule reads the palette's
+    // own characteristics against the catalog swatch (dark leather on a
+    // light-depth palette, warm leather on a cool palette), so it binds
+    // exactly the palettes where the leather tone fails to harmonize near
+    // the face — currently the light/cool core — and generalizes to future
+    // palettes with zero per-palette exceptions.
+    const violations: string[] = [];
+    let combinations = 0;
+    let checkedClashingPalettes = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const track of WARDROBE_TRACKS) {
+          for (const [routineLabel, routine] of [
+            ...STANDARD_COACH_ROUTINES,
+            ["maxWrap", MAX_WRAP],
+            ["everydayMinimalist", EVERYDAY_MINIMALIST],
+          ] as const) {
+            combinations += 1;
+            const palette = resolvePalette(paletteId, appetite);
+            const leatherEntry = CATALOG_SWATCH_BY_ID.get(
+              palette.characteristics.leatherTone,
+            );
+            if (leatherEntry === undefined) {
+              violations.push(`${paletteId}: unknown leatherTone`);
+              continue;
+            }
+            const clashesNearFace =
+              (leatherEntry.value === "dark" &&
+                palette.characteristics.depth === "light") ||
+              (leatherEntry.temperature === "warm" &&
+                palette.characteristics.temperature === "cool");
+            if (!clashesNearFace) {
+              continue;
+            }
+            checkedClashingPalettes += 1;
+            const items = getCachedStarterCapsule(
+              paletteId,
+              routine,
+              appetite,
+              undefined,
+              track,
+            );
+            for (const item of items) {
+              if (
+                item.colorName === leatherEntry.name &&
+                NEAR_FACE_GARMENT_TYPES.has(item.garmentType)
+              ) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${track}, ${routineLabel}): face-framing ${item.garmentType} seeds the clashing leather-tone anchor "${leatherEntry.name}"`,
+                );
+              }
+            }
+            // The same anchor stays fully eligible away from the face: it
+            // must remain a slot candidate for grounding silhouettes.
+            for (const awayType of ["belt", "boots"] as const) {
+              const awayCandidates = resolveSlotCandidates(
+                awayType,
+                track,
+                palette,
+              );
+              if (
+                !awayCandidates.some(
+                  (candidate) => candidate.swatch.name === leatherEntry.name,
+                )
+              ) {
+                violations.push(
+                  `${paletteId} (${appetite}, ${track}): leather-tone anchor "${leatherEntry.name}" dropped from ${awayType} candidates`,
+                );
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(432);
+    // Non-vacuity guard: exactly one palette core (light + cool + dark
+    // leather) trips the clash rule under the current catalog.
+    expect(checkedClashingPalettes).toBe(3 * 3 * 6);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("never duplicates the dress-shirt color on a capsule's single button-down when a dress-shirt is present", () => {
+    // Low-formal coverage sets whose menswear demand yields exactly one
+    // button-down alongside dress-shirt slots — the adjacent-formality
+    // collared-shirt sibling shape. Capsules with >= 2 button-downs or no
+    // dress-shirt are out of scope by construction and remain untouched
+    // (pinned by the canary snapshots' White button-downs).
+    const lowFormalRoutines: readonly [string, StarterRoutine][] = [
+      [
+        "smart1-2FormalRarely",
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "never",
+            formal: "rarely",
+          },
+          climate: "four-season",
+        },
+      ],
+      [
+        "smart1-2BizRarelyFormal1-2",
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "1-2-days",
+            "business-casual": "rarely",
+            formal: "1-2-days",
+          },
+          climate: "four-season",
+        },
+      ],
+      [
+        "smart3-5BizRarelyFormalRarely",
+        {
+          coverage: {
+            lounge: "1-2-days",
+            everyday: "3-5-days",
+            "smart-casual": "3-5-days",
+            "business-casual": "rarely",
+            formal: "rarely",
+          },
+          climate: "four-season",
+        },
+      ],
+    ];
+    const violations: string[] = [];
+    let combinations = 0;
+    let checkedSiblingCapsules = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const track of WARDROBE_TRACKS) {
+          for (const [routineLabel, routine] of lowFormalRoutines) {
+            combinations += 1;
+            const items = buildStarterCapsule(
+              paletteId,
+              routine,
+              appetite,
+              undefined,
+              track,
+            );
+            const dressShirtColors = items
+              .filter((item) => item.garmentType === "dress-shirt")
+              .map((item) => item.colorName);
+            const buttonDownColors = items
+              .filter((item) => item.garmentType === "button-down")
+              .map((item) => item.colorName);
+            if (
+              dressShirtColors.length === 0 ||
+              buttonDownColors.length !== 1
+            ) {
+              continue;
+            }
+            checkedSiblingCapsules += 1;
+            const buttonDownColor = buttonDownColors[0];
+            if (
+              buttonDownColor !== undefined &&
+              dressShirtColors.includes(buttonDownColor)
+            ) {
+              violations.push(
+                `${paletteId} (${appetite}, ${track}, ${routineLabel}): single button-down duplicates the dress-shirt color "${buttonDownColor}" (dress-shirts: ${dressShirtColors.join(", ")})`,
+              );
+            }
+          }
+        }
+      }
+    }
+    expect(combinations).toBe(8 * 3 * 3 * 3);
+    // Non-vacuity guard: the low-formal coverage sets must exercise the
+    // sibling shape across the grid.
+    expect(checkedSiblingCapsules).toBeGreaterThanOrEqual(24);
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });

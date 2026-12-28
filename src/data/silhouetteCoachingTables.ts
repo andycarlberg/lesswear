@@ -153,6 +153,46 @@ export const SIBLING_DISTINCTNESS_FOCAL_TYPES: ReadonlySet<GarmentType> =
   ]);
 
 /**
+ * Garment silhouettes whose seeded color reads directly against the face or
+ * neckline: everything in the base-top, shirt-jacket, knit-mid, one-piece,
+ * and tailored-layer zones, plus scarves (draped at the collar despite their
+ * accessory zone). Bottoms, footwear, belts, and socks sit away from the face
+ * and are deliberately outside — this is the scope for face-harmony rules
+ * such as demoting a palette's leather-tone anchor near the face (the
+ * near-face vs. grounding/leather anchor separation in the seeding coach).
+ */
+export const NEAR_FACE_GARMENT_TYPES: ReadonlySet<GarmentType> = new Set([
+  // base-top
+  "crewneck-tee",
+  "long-sleeve-tee",
+  "tank-top",
+  "knit-top",
+  "button-down",
+  "blouse",
+  "short-sleeve-shirt",
+  "polo",
+  "dress-shirt",
+  "turtleneck",
+  // shirt-jacket
+  "flannel",
+  "overshirt",
+  // knit-mid
+  "hoodie",
+  "sweatshirt",
+  "sweater",
+  "cardigan",
+  // one-piece
+  "day-dress",
+  "work-dress",
+  "formal-dress",
+  // tailored-layer
+  "blazer",
+  "suit",
+  // accessory draped at the collar
+  "scarf",
+]);
+
+/**
  * Garments exempt from sibling distinctness by explicit user ruling: base
  * tees and lounge bottoms legitimately form tonal sets (Taupe/Sage joggers,
  * Burgundy + Plum tees) — near-duplicates there are a feature of a casual

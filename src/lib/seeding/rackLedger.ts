@@ -1,4 +1,5 @@
 import {
+  DEPTH_VALUE_RANK_BY_PALETTE_DEPTH,
   LOUNGE_BOTTOM_TYPES,
   MAX_VIVID_ITEMS,
   NAVY_TRIAD_TYPES,
@@ -12,6 +13,7 @@ import {
 } from "@/data/scheduleSizingTables";
 import {
   GARMENT_ZONE_BY_TYPE,
+  NEAR_FACE_GARMENT_TYPES,
   type OutfitZone,
 } from "@/data/silhouetteCoachingTables";
 import {
@@ -40,10 +42,89 @@ import {
   findReductionLineage,
 } from "./gamutReduction";
 import { areZonesCoWearable, getGarmentPoolId } from "./silhouetteCoaching";
-import { VIVID_CATALOG_HEX_TO_NAME, VIVID_CATALOG_NAMES } from "./swatchIndex";
+import {
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_LOWER_NAME,
+  VIVID_CATALOG_HEX_TO_NAME,
+  VIVID_CATALOG_NAMES,
+} from "./swatchIndex";
 
 export function isClothingCategory(category: Category): boolean {
   return category !== "Shoes" && category !== "Accessories";
+}
+
+/** Returns whether a seeded slot's color reads directly against the face. */
+export function isNearFaceGarment(garmentType: GarmentType): boolean {
+  return NEAR_FACE_GARMENT_TYPES.has(garmentType);
+}
+
+/**
+ * Near-face vs. grounding/leather anchor separation: the palette's
+ * leather-tone anchor may frame the face only when it harmonizes with the
+ * palette characteristics. A dark leather tone reads harsh next to the face
+ * on a light-depth palette and a warm leather tone reads muddy next to the
+ * face on a cool palette; the same swatch stays fully eligible for footwear,
+ * belts, bottoms, and every palette where it harmonizes near the face.
+ */
+export function isFaceClashingLeatherAnchor(
+  palette: ColorPalette,
+  swatchName: string,
+): boolean {
+  const leatherEntry = CATALOG_SWATCH_BY_ID.get(
+    palette.characteristics.leatherTone,
+  );
+  if (leatherEntry === undefined || leatherEntry.name !== swatchName) {
+    return false;
+  }
+  const { temperature, depth } = palette.characteristics;
+  return (
+    (leatherEntry.value === "dark" && depth === "light") ||
+    (leatherEntry.temperature === "warm" && temperature === "cool")
+  );
+}
+
+/**
+ * Depth-aware repeat ranking: ranks a candidate's catalog VALUE against the
+ * palette depth for the Pass 4B repeat-capacity branch. Names outside the
+ * catalog (garment material swatches) rank neutral.
+ */
+export function getDepthValueRank(
+  palette: ColorPalette,
+  swatchName: string,
+): number {
+  const swatchId = CATALOG_SWATCH_ID_BY_LOWER_NAME.get(
+    swatchName.trim().toLowerCase(),
+  );
+  const entry =
+    swatchId !== undefined ? CATALOG_SWATCH_BY_ID.get(swatchId) : undefined;
+  if (entry === undefined) {
+    return 0;
+  }
+  return DEPTH_VALUE_RANK_BY_PALETTE_DEPTH[palette.characteristics.depth][
+    entry.value
+  ];
+}
+
+/**
+ * Adjacent-formality collared-shirt sibling preference: `dress-shirt` and
+ * `button-down` share the long-sleeve collared woven silhouette and step
+ * up/down across each other's formality lane, so a capsule holding a
+ * dress-shirt plus exactly one button-down must not duplicate the
+ * dress-shirt color on that button-down. Returns whether the slot is scoped
+ * by the rule (the duplicate-exclusion itself is a soft pool narrow that
+ * falls back to the full pool when no alternative candidate exists).
+ */
+export function isCollaredSiblingColorSlot(
+  slot: CoachSlotRequest,
+  totalSlotsForType: number | undefined,
+  ledger: RackLedger,
+): boolean {
+  return (
+    slot.garmentType === "button-down" &&
+    slot.ordinal === 0 &&
+    totalSlotsForType === 1 &&
+    ledger.placed.some((entry) => entry.garmentType === "dress-shirt")
+  );
 }
 
 export function seasonsOverlap(seasonA: Season, seasonB: Season): boolean {
