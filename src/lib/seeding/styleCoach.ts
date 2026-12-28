@@ -63,7 +63,6 @@ const COLD_FOCAL_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "cardigan",
   "turtleneck",
   "flannel",
-  "quarter-zip",
   "overshirt",
 ]);
 
@@ -553,7 +552,6 @@ function isPass3UtilitySlot(
   switch (slot.garmentType) {
     case "dress-shirt":
       return true;
-    case "ocbd":
     case "button-down":
     case "crewneck-tee":
       return slot.ordinal <= 1;

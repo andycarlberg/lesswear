@@ -16,6 +16,7 @@ import {
   STORAGE_PROVIDER_IDS,
   type StorageProviderId,
 } from "../src/types/storage";
+import { GARMENT_TYPES } from "../src/types/wardrobe";
 import {
   collectModuleBoundaryReferences,
   collectPurifiedDataViolations,
@@ -2122,6 +2123,68 @@ describe("dangling test-path reference guard (#107 reflect)", () => {
           violations.push(`${rel}: dangling test-path literal ${match[0]}`);
         }
       }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+});
+
+describe("script garmentType literal guard (#201 reflect)", () => {
+  // Standalone .mjs/.js scripts escape `tsc --noEmit` and Vitest imports, so
+  // silhouette consolidations can leave stale `garmentType` literals that
+  // crash `GarmentIllustration` at runtime.
+  const SCRIPT_GARMENT_TYPE_PATTERN =
+    /(?:^|[^A-Za-z0-9_$])["']?garmentType["']?\s*:\s*["']([^"']+)["']/g;
+
+  function collectInvalidScriptGarmentTypes(
+    relPath: string,
+    source: string,
+    validTypes: ReadonlySet<string>,
+  ): string[] {
+    const hits: string[] = [];
+    for (const match of source.matchAll(SCRIPT_GARMENT_TYPE_PATTERN)) {
+      const literal = match[1];
+      if (literal !== undefined && !validTypes.has(literal)) {
+        hits.push(`${relPath}:${literal}`);
+      }
+    }
+    return hits;
+  }
+
+  it("never leaves invalid garmentType literals in scripts/ (#201 reflect)", () => {
+    const validGarmentTypes = new Set<string>(GARMENT_TYPES);
+
+    // Positive controls: stale/unknown literals must be flagged while valid ones pass.
+    expect(
+      collectInvalidScriptGarmentTypes(
+        "scripts/probe.mjs",
+        'const items = [{ garmentType: "ocbd" }, { "garmentType": "ghost-type" }, { garmentType: "button-down" }];',
+        validGarmentTypes,
+      ),
+    ).toEqual(["scripts/probe.mjs:ocbd", "scripts/probe.mjs:ghost-type"]);
+
+    function collectScriptFiles(dir: string): string[] {
+      const files: string[] = [];
+      for (const entry of readdirSync(dir)) {
+        const fullPath = join(dir, entry);
+        if (statSync(fullPath).isDirectory()) {
+          files.push(...collectScriptFiles(fullPath));
+        } else if (/\.[cm]?[jt]sx?$/.test(entry)) {
+          files.push(fullPath);
+        }
+      }
+      return files;
+    }
+
+    const violations: string[] = [];
+    for (const file of collectScriptFiles(join(ROOT_DIR, "scripts"))) {
+      const rel = file.slice(ROOT_DIR.length + 1).replaceAll("\\", "/");
+      violations.push(
+        ...collectInvalidScriptGarmentTypes(
+          rel,
+          readFileSync(file, "utf8"),
+          validGarmentTypes,
+        ),
+      );
     }
     expect(violations, violations.join("\n")).toEqual([]);
   });

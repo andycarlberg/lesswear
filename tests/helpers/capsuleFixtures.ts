@@ -6,7 +6,6 @@ import type { GarmentType } from "../../src/types/wardrobe";
 
 export const COLD_MID_LAYER_TYPES: ReadonlySet<GarmentType> = new Set([
   "sweater",
-  "quarter-zip",
   "cardigan",
   "hoodie",
   "sweatshirt",
@@ -19,7 +18,6 @@ export const FOCAL_SIBLING_TYPES: ReadonlySet<GarmentType> = new Set([
   "flannel",
   "short-sleeve-shirt",
   "sweater",
-  "quarter-zip",
   "cardigan",
   "polo",
   "day-dress",

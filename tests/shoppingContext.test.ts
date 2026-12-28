@@ -57,9 +57,9 @@ describe("buildShoppingContextMarkdown", () => {
       items: [
         makeItem({
           id: "need-1",
-          title: "Soft White OCBD",
+          title: "Soft White Button-Down Shirt",
           category: "Base Tops",
-          garmentType: "ocbd",
+          garmentType: "button-down",
           colorName: "Soft White",
           colorHex: "#F4F3EE",
           season: "Year-Round",
@@ -107,15 +107,15 @@ describe("buildShoppingContextMarkdown", () => {
 
     expect(md).toContain("### Need (1)");
     expect(md).toContain(
-      "**Soft White OCBD** (Base Tops) — Soft White · Year-Round — Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked. · Notes: Heavyweight oxford cloth",
+      "**Soft White Button-Down Shirt** (Base Tops) — Soft White · Year-Round — Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked. · Notes: Heavyweight oxford cloth",
     );
 
     expect(md).toContain("### Upgrade (1)");
     expect(md).toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference.",
     );
     expect(md).not.toContain(
-      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. · Notes:",
+      "**Charcoal Sweater** (Layers & Outerwear) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference. · Notes:",
     );
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
 
@@ -1413,10 +1413,10 @@ describe("buildShoppingContextMarkdown", () => {
             notes: "",
           }),
           makeItem({
-            id: "seeded-ocbd",
+            id: "seeded-button-down",
             title: "Soft White Oxford Button-Down",
             category: "Base Tops",
-            garmentType: "ocbd",
+            garmentType: "button-down",
             colorName: "Soft White",
             colorHex: "#F4F3EE",
             season: "Year-Round",
@@ -1443,12 +1443,12 @@ describe("buildShoppingContextMarkdown", () => {
     // Renamed title lost every garment word → silhouette token added so an
     // AI agent knows what to shop for.
     expect(md).toContain(
-      "- **Cabin Cozy Knit** (Layers & Outerwear · Sweater) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
+      "- **Cabin Cozy Knit** (Layers & Outerwear · Sweater) — Charcoal · Cold — Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts. Crewneck is the most versatile default, or choose a V-neck or quarter-zip by preference.",
     );
     // Seeded titles carry the starter suffix's words → no redundant token.
-    expect(md).not.toContain("· OCBD Shirt");
+    expect(md).not.toContain("· Button-Down Shirt");
     expect(md).toContain(
-      "- **Soft White Oxford Button-Down** (Base Tops) — Soft White · Year-Round — Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
+      "- **Soft White Oxford Button-Down** (Base Tops) — Soft White · Year-Round — Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked.",
     );
     // Renamed sock group: silhouette replaces the suppressed placeholder
     // shade in the segment so the garment type still reads.
@@ -1721,10 +1721,10 @@ describe("buildShoppingContextMarkdown", () => {
 describe("buildItemShoppingContextMarkdown", () => {
   function makeBriefItem(overrides: Partial<WardrobeItem>): WardrobeItem {
     return {
-      id: "brief-ocbd",
-      title: "Soft White OCBD",
+      id: "brief-button-down",
+      title: "Soft White Button-Down Shirt",
       category: "Base Tops",
-      garmentType: "ocbd",
+      garmentType: "button-down",
       colorName: "Soft White",
       colorHex: "#EFEDE8",
       season: "Year-Round",
@@ -1774,15 +1774,15 @@ describe("buildItemShoppingContextMarkdown", () => {
     // Leading/trailing whitespace on the saved size proves getCategorySize
     // trimming flows through; only the item's own category size renders.
     expect(md).toBe(
-      `# Lesswear Shopping Brief: Soft White OCBD
+      `# Lesswear Shopping Brief: Soft White Button-Down Shirt
 
 ## Item
 - **Status:** Need
-- **Type:** Base Tops · OCBD Shirt
+- **Type:** Base Tops · Button-Down Shirt
 - **Color:** Soft White — Off-white, bone, natural, or ecru (skip stark white).
 - **Store Tip:** Hard to find off the rack; White is the closest staple — Matte Oxford basketweave, naturally softer than poplin.
 - **Season:** Year-Round
-- **Fabric & Fit:** Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.
+- **Fabric & Fit:** Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked.
 - **Notes:**
   - Try Uniqlo first
   - then check J.Crew sales
@@ -1913,7 +1913,7 @@ describe("buildItemShoppingContextMarkdown", () => {
       makeBriefProfile(),
     );
     expect(md).toContain(
-      `# Lesswear Shopping Brief: ${GARMENT_LABEL_BY_TYPE.ocbd}`,
+      `# Lesswear Shopping Brief: ${GARMENT_LABEL_BY_TYPE["button-down"]}`,
     );
     expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(md).not.toMatch(/Wear for:/i);

@@ -872,4 +872,79 @@ describe("isLegacySeededNote", () => {
       expect(guide, track).toContain("V-neck or scoop-neck");
     }
   });
+
+  it("signals valid substitutions in Shopping Guide copy for long-sleeve-tee, sweater, and menswear button-down (#201)", () => {
+    for (const track of WARDROBE_TRACKS) {
+      const longSleeveGuide = resolveGarmentGuide(
+        "long-sleeve-tee",
+        "Soft White",
+        track,
+      );
+      expect(longSleeveGuide, `${track} long-sleeve-tee`).toContain("henley");
+
+      const sweaterGuide = resolveGarmentGuide("sweater", "Charcoal", track);
+      expect(sweaterGuide, `${track} sweater`).toContain("V-neck");
+      expect(sweaterGuide, `${track} sweater`).toContain("quarter-zip");
+    }
+
+    const mensButtonDownGuide = resolveGarmentGuide(
+      "button-down",
+      "Soft White",
+      "menswear",
+    );
+    expect(mensButtonDownGuide).toContain("Oxford cloth");
+    expect(mensButtonDownGuide).toContain("OCBD");
+  });
+
+  it("recognizes pre-#201 long-sleeve-tee and sweater notes while keeping migrated henley/quarter-zip/ocbd notes recognizable (#201)", () => {
+    const historicalLongSleeveNotes = [
+      "Mid-weight interlock cotton with snug ribbed cuffs for easy layering under overshirts or hoodies.",
+      "Soft fine-ribbed or interlock cotton base layer with slim sleeves that glide effortlessly under cardigans and jackets.",
+      "Midweight interlock cotton with structured cuffs for standalone wear or clean layering under knits and coats.",
+    ] as const;
+
+    const historicalSweaterNotes = [
+      "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
+      "Fine-gauge merino or cashmere crewneck with balanced hip length to wear over shirts, slip dresses, or trousers.",
+      "Extra-fine 12-gauge merino crewneck cut cleanly to skim over tees and collared shirts without bunching.",
+    ] as const;
+
+    for (const track of WARDROBE_TRACKS) {
+      for (const note of historicalLongSleeveNotes) {
+        expect(
+          isLegacySeededNote("long-sleeve-tee", note, track),
+          `${track} long-sleeve-tee historical`,
+        ).toBe(true);
+      }
+      for (const note of historicalSweaterNotes) {
+        expect(
+          isLegacySeededNote("sweater", note, track),
+          `${track} sweater historical`,
+        ).toBe(true);
+      }
+
+      // Migrated user items keep old henley/quarter-zip/ocbd notes as user notes.
+      expect(
+        isLegacySeededNote(
+          "long-sleeve-tee",
+          "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
+          track,
+        ),
+      ).toBe(false);
+      expect(
+        isLegacySeededNote(
+          "sweater",
+          "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
+          track,
+        ),
+      ).toBe(false);
+      expect(
+        isLegacySeededNote(
+          "button-down",
+          "Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
+          track,
+        ),
+      ).toBe(false);
+    }
+  });
 });

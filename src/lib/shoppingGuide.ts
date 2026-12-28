@@ -59,6 +59,16 @@ const CLOTHING_LEGACY_NOTES_BY_TYPE = new Map<GarmentType, Set<string>>();
 const HISTORICAL_SEEDED_NOTES_BY_TYPE: Readonly<
   Partial<Record<GarmentType, readonly string[]>>
 > = {
+  "long-sleeve-tee": [
+    "Mid-weight interlock cotton with snug ribbed cuffs for easy layering under overshirts or hoodies.",
+    "Soft fine-ribbed or interlock cotton base layer with slim sleeves that glide effortlessly under cardigans and jackets.",
+    "Midweight interlock cotton with structured cuffs for standalone wear or clean layering under knits and coats.",
+  ],
+  sweater: [
+    "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
+    "Fine-gauge merino or cashmere crewneck with balanced hip length to wear over shirts, slip dresses, or trousers.",
+    "Extra-fine 12-gauge merino crewneck cut cleanly to skim over tees and collared shirts without bunching.",
+  ],
   watch: [
     "36mm brushed steel case with a clean legible dial and quick-release strap for everyday and formal wear.",
   ],

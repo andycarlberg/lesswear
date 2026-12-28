@@ -195,6 +195,21 @@ describe("GARMENT_TYPES_BY_CATEGORY", () => {
     // every type assigned exactly once, so the multiset must match.
     expect([...assigned].sort()).toEqual([...GARMENT_TYPES].sort());
   });
+
+  it("includes button-down and excludes consolidated legacy silhouettes from Base Tops and Layers & Outerwear (#201)", () => {
+    const baseTops = GARMENT_TYPES_BY_CATEGORY[
+      "Base Tops"
+    ] as readonly string[];
+    const layers = GARMENT_TYPES_BY_CATEGORY[
+      "Layers & Outerwear"
+    ] as readonly string[];
+
+    expect(baseTops).toContain("button-down");
+    expect(baseTops).not.toContain("henley");
+    expect(baseTops).not.toContain("ocbd");
+    expect(baseTops).not.toContain("quarter-zip");
+    expect(layers).not.toContain("quarter-zip");
+  });
 });
 
 describe("getVisibleSilhouettes", () => {
@@ -253,6 +268,25 @@ describe("getVisibleSilhouettes", () => {
       expect(result.silhouettes).toEqual(expected);
       expect(result.hasHiddenStyles).toBe(matches.length + 1 < all.length);
     }
+  });
+
+  it("exposes button-down and hides consolidated legacy silhouettes in menswear Base Tops and Layers & Outerwear (#201)", () => {
+    const baseTopsVisible = getVisibleSilhouettes(
+      "Base Tops",
+      "menswear",
+      false,
+    ).silhouettes as readonly string[];
+    const layersVisible = getVisibleSilhouettes(
+      "Layers & Outerwear",
+      "menswear",
+      false,
+    ).silhouettes as readonly string[];
+
+    expect(baseTopsVisible).toContain("button-down");
+    expect(baseTopsVisible).not.toContain("henley");
+    expect(baseTopsVisible).not.toContain("ocbd");
+    expect(baseTopsVisible).not.toContain("quarter-zip");
+    expect(layersVisible).not.toContain("quarter-zip");
   });
 });
 
@@ -591,6 +625,110 @@ describe("createDraft", () => {
       isLegacySeededNote,
     );
     expect(provenanceSockDraft.notes).toBe(dressSockNote);
+  });
+
+  it("preserves migrated henley/quarter-zip/ocbd notes visibly while clearing historical pre-#201 long-sleeve-tee and sweater seeded notes (#201)", () => {
+    const migratedNotesCases: Array<{
+      title: string;
+      category: Category;
+      garmentType: GarmentType;
+      notes: string;
+    }> = [
+      {
+        title: "Olive Thermal Henley",
+        category: "Base Tops",
+        garmentType: "long-sleeve-tee",
+        notes:
+          "Textured cotton-blend thermal knit with a three-button placket for solo or layered wear.",
+      },
+      {
+        title: "Charcoal Merino Quarter-Zip",
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        notes:
+          "Mid-weight merino or cotton-cashmere knit with a tonal zipper for smart cold-weather layering.",
+      },
+      {
+        title: "Light Blue OCBD",
+        category: "Base Tops",
+        garmentType: "button-down",
+        notes:
+          "Classic basketweave cotton Oxford cloth with a soft collar roll; works tucked or untucked.",
+      },
+    ];
+
+    for (const testCase of migratedNotesCases) {
+      const draft = createDraft(
+        makeItem({
+          title: testCase.title,
+          category: testCase.category,
+          garmentType: testCase.garmentType,
+          notes: testCase.notes,
+        }),
+        activePalette,
+        "menswear",
+        [],
+        undefined,
+        undefined,
+        isLegacySeededNote,
+      );
+      expect(draft.notes, testCase.title).toBe(testCase.notes);
+    }
+
+    const historicalSeededCases: Array<{
+      category: Category;
+      garmentType: GarmentType;
+      track: WardrobeTrack;
+      notes: string;
+    }> = [
+      {
+        category: "Base Tops",
+        garmentType: "long-sleeve-tee",
+        track: "menswear",
+        notes:
+          "Mid-weight interlock cotton with snug ribbed cuffs for easy layering under overshirts or hoodies.",
+      },
+      {
+        category: "Base Tops",
+        garmentType: "long-sleeve-tee",
+        track: "womenswear",
+        notes:
+          "Soft fine-ribbed or interlock cotton base layer with slim sleeves that glide effortlessly under cardigans and jackets.",
+      },
+      {
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        track: "menswear",
+        notes:
+          "Fine 12-gauge extra-fine merino wool; warm without bulk over tees or collared shirts.",
+      },
+      {
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        track: "gender-neutral",
+        notes:
+          "Extra-fine 12-gauge merino crewneck cut cleanly to skim over tees and collared shirts without bunching.",
+      },
+    ];
+
+    for (const historical of historicalSeededCases) {
+      const draft = createDraft(
+        makeItem({
+          category: historical.category,
+          garmentType: historical.garmentType,
+          notes: historical.notes,
+        }),
+        activePalette,
+        historical.track,
+        [],
+        undefined,
+        undefined,
+        isLegacySeededNote,
+      );
+      expect(draft.notes, `${historical.track}:${historical.garmentType}`).toBe(
+        "",
+      );
+    }
   });
 });
 

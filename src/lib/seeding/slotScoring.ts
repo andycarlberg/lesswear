@@ -187,10 +187,19 @@ export function isSwatchFeasibleForSlot(
       return false;
     }
     // Issue #173: when cold focal layers are in scope, keep common accents
-    // (Plum, Dusty Teal) off repeatable base tops in Pass 4A; warm/layerless
-    // routines stay open so rich users still receive accents on tees.
+    // (Plum, Dusty Teal) off Year-Round/Warm repeatable base tops in Pass 4A;
+    // warm/layerless routines stay open so rich users still receive accents
+    // on tees, and only the final Cold long-sleeve-tee slot (#201 henley
+    // consolidation) keeps the single common-accent slot formerly held by
+    // henley while earlier ordinals stay neutral for cold-weather layering.
     if (
       options.hasColdFocalLayers === true &&
+      !(
+        slot.garmentType === "long-sleeve-tee" &&
+        slot.season === "Cold" &&
+        options.totalSlotsForType !== undefined &&
+        slot.ordinal === options.totalSlotsForType - 1
+      ) &&
       getGarmentRepeatConfig(slot.garmentType) !== undefined &&
       shopTier !== "canonical"
     ) {
@@ -416,10 +425,9 @@ function scoreSiblingDistinctness(
     return [];
   }
   // Sibling distinctness: two near-identical focal garments (including
-  // interchangeable pool mates like sweater + quarter-zip/cardigan) read as
-  // an accidental repeat. Scoped to focal-vs-focal pairs only — base tees and
-  // lounge bottoms are exempt, and non-focal utility items never penalize
-  // focal pool mates (e.g. long-sleeve-tee vs. henley).
+  // interchangeable pool mates like sweater + cardigan) read as an accidental
+  // repeat. Scoped to focal-vs-focal pairs only — base tees and lounge bottoms
+  // are exempt, and non-focal utility items never penalize focal pool mates.
   const slotPoolId =
     slot.poolId !== undefined
       ? slot.poolId

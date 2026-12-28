@@ -1,5 +1,4 @@
 import {
-  COVERAGE_DAYS_BY_TIER,
   type FunctionalPoolId,
   type FunctionalScheduleDemand,
   GARMENT_POOLS_BY_TRACK,
@@ -69,44 +68,17 @@ export function getFocalMultiplier(type: GarmentType, ordinal: number): number {
 }
 
 /**
- * Returns active interchangeable garment pools for `(demand, routine, track)`
- * derived from `GARMENT_POOLS_BY_TRACK` with routine-aware priority orderings
- * and `mostly-warm` climate filters.
+ * Returns active interchangeable garment pools for `(routine, track)`
+ * derived from `GARMENT_POOLS_BY_TRACK` with `womenswear` `mostly-warm`
+ * climate filters.
  */
 export function getActiveCoachPools(
-  demand: FunctionalScheduleDemand,
   routine: StarterRoutine,
   track: WardrobeTrack,
 ): readonly GarmentPool[] {
-  const l = COVERAGE_DAYS_BY_TIER[routine.coverage.lounge];
-  const e = COVERAGE_DAYS_BY_TIER[routine.coverage.everyday];
-  const s = COVERAGE_DAYS_BY_TIER[routine.coverage["smart-casual"]];
-  const b = COVERAGE_DAYS_BY_TIER[routine.coverage["business-casual"]];
-
   switch (track) {
-    case "menswear": {
-      const hasUtilityFloor =
-        demand.fixedCounts["crewneck-tee"] >= 3 && e >= 2 && s >= 2 && l <= e;
-      return GARMENT_POOLS_BY_TRACK.menswear.map((pool): GarmentPool => {
-        if (pool.id === "knitwear") {
-          return b >= 1
-            ? pool
-            : {
-                id: pool.id,
-                types: [
-                  ...pool.types.filter((type) => type !== "quarter-zip"),
-                  "quarter-zip",
-                ],
-              };
-        }
-        if (pool.id === "cold-casual-tops") {
-          return hasUtilityFloor
-            ? { id: pool.id, types: [...pool.types].reverse() }
-            : pool;
-        }
-        return pool;
-      });
-    }
+    case "menswear":
+      return GARMENT_POOLS_BY_TRACK.menswear;
     case "womenswear":
       if (routine.climate !== "mostly-warm") {
         return GARMENT_POOLS_BY_TRACK.womenswear;
@@ -204,7 +176,7 @@ export function selectCoachSilhouettes(
   lockedItems?: readonly Pick<WardrobeItem, "garmentType">[],
 ): Record<GarmentType, number> {
   const counts: Record<GarmentType, number> = { ...demand.fixedCounts };
-  const activePools = getActiveCoachPools(demand, routine, track);
+  const activePools = getActiveCoachPools(routine, track);
 
   for (const pool of activePools) {
     allocateCoachPool(

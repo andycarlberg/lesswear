@@ -9,7 +9,6 @@ export type OuterwearGarmentType =
   | "hoodie"
   | "sweatshirt"
   | "sweater"
-  | "quarter-zip"
   | "cardigan"
   | "overshirt"
   | "blazer"
@@ -23,9 +22,6 @@ const HOODIE_OUTLINE =
 
 const KNIT_TORSO_OUTLINE =
   "M 48 21 Q 60 23.5 72 21 L 84 26 L 104 82 L 93 85.5 L 82 47 L 82 90 L 81 97 L 39 97 L 38 90 L 38 47 L 27 85.5 L 16 82 L 36 26 Z";
-
-const QUARTER_ZIP_OUTLINE =
-  "M 49 16.5 Q 60 18 71 16.5 L 73 22 L 84 26 L 104 82 L 93 85.5 L 82 47 L 82 90 L 81 97 L 39 97 L 38 90 L 38 47 L 27 85.5 L 16 82 L 36 26 L 47 22 Z";
 
 const OVERSHIRT_OUTLINE =
   "M 48 18 Q 60 20 72 18 L 85 24 L 104 81 L 93 84.5 L 83 46 L 83 97 L 37 97 L 37 46 L 27 84.5 L 16 81 L 35 24 Z";
@@ -236,26 +232,6 @@ const SWEATER_GEOMETRY = createGarmentGeometry(KNIT_TORSO_OUTLINE, (detail) => {
   );
 });
 
-const QUARTER_ZIP_GEOMETRY = createGarmentGeometry(
-  QUARTER_ZIP_OUTLINE,
-  (detail) => {
-    const attrs = detailStrokeProps(detail);
-    return (
-      <>
-        <path d="M 47 22 Q 60 25.5 73 22" {...attrs} />
-        <line x1={60} y1={17.5} x2={60} y2={24.5} {...attrs} />
-        <rect x={58.6} y={24.5} width={2.8} height={4.5} rx={0.9} {...attrs} />
-        <line x1={60} y1={29} x2={60} y2={44.5} {...attrs} />
-        <line x1={58.5} y1={44.5} x2={61.5} y2={44.5} {...attrs} />
-        {renderArmholes(36, 26, 39, 36, 38, 47, detail)}
-        {renderKnitRibbedCuffs(detail)}
-        <path d="M 38.5 90 L 81.5 90" {...attrs} />
-        {renderVerticalTicks([45, 50, 55, 60, 65, 70, 75], 91.5, 95.5, detail)}
-      </>
-    );
-  },
-);
-
 const CARDIGAN_GEOMETRY = createGarmentGeometry(
   KNIT_TORSO_OUTLINE,
   (detail) => {
@@ -448,7 +424,6 @@ export const OUTERWEAR_GEOMETRY: Record<OuterwearGarmentType, GarmentGeometry> =
     hoodie: HOODIE_GEOMETRY,
     sweatshirt: SWEATSHIRT_GEOMETRY,
     sweater: SWEATER_GEOMETRY,
-    "quarter-zip": QUARTER_ZIP_GEOMETRY,
     cardigan: CARDIGAN_GEOMETRY,
     overshirt: OVERSHIRT_GEOMETRY,
     blazer: BLAZER_GEOMETRY,

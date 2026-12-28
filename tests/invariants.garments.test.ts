@@ -16,7 +16,7 @@ afterEach(() => {
   window.localStorage.removeItem(ONBOARDING_DRAFT_RESET_KEY);
 });
 
-describe("garment 59 SVG contract", () => {
+describe("garment 56 SVG contract", () => {
   it.each(GARMENT_TYPES)(
     "renders %s with valid 120x120 SVG, title, no text, uniform solid outline, and full fillOpacity=1",
     (garmentType) => {

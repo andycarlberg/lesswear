@@ -74,8 +74,6 @@ function createZeroCounts(): Record<GarmentType, number> {
     "long-sleeve-tee": 0,
     "tank-top": 0,
     "knit-top": 0,
-    henley: 0,
-    ocbd: 0,
     "button-down": 0,
     blouse: 0,
     flannel: 0,
@@ -86,7 +84,6 @@ function createZeroCounts(): Record<GarmentType, number> {
     hoodie: 0,
     sweatshirt: 0,
     sweater: 0,
-    "quarter-zip": 0,
     cardigan: 0,
     overshirt: 0,
     blazer: 0,
@@ -193,20 +190,6 @@ function computeMenswearDemand(
     ),
     Math.ceil(b * ROTATION_SHARES.menswear.chinosBiz),
   );
-
-  const coldCasualTopTotal =
-    cold && casualTopDays > 0
-      ? Math.max(
-          1,
-          Math.round(
-            (casualTopDays *
-              (routine.climate === "mostly-cold"
-                ? ROTATION_SHARES.menswear.coldCasualTopCold
-                : ROTATION_SHARES.menswear.coldCasualTopDefault)) /
-              WEARS_PER_WASH.baseTop,
-          ),
-        )
-      : 0;
 
   // collaredDays acts as an additive outer-layer share for cold knitwear.
   const knitTotal = cold
@@ -348,6 +331,19 @@ function computeMenswearDemand(
                   WEARS_PER_WASH.baseTop,
               ),
             ),
+      "long-sleeve-tee":
+        cold && casualTopDays > 0
+          ? Math.max(
+              1,
+              Math.round(
+                (casualTopDays *
+                  (routine.climate === "mostly-cold"
+                    ? ROTATION_SHARES.menswear.longSleeveTeeCold
+                    : ROTATION_SHARES.menswear.longSleeveTeeDefault)) /
+                  WEARS_PER_WASH.baseTop,
+              ),
+            )
+          : 0,
       flannel:
         cold && (isRegular(everyday) || isRegular(smart))
           ? Math.min(
@@ -375,7 +371,7 @@ function computeMenswearDemand(
               ),
             )
           : 0,
-      ocbd:
+      "button-down":
         collaredDays === 0
           ? 0
           : Math.max(
@@ -383,9 +379,9 @@ function computeMenswearDemand(
               Math.ceil(
                 (collaredDays *
                   (routine.climate === "mostly-cold"
-                    ? ROTATION_SHARES.menswear.ocbdCold
-                    : ROTATION_SHARES.menswear.ocbdDefault)) /
-                  WEARS_PER_WASH.ocbd,
+                    ? ROTATION_SHARES.menswear.buttonDownCold
+                    : ROTATION_SHARES.menswear.buttonDownDefault)) /
+                  WEARS_PER_WASH.buttonDownCasual,
               ),
             ),
       polo:
@@ -440,7 +436,6 @@ function computeMenswearDemand(
     },
     poolTotals: {
       knitwear: knitTotal,
-      "cold-casual-tops": coldCasualTopTotal,
       "lounge-bottoms": 0,
       "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
@@ -717,7 +712,6 @@ function computeWomenswearDemand(
     },
     poolTotals: {
       knitwear: knitTotal,
-      "cold-casual-tops": 0,
       "lounge-bottoms": loungeBottomTotal,
       "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
@@ -951,7 +945,6 @@ function computeGenderNeutralDemand(
     },
     poolTotals: {
       knitwear: knitTotal,
-      "cold-casual-tops": 0,
       "lounge-bottoms": loungeBottomTotal,
       "casual-fleece": computeCasualFleeceCount(lounge, everyday, l, e, cold),
     },
@@ -971,7 +964,6 @@ export function computeScheduleDemand(
       fixedCounts: createZeroCounts(),
       poolTotals: {
         knitwear: 0,
-        "cold-casual-tops": 0,
         "lounge-bottoms": 0,
         "casual-fleece": 0,
       },

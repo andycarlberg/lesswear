@@ -575,9 +575,9 @@ describe("useWardrobeStore recolorItems", () => {
         notes: "Slim tapered fit",
       }).id;
       secondId = result.current.addItem({
-        title: "Owned OCBD",
+        title: "Owned Button-Down Shirt",
         category: "Base Tops",
-        garmentType: "ocbd",
+        garmentType: "button-down",
         colorName: "Cream",
         colorHex: "#EAE2D0",
         season: "Warm",
@@ -619,9 +619,9 @@ describe("useWardrobeStore recolorItems", () => {
     });
     expect(untouchedSecond).toEqual({
       id: secondId,
-      title: "Owned OCBD",
+      title: "Owned Button-Down Shirt",
       category: "Base Tops",
-      garmentType: "ocbd",
+      garmentType: "button-down",
       colorName: "Cream",
       colorHex: "#EAE2D0",
       season: "Warm",
@@ -1455,7 +1455,7 @@ describe("gamut-reduced cohesion (#191)", () => {
     const warmPalette = resolvePalette("mid-warm", "balanced");
     for (const [garmentType, category] of [
       ["trousers", "Bottoms"],
-      ["ocbd", "Base Tops"],
+      ["button-down", "Base Tops"],
       ["belt", "Accessories"],
     ] as const) {
       const nonWatchSteel = makeItem({

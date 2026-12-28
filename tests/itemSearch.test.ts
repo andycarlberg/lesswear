@@ -34,7 +34,7 @@ function makeItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
     id: "item-1",
     title: "Oxford Shirt",
     category: "Base Tops",
-    garmentType: "ocbd",
+    garmentType: "button-down",
     colorName: "Soft White",
     colorHex: "#EFEDE8",
     season: "Year-Round",
@@ -119,7 +119,7 @@ describe("buildItemSearchQuery", () => {
       buildItemSearchQuery({
         title: "White Oxford Shirt",
         colorName: "Soft White",
-        garmentType: "ocbd",
+        garmentType: "button-down",
         wardrobeTrack: "gender-neutral",
       }),
     ).toBe("Soft White Oxford Shirt");
@@ -128,7 +128,7 @@ describe("buildItemSearchQuery", () => {
       buildItemSearchQuery({
         title: "White Oxford Shirt",
         colorName: "Soft White",
-        garmentType: "ocbd",
+        garmentType: "button-down",
         wardrobeTrack: "menswear",
       }),
     ).toBe("men's Soft White Oxford Shirt");
@@ -205,7 +205,7 @@ describe("buildItemSearchQuery", () => {
       buildItemSearchQuery({
         title: "Men's Oxford Shirt",
         colorName: "Soft White",
-        garmentType: "ocbd",
+        garmentType: "button-down",
         wardrobeTrack: "menswear",
       }),
     ).toBe("Soft White Men's Oxford Shirt");
@@ -312,7 +312,7 @@ describe("buildItemSearchUrl", () => {
     const colorWithLoneLow = buildItemSearchUrl({
       title: "Oxford Shirt",
       colorName: "Navy \udc00",
-      garmentType: "ocbd",
+      garmentType: "button-down",
       wardrobeTrack: "gender-neutral",
     });
     expect(colorWithLoneLow).toBe(
@@ -344,7 +344,7 @@ describe("ItemDetailSheet item search link", () => {
             id: `item-${status}`,
             title: "Oxford Shirt",
             colorName: "Soft White",
-            garmentType: "ocbd",
+            garmentType: "button-down",
             status,
           }),
           activePalette,
@@ -416,7 +416,7 @@ describe("ItemDetailSheet item search link", () => {
         item: makeItem({
           title: "Oxford Shirt",
           colorName: "Soft White",
-          garmentType: "ocbd",
+          garmentType: "button-down",
           status: "Owned",
         }),
         activePalette,

@@ -225,9 +225,9 @@ afterEach(() => {
 });
 
 describe("domain invariants", () => {
-  it("defines 59 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
-    expect(GARMENT_TYPES).toHaveLength(59);
-    expect(new Set(GARMENT_TYPES).size).toBe(59);
+  it("defines 56 unique garment types mapped to valid categories, labels, and wardrobe tracks", () => {
+    expect(GARMENT_TYPES).toHaveLength(56);
+    expect(new Set(GARMENT_TYPES).size).toBe(56);
 
     const validCategories = new Set<string>(GARMENT_CATEGORIES);
     const validTracks = new Set<string>(WARDROBE_TRACKS);
@@ -249,6 +249,21 @@ describe("domain invariants", () => {
       GARMENT_LABEL_BY_TYPE[type].trim(),
     );
     expect(new Set(labels).size).toBe(GARMENT_TYPES.length);
+  });
+
+  it("pins Issue #201 consolidated silhouette and pool taxonomy", () => {
+    const garmentTypeSet = new Set<string>(GARMENT_TYPES);
+    expect(garmentTypeSet.has("henley")).toBe(false);
+    expect(garmentTypeSet.has("quarter-zip")).toBe(false);
+    expect(garmentTypeSet.has("ocbd")).toBe(false);
+
+    expect(GARMENT_TRACKS_BY_TYPE["button-down"]).toEqual([
+      "menswear",
+      "womenswear",
+      "gender-neutral",
+    ]);
+
+    expect(Object.hasOwn(POOL_CATEGORY_BY_ID, "cold-casual-tops")).toBe(false);
   });
 
   it("pins the two canonical category orders and their deliberate disagreement (#137 reflect)", () => {
@@ -357,7 +372,6 @@ describe("domain invariants", () => {
   it("keeps summarizeStarterCapsule, computeStarterCounts, selectCoachSilhouettes, and getGarmentPools aligned across all tracks, climates, and routines (#80 reflect)", () => {
     const EXPECTED_POOL_CATEGORY: Readonly<Record<FunctionalPoolId, string>> = {
       knitwear: "Layers & Outerwear",
-      "cold-casual-tops": "Base Tops",
       "lounge-bottoms": "Bottoms",
       "casual-fleece": "Layers & Outerwear",
     };
@@ -538,8 +552,7 @@ describe("domain invariants", () => {
       for (const climate of CLIMATES) {
         for (const { label, coverage } of representativeCoverages) {
           const routine: StarterRoutine = { coverage, climate };
-          const demand = computeScheduleDemand(routine, track);
-          const activePools = getActiveCoachPools(demand, routine, track);
+          const activePools = getActiveCoachPools(routine, track);
           const seenPoolIds = new Set<FunctionalPoolId>();
 
           for (const activePool of activePools) {
@@ -629,7 +642,6 @@ describe("domain invariants", () => {
                 fixedCounts: zeroFixedCounts,
                 poolTotals: {
                   knitwear: 0,
-                  "cold-casual-tops": 0,
                   "lounge-bottoms": 0,
                   "casual-fleece": poolTotal,
                 },
@@ -671,7 +683,6 @@ describe("domain invariants", () => {
                 fixedCounts: zeroFixedCounts,
                 poolTotals: {
                   knitwear: 0,
-                  "cold-casual-tops": 0,
                   "lounge-bottoms": 0,
                   "casual-fleece": scenario.poolTotal,
                 },
@@ -2180,9 +2191,14 @@ describe("domain invariants", () => {
     }
     // #92: a linen-cotton short-sleeve shirt worn solo never out-wears a
     // collared shirt (polo parity).
-    if (WEARS_PER_WASH.shortSleeveShirt > WEARS_PER_WASH.ocbd) {
+    if (WEARS_PER_WASH.shortSleeveShirt > WEARS_PER_WASH.buttonDownCasual) {
       violations.push(
-        `scheduleSizingTables.WEARS_PER_WASH.shortSleeveShirt (${WEARS_PER_WASH.shortSleeveShirt}) must not exceed ocbd (${WEARS_PER_WASH.ocbd})`,
+        `scheduleSizingTables.WEARS_PER_WASH.shortSleeveShirt (${WEARS_PER_WASH.shortSleeveShirt}) must not exceed buttonDownCasual (${WEARS_PER_WASH.buttonDownCasual})`,
+      );
+    }
+    if (WEARS_PER_WASH.shortSleeveShirt > WEARS_PER_WASH.buttonDown) {
+      violations.push(
+        `scheduleSizingTables.WEARS_PER_WASH.shortSleeveShirt (${WEARS_PER_WASH.shortSleeveShirt}) must not exceed buttonDown (${WEARS_PER_WASH.buttonDown})`,
       );
     }
     const sizingTablesSource = readFileSync(
@@ -2618,7 +2634,7 @@ describe("domain invariants", () => {
     }
   });
 
-  it("builds valid hex-free https search URLs across all 59 garments, tracks, and search engines", () => {
+  it("builds valid hex-free https search URLs across all 56 garments, tracks, and search engines", () => {
     for (const garmentType of GARMENT_TYPES) {
       const label = GARMENT_LABEL_BY_TYPE[garmentType];
       for (const track of WARDROBE_TRACKS) {

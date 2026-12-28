@@ -79,9 +79,9 @@ function rowTitlePattern(title: string): RegExp {
  * tests/seedDrift.test.ts), built on the default starter routine. Every
  * entry mutates its item away from the Style Coach baseline and strips
  * Burgundy across flannel, sweater, and the fourth tee. Regenerated for the
- * #80 accent refit: the old henley/flannel-2 entries no longer drift (the
- * refit made those colors the new baseline), so the Burgundy-stripping edit
- * moved onto flannel #1.
+ * #80 accent refit: the former henley (consolidated in #201) and flannel-2
+ * entries no longer drift (the refit made those colors the new baseline), so
+ * the Burgundy-stripping edit moved onto flannel #1.
  */
 const RECOLORS_BY_ID: Record<string, string> = {
   "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",

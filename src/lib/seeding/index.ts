@@ -90,6 +90,7 @@ export {
 } from "./silhouetteCoaching";
 export {
   explainSwatchScore,
+  isSwatchFeasibleForSlot,
   type ScoreSlotOptions,
   type SwatchScoreContribution,
   scoreSwatchForSlot,

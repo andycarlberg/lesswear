@@ -326,19 +326,6 @@ const SANDALS_SHARED_COMMON_SWATCHES: readonly string[] = [
   "Light Gray",
 ];
 
-const HENLEY_CANONICAL_SWATCHES: readonly string[] = [
-  "Charcoal",
-  "Black",
-  "Navy",
-  "Light Gray",
-  "Warm Gray",
-  "Oatmeal",
-  "Olive",
-  "Forest Green",
-  "Burgundy",
-  "White",
-];
-
 const FLANNEL_CANONICAL_SWATCHES: readonly string[] = [
   "Navy",
   "Dark Indigo",
@@ -439,24 +426,33 @@ const POLO_ACCENT_HUE_FIT: Readonly<
   purple: "common",
 };
 
-const HENLEY_MENSWEAR_ACCENT_HUE_FIT: Readonly<
-  Record<AccentHueFamily, Exclude<RetailAvailabilityTier, "unavailable">>
-> = {
-  green: "canonical",
-  teal: "common",
-  blue: "canonical",
-  earth: "common",
-  citrus: "common",
-  wine: "common",
-  "pink-rose": "niche",
-  purple: "common",
-};
-
-const HENLEY_WOMENSWEAR_ACCENT_HUE_FIT: Readonly<
-  Record<AccentHueFamily, Exclude<RetailAvailabilityTier, "unavailable">>
-> = {
-  ...HENLEY_MENSWEAR_ACCENT_HUE_FIT,
-  "pink-rose": "common",
+const BUTTON_DOWN_WOMENSWEAR_PROFILE: GarmentShoppabilityProfile = {
+  rules: [
+    {
+      when: {
+        families: ["leather-browns"],
+        swatches: VIVID_STOCKED_SWATCHES,
+      },
+      tier: "unavailable",
+    },
+    {
+      when: {
+        families: ["optic-whites"],
+        swatches: COLLARED_SHIRT_CANONICAL_SWATCHES,
+      },
+      tier: "canonical",
+    },
+    { when: { swatches: ["Charcoal", "Slate Blue"] }, tier: "niche" },
+  ],
+  defaultTier: "common",
+  materialDomain: "shirting",
+  gamutReduction: {
+    enabled: true,
+    laneOverrides: {
+      charcoal: ["navy", "light-gray"],
+      "slate-blue": ["chambray-blue", "light-blue"],
+    },
+  },
 };
 
 const FLANNEL_MENSWEAR_ACCENT_HUE_FIT: Readonly<
@@ -480,9 +476,9 @@ const FLANNEL_WOMENSWEAR_ACCENT_HUE_FIT: Readonly<
 };
 
 /**
- * Single authoritative track-aware retail availability matrix for all 59
- * `GarmentType` values (16 track-split + 43 shared, encoding all 76 approved
- * retail audit rows). Interpreted purely by `src/lib/seeding/shoppability.ts`.
+ * Single authoritative track-aware retail availability matrix for all 56
+ * `GarmentType` values (16 track-split + 40 shared). Interpreted purely by
+ * `src/lib/seeding/shoppability.ts`.
  */
 export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
   Record<GarmentType, GarmentShoppabilityEntry>
@@ -1267,43 +1263,9 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
       gamutReduction: GAMUT_REDUCTION_DISABLED,
     },
   },
-  henley: {
+  "button-down": {
     kind: "track-split",
     menswear: {
-      rules: [
-        { when: { families: ["pink-rose"] }, tier: "unavailable" },
-        {
-          when: {
-            families: ["soft-whites"],
-            swatches: HENLEY_CANONICAL_SWATCHES,
-          },
-          tier: "canonical",
-        },
-      ],
-      defaultTier: "common",
-      materialDomain: "knit-jersey",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
-      accentHueFit: HENLEY_MENSWEAR_ACCENT_HUE_FIT,
-    },
-    womenswear: {
-      rules: [
-        {
-          when: {
-            families: ["soft-whites"],
-            swatches: HENLEY_CANONICAL_SWATCHES,
-          },
-          tier: "canonical",
-        },
-      ],
-      defaultTier: "common",
-      materialDomain: "knit-jersey",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
-      accentHueFit: HENLEY_WOMENSWEAR_ACCENT_HUE_FIT,
-    },
-  },
-  ocbd: {
-    kind: "shared",
-    profile: {
       rules: [
         {
           when: {
@@ -1342,37 +1304,10 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
         },
       },
     },
-  },
-  "button-down": {
-    kind: "shared",
-    profile: {
-      rules: [
-        {
-          when: {
-            families: ["leather-browns"],
-            swatches: VIVID_STOCKED_SWATCHES,
-          },
-          tier: "unavailable",
-        },
-        {
-          when: {
-            families: ["optic-whites"],
-            swatches: COLLARED_SHIRT_CANONICAL_SWATCHES,
-          },
-          tier: "canonical",
-        },
-        { when: { swatches: ["Charcoal", "Slate Blue"] }, tier: "niche" },
-      ],
-      defaultTier: "common",
-      materialDomain: "shirting",
-      gamutReduction: {
-        enabled: true,
-        laneOverrides: {
-          charcoal: ["navy", "light-gray"],
-          "slate-blue": ["chambray-blue", "light-blue"],
-        },
-      },
-    },
+    womenswear: BUTTON_DOWN_WOMENSWEAR_PROFILE,
+    // Explicit override so gender-neutral does not union-inherit menswear's
+    // allowContrastCaution or soft-whites -> white reduction.
+    "gender-neutral": BUTTON_DOWN_WOMENSWEAR_PROFILE,
   },
   blouse: {
     kind: "shared",
@@ -1678,32 +1613,6 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
               "Burgundy",
               "Camel",
               "Taupe",
-            ],
-          },
-          tier: "canonical",
-        },
-      ],
-      defaultTier: "common",
-      materialDomain: "knitwear",
-      gamutReduction: GAMUT_REDUCTION_DISABLED,
-    },
-  },
-  "quarter-zip": {
-    kind: "shared",
-    profile: {
-      rules: [
-        {
-          when: {
-            swatches: [
-              "Charcoal",
-              "Black",
-              "Navy",
-              "Light Gray",
-              "Warm Gray",
-              "Oatmeal",
-              "Olive",
-              "Forest Green",
-              "Burgundy",
             ],
           },
           tier: "canonical",

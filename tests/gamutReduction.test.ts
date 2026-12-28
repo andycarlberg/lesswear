@@ -196,10 +196,9 @@ describe("layer 1 metadata & data integrity (#191)", () => {
       }
     }
     expect(enabledPairs.sort()).toEqual([
+      "button-down:menswear",
       "dress-shirt:menswear",
       "dress-shirt:womenswear",
-      "ocbd:menswear",
-      "ocbd:womenswear",
       "pocket-square:menswear",
       "pocket-square:womenswear",
       "polo:menswear",
@@ -292,7 +291,7 @@ describe("getGarmentMaterialSwatches & findGarmentMaterialSwatch (#192)", () => 
     for (const nonWatch of [
       "belt",
       "trousers",
-      "ocbd",
+      "button-down",
       "sunglasses",
     ] as const) {
       expect(
@@ -612,6 +611,11 @@ describe("reduceToGarmentGamut (#191)", () => {
       "cool-olive",
       "warm-olive",
     ]);
+
+    expect(
+      getGarmentGamutReductionConfig("button-down", "gender-neutral")
+        .allowContrastCaution,
+    ).toBeUndefined();
 
     const tankConfig = getGarmentGamutReductionConfig(
       "tank-top",

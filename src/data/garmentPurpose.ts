@@ -38,8 +38,6 @@ export const BASE_GARMENT_DRESS_TIERS: Readonly<
   "long-sleeve-tee": ["lounge", "everyday"],
   "tank-top": ["lounge", "everyday"],
   "knit-top": ["everyday", "smart-casual", "business-casual"],
-  henley: ["lounge", "everyday"],
-  ocbd: ["smart-casual", "business-casual"],
   "button-down": ["smart-casual", "business-casual", "formal"],
   blouse: ["smart-casual", "business-casual"],
   flannel: ["everyday", "smart-casual"],
@@ -52,7 +50,6 @@ export const BASE_GARMENT_DRESS_TIERS: Readonly<
   hoodie: ["lounge", "everyday"],
   sweatshirt: ["lounge", "everyday"],
   sweater: ["everyday", "smart-casual", "business-casual"],
-  "quarter-zip": ["everyday", "smart-casual", "business-casual"],
   cardigan: ["everyday", "smart-casual", "business-casual"],
   overshirt: ["everyday", "smart-casual"],
   blazer: ["smart-casual", "business-casual"],
@@ -97,6 +94,9 @@ export const TRACK_GARMENT_DRESS_TIERS: Readonly<
     >
   >
 > = {
+  menswear: {
+    "button-down": ["smart-casual", "business-casual"],
+  },
   womenswear: {
     jacket: ["lounge", "everyday"],
   },

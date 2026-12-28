@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { mergeAppState, replayLocalChanges } from "@/lib/mergeState";
-import { createDefaultState, validateAppState } from "@/lib/storage";
+import {
+  createDefaultState,
+  importStateJson,
+  validateAppState,
+} from "@/lib/storage";
 import {
   type AppState,
   BLACK_WHITE_RESULTS,
@@ -923,7 +927,7 @@ function generateRandomState(rng: () => number): AppState {
 }
 
 describe("mergeAppState algebraic property tests", () => {
-  it("satisfies commutativity, associativity, idempotency, and v11 validity across 120 generated triples", () => {
+  it("satisfies commutativity, associativity, idempotency, and v12 validity across 120 generated triples", () => {
     const rng = createRng(20251222);
 
     for (let trial = 0; trial < 120; trial += 1) {
@@ -1287,5 +1291,220 @@ describe("mergeAppState algebraic property tests", () => {
     expect(Object.hasOwn(replayedBelt ?? {}, "finish")).toBe(false);
     expect(replayedBelt?.updatedAt).toBe(1001);
     expect(validateAppState(replayed.state).ok).toBe(true);
+  });
+
+  it("merges and replays a migrated v11 remote backup (henley, quarter-zip, ocbd, textile watch) with v12 local state (#201)", () => {
+    const remoteV11Json = JSON.stringify({
+      schemaVersion: 11,
+      seeded: true,
+      items: [
+        {
+          id: "shared-henley",
+          title: "Olive Thermal Henley",
+          category: "Base Tops",
+          garmentType: "henley",
+          colorName: "Olive",
+          colorHex: "#5B6148",
+          season: "Cold",
+          status: "Owned",
+          notes: "Waffle knit, three-button placket",
+          updatedAt: 500,
+        },
+        {
+          id: "remote-qzip",
+          title: "Charcoal Merino Quarter-Zip",
+          category: "Layers & Outerwear",
+          garmentType: "quarter-zip",
+          colorName: "Charcoal",
+          colorHex: "#3B4046",
+          season: "Cold",
+          status: "Upgrade",
+          notes: "Replace pilled collar zipper",
+          updatedAt: 800,
+        },
+        {
+          id: "remote-ocbd",
+          title: "Light Blue OCBD",
+          category: "Base Tops",
+          garmentType: "ocbd",
+          colorName: "Light Blue",
+          colorHex: "#A6C2D9",
+          season: "Year-Round",
+          status: "Need",
+          notes: "Heavy Oxford cloth, locker loop",
+          updatedAt: 800,
+        },
+        {
+          id: "shared-watch",
+          title: "Black Field Watch",
+          category: "Accessories",
+          garmentType: "watch",
+          colorName: "Black",
+          colorHex: "#1C1E21",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "NATO strap",
+          finish: "textile",
+          updatedAt: 900,
+        },
+      ],
+      profile: {
+        activePaletteId: "mid-cool",
+        wardrobeTrack: "menswear",
+        searchEngine: "duckduckgo",
+        sizingNotes: "M tops",
+        customRules: "",
+      },
+    });
+
+    const importedRemote = importStateJson(remoteV11Json);
+    expect(importedRemote.ok).toBe(true);
+    if (!importedRemote.ok) return;
+    expect(importedRemote.state.schemaVersion).toBe(12);
+
+    const localV12 = makeState({
+      seeded: true,
+      items: [
+        makeItem({
+          id: "shared-henley",
+          title: "Olive Thermal Henley",
+          category: "Base Tops",
+          garmentType: "long-sleeve-tee",
+          colorName: "Olive",
+          colorHex: "#5B6148",
+          season: "Cold",
+          status: "Upgrade",
+          notes: "Local updated note",
+          updatedAt: 700,
+        }),
+        makeItem({
+          id: "shared-watch",
+          title: "Black Field Watch",
+          category: "Accessories",
+          garmentType: "watch",
+          colorName: "Black",
+          colorHex: "#1C1E21",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "Old watch note",
+          finish: "smooth-leather",
+          updatedAt: 400,
+        }),
+      ],
+    });
+
+    const merged = mergeAppState(localV12, importedRemote.state);
+    expect(merged).toStrictEqual(mergeAppState(importedRemote.state, localV12));
+    expect(validateAppState(merged).ok).toBe(true);
+
+    const byId = new Map(merged.items.map((item) => [item.id, item]));
+    expect(byId.get("shared-henley")).toMatchObject({
+      garmentType: "long-sleeve-tee",
+      title: "Olive Thermal Henley",
+      notes: "Local updated note",
+      colorHex: "#5B6148",
+      status: "Upgrade",
+      updatedAt: 700,
+    });
+    expect(byId.get("remote-qzip")).toMatchObject({
+      garmentType: "sweater",
+      title: "Charcoal Merino Quarter-Zip",
+      notes: "Replace pilled collar zipper",
+      colorHex: "#3B4046",
+      status: "Upgrade",
+    });
+    expect(byId.get("remote-ocbd")).toMatchObject({
+      garmentType: "button-down",
+      title: "Light Blue OCBD",
+      notes: "Heavy Oxford cloth, locker loop",
+      colorHex: "#A6C2D9",
+      status: "Need",
+    });
+    expect(byId.get("shared-watch")).toMatchObject({
+      garmentType: "watch",
+      title: "Black Field Watch",
+      notes: "NATO strap",
+      colorHex: "#1C1E21",
+      finish: "textile",
+      updatedAt: 900,
+    });
+
+    // replayLocalChanges keeps in-flight local edits over migrated v11 remote items
+    // while preserving non-conflicting migrated items and watch finish.
+    const baseline = makeState({
+      seeded: true,
+      items: [
+        makeItem({
+          id: "remote-ocbd",
+          title: "Light Blue OCBD",
+          category: "Base Tops",
+          garmentType: "button-down",
+          colorName: "Light Blue",
+          colorHex: "#A6C2D9",
+          season: "Year-Round",
+          status: "Need",
+          notes: "Heavy Oxford cloth, locker loop",
+          updatedAt: 100,
+        }),
+      ],
+    });
+    const currentLocal = makeState({
+      seeded: true,
+      items: [
+        makeItem({
+          id: "remote-ocbd",
+          title: "Light Blue OCBD",
+          category: "Base Tops",
+          garmentType: "button-down",
+          colorName: "Light Blue",
+          colorHex: "#A6C2D9",
+          season: "Year-Round",
+          status: "Owned",
+          notes: "Bought heavy Oxford cloth",
+          updatedAt: 200,
+        }),
+      ],
+    });
+
+    const mergedWithBaseline = mergeAppState(baseline, importedRemote.state);
+    const replayed = replayLocalChanges(
+      baseline,
+      currentLocal,
+      mergedWithBaseline,
+    );
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+
+    expect(validateAppState(replayed.state).ok).toBe(true);
+    const replayedById = new Map(
+      replayed.state.items.map((item) => [item.id, item]),
+    );
+    expect(replayedById.get("remote-ocbd")).toMatchObject({
+      garmentType: "button-down",
+      title: "Light Blue OCBD",
+      notes: "Bought heavy Oxford cloth",
+      colorHex: "#A6C2D9",
+      status: "Owned",
+      updatedAt: 901,
+    });
+    expect(replayedById.get("shared-henley")).toMatchObject({
+      garmentType: "long-sleeve-tee",
+      title: "Olive Thermal Henley",
+      notes: "Waffle knit, three-button placket",
+      colorHex: "#5B6148",
+    });
+    expect(replayedById.get("remote-qzip")).toMatchObject({
+      garmentType: "sweater",
+      title: "Charcoal Merino Quarter-Zip",
+      notes: "Replace pilled collar zipper",
+      colorHex: "#3B4046",
+    });
+    expect(replayedById.get("shared-watch")).toMatchObject({
+      garmentType: "watch",
+      title: "Black Field Watch",
+      notes: "NATO strap",
+      colorHex: "#1C1E21",
+      finish: "textile",
+    });
   });
 });

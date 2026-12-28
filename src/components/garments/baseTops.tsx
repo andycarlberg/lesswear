@@ -11,8 +11,6 @@ type BaseTopType =
   | "long-sleeve-tee"
   | "tank-top"
   | "knit-top"
-  | "henley"
-  | "ocbd"
   | "button-down"
   | "blouse"
   | "flannel"
@@ -173,36 +171,6 @@ export const BASE_TOPS_GEOMETRY: Record<BaseTopType, GarmentGeometry> = {
         <path d="M 97 36 L 90 46.5" />
         <path d="M 38.8 90 L 81.2 90" />
         {renderVerticalTicks([45, 52, 60, 68, 75], 91.8, 96.2)}
-      </>,
-    ),
-  ),
-
-  henley: createTopGeometry(LONG_SLEEVE_KNIT_PATH, (props) =>
-    detailGroup(
-      props,
-      <>
-        <path d="M 47 21 Q 60 31 73 21" />
-        <path d="M 58 26 L 58 49 L 62 49 L 62 26" />
-        {renderButtons([32, 38, 44], 60, 1)}
-        {renderLongSleeveCuffs("knit")}
-        <path d="M 37 96 L 83 96" />
-      </>,
-    ),
-  ),
-
-  ocbd: createTopGeometry(LONG_SLEEVE_WOVEN_PATH, (props) =>
-    detailGroup(
-      props,
-      <>
-        <path d="M 50 19 Q 60 22 70 19" />
-        <path d="M 50 19 L 52 31 L 60 24 L 68 31 L 70 19" />
-        <circle cx={52.5} cy={28} r={0.75} />
-        <circle cx={67.5} cy={28} r={0.75} />
-        <path d="M 58.5 25 L 58.5 100 M 61.5 25 L 61.5 100" />
-        {renderButtons([34, 48, 62, 76, 90], 60, 1)}
-        <path d="M 67 38 L 77 38 L 77 48 L 72 51 L 67 48 Z" />
-        <path d="M 67 41 L 77 41" />
-        {renderLongSleeveCuffs("woven")}
       </>,
     ),
   ),

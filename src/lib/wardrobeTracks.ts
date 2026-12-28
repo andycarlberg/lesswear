@@ -72,7 +72,7 @@ const PREVIEW_GARMENT_TYPES_BY_TRACK: Record<
   WardrobeTrack,
   readonly [GarmentType, GarmentType, GarmentType, GarmentType]
 > = {
-  menswear: ["ocbd", "chinos", "jacket", "sneakers"],
+  menswear: ["button-down", "chinos", "jacket", "sneakers"],
   womenswear: ["blouse", "trousers", "day-dress", "flats"],
   "gender-neutral": ["button-down", "trousers", "blazer", "loafers"],
 };

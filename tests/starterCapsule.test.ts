@@ -939,9 +939,7 @@ describe("schedule-driven starter sizing", () => {
       "coat",
       "boots",
       "flannel",
-      "henley",
       "cardigan",
-      "quarter-zip",
       "overshirt",
       "long-sleeve-tee",
     ];
@@ -1048,7 +1046,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-cold",
     });
-    expect(coldTwoWeekBiz.ocbd).toBe(10);
+    expect(coldTwoWeekBiz["button-down"]).toBe(10);
     expect(coldTwoWeekBiz.trousers).toBe(3);
 
     const fiveDayCasual = computeStarterCounts({
@@ -1189,16 +1187,20 @@ describe("schedule-driven starter sizing", () => {
     );
   });
 
-  it("distributes knitwear and cold-casual-tops pools round-robin and achieves 100% cold casual top coverage", () => {
+  it("distributes knitwear pool across sweater and cardigan on all tracks and sizes direct long-sleeve-tee for 100% cold casual top coverage", () => {
     expect(GARMENT_POOLS_BY_TRACK.menswear.map((pool) => pool.id)).toEqual([
       "knitwear",
-      "cold-casual-tops",
       "casual-fleece",
     ]);
+    for (const track of WARDROBE_TRACKS) {
+      expect(
+        GARMENT_POOLS_BY_TRACK[track].find((pool) => pool.id === "knitwear")
+          ?.types,
+      ).toEqual(["sweater", "cardigan"]);
+    }
 
-    // Knitwear pool: 1 -> Sweater only; at 2, non-office routines
-    // (business-casual: "never") pick Sweater + Cardigan while office routines
-    // pick Sweater + Quarter-Zip; 3 -> Sweater + Quarter-Zip + Cardigan.
+    // Knitwear pool: 1 -> Sweater only; 2 -> Sweater + Cardigan regardless of
+    // business-casual coverage; 3 -> 2 Sweater + 1 Cardigan.
     // One-knit floor survives only for low-volume cold routines (all rarely/never);
     // regular smart-casual (1-2-days+) seeds two knits minimum.
     const oneKnit = computeStarterCounts({
@@ -1211,9 +1213,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "four-season",
     });
-    expect([oneKnit.sweater, oneKnit["quarter-zip"], oneKnit.cardigan]).toEqual(
-      [1, 0, 0],
-    );
+    expect([oneKnit.sweater, oneKnit.cardigan]).toEqual([1, 0]);
 
     const twoKnitFloor = computeStarterCounts({
       coverage: {
@@ -1225,11 +1225,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "four-season",
     });
-    expect([
-      twoKnitFloor.sweater,
-      twoKnitFloor["quarter-zip"],
-      twoKnitFloor.cardigan,
-    ]).toEqual([1, 0, 1]);
+    expect([twoKnitFloor.sweater, twoKnitFloor.cardigan]).toEqual([1, 1]);
 
     const twoKnits = computeStarterCounts({
       coverage: {
@@ -1241,11 +1237,7 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "four-season",
     });
-    expect([
-      twoKnits.sweater,
-      twoKnits["quarter-zip"],
-      twoKnits.cardigan,
-    ]).toEqual([1, 1, 0]);
+    expect([twoKnits.sweater, twoKnits.cardigan]).toEqual([1, 1]);
 
     const threeKnits = computeStarterCounts({
       coverage: {
@@ -1257,20 +1249,16 @@ describe("schedule-driven starter sizing", () => {
       },
       climate: "mostly-cold",
     });
-    expect([
-      threeKnits.sweater,
-      threeKnits["quarter-zip"],
-      threeKnits.cardigan,
-    ]).toEqual([1, 1, 1]);
+    expect([threeKnits.sweater, threeKnits.cardigan]).toEqual([2, 1]);
 
-    // Cold casual tops pool: 1 -> 1 Long-Sleeve Tee, 0 Henley; 2 -> 1+1; 3 -> 2+1; 5 -> 3+2
-    // Plus 100% coverage in mostly-cold for 5, 9, and 14 days
+    // Direct fixed long-sleeve-tee sizing gives 100% cold casual top coverage
+    // in mostly-cold for 5, 9, and 14 days without cold-casual-tops pooling.
     for (const [coverage, days] of [
       ["3-5-days", 5],
       ["7-10-days", 9],
       ["2-weeks", 14],
     ] as const) {
-      const counts = computeStarterCounts({
+      const routine: StarterRoutine = {
         coverage: {
           lounge: coverage,
           everyday: "never",
@@ -1279,32 +1267,21 @@ describe("schedule-driven starter sizing", () => {
           formal: "never",
         },
         climate: "mostly-cold",
-      });
+      };
+      const demand = computeScheduleDemand(routine, "menswear");
+      const counts = computeStarterCounts(routine, "menswear");
       const totalCasualTops =
-        counts["crewneck-tee"] + counts["long-sleeve-tee"] + counts.henley;
+        counts["crewneck-tee"] + counts["long-sleeve-tee"];
+      expect(demand.fixedCounts["long-sleeve-tee"]).toBe(
+        Math.max(1, Math.round(days * 0.35)),
+      );
+      expect(counts["long-sleeve-tee"]).toBe(
+        demand.fixedCounts["long-sleeve-tee"],
+      );
       expect(totalCasualTops).toBe(
         Math.round(days * 0.55) + Math.round(days * 0.35),
       );
-      expect(counts["long-sleeve-tee"]).toBeGreaterThanOrEqual(counts.henley);
-      expect(counts["long-sleeve-tee"] - counts.henley).toBeLessThanOrEqual(1);
     }
-
-    // When the utility tee floor is met (crewneck-tee >= 3 with outward wear),
-    // the coach leads cold-casual-tops with Henley ahead of Long-Sleeve Tee.
-    const outwardUtilityCounts = computeStarterCounts({
-      coverage: {
-        lounge: "1-2-days",
-        everyday: "7-10-days",
-        "smart-casual": "1-2-days",
-        "business-casual": "never",
-        formal: "never",
-      },
-      climate: "mostly-cold",
-    });
-    expect(outwardUtilityCounts["crewneck-tee"]).toBeGreaterThanOrEqual(3);
-    expect(outwardUtilityCounts.henley).toBeGreaterThan(
-      outwardUtilityCounts["long-sleeve-tee"],
-    );
   });
 
   it("syncs GARMENT_POOLS by combined total so user silhouette swaps stay respected", () => {
@@ -1335,14 +1312,14 @@ describe("schedule-driven starter sizing", () => {
       },
     };
 
-    // User swaps seeded Quarter-Zip into a Cardigan -> still 2 knits total
+    // User swaps seeded Cardigan into a Sweater -> still 2 knits total
     const seeded = buildStarterCapsule("mid-cool", twoKnitRoutine);
     const swapped = seeded.map((item) =>
-      item.garmentType === "quarter-zip"
+      item.garmentType === "cardigan"
         ? {
             ...item,
-            garmentType: "cardigan" as const,
-            title: "Charcoal Cardigan",
+            garmentType: "sweater" as const,
+            title: "Charcoal Sweater",
           }
         : item,
     );
@@ -1351,20 +1328,18 @@ describe("schedule-driven starter sizing", () => {
     expect(
       noOpSync.toAdd.some(
         (item) =>
-          item.garmentType === "sweater" ||
-          item.garmentType === "quarter-zip" ||
-          item.garmentType === "cardigan",
+          item.garmentType === "sweater" || item.garmentType === "cardigan",
       ),
     ).toBe(false);
     expect(noOpSync.toRemoveIds).toHaveLength(0);
 
-    // Growing knit pool 2 -> 3 adds the missing Quarter-Zip (not another Sweater or Cardigan)
+    // Growing knit pool 2 -> 3 adds the missing Cardigan (not another Sweater)
     const grownSync = planRoutineSync(swapped, "mid-cool", threeKnitRoutine);
     const addedKnits = grownSync.toAdd.filter((item) =>
-      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      ["sweater", "cardigan"].includes(item.garmentType),
     );
     expect(addedKnits).toHaveLength(1);
-    expect(addedKnits[0]?.garmentType).toBe("quarter-zip");
+    expect(addedKnits[0]?.garmentType).toBe("cardigan");
 
     // Mark Cardigan Owned, then shrink pool 3 -> 1: keeps Owned Cardigan and trims Need items in reverse priority
     const withOwnedCardigan = grownSync.nextItems.map((item) =>
@@ -1378,7 +1353,7 @@ describe("schedule-driven starter sizing", () => {
       oneKnitRoutine,
     );
     const remainingKnits = shrunkSync.nextItems.filter((item) =>
-      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      ["sweater", "cardigan"].includes(item.garmentType),
     );
     expect(remainingKnits).toHaveLength(1);
     expect(remainingKnits[0]?.garmentType).toBe("cardigan");
@@ -1508,10 +1483,10 @@ describe("schedule-driven starter sizing", () => {
     expect(remainingFleece[0]?.status).toBe("Owned");
   });
 
-  it("trims surplus Need items in active routine-specific pool order while preserving Owned and Upgrade", () => {
-    // With business-casual: "never", menswear active knitwear pool order is
-    // ["sweater", "cardigan", "quarter-zip"], so shrinking 3 -> 2 trims
-    // quarter-zip Need before cardigan Need (matching fresh generation).
+  it("trims surplus Need items in active pool order while preserving Owned and Upgrade", () => {
+    // Post-#201 menswear knitwear pool is ["sweater", "cardigan"] regardless
+    // of business-casual coverage: fresh 3-knit seeds 2 sweater + 1 cardigan,
+    // and shrinking 3 -> 2 trims cardigan Need before sweater Need.
     const threeKnitRoutine: StarterRoutine = {
       coverage: {
         lounge: "rarely",
@@ -1536,41 +1511,32 @@ describe("schedule-driven starter sizing", () => {
     const seeded = buildStarterCapsule("mid-cool", threeKnitRoutine);
     const trimmed = planRoutineSync(seeded, "mid-cool", twoKnitNoBizRoutine);
     const remainingKnitTypes = trimmed.nextItems
-      .filter((item) =>
-        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
-      )
+      .filter((item) => ["sweater", "cardigan"].includes(item.garmentType))
       .map((item) => item.garmentType);
-    const freshKnitTypes = buildStarterCapsule("mid-cool", twoKnitNoBizRoutine)
-      .filter((item) =>
-        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
-      )
-      .map((item) => item.garmentType);
-    expect(remainingKnitTypes).toEqual(freshKnitTypes);
-    expect(remainingKnitTypes).toEqual(["sweater", "cardigan"]);
+    expect(remainingKnitTypes).toEqual(["sweater", "sweater"]);
 
-    // When cardigan is Upgrade (protected), quarter-zip Need is still trimmed;
-    // when quarter-zip is Owned (protected), cardigan Need is trimmed instead.
-    const withOwnedQuarterZip = seeded.map((item) =>
-      item.garmentType === "quarter-zip"
-        ? { ...item, status: "Owned" as const }
-        : item.garmentType === "sweater"
-          ? { ...item, status: "Upgrade" as const }
-          : item,
-    );
+    // When cardigan is Owned (protected) and one sweater is Upgrade (protected),
+    // the unprotected sweater Need is trimmed instead.
+    let markedSweaterUpgrade = false;
+    const withOwnedCardigan = seeded.map((item) => {
+      if (item.garmentType === "cardigan") {
+        return { ...item, status: "Owned" as const };
+      }
+      if (!markedSweaterUpgrade && item.garmentType === "sweater") {
+        markedSweaterUpgrade = true;
+        return { ...item, status: "Upgrade" as const };
+      }
+      return item;
+    });
     const protectedTrim = planRoutineSync(
-      withOwnedQuarterZip,
+      withOwnedCardigan,
       "mid-cool",
       twoKnitNoBizRoutine,
     );
     const protectedKnitTypes = protectedTrim.nextItems
-      .filter((item) =>
-        ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
-      )
+      .filter((item) => ["sweater", "cardigan"].includes(item.garmentType))
       .map((item) => `${item.garmentType}:${item.status}`);
-    expect(protectedKnitTypes).toEqual([
-      "sweater:Upgrade",
-      "quarter-zip:Owned",
-    ]);
+    expect(protectedKnitTypes).toEqual(["sweater:Upgrade", "cardigan:Owned"]);
   });
 
   it("picks missing planned colors on sync when retained items skip earlier sequence entries", () => {
@@ -1642,7 +1608,7 @@ describe("schedule-driven starter sizing", () => {
     expect(addedAfterFirst).toHaveLength(1);
     expect(addedAfterFirst[0]?.colorName).toBe("Charcoal");
 
-    // Pooled case: cold-casual-tops keeps Burgundy long-sleeve-tee + Burgundy henley, then grows back -> adds Soft White long-sleeve-tee
+    // Direct fixed long-sleeve-tee case: keep Olive Owned, shrink, then restore
     const nineDayCold: StarterRoutine = {
       coverage: {
         lounge: "7-10-days",
@@ -1658,15 +1624,13 @@ describe("schedule-driven starter sizing", () => {
       coverage: { ...nineDayCold.coverage, lounge: "rarely" },
     };
     const seededCold = buildStarterCapsule("mid-cool", nineDayCold);
-    const coldWithBurgundyRetained = seededCold.map((item) =>
-      (item.garmentType === "long-sleeve-tee" ||
-        item.garmentType === "henley") &&
-      item.colorName === "Burgundy"
+    const coldWithOliveRetained = seededCold.map((item) =>
+      item.garmentType === "long-sleeve-tee" && item.colorName === "Olive"
         ? { ...item, status: "Owned" as const }
         : item,
     );
     const trimmedCold = planRoutineSync(
-      coldWithBurgundyRetained,
+      coldWithOliveRetained,
       "mid-cool",
       rarelyCold,
     );
@@ -1679,10 +1643,8 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.garmentType === "long-sleeve-tee",
     );
     expect(addedLongSleeves).toHaveLength(2);
-    // #189: Soft White is common on long-sleeve-tee, so restoring adds
-    // canonical Olive and Pass-3/mid-neutral Light Blue.
     expect(addedLongSleeves.some((item) => item.colorName === "Olive")).toBe(
-      true,
+      false,
     );
   });
 
@@ -1916,8 +1878,7 @@ describe("schedule-driven starter sizing", () => {
       .filter((item) => item.garmentType === "overshirt")
       .map((item) => item.colorName);
     // Audit P2-12 / WI-4: the shoppability-first rule demotes accentTertiary
-    // (Plum — a narrow woven-layer color) behind the canonical shacket leads;
-    // the henley rich override carries accentTertiary instead.
+    // (Plum — a narrow woven-layer color) behind the canonical shacket leads.
     expect(overshirtColors).toEqual(["Sage"]);
   });
 
@@ -2023,7 +1984,9 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 8)
       .map((entry) => entry.colorName);
-    expect(new Set(lightWarmFirstEightTees).size).toBe(5);
+    // #201 consolidation frees a focal Pass 4A accent slot onto crewneck-tee
+    // (Burgundy), bringing the first 8 tees to 6 distinct shades.
+    expect(new Set(lightWarmFirstEightTees).size).toBe(6);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {
@@ -2631,9 +2594,7 @@ describe("schedule-driven starter sizing", () => {
       "coat",
       "boots",
       "flannel",
-      "henley",
       "cardigan",
-      "quarter-zip",
       "overshirt",
       "long-sleeve-tee",
     ];
@@ -3153,12 +3114,9 @@ describe("schedule-driven starter sizing", () => {
       "dress-shoes",
       "dress-shirt",
       "chinos",
-      "ocbd",
       "flannel",
       "short-sleeve-shirt",
       "polo",
-      "henley",
-      "quarter-zip",
       "overshirt",
       "bag",
       "crossbody",
@@ -3559,13 +3517,13 @@ describe("schedule-driven starter sizing", () => {
       }
       return item;
     });
-    const foreignNeedOcbd = menswearSeed.find(
-      (item) => item.garmentType === "ocbd" && item.status === "Need",
+    const foreignNeedFlannel = menswearSeed.find(
+      (item) => item.garmentType === "flannel" && item.status === "Need",
     );
     const ownedForeignChinos = menswearSeed.find(
       (item) => item.garmentType === "chinos" && item.status === "Owned",
     );
-    expect(foreignNeedOcbd).toBeDefined();
+    expect(foreignNeedFlannel).toBeDefined();
     expect(ownedForeignChinos).toBeDefined();
     const crossTrackSync = planRoutineSync(
       menswearSeed,
@@ -3575,7 +3533,7 @@ describe("schedule-driven starter sizing", () => {
       undefined,
       "womenswear",
     );
-    expect(crossTrackSync.toRemoveIds).toContain(foreignNeedOcbd?.id);
+    expect(crossTrackSync.toRemoveIds).toContain(foreignNeedFlannel?.id);
     expect(crossTrackSync.toRemoveIds).not.toContain(ownedForeignChinos?.id);
     expect(
       crossTrackSync.nextItems.some(
@@ -3584,7 +3542,7 @@ describe("schedule-driven starter sizing", () => {
     ).toBe(true);
     expect(
       crossTrackSync.nextItems.some(
-        (item) => item.garmentType === "ocbd" && item.status === "Need",
+        (item) => item.garmentType === "flannel" && item.status === "Need",
       ),
     ).toBe(false);
   });
@@ -4570,11 +4528,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
 
     // Contract point 3: poolId tags active-pool membership (including
     // climate-ineligible members); null marks the fixed-count branch.
-    const activePools = getActiveCoachPools(
-      computeScheduleDemand(routine, track),
-      routine,
-      track,
-    );
+    const activePools = getActiveCoachPools(routine, track);
     for (const entry of silhouette) {
       const owningPool = activePools.find((pool) =>
         pool.types.includes(entry.garmentType),
@@ -4672,7 +4626,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       chinos: 1,
       trousers: 2,
       "dress-shoes": 2,
-      ocbd: 2,
+      "button-down": 2,
       polo: 1,
       blazer: 1,
       "dress-socks": 2,
@@ -4684,7 +4638,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       "chinos",
       "trousers",
       "dress-shoes",
-      "ocbd",
+      "button-down",
       "polo",
       "blazer",
       "dress-socks",
@@ -4731,7 +4685,6 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     const leanDemand = computeScheduleDemand(LEAN_ROUTINE, "menswear");
     expect(leanDemand.poolTotals).toEqual({
       knitwear: 0,
-      "cold-casual-tops": 1,
       "lounge-bottoms": 0,
       "casual-fleece": 1,
     });
@@ -4761,13 +4714,13 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       loafers: 1,
       "dress-shoes": 1,
       "crewneck-tee": 2,
-      henley: 1,
-      ocbd: 1,
+      "long-sleeve-tee": 1,
+      "button-down": 1,
       flannel: 2,
       "short-sleeve-shirt": 2,
       polo: 1,
       sweater: 1,
-      "quarter-zip": 1,
+      cardigan: 1,
       overshirt: 1,
       blazer: 1,
       belt: 1,
@@ -4804,30 +4757,14 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       expect(entry.existingCount === 0 && entry.targetCount === 0).toBe(false);
     }
 
-    // Pool entries: knitwear trims to 0, cold-casual-tops trims to 1, both
-    // fully climate-eligible in four-season, in active-pool order.
-    expect(plan.poolBreakdown.map((pool) => pool.poolId)).toEqual([
-      "knitwear",
-      "cold-casual-tops",
-    ]);
+    // Pool entry: knitwear trims to 0, fully climate-eligible in four-season.
+    expect(plan.poolBreakdown.map((pool) => pool.poolId)).toEqual(["knitwear"]);
     const knitwearPool = plan.poolBreakdown[0];
     expect(knitwearPool?.targetCount).toBe(0);
     expect(knitwearPool?.toAddCount).toBe(0);
     expect(knitwearPool?.toRemoveCount).toBe(2);
     expect(knitwearPool?.protectedSurplusCount).toBe(0);
-    expect(knitwearPool?.memberLabels).toEqual([
-      "Sweater",
-      "Cardigan",
-      "Quarter-Zip",
-    ]);
-    const coldCasualTopsPool = plan.poolBreakdown[1];
-    expect(coldCasualTopsPool?.targetCount).toBe(1);
-    expect(coldCasualTopsPool?.toAddCount).toBe(0);
-    expect(coldCasualTopsPool?.toRemoveCount).toBe(1);
-    expect(coldCasualTopsPool?.memberLabels).toEqual([
-      "Long-Sleeve Tee",
-      "Henley",
-    ]);
+    expect(knitwearPool?.memberLabels).toEqual(["Sweater", "Cardigan"]);
 
     expect(
       collectBreakdownViolations(plan, "scenario B", LEAN_ROUTINE, "menswear"),
@@ -4891,7 +4828,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
   it("scenario D — locked Owned knitwear sibling: no sweater entry, pool carries the sibling add", () => {
     const demand = computeScheduleDemand(OFFICE_BIZ_ROUTINE, "menswear");
     expect(demand.poolTotals.knitwear).toBe(2);
-    expect(demand.poolTotals["cold-casual-tops"]).toBe(2);
+    expect(demand.fixedCounts["long-sleeve-tee"]).toBe(2);
 
     const ownedSweater: WardrobeItem = {
       id: "locked-sweater-burgundy",
@@ -4925,18 +4862,18 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
       plan.silhouetteBreakdown.find((entry) => entry.garmentType === "sweater"),
     ).toBeUndefined();
 
-    const addedQuarterZips = plan.toAdd.filter(
-      (item) => item.garmentType === "quarter-zip",
+    const addedCardigans = plan.toAdd.filter(
+      (item) => item.garmentType === "cardigan",
     );
-    expect(addedQuarterZips).toHaveLength(1);
-    const quarterZipEntry = plan.silhouetteBreakdown.find(
-      (entry) => entry.garmentType === "quarter-zip",
+    expect(addedCardigans).toHaveLength(1);
+    const cardiganEntry = plan.silhouetteBreakdown.find(
+      (entry) => entry.garmentType === "cardigan",
     );
-    expect(quarterZipEntry?.toAddCount).toBe(1);
-    expect(quarterZipEntry?.poolId).toBe("knitwear");
+    expect(cardiganEntry?.toAddCount).toBe(1);
+    expect(cardiganEntry?.poolId).toBe("knitwear");
 
     const addedKnits = plan.toAdd.filter((item) =>
-      ["sweater", "quarter-zip", "cardigan"].includes(item.garmentType),
+      ["sweater", "cardigan"].includes(item.garmentType),
     );
     const knitwearPool = plan.poolBreakdown.find(
       (pool) => pool.poolId === "knitwear",
@@ -4944,11 +4881,7 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     expect(knitwearPool).toBeDefined();
     expect(knitwearPool?.toAddCount).toBe(addedKnits.length);
     expect(knitwearPool?.targetCount).toBe(2);
-    expect(knitwearPool?.memberLabels).toEqual([
-      "Sweater",
-      "Quarter-Zip",
-      "Cardigan",
-    ]);
+    expect(knitwearPool?.memberLabels).toEqual(["Sweater", "Cardigan"]);
 
     expect(
       collectBreakdownViolations(
@@ -4967,7 +4900,6 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
     );
     expect(demand.poolTotals).toEqual({
       knitwear: 1,
-      "cold-casual-tops": 0,
       "lounge-bottoms": 0,
       "casual-fleece": 1,
     });
