@@ -873,7 +873,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Soft White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Charcoal",
-          "crewneck-tee(Y):Slate Blue",
+          "crewneck-tee(Y):Dusty Blue",
           "long-sleeve-tee(C):Soft White",
           "long-sleeve-tee(C):Dusty Teal",
           "button-down(Y):White",
@@ -896,7 +896,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Dark Brown",
+          "hoodie(C):Light Gray",
           "sweater(C):Burgundy",
           "cardigan(C):Light Gray",
           "overshirt(C):Sage",
@@ -1001,7 +1001,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "knit-top(Y):Dusty Teal",
           "button-down(Y):Chambray Blue",
           "blouse(Y):Soft White",
-          "turtleneck(C):Dark Brown",
+          "turtleneck(C):Sage",
         ],
         Bottoms: [
           "jeans(Y):Slate Blue",
@@ -1055,7 +1055,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Off-White",
           "crewneck-tee(Y):Oatmeal",
           "crewneck-tee(Y):Navy",
-          "crewneck-tee(Y):Sage",
+          "crewneck-tee(Y):Sky Blue",
           "button-down(Y):Sky Blue",
           "button-down(Y):White",
           "button-down(Y):Burgundy",
@@ -4757,7 +4757,10 @@ describe("gamut reduction RackLedger integration (#191)", () => {
       (item) => item.colorName === "Light Gray",
     ).length;
 
-    expect(lightGrayCount).toBe(6);
+    // Depth-aligned Pass 4B repeats keep Light Gray (the depth-light palette's
+    // light canonical) at exactly the 25% concentration cap instead of
+    // spilling a dark-neutral repeat.
+    expect(lightGrayCount).toBe(7);
     expect(lightGrayCount / clothing.length).toBeLessThanOrEqual(0.25);
   });
 
@@ -4944,8 +4947,10 @@ describe("gamut reduction RackLedger integration (#191)", () => {
     const repeatedColors = lightCoolTees.filter(
       (color, index) => lightCoolTees.indexOf(color) !== index,
     );
-    // Menswear cardigan shifted to Light Gray, putting Light Gray at the 25% cap.
-    expect(repeatedColors).toEqual(["Charcoal"]);
+    // Depth-aligned repeat ranking: with the leather-tone anchor no longer
+    // absorbing near-face layers, Light Gray stays uncapped and the 25%-cap
+    // repeat lands on the palette's light canonical instead of Charcoal.
+    expect(repeatedColors).toEqual(["Light Gray"]);
 
     const midWarmTees = buildStarterCapsule(
       "mid-warm",

@@ -36,6 +36,9 @@ import {
   type CoachSlotRequest,
   createRackLedger,
   isClothingCategory,
+  isCollaredSiblingColorSlot,
+  isFaceClashingLeatherAnchor,
+  isNearFaceGarment,
   isSamePlacedColor,
   isStatementAllowed,
   type RackLedger,
@@ -72,6 +75,35 @@ function narrowCandidates<T>(
 ): readonly T[] {
   const next = pool.filter(predicate);
   return next.length > 0 ? next : pool;
+}
+
+/**
+ * Adjacent-formality collared-shirt sibling preference (soft): when the
+ * capsule holds a dress-shirt plus exactly one button-down, the button-down
+ * ordinal 0 pool steps away from duplicating the dress-shirt color (the two
+ * share the long-sleeve collared woven silhouette), falling back to the full
+ * pool when no alternative candidate exists. Capsules with no dress-shirt or
+ * with >= 2 button-downs are untouched.
+ */
+function narrowCollaredSiblingDuplicates<T>(
+  ledger: RackLedger,
+  slot: CoachSlotRequest,
+  totalSlotsForType: number | undefined,
+  pool: readonly T[],
+  getSwatch: (candidate: T) => ColorSwatch,
+): readonly T[] {
+  if (!isCollaredSiblingColorSlot(slot, totalSlotsForType, ledger)) {
+    return pool;
+  }
+  const dressShirtHexes = new Set(
+    ledger.placed
+      .filter((entry) => entry.garmentType === "dress-shirt")
+      .map((entry) => entry.colorHex),
+  );
+  return narrowCandidates(pool, (candidate) => {
+    const swatch = getSwatch(candidate);
+    return !dressShirtHexes.has(normalizeHex(swatch.hex));
+  });
 }
 
 function pickBestSwatchForSlot(
@@ -214,6 +246,14 @@ function pickBestSwatchForSlot(
       pool = narrowByShoppabilityTier(pool);
     }
 
+    pool = narrowCollaredSiblingDuplicates(
+      ledger,
+      slot,
+      options.totalSlotsForType,
+      pool,
+      (candidate) => candidate.swatch,
+    );
+
     if (isFocalSiblingType(slot.garmentType)) {
       pool = narrowCandidates(
         pool,
@@ -253,6 +293,7 @@ function pickBestSwatchForSlot(
         candidate.swatch,
         {
           ...options,
+          depthAlignRepeat: repeatState !== null,
           isReduced: candidate.isReduced,
           swatchIndex: candidate.index,
         },
@@ -300,6 +341,13 @@ function pickBestSwatchForSlot(
       searchCandidates = unplacedCanonical;
     }
   }
+  searchCandidates = narrowCollaredSiblingDuplicates(
+    ledger,
+    slot,
+    options.totalSlotsForType,
+    searchCandidates,
+    (candidate) => candidate.swatch,
+  );
 
   let bestSwatch: ColorSwatch | null = null;
   let bestScore = Number.NEGATIVE_INFINITY;
@@ -377,15 +425,21 @@ function pickFallbackSwatch(
     category,
     ledger.vividTracker,
   );
+  // Near-face fallback guard: keep the palette's face-clashing leather-tone
+  // anchor out of the last-resort picks for face-framing slots so the
+  // sibling-deduplication spill-over cannot re-enter through the fallback.
+  const nearFace = isNearFaceGarment(slot.garmentType);
+  const isEligibleFallback = (swatch: ColorSwatch): boolean =>
+    !(nearFace && isFaceClashingLeatherAnchor(ledger.palette, swatch.name));
   if (!statementAllowed) {
     const nonStatement = ledger.palette.swatches.find(
-      (swatch) => swatch.isStatement !== true,
+      (swatch) => swatch.isStatement !== true && isEligibleFallback(swatch),
     );
     if (nonStatement !== undefined) {
       return nonStatement;
     }
   }
-  const first = ledger.palette.swatches[0];
+  const first = ledger.palette.swatches.find(isEligibleFallback);
   if (first === undefined) {
     throw new Error(`Palette "${ledger.palette.id}" has no swatches.`);
   }

@@ -142,12 +142,17 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // #101 + #189 + #191: teal flannels demote to niche and soft-white flannels
   // yield to classic heritage shades at ordinal >= 1, so flannel #2 seeds Dusty Blue.
   ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
-  // #191: short-sleeve-shirt #1 seeds Sage, polo seeds Dusty Blue, and
-  // sweatshirt seeds Dark Brown (menswear cardigan shifted to Light Gray,
-  // moving hoodie onto Sage and casual-fleece deduplicating sweatshirt).
-  ["starter-light-cool-base-tops-short-sleeve-shirt", "Dusty Blue", "Sage"],
-  ["starter-light-cool-base-tops-polo", "Plum", "Dusty Blue"],
-  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Dark Brown"],
+  // #191 + near-face anchor separation: short-sleeve-shirt #1 seeds Soft
+  // White, polo seeds Sage, and sweatshirt seeds Sage (the Dark Brown
+  // leather-tone anchor no longer absorbs the casual-fleece spill-over next
+  // to the face).
+  [
+    "starter-light-cool-base-tops-short-sleeve-shirt",
+    "Dusty Blue",
+    "Soft White",
+  ],
+  ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
+  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Brushed Steel"],
 ];
