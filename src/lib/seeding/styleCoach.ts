@@ -287,13 +287,18 @@ function pickBestSwatchForSlot(
     let bestSwatch: ColorSwatch | null = null;
     let bestScore = Number.NEGATIVE_INFINITY;
     for (const candidate of pool) {
+      // Depth-aligned repeat ranking applies only to actual repeat-copy
+      // selection (color already placed on this type or its focal pool);
+      // first-choice placement among unplaced candidates keeps base scoring.
       const candidateScore = scoreSwatchForSlot(
         ledger,
         slot,
         candidate.swatch,
         {
           ...options,
-          depthAlignRepeat: repeatState !== null,
+          depthAlignRepeat:
+            repeatState !== null &&
+            effectiveSameCount(candidate.swatch.name) > 0,
           isReduced: candidate.isReduced,
           swatchIndex: candidate.index,
         },
