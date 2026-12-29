@@ -378,6 +378,10 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       }),
     );
 
+    // Issue #208: add drafts open with the seeder's pre-filled default
+    // title, so the empty-submit contract is exercised by clearing it.
+    const createTitleInput = screen.getByLabelText("Title") as HTMLInputElement;
+    fireEvent.change(createTitleInput, { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: "Add item" }));
     await expectNoA11yViolations(document.body);
 

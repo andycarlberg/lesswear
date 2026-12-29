@@ -1,4 +1,5 @@
 export {
+  buildDefaultItemTitle,
   buildSeededCloset,
   buildStarterCapsule,
   type CuratedNeedColorAssignment,

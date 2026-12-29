@@ -11,6 +11,7 @@ import {
   recommendDefaultFinishForGarment,
   recommendNextColorForGarment,
 } from "@/lib/itemDefaults";
+import { buildDefaultItemTitle } from "@/lib/seeding";
 import { isSockGarmentType, sockStatusFromCounts } from "@/lib/sockContract";
 import {
   type Category,
@@ -201,7 +202,14 @@ export function createDraft(
   });
 
   return {
-    title: "",
+    // Issue #208: add-mode drafts open pre-filled with the seeder's
+    // `<Color> <Suffix>` title; useItemDraft/ItemDetailSheet keep it
+    // live-updated until the user types.
+    title: buildDefaultItemTitle(
+      initialGarmentType,
+      defaultSwatch.name,
+      wardrobeTrack,
+    ),
     category: defaultCategory,
     garmentType: initialGarmentType,
     colorName: defaultSwatch.name,

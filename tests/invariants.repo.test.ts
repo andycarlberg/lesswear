@@ -2269,6 +2269,10 @@ describe("item payload extraction boundaries (#137)", () => {
     "@/types/wardrobe",
     "@/lib/itemDefaults",
     "@/lib/sockContract",
+    // Issue #208: the add-mode draft pre-fills its title with the seeder's
+    // `<Color> <Suffix>` convention, consumed through the seeding façade
+    // (buildDefaultItemTitle) exactly like itemDefaults does.
+    "@/lib/seeding",
   ]);
 
   // Leads with the existence assertion so a missing module fails as a clean
@@ -2289,7 +2293,7 @@ describe("item payload extraction boundaries (#137)", () => {
     ).not.toMatch(/\bfrom\s+["']react["']/);
     expect(
       source,
-      "itemPayload.ts must not import hooks/ or components/ (issue #137: downward-only — only @/types/wardrobe, @/lib/itemDefaults, @/lib/sockContract)",
+      "itemPayload.ts must not import hooks/ or components/ (issue #137: downward-only — only @/types/wardrobe, @/lib/itemDefaults, @/lib/sockContract, @/lib/seeding)",
     ).not.toMatch(/["'](?:@\/|(?:\.\.\/)+)(?:hooks|components)\//);
     expect(
       source,

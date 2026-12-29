@@ -362,6 +362,9 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     await page
       .getByRole("heading", { name: "Add Item", exact: true })
       .waitFor();
+    // Issue #208: add drafts open with the seeder's pre-filled default
+    // title, so the empty-submit contract is exercised by clearing it.
+    await page.getByLabel("Title").fill("");
     await page.getByRole("button", { name: "Add item", exact: true }).click();
 
     const titleFocusValid = await page.evaluate(() => {

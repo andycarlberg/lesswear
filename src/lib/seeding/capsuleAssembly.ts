@@ -40,7 +40,12 @@ import {
   getGarmentPoolId,
   selectCoachSilhouettes,
 } from "./silhouetteCoaching";
-import { isSockGarmentType, mintSockItem, planSockGroups } from "./sockItems";
+import {
+  isSockGarmentType,
+  mintSockItem,
+  planSockGroups,
+  sockGroupTitle,
+} from "./sockItems";
 import { planSockReconciliation, type SockTargetUpdate } from "./sockSync";
 import {
   allocateWardrobeColors,
@@ -847,6 +852,30 @@ export function updateDefaultItemTitle(
     newColorName,
     wardrobeTrack,
   );
+}
+
+/**
+ * Issue #208: the default-title builder for custom adds, sharing the
+ * seeder's `<Color> <titleSuffix>` convention (`buildTemplateItem`). The
+ * suffix prefers the active track's starter template so track-split
+ * silhouettes resolve per track; `GARMENT_LABEL_BY_TYPE` is the fallback
+ * for template-free types. Suffixes are finish-independent — finish only
+ * reaches the title through the recommended swatch upstream. Sock groups
+ * reuse the seeded `sockGroupTitle` convention verbatim.
+ */
+export function buildDefaultItemTitle(
+  garmentType: GarmentType,
+  colorName: string,
+  track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
+): string {
+  if (isSockGarmentType(garmentType)) {
+    return sockGroupTitle(garmentType, colorName);
+  }
+  const suffix =
+    getStarterTemplateForGarment(garmentType, track)?.titleSuffix ??
+    GARMENT_LABEL_BY_TYPE[garmentType];
+  const colorLabel = colorName.trim();
+  return colorLabel === "" ? suffix : `${colorLabel} ${suffix}`;
 }
 
 /**

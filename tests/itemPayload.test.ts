@@ -382,7 +382,6 @@ describe("createDraft", () => {
       undefined,
       undefined,
     );
-    expect(draft.title).toBe("");
     expect(draft.notes).toBe("");
     expect(draft.status).toBe("Need");
     expect(draft.category).toBe(GARMENT_CATEGORIES[0]);
@@ -405,6 +404,13 @@ describe("createDraft", () => {
     });
     expect(draft.colorName).toBe(expectedSwatch.name);
     expect(draft.colorHex).toBe(expectedSwatch.hex);
+    // Issue #208: the add draft opens pre-filled with the seeder's
+    // `<Color> <Suffix>` convention (mid-cool balanced empty rack leads
+    // crewneck-tee with Soft White, per the #15/#189 pins).
+    expect(draft.title).toBe(
+      `${expectedSwatch.name} ${getStarterTemplateForGarment(initialGarmentType, track)?.titleSuffix}`,
+    );
+    expect(draft.title).toBe("Soft White T-Shirt");
     expect(SOCK_GARMENT_TYPES).not.toContain(initialGarmentType);
     expect("ownedCount" in draft).toBe(false);
     expect("targetCount" in draft).toBe(false);

@@ -225,6 +225,29 @@ export function sockSeasonFor(
 }
 
 /**
+ * The seeded sock-group title convention: color-flexible placeholder
+ * stacks (no-show, crew) stay bare instead of leading with an arbitrary
+ * placeholder color, while trouser-driven stacks lead with their color.
+ * Shared by `mintSockItem` and the add-form default-title builder
+ * (`buildDefaultItemTitle`, issue #208) so custom sock adds match seeded
+ * groups verbatim.
+ */
+export function sockGroupTitle(
+  garmentType: SockGarmentType,
+  colorName: string,
+): string {
+  const colorLabel = colorName.trim();
+  if (
+    garmentType === "no-show-socks" ||
+    garmentType === "crew-socks" ||
+    colorLabel === ""
+  ) {
+    return GARMENT_LABEL_BY_TYPE[garmentType];
+  }
+  return `${colorLabel} ${GARMENT_LABEL_BY_TYPE[garmentType]}`;
+}
+
+/**
  * Mints one sock group WardrobeItem: a homogeneous group of pairs carrying
  * owned/target counts, seeded at `Need` with `ownedCount` 0. Deliberately
  * bypasses pendingSlots/allocateWardrobeColors (zero ledger interaction).
@@ -253,14 +276,7 @@ export function mintSockItem(params: {
 
   return {
     id: allocateUniqueId(paletteId, `accessories-${garmentType}`, usedIds),
-    // No-show and crew colors are flexible (the populated
-    // colorName/colorHex exist only because WardrobeItem requires them for
-    // swatch rendering), so those titles stay bare instead of leading with
-    // an arbitrary placeholder color.
-    title:
-      garmentType === "no-show-socks" || garmentType === "crew-socks"
-        ? GARMENT_LABEL_BY_TYPE[garmentType]
-        : `${colorName} ${GARMENT_LABEL_BY_TYPE[garmentType]}`,
+    title: sockGroupTitle(garmentType, colorName),
     category: GARMENT_CATEGORY_BY_TYPE[garmentType],
     garmentType,
     colorName,
