@@ -258,7 +258,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "soft-whites",
-    rackCue: "Off-white, bone, natural, or ecru (skip stark white).",
+    rackCue:
+      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -755,13 +756,30 @@ const SHIRTING_BLUE_RACK_CUE_OVERRIDES: Readonly<
   "shirting-formal": "Classic pinpoint Oxford or fine twill light blue.",
 };
 
+const SOFT_WHITE_KNIT_JERSEY_RACK_CUE =
+  "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+
 const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
   "dress-woven": "Lined, opaque matte weave.",
   tailoring: "Lined, opaque matte weave for secondary pieces.",
-  "knit-jersey":
-    "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+  "knit-jersey": SOFT_WHITE_KNIT_JERSEY_RACK_CUE,
+};
+
+// Warm off-whites keep their warm-leaning rack language: their base cues and
+// these shared knit-jersey/dress-woven/tailoring overrides stay untouched by
+// palette temperature (no warm palette definition includes `soft-white`, so
+// the cool-vs-warm split is static per swatch, not runtime).
+const WARM_OFF_WHITE_KNIT_JERSEY_RACK_CUE =
+  "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
+
+const WARM_OFF_WHITE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  "dress-woven": "Lined, opaque matte weave.",
+  tailoring: "Lined, opaque matte weave for secondary pieces.",
+  "knit-jersey": WARM_OFF_WHITE_KNIT_JERSEY_RACK_CUE,
 };
 
 export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
@@ -773,7 +791,7 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     shirting: "Matte Oxford basketweave, naturally softer than poplin.",
     "knit-pique": "Textured pique knit that diffuses glare.",
     "knit-jersey":
-      "Ribbed, heavyweight, or matte cotton to soften standard white.",
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.",
     neckwear: "Matte white linen with texture that kills glare.",
     "footwear-sneaker": "Matte leather or canvas white.",
   },
@@ -876,9 +894,9 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  "off-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  ivory: SOFT_WHITE_RACK_CUE_OVERRIDES,
-  cream: SOFT_WHITE_RACK_CUE_OVERRIDES,
+  "off-white": WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  ivory: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  cream: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
 };
 
 export const FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN: Readonly<

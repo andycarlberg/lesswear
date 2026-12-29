@@ -205,6 +205,32 @@ const HOODIE_AND_SWEATSHIRT_PROFILE: GarmentShoppabilityProfile = {
   },
 };
 
+// Cool-toned Soft White crewneck tees are genuinely scarce at menswear retail
+// (stores jump from optic white to warm cream/ecru or heather gray), so the
+// tee reduces to canonical White through the shared `allowContrastCaution`
+// soft-whites mechanism instead of collapsing onto Light Gray duplicates.
+const CREWNECK_TEE_MENSWEAR_PROFILE: GarmentShoppabilityProfile = {
+  rules: [
+    {
+      when: {
+        families: ["optic-whites"],
+        swatches: BASE_TEE_CANONICAL_SWATCHES,
+      },
+      tier: "canonical",
+    },
+    { when: { swatches: ["Soft White"] }, tier: "niche" },
+  ],
+  defaultTier: "common",
+  materialDomain: "knit-jersey",
+  gamutReduction: {
+    enabled: true,
+    allowContrastCaution: true,
+    familyOverrides: {
+      "soft-whites": ["white"],
+    },
+  },
+};
+
 const KNITWEAR_CANONICAL_SWATCHES: readonly string[] = [
   "Charcoal",
   "Black",
@@ -1207,8 +1233,9 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     profile: DRESS_HEEL_AND_FLAT_PROFILE,
   },
   "crewneck-tee": {
-    kind: "shared",
-    profile: BASE_TEE_PROFILE,
+    kind: "track-split",
+    menswear: CREWNECK_TEE_MENSWEAR_PROFILE,
+    womenswear: BASE_TEE_PROFILE,
   },
   "long-sleeve-tee": {
     kind: "shared",

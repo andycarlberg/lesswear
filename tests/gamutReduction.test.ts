@@ -184,7 +184,7 @@ describe("layer 1 metadata & data integrity (#191)", () => {
     expect(overlaps, overlaps.join("\n")).toEqual([]);
   });
 
-  it("restricts allowContrastCaution: true to the 5 audited rows", () => {
+  it("restricts allowContrastCaution: true to the 9 audited track pairs", () => {
     const enabledPairs: string[] = [];
     for (const garmentType of GARMENT_TYPES) {
       for (const track of ["menswear", "womenswear"] as const) {
@@ -198,6 +198,7 @@ describe("layer 1 metadata & data integrity (#191)", () => {
     }
     expect(enabledPairs.sort()).toEqual([
       "button-down:menswear",
+      "crewneck-tee:menswear",
       "dress-shirt:menswear",
       "dress-shirt:womenswear",
       "pocket-square:menswear",
@@ -598,6 +599,56 @@ describe("reduceToGarmentGamut (#191)", () => {
       getGarmentGamutReductionConfig("dress-shirt", "menswear")
         .allowContrastCaution,
     ).toBe(true);
+  });
+
+  it("reduces menswear crewneck-tee Soft White to White through the shared contrast-caution mechanism", () => {
+    const lightCool = getPalette("light-cool");
+    const lightWarm = getPalette("light-warm");
+
+    // White is in light-cool's contrastCautions, so the reduction only
+    // projects because the menswear tee row opts into allowContrastCaution.
+    for (const palette of [lightCool, lightWarm]) {
+      const reduced = reduceToGarmentGamut(
+        swatchFromId("soft-white", "top"),
+        "crewneck-tee",
+        "menswear",
+        palette,
+      );
+      expect(reduced?.reducedFrom).toBe("soft-white");
+      expect(reduced?.swatch.name).toBe("White");
+    }
+
+    // Womenswear and gender-neutral keep the shared common tier and never
+    // reduce Soft White on base tees.
+    for (const track of ["womenswear", "gender-neutral"] as const) {
+      const unreduced = reduceToGarmentGamut(
+        swatchFromId("soft-white", "top"),
+        "crewneck-tee",
+        track,
+        lightCool,
+      );
+      expect(unreduced?.swatch.name).toBe("Soft White");
+      expect(unreduced?.reducedFrom).toBeUndefined();
+    }
+    const longSleeve = reduceToGarmentGamut(
+      swatchFromId("soft-white", "top"),
+      "long-sleeve-tee",
+      "menswear",
+      lightCool,
+    );
+    expect(longSleeve?.swatch.name).toBe("Soft White");
+    expect(longSleeve?.reducedFrom).toBeUndefined();
+
+    const teeConfig = getGarmentGamutReductionConfig(
+      "crewneck-tee",
+      "menswear",
+    );
+    expect(teeConfig.enabled).toBe(true);
+    expect(teeConfig.allowContrastCaution).toBe(true);
+    expect(teeConfig.familyOverrides?.["soft-whites"]).toEqual(["white"]);
+    expect(
+      getGarmentGamutReductionConfig("long-sleeve-tee", "menswear").enabled,
+    ).toBe(false);
   });
 
   it("derives gender-neutral union gamut configs and preserves material domains", () => {

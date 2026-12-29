@@ -456,6 +456,16 @@ export function ItemDetailSheet({
         finish: draft.finish,
       })
     : null;
+  const pickerSwatches = [...materialSwatches, ...activePalette.swatches];
+  if (
+    suggestedSwatch !== null &&
+    !pickerSwatches.some((swatch) => swatch.name === suggestedSwatch.name)
+  ) {
+    // Reduced stand-ins (e.g. the menswear crewneck-tee White lead) are not
+    // palette swatches, so the suggested tile is appended to keep the cue
+    // clickable.
+    pickerSwatches.push(suggestedSwatch);
+  }
 
   // Issue #133: smart defaults apply exactly once — at draft creation and in
   // these selection handlers — never during render.
@@ -1444,69 +1454,64 @@ export function ItemDetailSheet({
                   className="space-y-3 rounded-lg border border-hairline bg-surface p-3"
                 >
                   <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {[...materialSwatches, ...activePalette.swatches].map(
-                      (swatch) => {
-                        const isSelected =
-                          draft.colorHex.toUpperCase() ===
-                            swatch.hex.toUpperCase() &&
-                          draft.colorName.trim() === swatch.name;
-                        const isSuggested =
-                          suggestedSwatch !== null &&
-                          swatch.name === suggestedSwatch.name &&
-                          swatch.hex.toUpperCase() ===
-                            suggestedSwatch.hex.toUpperCase();
-                        return (
-                          <button
-                            key={`${swatch.name}-${swatch.hex}`}
-                            type="button"
-                            aria-pressed={isSelected}
-                            onClick={() => {
-                              if (!isEditMode) {
-                                setColorTouched(true);
-                              }
-                              setDraftWithDefaultTitle((prev) => ({
-                                ...prev,
-                                colorHex: swatch.hex,
-                                colorName: swatch.name,
-                              }));
-                              setValidationError(null);
-                              if (item !== null) {
-                                setColorPickerOpen(false);
-                              }
-                            }}
-                            className={cn(
-                              "flex min-h-11 flex-col items-start gap-1.5 rounded-lg border p-2 text-left transition-colors",
-                              isSelected
-                                ? "border-ink bg-surface font-medium text-ink ring-1 ring-ink"
-                                : "border-hairline bg-canvas text-ink hover:bg-surface",
-                            )}
+                    {pickerSwatches.map((swatch) => {
+                      const isSelected =
+                        draft.colorHex.toUpperCase() ===
+                          swatch.hex.toUpperCase() &&
+                        draft.colorName.trim() === swatch.name;
+                      const isSuggested =
+                        suggestedSwatch !== null &&
+                        swatch.name === suggestedSwatch.name &&
+                        swatch.hex.toUpperCase() ===
+                          suggestedSwatch.hex.toUpperCase();
+                      return (
+                        <button
+                          key={`${swatch.name}-${swatch.hex}`}
+                          type="button"
+                          aria-pressed={isSelected}
+                          onClick={() => {
+                            if (!isEditMode) {
+                              setColorTouched(true);
+                            }
+                            setDraftWithDefaultTitle((prev) => ({
+                              ...prev,
+                              colorHex: swatch.hex,
+                              colorName: swatch.name,
+                            }));
+                            setValidationError(null);
+                            if (item !== null) {
+                              setColorPickerOpen(false);
+                            }
+                          }}
+                          className={cn(
+                            "flex min-h-11 flex-col items-start gap-1.5 rounded-lg border p-2 text-left transition-colors",
+                            isSelected
+                              ? "border-ink bg-surface font-medium text-ink ring-1 ring-ink"
+                              : "border-hairline bg-canvas text-ink hover:bg-surface",
+                          )}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="relative block h-10 w-full rounded-md border border-ink/15"
+                            style={{ backgroundColor: swatch.hex }}
                           >
-                            <span
-                              aria-hidden="true"
-                              className="relative block h-10 w-full rounded-md border border-ink/15"
-                              style={{ backgroundColor: swatch.hex }}
-                            >
-                              {isSelected ? (
-                                <span className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow-xs ring-1 ring-ink/15">
-                                  <Check
-                                    className="h-3 w-3"
-                                    aria-hidden="true"
-                                  />
-                                </span>
-                              ) : null}
-                            </span>
-                            <span className="text-xs leading-tight text-ink">
-                              {swatch.name}
-                            </span>
-                            {isSuggested ? (
-                              <span className="text-2xs leading-none font-medium text-ink-muted">
-                                Suggested
+                            {isSelected ? (
+                              <span className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow-xs ring-1 ring-ink/15">
+                                <Check className="h-3 w-3" aria-hidden="true" />
                               </span>
                             ) : null}
-                          </button>
-                        );
-                      },
-                    )}
+                          </span>
+                          <span className="text-xs leading-tight text-ink">
+                            {swatch.name}
+                          </span>
+                          {isSuggested ? (
+                            <span className="text-2xs leading-none font-medium text-ink-muted">
+                              Suggested
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
                   </div>
 
                   <div className="space-y-1">

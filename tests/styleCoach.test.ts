@@ -799,7 +799,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Soft White",
+          // Menswear crewneck-tee reduces Soft White -> White (contrast-caution).
+          "crewneck-tee(Y):White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Burgundy",
@@ -809,7 +810,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "button-down(Y):Sage",
           "button-down(Y):Plum",
           "flannel(C):Burgundy",
-          "flannel(C):Dusty Blue",
+          // The White tee frees the Soft White name for the flannel slot.
+          "flannel(C):Soft White",
           "short-sleeve-shirt(W):Soft White",
           "short-sleeve-shirt(W):Dusty Teal",
           "short-sleeve-shirt(W):Dusty Blue",
@@ -834,7 +836,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
+          "hoodie(C):Dusty Blue",
           "sweater(C):Burgundy",
           "cardigan(C):Light Gray",
           "overshirt(C):Sage",
@@ -870,16 +872,18 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Soft White",
+          // Menswear crewneck-tee reduces Soft White -> White (contrast-caution).
+          "crewneck-tee(Y):White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Charcoal",
-          "crewneck-tee(Y):Slate Blue",
+          "crewneck-tee(Y):Sage",
           "long-sleeve-tee(C):Soft White",
           "long-sleeve-tee(C):Dusty Teal",
           "button-down(Y):White",
           "flannel(C):Burgundy",
           "flannel(C):Dusty Blue",
-          "short-sleeve-shirt(W):Sage",
+          // The White tee frees the Soft White name for the shirt slot.
+          "short-sleeve-shirt(W):Soft White",
           "short-sleeve-shirt(W):Dusty Teal",
           "polo(W):Dusty Blue",
         ],
@@ -1232,7 +1236,8 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       tuning: { vibrancy: "vivid", harmony: "contrast" },
       expected: {
         "Base Tops": [
-          "crewneck-tee(Y):Soft White",
+          // Menswear crewneck-tee reduces Soft White -> White (contrast-caution).
+          "crewneck-tee(Y):White",
           "crewneck-tee(Y):Pewter",
           "crewneck-tee(Y):Navy",
           "crewneck-tee(Y):Charcoal",
@@ -2787,9 +2792,15 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
       expect(["Taupe", "Plum", "Dusty Teal", "Dark Brown"]).not.toContain(
         color,
       );
+      // Menswear Light Cool seeds the reduced Soft White stand-in as a White
+      // tee in the bright base-layer slot 0; its effective tier is the
+      // reduced "common".
+      if (color === "White") {
+        expect(index).toBe(0);
+        continue;
+      }
       const swatch = getSwatch("light-cool", color);
-      // Pass 3 utility slots (ordinals 0..1) may take common Soft White /
-      // Sage; Pass 4B places 1 distinct copy of core-family common tees
+      // Pass 4B places 1 distinct copy of core-family common tees
       // (Slate Blue, Dusty Blue, Sage) before repeating canonical staples.
       const coreFirstPassCommon = new Set(["Slate Blue", "Dusty Blue", "Sage"]);
       const tier = evaluateGarmentColorFit(
@@ -2799,16 +2810,9 @@ describe("tiered base-top shoppability & canonical repeats (#173)", () => {
         undefined,
         "menswear",
       ).tier;
-      expect(
-        (index < 2 && color === "Soft White") || coreFirstPassCommon.has(color)
-          ? "common"
-          : tier,
-      ).toBe(tier);
-      if (
-        index >= 2 &&
-        color !== "Soft White" &&
-        !coreFirstPassCommon.has(color)
-      ) {
+      if (coreFirstPassCommon.has(color)) {
+        expect(tier).toBe("common");
+      } else if (index >= 2) {
         expect(tier).toBe("canonical");
       }
     }
@@ -3977,9 +3981,36 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
       for (const swatch of opticWhites) {
         expect(evaluateRetailAvailability(type, swatch)).toBe("canonical");
       }
-      for (const swatch of softWhites) {
-        expect(evaluateRetailAvailability(type, swatch)).toBe("common");
+    }
+    // Menswear crewneck-tee splits off the shared base-tee profile: Soft
+    // White is niche (scarce at menswear retail) and reduces to White, while
+    // Off-White, Ivory, and Cream keep the shared common tier and long-sleeve-tee
+    // stays fully shared.
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Soft White", "menswear"),
+    ).toBe("niche");
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Off-White", "menswear"),
+    ).toBe("common");
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Ivory", "menswear"),
+    ).toBe("common");
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Cream", "menswear"),
+    ).toBe("common");
+    for (const type of ["crewneck-tee", "long-sleeve-tee"] as const) {
+      for (const track of ["womenswear", "gender-neutral"] as const) {
+        for (const swatch of softWhites) {
+          expect(evaluateRetailAvailability(type, swatch, track)).toBe(
+            "common",
+          );
+        }
       }
+    }
+    for (const swatch of softWhites) {
+      expect(
+        evaluateRetailAvailability("long-sleeve-tee", swatch, "menswear"),
+      ).toBe("common");
     }
   });
 
@@ -4891,10 +4922,7 @@ describe("gamut reduction RackLedger integration (#191)", () => {
         .filter((item) => item.garmentType === type)
         .map((item) => item.colorName);
 
-    expect(byType("crewneck-tee").slice(0, 2)).toEqual([
-      "Soft White",
-      "Light Gray",
-    ]);
+    expect(byType("crewneck-tee").slice(0, 2)).toEqual(["White", "Light Gray"]);
     expect(byType("flannel")).not.toContain("Soft White");
     expect([...new Set(byType("joggers"))]).toEqual([
       "Charcoal",
@@ -4931,9 +4959,13 @@ describe("gamut reduction RackLedger integration (#191)", () => {
       .map((item) => item.colorName);
 
     expect(lightCoolTees).toHaveLength(8);
-    expect(lightCoolTees.filter((color) => color === "Soft White")).toEqual([
-      "Soft White",
+    // Menswear Light Cool reduces Soft White to canonical White via the
+    // shared contrast-caution mechanism, so the bright base layer is a
+    // White tee, not a Light Gray duplicate.
+    expect(lightCoolTees.filter((color) => color === "White")).toEqual([
+      "White",
     ]);
+    expect(lightCoolTees).not.toContain("Soft White");
     expect(lightCoolTees).toContain("Slate Blue");
     expect(lightCoolTees).toContain("Dusty Blue");
     expect(lightCoolTees).toContain("Sage");

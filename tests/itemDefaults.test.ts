@@ -297,7 +297,8 @@ describe("recommendNextColorForGarment", () => {
     });
     expect(yearRoundShorts.name).toBe("Navy");
 
-    // #189: Soft White (common) keeps its ordinal-0 tee lead ahead of
+    // Menswear reduces the Soft White tee lead to the canonical White
+    // stand-in (contrast-caution), which keeps its ordinal-0 lead ahead of
     // dark/mid Cold weighting checks.
     const yearRoundTee = recommendNextColorForGarment({
       garmentType: "crewneck-tee",
@@ -306,7 +307,7 @@ describe("recommendNextColorForGarment", () => {
       wardrobeTrack: "menswear",
       colorAppetite: "balanced",
     });
-    expect(yearRoundTee.name).toBe("Soft White");
+    expect(yearRoundTee.name).toBe("White");
 
     const coldTee = recommendNextColorForGarment({
       garmentType: "crewneck-tee",
@@ -913,11 +914,11 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     const colorLabelInput = screen.getByLabelText(
       "Color label",
     ) as HTMLInputElement;
-    // #189: Soft White (common) keeps its ordinal-0 crewneck-tee lead on an
-    // empty rack.
-    expect(colorLabelInput.value).toBe("Soft White");
+    // The reduced Soft White stand-in (canonical White) keeps its ordinal-0
+    // crewneck-tee lead on an empty rack.
+    expect(colorLabelInput.value).toBe("White");
     expect(
-      within(getSwatchButton("Soft White")).getByText("Suggested"),
+      within(getSwatchButton("White")).getByText("Suggested"),
     ).toBeTruthy();
 
     // Simulate async wardrobe load adding a Soft White Crewneck Tee while the
@@ -954,9 +955,11 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     // drift; only the display-only Suggested cue recomputes against the new
     // recommendation inputs.
     expect(titleInput.value).toBe("My Daily Tee");
-    expect(colorLabelInput.value).toBe("Soft White");
+    expect(colorLabelInput.value).toBe("White");
+    // Post-drift the White stand-in is neither the suggestion nor a palette
+    // swatch, so its appended picker tile drops off entirely.
     expect(
-      within(getSwatchButton("Soft White")).queryByText("Suggested"),
+      screen.queryByRole("button", { name: /^White(?:\s*Suggested)?$/ }),
     ).toBeNull();
     expect(within(getSwatchButton("Navy")).getByText("Suggested")).toBeTruthy();
 
@@ -1043,7 +1046,7 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     const colorLabelInput = () =>
       screen.getByLabelText("Color label") as HTMLInputElement;
 
-    expect(titleInput().value).toBe("Soft White T-Shirt");
+    expect(titleInput().value).toBe("White T-Shirt");
 
     // A season change recomputes the swatch; the untouched title follows it.
     fireEvent.change(screen.getByLabelText("Season"), {
@@ -1254,12 +1257,13 @@ describe("ItemDetailSheet smart defaults and controls", () => {
       );
 
       // The reopened Add draft carries the fresh add-mode default (Base Tops
-      // silhouette with an empty rack leads Soft White on mid-cool in #189),
-      // not the jeans suggestion the stale block would have forced through convergence.
+      // silhouette with an empty rack leads the reduced White stand-in on
+      // mid-cool menswear), not the jeans suggestion the stale block would
+      // have forced through convergence.
       const colorLabelInput = screen.getByLabelText(
         "Color label",
       ) as HTMLInputElement;
-      expect(colorLabelInput.value).toBe("Soft White");
+      expect(colorLabelInput.value).toBe("White");
       // Issue #133: the sanctioned resetKey reset block is itself a
       // render-phase update, so React re-runs the body once with the stale
       // edit draft (cue computed) and once with the fresh add draft (cue

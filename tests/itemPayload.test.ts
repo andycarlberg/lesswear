@@ -410,7 +410,7 @@ describe("createDraft", () => {
     expect(draft.title).toBe(
       `${expectedSwatch.name} ${getStarterTemplateForGarment(initialGarmentType, track)?.titleSuffix}`,
     );
-    expect(draft.title).toBe("Soft White T-Shirt");
+    expect(draft.title).toBe("White T-Shirt");
     expect(SOCK_GARMENT_TYPES).not.toContain(initialGarmentType);
     expect("ownedCount" in draft).toBe(false);
     expect("targetCount" in draft).toBe(false);

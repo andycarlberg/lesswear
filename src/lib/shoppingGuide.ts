@@ -119,6 +119,9 @@ for (const [garmentType, historicalNotes] of Object.entries(
  * Resolves a store-rack color cue for an item. When `garmentType` is provided,
  * checks material-domain `SWATCH_RACK_CUE_OVERRIDES` first before falling back
  * to normalized hex and case-insensitive swatch name in the base catalog.
+ * Cool-vs-warm soft-white guidance is static per swatch: `soft-white` carries
+ * cool chalky cues while `off-white`/`ivory`/`cream` keep their warm ones
+ * (no palette definition mixes the two groups).
  */
 export function resolveColorRackCue(
   colorHex: string,
@@ -130,37 +133,31 @@ export function resolveColorRackCue(
 ): string | null {
   const normalizedHex = normalizeHex(colorHex);
   const lowerName = colorName.trim().toLowerCase();
-  if (garmentType !== undefined) {
-    const swatchId =
-      CATALOG_SWATCH_ID_BY_HEX.get(normalizedHex) ??
-      CATALOG_SWATCH_ID_BY_LOWER_NAME.get(lowerName);
-    if (swatchId !== undefined) {
-      const domain = getGarmentMaterialDomain(garmentType, track);
-      if (explicitFinish !== undefined) {
-        const catalogSwatchName =
-          CATALOG_SWATCH_BY_ID.get(swatchId)?.name ?? "";
-        const inferredFinish = resolveEffectiveGarmentFinish(
-          garmentType,
-          catalogSwatchName,
-        );
-        if (explicitFinish !== inferredFinish) {
-          const finishTemplate = getFinishRackCueTemplate(
-            domain,
-            explicitFinish,
+  const swatchId =
+    CATALOG_SWATCH_ID_BY_HEX.get(normalizedHex) ??
+    CATALOG_SWATCH_ID_BY_LOWER_NAME.get(lowerName);
+  if (garmentType !== undefined && swatchId !== undefined) {
+    const domain = getGarmentMaterialDomain(garmentType, track);
+    if (explicitFinish !== undefined) {
+      const catalogSwatchName = CATALOG_SWATCH_BY_ID.get(swatchId)?.name ?? "";
+      const inferredFinish = resolveEffectiveGarmentFinish(
+        garmentType,
+        catalogSwatchName,
+      );
+      if (explicitFinish !== inferredFinish) {
+        const finishTemplate = getFinishRackCueTemplate(domain, explicitFinish);
+        if (finishTemplate !== undefined) {
+          const resolvedColorName = colorName.trim() || catalogSwatchName;
+          return finishTemplate.replaceAll(
+            "{color}",
+            resolvedColorName.toLowerCase(),
           );
-          if (finishTemplate !== undefined) {
-            const resolvedColorName = colorName.trim() || catalogSwatchName;
-            return finishTemplate.replaceAll(
-              "{color}",
-              resolvedColorName.toLowerCase(),
-            );
-          }
         }
       }
-      const override = getSwatchRackCueOverride(swatchId, domain);
-      if (override !== undefined) {
-        return override;
-      }
+    }
+    const override = getSwatchRackCueOverride(swatchId, domain);
+    if (override !== undefined) {
+      return override;
     }
   }
   const hexCue = CATALOG_RACK_CUE_BY_HEX.get(normalizedHex);

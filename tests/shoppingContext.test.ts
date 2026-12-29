@@ -1779,7 +1779,7 @@ describe("buildItemShoppingContextMarkdown", () => {
 ## Item
 - **Status:** Need
 - **Type:** Base Tops · Button-Down Shirt
-- **Color:** Soft White — Off-white, bone, natural, or ecru (skip stark white).
+- **Color:** Soft White — Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).
 - **Store Tip:** Hard to find off the rack; White is the closest staple — Matte Oxford basketweave, naturally softer than poplin.
 - **Season:** Year-Round
 - **Fabric & Fit:** Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked.

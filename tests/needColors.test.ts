@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import {
   buildStarterCapsule,
   evaluateGarmentColorFit,
@@ -28,6 +29,14 @@ function getSwatch(paletteId: PaletteId, name: string): ColorSwatch {
   const found = palette.swatches.find((swatch) => swatch.name === name);
   if (found !== undefined) {
     return found;
+  }
+  // Reduced stand-ins (e.g. the menswear crewneck-tee White lead) resolve
+  // through the catalog rather than the palette's own swatches.
+  const catalogEntry = Object.values(SWATCH_CATALOG).find(
+    (entry) => entry.name === name,
+  );
+  if (catalogEntry !== undefined) {
+    return { name: catalogEntry.name, hex: catalogEntry.hex, role: "top" };
   }
   throw new Error(`Swatch "${name}" not found in palette "${paletteId}".`);
 }
@@ -122,7 +131,8 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       // canonical Charcoal leads #1.
       ["jeans", ["Charcoal", "Slate Blue", "Taupe", "Light Gray"]],
       ["loafers", ["Dark Brown", "Taupe", "Light Gray"]],
-      ["crewneck-tee", ["Soft White", "Light Gray", "Slate Blue", "Charcoal"]],
+      // Menswear crewneck-tee reduces Soft White -> White (contrast-caution).
+      ["crewneck-tee", ["White", "Light Gray", "Slate Blue", "Charcoal"]],
       ["trench-coat", ["Taupe", "Charcoal", "Light Gray"]],
       ["sneakers", ["Soft White", "Charcoal", "Taupe", "Light Gray"]],
     ];

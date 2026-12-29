@@ -88,6 +88,88 @@ describe("resolveColorRackCue", () => {
     );
   });
 
+  it("splits soft-white (cool) from off-white/ivory/cream (warm) rack cues statically", () => {
+    const coolBase =
+      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).";
+    const coolKnitJersey =
+      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+    const warmKnitJersey =
+      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
+
+    // `soft-white` (used only by cool palette definitions) carries cool
+    // chalky cues: the skip clause names the warm terms to avoid, but the cue
+    // must never lead with them.
+    expect(
+      resolveColorRackCue(SWATCH_CATALOG["soft-white"].hex, "Soft White"),
+    ).toBe(SWATCH_CATALOG["soft-white"].rackCue);
+    expect(SWATCH_CATALOG["soft-white"].rackCue).toBe(coolBase);
+    expect(coolBase.startsWith("Chalk")).toBe(true);
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["soft-white"].hex,
+        "Soft White",
+        "long-sleeve-tee",
+        "menswear",
+      ),
+    ).toBe(coolKnitJersey);
+
+    // Warm off-whites keep their own warm base cues and warm knit-jersey cue.
+    for (const swatchId of ["off-white", "ivory", "cream"] as const) {
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+        ),
+      ).toBe(SWATCH_CATALOG[swatchId].rackCue);
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          "long-sleeve-tee",
+          "menswear",
+        ),
+      ).toBe(warmKnitJersey);
+    }
+
+    // The whole family preserves the lined-matte dress-woven and tailoring
+    // domain overrides.
+    for (const swatchId of [
+      "soft-white",
+      "off-white",
+      "ivory",
+      "cream",
+    ] as const) {
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          "blouse",
+          "menswear",
+        ),
+      ).toBe("Lined, opaque matte weave.");
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          "trousers",
+          "menswear",
+        ),
+      ).toBe("Lined, opaque matte weave for secondary pieces.");
+    }
+
+    // The polished white knit-jersey contrast-caution cue stays intact.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.white.hex,
+        "White",
+        "crewneck-tee",
+        "menswear",
+      ),
+    ).toBe(
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.",
+    );
+  });
+
   it("returns null for custom or unknown colors and prototype-property names", () => {
     expect(resolveColorRackCue("#123456", "Neon Plaid")).toBeNull();
     expect(
