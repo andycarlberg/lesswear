@@ -357,6 +357,8 @@ describe("resolveColorRackCue", () => {
       "menswear",
     );
     expect(slateShirting).not.toBeNull();
+    expect(slateShirting).not.toBe(SWATCH_CATALOG["slate-blue"].rackCue);
+    expect(slateShirting).toContain("Muted steel-blue Oxford");
     expect(slateShirting?.startsWith("Chambray")).toBe(false);
     expect(slateShirting).toContain("darker and grayer than chambray");
 
@@ -366,6 +368,7 @@ describe("resolveColorRackCue", () => {
       "jeans",
       "menswear",
     );
+    expect(slateDenim).not.toBe(SWATCH_CATALOG["slate-blue"].rackCue);
     expect(slateDenim).toContain("faded dark-to-medium indigo");
 
     const coolOliveTwill = resolveColorRackCue(
@@ -381,8 +384,12 @@ describe("resolveColorRackCue", () => {
       "menswear",
     );
     expect(coolOliveTwill).not.toBe(warmOliveTwill);
-    expect(coolOliveTwill).toMatch(/gray-green|dark sage/i);
-    expect(warmOliveTwill).toMatch(/army|moss/i);
+    expect(coolOliveTwill).not.toBe(SWATCH_CATALOG["cool-olive"].rackCue);
+    expect(warmOliveTwill).not.toBe(SWATCH_CATALOG["warm-olive"].rackCue);
+    expect(coolOliveTwill).toContain(
+      "Muted gray-green or dark sage cotton twill",
+    );
+    expect(warmOliveTwill).toContain("Warm army or moss cotton twill");
 
     const lightBlueShirting = resolveColorRackCue(
       SWATCH_CATALOG["light-blue"].hex,
@@ -397,6 +404,12 @@ describe("resolveColorRackCue", () => {
       "menswear",
     );
     expect(lightBlueShirting).not.toBe(chambrayBlueShirting);
+    expect(lightBlueShirting).not.toBe(SWATCH_CATALOG["light-blue"].rackCue);
+    expect(chambrayBlueShirting).not.toBe(
+      SWATCH_CATALOG["chambray-blue"].rackCue,
+    );
+    expect(lightBlueShirting).toContain("Pale Oxford cloth");
+    expect(chambrayBlueShirting).toContain("Medium washed chambray");
 
     const stoneTailoring = resolveColorRackCue(
       SWATCH_CATALOG.stone.hex,
@@ -411,6 +424,10 @@ describe("resolveColorRackCue", () => {
       "menswear",
     );
     expect(stoneTailoring).not.toBe(taupeTailoring);
+    expect(stoneTailoring).not.toBe(SWATCH_CATALOG.stone.rackCue);
+    expect(taupeTailoring).not.toBe(SWATCH_CATALOG.taupe.rackCue);
+    expect(stoneTailoring).toContain("Structured matte pale putty");
+    expect(taupeTailoring).toContain("Structured matte mushroom");
   });
 });
 
