@@ -184,7 +184,7 @@ describe("layer 1 metadata & data integrity (#191)", () => {
     expect(overlaps, overlaps.join("\n")).toEqual([]);
   });
 
-  it("restricts allowContrastCaution: true to the 5 audited rows", () => {
+  it("restricts allowContrastCaution: true to the 9 audited track pairs", () => {
     const enabledPairs: string[] = [];
     for (const garmentType of GARMENT_TYPES) {
       for (const track of ["menswear", "womenswear"] as const) {

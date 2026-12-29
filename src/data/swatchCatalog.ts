@@ -767,25 +767,27 @@ const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
 };
 
 /**
- * Temperature-split rack cues for `soft-white`: the base cue leans warm, so
- * cool/neutral palettes get chalky washed-white cues that explicitly steer
- * away from warm ecru/bone and glossy optic white. Warm palettes reuse the
- * base catalog cue verbatim (kept in sync by reference, not copy).
+ * Temperature-split rack cues for the soft-whites family: the family's base
+ * catalog cues lean warm, so only the cool lane carries entries — cool/neutral
+ * palettes get chalky washed-white cues that explicitly steer away from warm
+ * ecru/bone and glossy optic white. The warm lane is deliberately absent so
+ * warm palettes fall straight through to each swatch's own catalog cue and
+ * the shared `SWATCH_RACK_CUE_OVERRIDES`. A temperature domain entry wins
+ * before the warm-leaning family override for that domain; domains without a
+ * temperature entry keep their `SWATCH_RACK_CUE_OVERRIDES` override.
  */
 export const SOFT_WHITE_TEMPERATURE_RACK_CUES: Readonly<
-  Record<
-    "cool" | "warm",
-    Readonly<Partial<Record<MaterialDomain | "base", string>>>
+  Partial<
+    Record<
+      "cool" | "warm",
+      Readonly<Partial<Record<MaterialDomain | "base", string>>>
+    >
   >
 > = {
   cool: {
     base: "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
     "knit-jersey":
       "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).",
-  },
-  warm: {
-    base: SWATCH_CATALOG["soft-white"].rackCue,
-    "knit-jersey": SOFT_WHITE_KNIT_JERSEY_RACK_CUE,
   },
 };
 

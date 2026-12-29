@@ -128,9 +128,12 @@ for (const [garmentType, historicalNotes] of Object.entries(
  * Resolves a store-rack color cue for an item. When `garmentType` is provided,
  * checks material-domain `SWATCH_RACK_CUE_OVERRIDES` first before falling back
  * to normalized hex and case-insensitive swatch name in the base catalog.
- * When `paletteTemperature` is provided, `soft-white` resolves through its
- * temperature-split cue table (cool/neutral chalky vs. warm ecru) before the
- * temperature-agnostic base catalog.
+ * When `paletteTemperature` is provided, soft-whites-family swatches resolve
+ * through the temperature-split cue table before the temperature-agnostic
+ * base catalog: a temperature domain cue wins first, then
+ * `SWATCH_RACK_CUE_OVERRIDES` (e.g. `dress-woven`/`tailoring`), then the
+ * temperature base cue. Warm palettes skip the table entirely, keeping each
+ * swatch's own warm catalog cue.
  */
 export function resolveColorRackCue(
   colorHex: string,

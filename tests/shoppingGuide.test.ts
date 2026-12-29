@@ -147,17 +147,28 @@ describe("resolveColorRackCue", () => {
       expect(coolBase.startsWith("Chalk")).toBe(true);
       expect(coolKnitJersey.startsWith("Chalk")).toBe(true);
     }
-    expect(
-      resolveColorRackCue(
-        SWATCH_CATALOG["soft-white"].hex,
-        "Soft White",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        "warm",
-      ),
-    ).toBe(SWATCH_CATALOG["soft-white"].rackCue);
+    // Warm palettes skip the temperature table entirely, so each family
+    // member keeps its own warm catalog cue.
+    for (const swatchId of [
+      "soft-white",
+      "off-white",
+      "ivory",
+      "cream",
+    ] as const) {
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          "warm",
+        ),
+      ).toBe(SWATCH_CATALOG[swatchId].rackCue);
+    }
+    // The warm soft-white knit-jersey override still wins through
+    // SWATCH_RACK_CUE_OVERRIDES.
     expect(
       resolveColorRackCue(
         SWATCH_CATALOG["soft-white"].hex,
@@ -171,6 +182,37 @@ describe("resolveColorRackCue", () => {
     ).toBe(
       "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
     );
+
+    // Domain overrides like dress-woven/tailoring beat the temperature base
+    // cue for soft-whites members on both cool and warm palettes — the
+    // temperature table only carries domain entries where the warm-leaning
+    // family override itself needs replacing (knit-jersey).
+    for (const temperature of ["cool", "warm"] as const) {
+      for (const swatchId of ["soft-white", "off-white"] as const) {
+        expect(
+          resolveColorRackCue(
+            SWATCH_CATALOG[swatchId].hex,
+            SWATCH_CATALOG[swatchId].name,
+            "blouse",
+            "menswear",
+            undefined,
+            undefined,
+            temperature,
+          ),
+        ).toBe("Lined, opaque matte weave.");
+        expect(
+          resolveColorRackCue(
+            SWATCH_CATALOG[swatchId].hex,
+            SWATCH_CATALOG[swatchId].name,
+            "trousers",
+            "menswear",
+            undefined,
+            undefined,
+            temperature,
+          ),
+        ).toBe("Lined, opaque matte weave for secondary pieces.");
+      }
+    }
 
     // Non-soft-white swatches ignore the temperature hint entirely.
     expect(
