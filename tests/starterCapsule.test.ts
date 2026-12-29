@@ -13,6 +13,7 @@ import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import { normalizeHex } from "../src/lib/color";
 import { isInPaletteOrReduced } from "../src/lib/paletteCohesion";
 import {
+  buildDefaultItemTitle,
   buildSeededCloset,
   buildStarterCapsule,
   CATALOG_SWATCH_ID_BY_HEX,
@@ -26,6 +27,7 @@ import {
   getGarmentColorRotation,
   getGarmentPools,
   getPalette,
+  getStarterTemplateForGarment,
   isSockGarmentType,
   PALETTES,
   PALETTES_BY_ID,
@@ -5340,5 +5342,95 @@ describe("planRoutineSync silhouette and pool breakdown (issue #21)", () => {
         true,
       );
     });
+  });
+});
+
+describe("buildDefaultItemTitle (#208)", () => {
+  it("reuses the active track's starter template suffix so track-split silhouettes resolve per track", () => {
+    expect(buildDefaultItemTitle("shorts", "Charcoal", "menswear")).toBe(
+      "Charcoal Chino Shorts",
+    );
+    expect(buildDefaultItemTitle("shorts", "Charcoal", "womenswear")).toBe(
+      "Charcoal Tailored Shorts",
+    );
+    expect(buildDefaultItemTitle("watch", "Charcoal", "menswear")).toBe(
+      "Charcoal Watch",
+    );
+  });
+
+  it("matches the seeded sock-group title convention verbatim", () => {
+    // Color-flexible placeholder stacks stay bare (#109/#125).
+    expect(buildDefaultItemTitle("crew-socks", "Charcoal", "menswear")).toBe(
+      "Crew Socks",
+    );
+    expect(buildDefaultItemTitle("no-show-socks", "Navy", "menswear")).toBe(
+      "No-Show Socks",
+    );
+    // Trouser-driven stacks lead with their color.
+    expect(buildDefaultItemTitle("dress-socks", "Navy", "menswear")).toBe(
+      "Navy Dress Socks",
+    );
+    expect(
+      buildDefaultItemTitle("casual-dress-socks", "Charcoal", "menswear"),
+    ).toBe("Charcoal Casual Dress Socks");
+    expect(buildDefaultItemTitle("boot-socks", "Charcoal", "menswear")).toBe(
+      "Charcoal Boot Socks",
+    );
+  });
+
+  it("trims the color label and falls back to the bare suffix or sock label when empty", () => {
+    expect(buildDefaultItemTitle("watch", "  Charcoal  ", "menswear")).toBe(
+      "Charcoal Watch",
+    );
+    expect(buildDefaultItemTitle("watch", "   ", "menswear")).toBe("Watch");
+    expect(buildDefaultItemTitle("dress-socks", "   ", "menswear")).toBe(
+      "Dress Socks",
+    );
+  });
+
+  it("reproduces every seeded closet title verbatim (single-homing backstop)", () => {
+    // The equality only depends on (garmentType, colorName, track), so two
+    // palettes per track exercise the convention without a full 24-build
+    // seeding sweep.
+    for (const paletteId of ["mid-cool", "crisp-warm"] as const) {
+      for (const track of WARDROBE_TRACKS) {
+        const items = buildSeededCloset(
+          paletteId,
+          DEFAULT_STARTER_ROUTINE,
+          DEFAULT_COLOR_APPETITE,
+          undefined,
+          track,
+        );
+        for (const item of items) {
+          expect(
+            buildDefaultItemTitle(item.garmentType, item.colorName, track),
+            `${paletteId} ${track} ${item.garmentType} "${item.title}"`,
+          ).toBe(item.title);
+        }
+      }
+    }
+  });
+
+  it("resolves a color-prefixed title for every non-sock garment type across all tracks", () => {
+    for (const track of WARDROBE_TRACKS) {
+      for (const garmentType of GARMENT_TYPES) {
+        if (isSockGarmentType(garmentType)) {
+          continue;
+        }
+        const title = buildDefaultItemTitle(garmentType, "Charcoal", track);
+        expect(title.startsWith("Charcoal "), `${track} ${garmentType}`).toBe(
+          true,
+        );
+        // No template gap may degrade the title to a literal "undefined".
+        expect(title.includes("undefined"), title).toBe(false);
+        // The template-first lookup must resolve cross-track (the
+        // invariants.domain sweep only guarantees per-track-eligible
+        // coverage).
+        expect(
+          getStarterTemplateForGarment(garmentType, track),
+          `${track} ${garmentType}`,
+        ).toBeDefined();
+      }
+    }
   });
 });

@@ -66,6 +66,9 @@ export function useItemDraft({
   const [seasonTouched, setSeasonTouched] = useState(false);
   const [finishTouched, setFinishTouched] = useState(false);
   const [colorTouched, setColorTouched] = useState(false);
+  /** Issue #208: user-typed titles lock against engine re-prefill; clearing
+   * the field back to empty hands the title back to the engine. */
+  const [titleTouched, setTitleTouched] = useState(false);
   /** Issue #109 review: draft provenance — user-touched target/notes mark
    * the saved sock group as user-owned content that sync never retargets
    * or trims (mirrors SET_SOCK_TARGET's stamping on the live path). */
@@ -98,6 +101,7 @@ export function useItemDraft({
       setSeasonTouched(false);
       setFinishTouched(false);
       setColorTouched(false);
+      setTitleTouched(false);
       setTargetTouched(false);
       setNotesTouched(false);
       setTargetInputValue(null);
@@ -121,6 +125,8 @@ export function useItemDraft({
     setFinishTouched,
     colorTouched,
     setColorTouched,
+    titleTouched,
+    setTitleTouched,
     targetTouched,
     setTargetTouched,
     notesTouched,

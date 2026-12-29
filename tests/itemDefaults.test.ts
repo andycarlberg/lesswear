@@ -1036,6 +1036,138 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     });
   });
 
+  it("pre-fills the seeded default title and live-updates it across selection changes (#208)", () => {
+    renderSheet();
+
+    const titleInput = () => screen.getByLabelText("Title") as HTMLInputElement;
+    const colorLabelInput = () =>
+      screen.getByLabelText("Color label") as HTMLInputElement;
+
+    expect(titleInput().value).toBe("Soft White T-Shirt");
+
+    // A season change recomputes the swatch; the untouched title follows it.
+    fireEvent.change(screen.getByLabelText("Season"), {
+      target: { value: "Warm" },
+    });
+    expect(colorLabelInput().value).not.toBe("");
+    expect(titleInput().value).toBe(`${colorLabelInput().value} T-Shirt`);
+
+    // A category/silhouette change re-derives from the new suffix.
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Bottoms" },
+    });
+    expect(titleInput().value).toBe(`${colorLabelInput().value} Jeans`);
+
+    // A manual swatch pick updates the title with the picked color.
+    fireEvent.click(getSwatchButton("Olive"));
+    expect(colorLabelInput().value).toBe("Olive");
+    fireEvent.click(screen.getByRole("button", { name: "Lounge Shorts" }));
+    expect(titleInput().value).toBe("Olive Lounge Shorts");
+
+    // The issue's example: watch + Charcoal -> "Charcoal Watch".
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
+    expect(titleInput().value).toBe("Olive Watch");
+    fireEvent.click(getSwatchButton("Charcoal"));
+    expect(titleInput().value).toBe("Charcoal Watch");
+  });
+
+  it("never overwrites a manually typed title across selection changes or on save (#208)", () => {
+    const onSaveNew = vi.fn();
+    renderSheet({ onSaveNew });
+
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Watch" }));
+    fireEvent.click(getSwatchButton("Charcoal"));
+    const customTitle = "Charcoal Sport Watch Band for Pixel Watch 4";
+    fireEvent.change(screen.getByLabelText("Title"), {
+      target: { value: customTitle },
+    });
+
+    // Season, swatch, finish, and silhouette changes all keep the custom title.
+    fireEvent.change(screen.getByLabelText("Season"), {
+      target: { value: "Cold" },
+    });
+    fireEvent.click(getSwatchButton("Navy"));
+    const finishGroup = screen.getByRole("group", {
+      name: "Material / Finish",
+    });
+    const finishButtons = within(finishGroup).getAllByRole("button");
+    fireEvent.click(finishButtons[1] as HTMLElement);
+    fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+    expect((screen.getByLabelText("Title") as HTMLInputElement).value).toBe(
+      customTitle,
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Add item" }));
+    expect(onSaveNew).toHaveBeenCalledTimes(1);
+    const payload = onSaveNew.mock.calls[0]?.[0] as WardrobeItem | undefined;
+    expect(payload?.title).toBe(customTitle);
+  });
+
+  it("re-adopts live prefill after the title is cleared back to empty, but keeps a re-typed default form manual (#208)", () => {
+    renderSheet();
+
+    const titleInput = () => screen.getByLabelText("Title") as HTMLInputElement;
+
+    // Typed custom text locks the title...
+    fireEvent.change(titleInput(), { target: { value: "Custom Tee" } });
+    expect(titleInput().value).toBe("Custom Tee");
+    // ...and clearing back to empty hands it back to the engine: the clear
+    // itself leaves the field empty, while the next color change re-prefills.
+    fireEvent.change(titleInput(), { target: { value: "" } });
+    expect(titleInput().value).toBe("");
+    fireEvent.click(getSwatchButton("Olive"));
+    expect(titleInput().value).toBe("Olive T-Shirt");
+
+    // Re-typing the exact default form is a deliberate custom title: a
+    // subsequent color change never overwrites it. (The retype lands in two
+    // steps so each fireEvent.change produces a distinct DOM value — an
+    // identical-value change event is deduped by React's input value
+    // tracker, unlike a real user's keystrokes.)
+    fireEvent.change(titleInput(), { target: { value: "Olive T-Shirt " } });
+    fireEvent.change(titleInput(), { target: { value: "Olive T-Shirt" } });
+    fireEvent.click(getSwatchButton("Navy"));
+    expect(titleInput().value).toBe("Olive T-Shirt");
+  });
+
+  it("leaves stored edit-mode titles untouched across recolor and silhouette changes (#208)", () => {
+    const onUpdateItem = vi.fn();
+    renderSheet({
+      item: makeItem({
+        id: "edit-title-1",
+        title: "Olive Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Olive",
+        colorHex: "#555D4D",
+        season: "Year-Round",
+      }),
+      onUpdateItem,
+    });
+
+    const titleInput = () => screen.getByLabelText("Title") as HTMLInputElement;
+    expect(titleInput().value).toBe("Olive Watch");
+
+    // Recolor via the picker (collapsed by default in edit mode).
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+    fireEvent.click(getSwatchButton("Navy"));
+    // Silhouette switch within the same category.
+    fireEvent.click(screen.getByRole("button", { name: "Belt" }));
+
+    expect(titleInput().value).toBe("Olive Watch");
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onUpdateItem).toHaveBeenCalledTimes(1);
+    const updates = onUpdateItem.mock.calls[0]?.[1] as
+      | { title?: string }
+      | undefined;
+    expect(updates?.title).toBe("Olive Watch");
+  });
+
   it("applies the silhouette season/swatch default exactly once per handler with no render-phase update (#133)", () => {
     const seasonSpy = vi.spyOn(
       itemDefaultsModule,

@@ -51,6 +51,7 @@ import {
 } from "@/lib/paletteCohesion";
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import {
+  buildDefaultItemTitle,
   getGarmentFinishLabel,
   getGarmentMaterialSwatches,
   getMultiFinishOptionsForGarment,
@@ -194,6 +195,8 @@ export function ItemDetailSheet({
     setFinishTouched,
     colorTouched,
     setColorTouched,
+    titleTouched,
+    setTitleTouched,
     targetTouched,
     setTargetTouched,
     notesTouched,
@@ -456,6 +459,37 @@ export function ItemDetailSheet({
 
   // Issue #133: smart defaults apply exactly once — at draft creation and in
   // these selection handlers — never during render.
+
+  // Issue #208: while the add-mode title is untouched it behaves as a
+  // derived field — any handler that actually changes the garment type or
+  // color re-derives the title from the seeder's `<Color> <Suffix>`
+  // convention. Edit mode and user-typed titles pass through unchanged;
+  // the change gate keeps no-op clicks and finish-only swaps (whose
+  // suffixes are finish-independent) from refilling a cleared field.
+  function setDraftWithDefaultTitle(
+    updater: (prev: ItemDraft) => ItemDraft,
+  ): void {
+    setDraft((prev) => {
+      const next = updater(prev);
+      if (
+        isEditMode ||
+        titleTouched ||
+        (next.garmentType === prev.garmentType &&
+          next.colorName === prev.colorName)
+      ) {
+        return next;
+      }
+      return {
+        ...next,
+        title: buildDefaultItemTitle(
+          next.garmentType,
+          next.colorName,
+          wardrobeTrack,
+        ),
+      };
+    });
+  }
+
   function applyCreateGarmentDefaults(
     prev: ItemDraft,
     nextCategory: Category,
@@ -610,7 +644,7 @@ export function ItemDetailSheet({
         setFinishTouched(false);
       }
     }
-    setDraft((prev) => {
+    setDraftWithDefaultTitle((prev) => {
       if (GARMENT_CATEGORY_BY_TYPE[prev.garmentType] === nextCategory) {
         return {
           ...prev,
@@ -630,7 +664,7 @@ export function ItemDetailSheet({
     if (!isEditMode && nextGarmentType !== draft.garmentType) {
       setFinishTouched(false);
     }
-    setDraft((prev) =>
+    setDraftWithDefaultTitle((prev) =>
       applyCreateGarmentDefaults(prev, prev.category, nextGarmentType),
     );
   }
@@ -644,7 +678,7 @@ export function ItemDetailSheet({
       return;
     }
     setFinishTouched(true);
-    setDraft((prev) => {
+    setDraftWithDefaultTitle((prev) => {
       if (colorTouched) {
         return { ...prev, finish: nextFinish };
       }
@@ -671,7 +705,7 @@ export function ItemDetailSheet({
     if (!isEditMode) {
       setSeasonTouched(true);
     }
-    setDraft((prev) => {
+    setDraftWithDefaultTitle((prev) => {
       if (isEditMode || colorTouched) {
         return { ...prev, season: nextSeason };
       }
@@ -1105,7 +1139,12 @@ export function ItemDetailSheet({
                 type="text"
                 value={draft.title}
                 onChange={(event) => {
-                  setDraft((prev) => ({ ...prev, title: event.target.value }));
+                  const nextTitle = event.target.value;
+                  // Issue #208: any non-empty edit locks the title as user
+                  // content; clearing back to empty hands it back to the
+                  // engine so the next garment/color change re-prefills.
+                  setTitleTouched(nextTitle.trim() !== "");
+                  setDraft((prev) => ({ ...prev, title: nextTitle }));
                   setValidationError(null);
                 }}
                 aria-invalid={
@@ -1425,7 +1464,7 @@ export function ItemDetailSheet({
                               if (!isEditMode) {
                                 setColorTouched(true);
                               }
-                              setDraft((prev) => ({
+                              setDraftWithDefaultTitle((prev) => ({
                                 ...prev,
                                 colorHex: swatch.hex,
                                 colorName: swatch.name,
@@ -1486,7 +1525,7 @@ export function ItemDetailSheet({
                         if (!isEditMode) {
                           setColorTouched(true);
                         }
-                        setDraft((prev) => ({
+                        setDraftWithDefaultTitle((prev) => ({
                           ...prev,
                           colorName: event.target.value,
                         }));
