@@ -5,17 +5,12 @@ import {
   FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN,
   type MaterialDomain,
   type RetailColorFamily,
-  SOFT_WHITE_TEMPERATURE_RACK_CUES,
   SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
   type SwatchId,
 } from "@/data/swatchCatalog";
-import type {
-  ColorTemperature,
-  ColorValue,
-  MaterialFinish,
-} from "@/types/wardrobe";
+import type { ColorValue, MaterialFinish } from "@/types/wardrobe";
 
 export type { MaterialDomain, RetailColorFamily, SwatchId };
 
@@ -78,47 +73,6 @@ export function getSwatchRackCueOverride(
   domain: MaterialDomain,
 ): string | undefined {
   return SWATCH_RACK_CUE_OVERRIDES[swatchId]?.[domain];
-}
-
-/**
- * Exhaustive route from `ColorTemperature` to the soft-white cue lane.
- * `neutral` palettes read as cool — they must never silently land on the warm
- * `natural, ecru, or bone` cues, and a future `COLOR_TEMPERATURES` addition
- * breaks compilation here instead of mis-routing.
- */
-const SOFT_WHITE_CUE_LANE_BY_TEMPERATURE: Readonly<
-  Record<ColorTemperature, "cool" | "warm">
-> = {
-  cool: "cool",
-  neutral: "cool",
-  warm: "warm",
-};
-
-/**
- * Temperature-split rack cue for the soft-whites family (the only family
- * whose retail rack language diverges by palette temperature). When `domain`
- * is provided, only a temperature-specific domain cue matches — so
- * `SWATCH_RACK_CUE_OVERRIDES` entries like `dress-woven`/`tailoring` still
- * win through `getSwatchRackCueOverride` for domains the table does not
- * cover — and without a domain the lane's base cue resolves. The warm lane
- * is absent from the table, so warm palettes return `undefined` and every
- * family member falls through to its own catalog cue.
- */
-export function getSoftWhiteTemperatureRackCue(
-  temperature: ColorTemperature,
-  domain: MaterialDomain | undefined,
-): string | undefined {
-  const byDomain =
-    SOFT_WHITE_TEMPERATURE_RACK_CUES[
-      SOFT_WHITE_CUE_LANE_BY_TEMPERATURE[temperature]
-    ];
-  if (byDomain === undefined) {
-    return undefined;
-  }
-  if (domain !== undefined) {
-    return byDomain[domain];
-  }
-  return byDomain.base;
 }
 
 export function getFinishRackCueTemplate(

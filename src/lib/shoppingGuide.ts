@@ -1,5 +1,4 @@
 import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
-import type { SwatchId } from "@/data/swatchCatalog";
 import { normalizeHex } from "@/lib/color";
 import {
   CATALOG_RACK_CUE_BY_HEX,
@@ -11,7 +10,6 @@ import {
   findReductionLineage,
   getFinishRackCueTemplate,
   getGarmentMaterialDomain,
-  getSoftWhiteTemperatureRackCue,
   getStarterTemplateForGarment,
   getSwatchRackCueOverride,
   isSockGarmentType,
@@ -20,7 +18,6 @@ import {
 } from "@/lib/seeding";
 import {
   type ColorPalette,
-  type ColorTemperature,
   DEFAULT_WARDROBE_TRACK,
   GARMENT_TYPES,
   type GarmentType,
@@ -33,12 +30,6 @@ import {
 type ResolvedTemplate = NonNullable<
   ReturnType<typeof getStarterTemplateForGarment>
 >;
-
-/** The whole soft-whites family shares warm-leaning rack cue overrides, so
- * the temperature split applies to every member, not just `soft-white`. */
-function isSoftWhitesSwatch(swatchId: SwatchId): boolean {
-  return CATALOG_SWATCH_BY_ID.get(swatchId)?.retailFamily === "soft-whites";
-}
 
 const SOCK_SEEDED_NOTES_BY_TYPE = new Map<
   SockGarmentType,
@@ -128,12 +119,9 @@ for (const [garmentType, historicalNotes] of Object.entries(
  * Resolves a store-rack color cue for an item. When `garmentType` is provided,
  * checks material-domain `SWATCH_RACK_CUE_OVERRIDES` first before falling back
  * to normalized hex and case-insensitive swatch name in the base catalog.
- * When `paletteTemperature` is provided, soft-whites-family swatches resolve
- * through the temperature-split cue table before the temperature-agnostic
- * base catalog: a temperature domain cue wins first, then
- * `SWATCH_RACK_CUE_OVERRIDES` (e.g. `dress-woven`/`tailoring`), then the
- * temperature base cue. Warm palettes skip the table entirely, keeping each
- * swatch's own warm catalog cue.
+ * Cool-vs-warm soft-white guidance is static per swatch: `soft-white` carries
+ * cool chalky cues while `off-white`/`ivory`/`cream` keep their warm ones
+ * (no palette definition mixes the two groups).
  */
 export function resolveColorRackCue(
   colorHex: string,
@@ -142,7 +130,6 @@ export function resolveColorRackCue(
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
   _reducedFrom?: string,
   explicitFinish?: MaterialFinish,
-  paletteTemperature?: ColorTemperature,
 ): string | null {
   const normalizedHex = normalizeHex(colorHex);
   const lowerName = colorName.trim().toLowerCase();
@@ -168,31 +155,9 @@ export function resolveColorRackCue(
         }
       }
     }
-    if (paletteTemperature !== undefined && isSoftWhitesSwatch(swatchId)) {
-      const temperatureCue = getSoftWhiteTemperatureRackCue(
-        paletteTemperature,
-        domain,
-      );
-      if (temperatureCue !== undefined) {
-        return temperatureCue;
-      }
-    }
     const override = getSwatchRackCueOverride(swatchId, domain);
     if (override !== undefined) {
       return override;
-    }
-  }
-  if (
-    paletteTemperature !== undefined &&
-    swatchId !== undefined &&
-    isSoftWhitesSwatch(swatchId)
-  ) {
-    const temperatureCue = getSoftWhiteTemperatureRackCue(
-      paletteTemperature,
-      undefined,
-    );
-    if (temperatureCue !== undefined) {
-      return temperatureCue;
     }
   }
   const hexCue = CATALOG_RACK_CUE_BY_HEX.get(normalizedHex);
@@ -231,7 +196,6 @@ export function resolveRetailReductionNote(
 ): RetailReductionNote | null {
   const lineage = findReductionLineage(colorHex, garmentType, track, palette);
   if (lineage !== null) {
-    const temperature = palette.characteristics.temperature;
     const cue =
       explicitFinish !== undefined
         ? (resolveColorRackCue(
@@ -241,7 +205,6 @@ export function resolveRetailReductionNote(
             track,
             lineage.reducedFrom,
             explicitFinish,
-            temperature,
           ) ??
           lineage.cueOverride ??
           null)
@@ -252,8 +215,6 @@ export function resolveRetailReductionNote(
             garmentType,
             track,
             lineage.reducedFrom,
-            undefined,
-            temperature,
           ));
     return {
       kind: "reduced-stand-in",
@@ -274,7 +235,6 @@ export function resolveRetailReductionNote(
       palette,
     );
     if (reduced !== null && reduced.reducedFrom !== undefined) {
-      const temperature = palette.characteristics.temperature;
       const cue =
         explicitFinish !== undefined
           ? (resolveColorRackCue(
@@ -284,7 +244,6 @@ export function resolveRetailReductionNote(
               track,
               reduced.reducedFrom,
               explicitFinish,
-              temperature,
             ) ??
             reduced.cueOverride ??
             null)
@@ -295,8 +254,6 @@ export function resolveRetailReductionNote(
               garmentType,
               track,
               reduced.reducedFrom,
-              undefined,
-              temperature,
             ));
       return {
         kind: "niche-alternative",

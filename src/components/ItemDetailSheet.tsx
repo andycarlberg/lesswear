@@ -287,7 +287,6 @@ export function ItemDetailSheet({
     wardrobeTrack,
     undefined,
     draft.finish,
-    activePalette.characteristics.temperature,
   );
   const garmentGuide = resolveGarmentGuide(
     draft.garmentType,

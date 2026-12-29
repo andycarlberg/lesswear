@@ -418,17 +418,8 @@ export function buildShoppingContextMarkdown(state: AppState): string {
   // overwrite each other regardless of item order. Owned-only colors never
   // enter either map.
   const paletteCueByName = new Map<string, string>();
-  const paletteTemperature = palette.characteristics.temperature;
   for (const swatch of palette.swatches) {
-    const cue = resolveColorRackCue(
-      swatch.hex,
-      swatch.name,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      paletteTemperature,
-    );
+    const cue = resolveColorRackCue(swatch.hex, swatch.name);
     if (cue !== null) {
       paletteCueByName.set(swatch.name, cue);
     }
@@ -475,7 +466,6 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       track,
       undefined,
       item.finish,
-      paletteTemperature,
     );
     if (cue !== null) {
       recordItemCue(item.colorName, cue, item.garmentType, item.finish);
@@ -497,7 +487,6 @@ export function buildShoppingContextMarkdown(state: AppState): string {
                 track,
                 lineage.reducedFrom,
                 item.finish,
-                paletteTemperature,
               ) ??
               lineage.cueOverride ??
               null)
@@ -508,8 +497,6 @@ export function buildShoppingContextMarkdown(state: AppState): string {
                 item.garmentType,
                 track,
                 lineage.reducedFrom,
-                undefined,
-                paletteTemperature,
               ));
         if (targetCue !== null) {
           recordItemCue(
@@ -677,7 +664,6 @@ export function buildItemShoppingContextMarkdown(
       track,
       lineage?.reducedFrom,
       item.finish,
-      palette.characteristics.temperature,
     );
     const colorValue =
       reductionNote?.kind === "reduced-stand-in"

@@ -130,7 +130,6 @@ export {
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
   getFinishRackCueTemplate,
-  getSoftWhiteTemperatureRackCue,
   getSwatchRackCueOverride,
   VIVID_CATALOG_HEX_TO_NAME,
   VIVID_CATALOG_NAMES,

@@ -88,16 +88,22 @@ describe("resolveColorRackCue", () => {
     );
   });
 
-  it("splits soft-white rack cues by palette temperature while keeping other swatches temperature-agnostic", () => {
+  it("splits soft-white (cool) from off-white/ivory/cream (warm) rack cues statically", () => {
     const coolBase =
       "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).";
     const coolKnitJersey =
       "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+    const warmKnitJersey =
+      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
 
-    // Without a temperature the catalog cue stays warm-leaning (back-compat).
+    // `soft-white` (used only by cool palette definitions) carries cool
+    // chalky cues: the skip clause names the warm terms to avoid, but the cue
+    // must never lead with them.
     expect(
       resolveColorRackCue(SWATCH_CATALOG["soft-white"].hex, "Soft White"),
     ).toBe(SWATCH_CATALOG["soft-white"].rackCue);
+    expect(SWATCH_CATALOG["soft-white"].rackCue).toBe(coolBase);
+    expect(coolBase.startsWith("Chalk")).toBe(true);
     expect(
       resolveColorRackCue(
         SWATCH_CATALOG["soft-white"].hex,
@@ -105,50 +111,28 @@ describe("resolveColorRackCue", () => {
         "long-sleeve-tee",
         "menswear",
       ),
-    ).toBe(
-      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
-    );
+    ).toBe(coolKnitJersey);
 
-    // Cool/neutral palettes get chalky washed-white cues for every
-    // soft-whites family member, both base and knit-jersey domain; warm
-    // palettes reuse the warm catalog cues verbatim.
-    for (const temperature of ["cool", "neutral"] as const) {
-      for (const swatchId of [
-        "soft-white",
-        "off-white",
-        "ivory",
-        "cream",
-      ] as const) {
-        expect(
-          resolveColorRackCue(
-            SWATCH_CATALOG[swatchId].hex,
-            SWATCH_CATALOG[swatchId].name,
-            undefined,
-            undefined,
-            undefined,
-            undefined,
-            temperature,
-          ),
-        ).toBe(coolBase);
-        expect(
-          resolveColorRackCue(
-            SWATCH_CATALOG[swatchId].hex,
-            SWATCH_CATALOG[swatchId].name,
-            "long-sleeve-tee",
-            "menswear",
-            undefined,
-            undefined,
-            temperature,
-          ),
-        ).toBe(coolKnitJersey);
-      }
-      // The skip clause names the warm terms to avoid; the cue must never
-      // lead with them.
-      expect(coolBase.startsWith("Chalk")).toBe(true);
-      expect(coolKnitJersey.startsWith("Chalk")).toBe(true);
+    // Warm off-whites keep their own warm base cues and warm knit-jersey cue.
+    for (const swatchId of ["off-white", "ivory", "cream"] as const) {
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+        ),
+      ).toBe(SWATCH_CATALOG[swatchId].rackCue);
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          "long-sleeve-tee",
+          "menswear",
+        ),
+      ).toBe(warmKnitJersey);
     }
-    // Warm palettes skip the temperature table entirely, so each family
-    // member keeps its own warm catalog cue.
+
+    // The whole family preserves the lined-matte dress-woven and tailoring
+    // domain overrides.
     for (const swatchId of [
       "soft-white",
       "off-white",
@@ -159,73 +143,31 @@ describe("resolveColorRackCue", () => {
         resolveColorRackCue(
           SWATCH_CATALOG[swatchId].hex,
           SWATCH_CATALOG[swatchId].name,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          "warm",
+          "blouse",
+          "menswear",
         ),
-      ).toBe(SWATCH_CATALOG[swatchId].rackCue);
+      ).toBe("Lined, opaque matte weave.");
+      expect(
+        resolveColorRackCue(
+          SWATCH_CATALOG[swatchId].hex,
+          SWATCH_CATALOG[swatchId].name,
+          "trousers",
+          "menswear",
+        ),
+      ).toBe("Lined, opaque matte weave for secondary pieces.");
     }
-    // The warm soft-white knit-jersey override still wins through
-    // SWATCH_RACK_CUE_OVERRIDES.
+
+    // The polished white knit-jersey contrast-caution cue stays intact.
     expect(
       resolveColorRackCue(
-        SWATCH_CATALOG["soft-white"].hex,
-        "Soft White",
-        "long-sleeve-tee",
+        SWATCH_CATALOG.white.hex,
+        "White",
+        "crewneck-tee",
         "menswear",
-        undefined,
-        undefined,
-        "warm",
       ),
     ).toBe(
-      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.",
     );
-
-    // Domain overrides like dress-woven/tailoring beat the temperature base
-    // cue for soft-whites members on both cool and warm palettes — the
-    // temperature table only carries domain entries where the warm-leaning
-    // family override itself needs replacing (knit-jersey).
-    for (const temperature of ["cool", "warm"] as const) {
-      for (const swatchId of ["soft-white", "off-white"] as const) {
-        expect(
-          resolveColorRackCue(
-            SWATCH_CATALOG[swatchId].hex,
-            SWATCH_CATALOG[swatchId].name,
-            "blouse",
-            "menswear",
-            undefined,
-            undefined,
-            temperature,
-          ),
-        ).toBe("Lined, opaque matte weave.");
-        expect(
-          resolveColorRackCue(
-            SWATCH_CATALOG[swatchId].hex,
-            SWATCH_CATALOG[swatchId].name,
-            "trousers",
-            "menswear",
-            undefined,
-            undefined,
-            temperature,
-          ),
-        ).toBe("Lined, opaque matte weave for secondary pieces.");
-      }
-    }
-
-    // Non-soft-white swatches ignore the temperature hint entirely.
-    expect(
-      resolveColorRackCue(
-        SWATCH_CATALOG.navy.hex,
-        "Navy",
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        "cool",
-      ),
-    ).toBe(SWATCH_CATALOG.navy.rackCue);
   });
 
   it("returns null for custom or unknown colors and prototype-property names", () => {

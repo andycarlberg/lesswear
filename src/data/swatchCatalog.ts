@@ -258,7 +258,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "soft-whites",
-    rackCue: "Off-white, bone, natural, or ecru (skip stark white).",
+    rackCue:
+      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -756,7 +757,7 @@ const SHIRTING_BLUE_RACK_CUE_OVERRIDES: Readonly<
 };
 
 const SOFT_WHITE_KNIT_JERSEY_RACK_CUE =
-  "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
+  "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
 
 const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
@@ -766,29 +767,19 @@ const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   "knit-jersey": SOFT_WHITE_KNIT_JERSEY_RACK_CUE,
 };
 
-/**
- * Temperature-split rack cues for the soft-whites family: the family's base
- * catalog cues lean warm, so only the cool lane carries entries — cool/neutral
- * palettes get chalky washed-white cues that explicitly steer away from warm
- * ecru/bone and glossy optic white. The warm lane is deliberately absent so
- * warm palettes fall straight through to each swatch's own catalog cue and
- * the shared `SWATCH_RACK_CUE_OVERRIDES`. A temperature domain entry wins
- * before the warm-leaning family override for that domain; domains without a
- * temperature entry keep their `SWATCH_RACK_CUE_OVERRIDES` override.
- */
-export const SOFT_WHITE_TEMPERATURE_RACK_CUES: Readonly<
-  Partial<
-    Record<
-      "cool" | "warm",
-      Readonly<Partial<Record<MaterialDomain | "base", string>>>
-    >
-  >
+// Warm off-whites keep their warm-leaning rack language: their base cues and
+// these shared knit-jersey/dress-woven/tailoring overrides stay untouched by
+// palette temperature (no warm palette definition includes `soft-white`, so
+// the cool-vs-warm split is static per swatch, not runtime).
+const WARM_OFF_WHITE_KNIT_JERSEY_RACK_CUE =
+  "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
+
+const WARM_OFF_WHITE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
 > = {
-  cool: {
-    base: "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
-    "knit-jersey":
-      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).",
-  },
+  "dress-woven": "Lined, opaque matte weave.",
+  tailoring: "Lined, opaque matte weave for secondary pieces.",
+  "knit-jersey": WARM_OFF_WHITE_KNIT_JERSEY_RACK_CUE,
 };
 
 export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
@@ -903,9 +894,9 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  "off-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  ivory: SOFT_WHITE_RACK_CUE_OVERRIDES,
-  cream: SOFT_WHITE_RACK_CUE_OVERRIDES,
+  "off-white": WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  ivory: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  cream: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
 };
 
 export const FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN: Readonly<
