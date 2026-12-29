@@ -5,12 +5,17 @@ import {
   FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN,
   type MaterialDomain,
   type RetailColorFamily,
+  SOFT_WHITE_TEMPERATURE_RACK_CUES,
   SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
   type SwatchId,
 } from "@/data/swatchCatalog";
-import type { ColorValue, MaterialFinish } from "@/types/wardrobe";
+import type {
+  ColorTemperature,
+  ColorValue,
+  MaterialFinish,
+} from "@/types/wardrobe";
 
 export type { MaterialDomain, RetailColorFamily, SwatchId };
 
@@ -73,6 +78,45 @@ export function getSwatchRackCueOverride(
   domain: MaterialDomain,
 ): string | undefined {
   return SWATCH_RACK_CUE_OVERRIDES[swatchId]?.[domain];
+}
+
+/**
+ * Exhaustive route from `ColorTemperature` to the soft-white cue table.
+ * `neutral` palettes read as cool — they must never silently land on the warm
+ * `natural, ecru, or bone` cues, and a future `COLOR_TEMPERATURES` addition
+ * breaks compilation here instead of mis-routing.
+ */
+const SOFT_WHITE_CUE_LANE_BY_TEMPERATURE: Readonly<
+  Record<ColorTemperature, "cool" | "warm">
+> = {
+  cool: "cool",
+  neutral: "cool",
+  warm: "warm",
+};
+
+/**
+ * Temperature-split rack cue for `soft-white` (the only swatch whose retail
+ * rack language diverges by palette temperature). Domain entries shadow the
+ * base cue.
+ */
+export function getSoftWhiteTemperatureRackCue(
+  temperature: ColorTemperature,
+  domain: MaterialDomain | undefined,
+): string | undefined {
+  const byDomain =
+    SOFT_WHITE_TEMPERATURE_RACK_CUES[
+      SOFT_WHITE_CUE_LANE_BY_TEMPERATURE[temperature]
+    ];
+  if (byDomain === undefined) {
+    return undefined;
+  }
+  if (domain !== undefined) {
+    const domainCue = byDomain[domain];
+    if (domainCue !== undefined) {
+      return domainCue;
+    }
+  }
+  return byDomain.base;
 }
 
 export function getFinishRackCueTemplate(

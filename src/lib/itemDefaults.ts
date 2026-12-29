@@ -1,4 +1,8 @@
+import { normalizeHex } from "@/lib/color";
 import {
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
+  CATALOG_SWATCH_ID_BY_LOWER_NAME,
   CATALOG_VALUE_BY_HEX,
   CATALOG_VALUE_BY_LOWER_NAME,
   getGarmentColorRotation,
@@ -6,19 +10,21 @@ import {
   getStarterTemplateForGarment,
   getSwatchFinishAffinitiesForGarment,
   isValidExplicitFinish,
+  reduceToGarmentGamut,
   resolveEffectiveGarmentFinish,
 } from "@/lib/seeding";
-import type {
-  ColorAppetite,
-  ColorPalette,
-  ColorSwatch,
-  GarmentType,
-  MaterialFinish,
-  PaletteMoodTuning,
-  Season,
-  StarterRoutine,
-  WardrobeItem,
-  WardrobeTrack,
+import {
+  type ColorAppetite,
+  type ColorPalette,
+  type ColorSwatch,
+  DEFAULT_WARDROBE_TRACK,
+  type GarmentType,
+  type MaterialFinish,
+  type PaletteMoodTuning,
+  type Season,
+  type StarterRoutine,
+  type WardrobeItem,
+  type WardrobeTrack,
 } from "../types/wardrobe";
 
 export { isValidExplicitFinish };
@@ -174,19 +180,63 @@ function getSeasonalTier(swatch: ColorSwatch, season: Season): number {
 function countMatchingItems(
   items: readonly WardrobeItem[],
   swatch: ColorSwatch,
+  context: {
+    garmentType: GarmentType;
+    track: WardrobeTrack;
+    palette: ColorPalette;
+  },
 ): number {
-  const targetHex = swatch.hex.toUpperCase();
+  const targetHex = normalizeHex(swatch.hex);
   const targetName = swatch.name.toLowerCase();
   let count = 0;
   for (const item of items) {
     if (
-      item.colorHex.trim().toUpperCase() === targetHex ||
+      normalizeHex(item.colorHex) === targetHex ||
       item.colorName.trim().toLowerCase() === targetName
+    ) {
+      count += 1;
+      continue;
+    }
+    // A reduced stand-in also absorbs items whose color reduces to it, so an
+    // owned Soft White tee blocks a duplicate-looking White recommendation.
+    const itemSwatch = findCatalogSwatchForItem(item);
+    if (itemSwatch === undefined) {
+      continue;
+    }
+    const reduced = reduceToGarmentGamut(
+      itemSwatch,
+      context.garmentType,
+      context.track,
+      context.palette,
+    );
+    if (
+      reduced?.reducedFrom !== undefined &&
+      normalizeHex(reduced.swatch.hex) === targetHex
     ) {
       count += 1;
     }
   }
   return count;
+}
+
+function findCatalogSwatchForItem(item: WardrobeItem): ColorSwatch | undefined {
+  const hexId = CATALOG_SWATCH_ID_BY_HEX.get(normalizeHex(item.colorHex));
+  if (hexId !== undefined) {
+    const entry = CATALOG_SWATCH_BY_ID.get(hexId);
+    if (entry !== undefined) {
+      return { name: entry.name, hex: entry.hex, role: "top" };
+    }
+  }
+  const nameId = CATALOG_SWATCH_ID_BY_LOWER_NAME.get(
+    item.colorName.trim().toLowerCase(),
+  );
+  if (nameId === undefined) {
+    return undefined;
+  }
+  const entry = CATALOG_SWATCH_BY_ID.get(nameId);
+  return entry === undefined
+    ? undefined
+    : { name: entry.name, hex: entry.hex, role: "top" };
 }
 
 /**
@@ -225,8 +275,19 @@ export function recommendNextColorForGarment(
     (item) => item.garmentType === params.garmentType,
   );
 
+  const track = params.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
+  const matchContext = {
+    garmentType: params.garmentType,
+    track,
+    palette: params.activePalette,
+  };
+
   let bestSwatch = firstCandidate;
-  let bestUsageCount = countMatchingItems(sameGarmentItems, firstCandidate);
+  let bestUsageCount = countMatchingItems(
+    sameGarmentItems,
+    firstCandidate,
+    matchContext,
+  );
   let bestTier = getSeasonalTier(firstCandidate, params.season);
 
   for (let index = 1; index < candidates.length; index += 1) {
@@ -234,7 +295,11 @@ export function recommendNextColorForGarment(
     if (candidate === undefined) {
       continue;
     }
-    const usageCount = countMatchingItems(sameGarmentItems, candidate);
+    const usageCount = countMatchingItems(
+      sameGarmentItems,
+      candidate,
+      matchContext,
+    );
     const tier = getSeasonalTier(candidate, params.season);
     if (
       usageCount < bestUsageCount ||

@@ -88,6 +88,104 @@ describe("resolveColorRackCue", () => {
     );
   });
 
+  it("splits soft-white rack cues by palette temperature while keeping other swatches temperature-agnostic", () => {
+    const coolBase =
+      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).";
+    const coolKnitJersey =
+      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+
+    // Without a temperature the catalog cue stays warm-leaning (back-compat).
+    expect(
+      resolveColorRackCue(SWATCH_CATALOG["soft-white"].hex, "Soft White"),
+    ).toBe(SWATCH_CATALOG["soft-white"].rackCue);
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["soft-white"].hex,
+        "Soft White",
+        "long-sleeve-tee",
+        "menswear",
+      ),
+    ).toBe(
+      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+    );
+
+    // Cool/neutral palettes get chalky washed-white cues for every
+    // soft-whites family member, both base and knit-jersey domain; warm
+    // palettes reuse the warm catalog cues verbatim.
+    for (const temperature of ["cool", "neutral"] as const) {
+      for (const swatchId of [
+        "soft-white",
+        "off-white",
+        "ivory",
+        "cream",
+      ] as const) {
+        expect(
+          resolveColorRackCue(
+            SWATCH_CATALOG[swatchId].hex,
+            SWATCH_CATALOG[swatchId].name,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            temperature,
+          ),
+        ).toBe(coolBase);
+        expect(
+          resolveColorRackCue(
+            SWATCH_CATALOG[swatchId].hex,
+            SWATCH_CATALOG[swatchId].name,
+            "long-sleeve-tee",
+            "menswear",
+            undefined,
+            undefined,
+            temperature,
+          ),
+        ).toBe(coolKnitJersey);
+      }
+      // The skip clause names the warm terms to avoid; the cue must never
+      // lead with them.
+      expect(coolBase.startsWith("Chalk")).toBe(true);
+      expect(coolKnitJersey.startsWith("Chalk")).toBe(true);
+    }
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["soft-white"].hex,
+        "Soft White",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "warm",
+      ),
+    ).toBe(SWATCH_CATALOG["soft-white"].rackCue);
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG["soft-white"].hex,
+        "Soft White",
+        "long-sleeve-tee",
+        "menswear",
+        undefined,
+        undefined,
+        "warm",
+      ),
+    ).toBe(
+      "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+    );
+
+    // Non-soft-white swatches ignore the temperature hint entirely.
+    expect(
+      resolveColorRackCue(
+        SWATCH_CATALOG.navy.hex,
+        "Navy",
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        "cool",
+      ),
+    ).toBe(SWATCH_CATALOG.navy.rackCue);
+  });
+
   it("returns null for custom or unknown colors and prototype-property names", () => {
     expect(resolveColorRackCue("#123456", "Neon Plaid")).toBeNull();
     expect(

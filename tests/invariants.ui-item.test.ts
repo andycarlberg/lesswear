@@ -2842,16 +2842,24 @@ describe("ItemDetailSheet live Shopping Guide & legacy note deduplication (#168)
       ),
     ).toBe(true);
 
-    // Initial Add draft starts on Base Tops -> Crewneck Tee with Soft White.
+    // Initial Add draft starts on Base Tops -> Crewneck Tee with the reduced
+    // Soft White stand-in (canonical White).
     const initialColorName = (
       within(dialog).getByLabelText("Color label") as HTMLInputElement
     ).value;
+    expect(initialColorName).toBe("White");
     const initialSwatch = activePalette.swatches.find(
       (swatch) => swatch.name === initialColorName,
     );
-    expect(initialSwatch).toBeDefined();
+    if (initialSwatch === undefined) {
+      // Reduced stand-ins resolve through the catalog, not palette swatches.
+      const catalogEntry = Object.values(SWATCH_CATALOG).find(
+        (entry) => entry.name === initialColorName,
+      );
+      expect(catalogEntry).toBeDefined();
+    }
     const initialCue = resolveColorRackCue(
-      initialSwatch?.hex ?? "",
+      initialSwatch?.hex ?? SWATCH_CATALOG.white.hex,
       initialColorName,
       "crewneck-tee",
       "menswear",

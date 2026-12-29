@@ -755,13 +755,38 @@ const SHIRTING_BLUE_RACK_CUE_OVERRIDES: Readonly<
   "shirting-formal": "Classic pinpoint Oxford or fine twill light blue.",
 };
 
+const SOFT_WHITE_KNIT_JERSEY_RACK_CUE =
+  "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
+
 const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
   "dress-woven": "Lined, opaque matte weave.",
   tailoring: "Lined, opaque matte weave for secondary pieces.",
-  "knit-jersey":
-    "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+  "knit-jersey": SOFT_WHITE_KNIT_JERSEY_RACK_CUE,
+};
+
+/**
+ * Temperature-split rack cues for `soft-white`: the base cue leans warm, so
+ * cool/neutral palettes get chalky washed-white cues that explicitly steer
+ * away from warm ecru/bone and glossy optic white. Warm palettes reuse the
+ * base catalog cue verbatim (kept in sync by reference, not copy).
+ */
+export const SOFT_WHITE_TEMPERATURE_RACK_CUES: Readonly<
+  Record<
+    "cool" | "warm",
+    Readonly<Partial<Record<MaterialDomain | "base", string>>>
+  >
+> = {
+  cool: {
+    base: "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
+    "knit-jersey":
+      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).",
+  },
+  warm: {
+    base: SWATCH_CATALOG["soft-white"].rackCue,
+    "knit-jersey": SOFT_WHITE_KNIT_JERSEY_RACK_CUE,
+  },
 };
 
 export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
@@ -773,7 +798,7 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     shirting: "Matte Oxford basketweave, naturally softer than poplin.",
     "knit-pique": "Textured pique knit that diffuses glare.",
     "knit-jersey":
-      "Ribbed, heavyweight, or matte cotton to soften standard white.",
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.",
     neckwear: "Matte white linen with texture that kills glare.",
     "footwear-sneaker": "Matte leather or canvas white.",
   },

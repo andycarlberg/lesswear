@@ -41,7 +41,7 @@ describe("useItemDraft titleTouched lifecycle (#208)", () => {
   it("opens an add draft pre-filled with the seeder title and an untouched title flag", () => {
     const { result } = renderDraft({ open: true, item: null });
 
-    expect(result.current.draft.title).toBe("Soft White T-Shirt");
+    expect(result.current.draft.title).toBe("White T-Shirt");
     expect(result.current.titleTouched).toBe(false);
   });
 
@@ -64,7 +64,7 @@ describe("useItemDraft titleTouched lifecycle (#208)", () => {
     rerender({ open: false, item: null });
     rerender({ open: true, item: null });
     expect(result.current.titleTouched).toBe(false);
-    expect(result.current.draft.title).toBe("Soft White T-Shirt");
+    expect(result.current.draft.title).toBe("White T-Shirt");
   });
 
   it("starts an edit draft from the stored title without touching the flag", () => {

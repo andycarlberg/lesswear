@@ -709,10 +709,13 @@ describe("WardrobeView priority sorting", () => {
       return titles;
     };
 
+    // The menswear crewneck-tee Soft White reduction demotes the Soft White
+    // slot rank below Charcoal/Light Blue; curated rank still beats the
+    // inverted allocation suffixes.
     expect(renderedOrder(items)).toEqual([
-      "Soft White Crewneck Tee",
       "Charcoal Crewneck Tee",
       "Light Blue Crewneck Tee",
+      "Soft White Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);
@@ -723,9 +726,9 @@ describe("WardrobeView priority sorting", () => {
         : item,
     );
     expect(renderedOrder(flipped)).toEqual([
-      "Soft White Crewneck Tee",
       "Charcoal Crewneck Tee",
       "Light Blue Crewneck Tee",
+      "Soft White Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);

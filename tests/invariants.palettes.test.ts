@@ -139,6 +139,16 @@ describe("palette & starter-capsule integrity", () => {
     expect(PALETTES).toHaveLength(8);
     expect(PALETTES).toHaveLength(PALETTE_IDS.length);
 
+    // Palette temperature feeds the soft-white rack-cue temperature split;
+    // definitions must stay strictly cool or warm so neutral never silently
+    // routes either way.
+    for (const palette of PALETTES) {
+      expect(
+        ["cool", "warm"],
+        `${palette.id} temperature must be "cool" or "warm"`,
+      ).toContain(palette.characteristics.temperature);
+    }
+
     const validGarmentTypes = new Set<string>(GARMENT_TYPES);
 
     for (const palette of PALETTES) {

@@ -796,9 +796,10 @@ describe("schedule-driven starter sizing", () => {
     expect(tees.length).toBeGreaterThanOrEqual(10);
     // #173 + #189 + #191: Pass 3 prefers canonical staples at ordinal >= 1,
     // Pass 4B places core-family common tees once before canonical repeats,
-    // and never repeats common Soft White ahead of them.
+    // and never repeats common tees ahead of them. Menswear reduces the
+    // Soft White lead to the canonical White stand-in.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
-      "Soft White",
+      "White",
       "Navy",
       "Slate Blue",
       "Burgundy",
@@ -1850,10 +1851,11 @@ describe("schedule-driven starter sizing", () => {
     const crewneckTees = items.filter(
       (item) => item.garmentType === "crewneck-tee",
     );
-    const softWhiteTees = crewneckTees.filter(
-      (item) => item.colorName === "Soft White",
-    );
-    expect(softWhiteTees.length).toBeLessThanOrEqual(2);
+    // Menswear crewneck-tee reduces Soft White -> White (contrast-caution),
+    // so no tee ever seeds as Soft White.
+    expect(
+      crewneckTees.filter((item) => item.colorName === "Soft White"),
+    ).toHaveLength(0);
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
     // #173: Plum is common on crewneck tees, so tees repeat canonical shades
     // while Plum lands on Cold layers/base-tops instead.
@@ -1914,9 +1916,15 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit + #189 + #191: Sage & Dusty Teal take short-sleeve
-    // shirts alongside Dusty Blue on polo.
-    expect(warmCollaredColors).toEqual(["Sage", "Dusty Teal", "Dusty Blue"]);
+    // #80 accent refit + #189 + #191: the reduced White tee frees the Soft
+    // White name for the short-sleeve shirt, pushing Sage onto the fourth
+    // crewneck-tee slot; Dusty Teal stays on short-sleeve and Dusty Blue on
+    // polo.
+    expect(warmCollaredColors).toEqual([
+      "Soft White",
+      "Dusty Teal",
+      "Dusty Blue",
+    ]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
