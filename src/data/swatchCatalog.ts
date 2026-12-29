@@ -132,7 +132,8 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "muted",
     retailFamily: "dark-neutrals",
-    rackCue: "Dark heather gray, slate gray, or graphite.",
+    rackCue:
+      "Dark heather gray or graphite — noticeably lighter than jet black, darker than mid-gray (skip washed light gray).",
   },
   black: {
     name: "Black",
@@ -150,7 +151,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
-    rackCue: "Gray-green, dark sage, or muted moss (skip yellow-green).",
+    rackCue:
+      "Gray-green or dark sage — darker than dusty sage, lighter than pine, with a cool gray cast (skip warm yellow-olive or khaki).",
   },
   "warm-olive": {
     name: "Olive",
@@ -159,7 +161,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
-    rackCue: "Army green, moss green, or fatigue green (skip gray-green).",
+    rackCue:
+      "Army, fatigue, or moss green — darker than sage, lighter than forest, with a warm golden cast (skip cool gray-green or kelly).",
   },
   "dark-brown": {
     name: "Dark Brown",
@@ -204,7 +207,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "dark-blues",
-    rackCue: "Steel blue, storm blue, or muted denim.",
+    rackCue:
+      "Storm or steel blue — darker and grayer than chambray, closer to faded dark denim (skip bright navy or sky blue).",
   },
   khaki: {
     name: "Khaki",
@@ -240,7 +244,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
-    rackCue: "Light khaki, pale beige, or dune (skip cool gray).",
+    rackCue:
+      "Light chino beige or dune — noticeably lighter than medium khaki, warmer and darker than cream (skip cool gray or stark white).",
   },
   taupe: {
     name: "Taupe",
@@ -249,7 +254,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
-    rackCue: "Mushroom, warm greige, or gray-brown.",
+    rackCue:
+      "Mushroom or muted gray-brown — mid-tone like pewter, clearly darker than pale beige and lighter than dark brown (skip orange-tan).",
   },
   "soft-white": {
     name: "Soft White",
@@ -259,7 +265,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "soft-whites",
     rackCue:
-      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).",
+      "Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -313,7 +319,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
-    rackCue: "Cool greige, pale putty, or light heather gray (skip warm tan).",
+    rackCue:
+      "Pale putty or neutral greige — clearly darker than white, lighter and grayer than khaki chinos (skip warm tan or cream).",
   },
   "light-gray": {
     name: "Light Gray",
@@ -322,7 +329,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
-    rackCue: "Silver-gray, ash gray, or pale heather gray.",
+    rackCue:
+      "Silver-gray or pale heather — clearly lighter than mid-gray/pewter, cool-toned (skip warm beige-gray or near-white).",
   },
   "warm-gray": {
     name: "Warm Gray",
@@ -331,7 +339,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
-    rackCue: "Light taupe-gray, greige, or heather gray (skip icy silver).",
+    rackCue:
+      "Light greige or taupe-tinted heather — same light depth as heather gray, with a subtle warm cast (skip icy silver or dark pewter).",
   },
   "light-blue": {
     name: "Light Blue",
@@ -340,7 +349,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
-    rackCue: "Oxford blue, powder blue, or pale sky blue.",
+    rackCue:
+      "Classic pale Oxford shirt blue — clearly lighter than chambray, softer than bright baby blue (skip near-white or royal blue).",
   },
   "sky-blue": {
     name: "Sky Blue",
@@ -349,7 +359,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
-    rackCue: "Clear light blue, baby blue, or soft cornflower.",
+    rackCue:
+      "Clear baby blue or soft cornflower — lighter than mid-wash denim and clearer than grayed slate (skip icy white or royal blue).",
   },
   "dusty-blue": {
     name: "Dusty Blue",
@@ -358,7 +369,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "shirting-blues",
-    rackCue: "Washed denim, faded slate, or muted powder blue.",
+    rackCue:
+      "Medium-washed denim or faded slate — closer in depth to mid-wash jeans than a white tee (skip baby or sky blue).",
   },
   "chambray-blue": {
     name: "Chambray Blue",
@@ -367,7 +379,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "shirting-blues",
-    rackCue: "Faded denim, light indigo, or washed workshirt blue.",
+    rackCue:
+      "Washed workshirt or faded denim blue — clearly darker than pale Oxford blue, lighter than dark indigo (skip baby blue or navy).",
   },
   "pine-green": {
     name: "Pine Green",
@@ -394,7 +407,8 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "earth-greens",
-    rackCue: "Eucalyptus, muted light green, or soft gray-green.",
+    rackCue:
+      "Eucalyptus or dusty gray-green — clearly lighter than army olive, deeper than pastel mint (skip bright kelly or yellow-green).",
   },
   burgundy: {
     name: "Burgundy",
@@ -629,7 +643,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "knit-light-grays",
-    rackCue: "Heathered beige, natural marl, or flecked cream.",
+    rackCue:
+      "Heathered beige or natural marl with warm tan/oat flecks — clearly warmer than a white tee (skip cool silver-gray).",
   },
   "ice-blue": {
     name: "Ice Blue",
@@ -638,7 +653,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "balanced",
     retailFamily: "shirting-blues",
-    rackCue: "Frost blue, glacier blue, or very pale cool blue.",
+    rackCue:
+      "Frost or glacier blue — just a hint of cool blue past stark white, paler than a classic Oxford shirt (skip baby blue or teal).",
   },
   "soft-lavender": {
     name: "Soft Lavender",
@@ -731,33 +747,73 @@ export type SwatchId = keyof typeof SWATCH_CATALOG;
 export const SWATCH_CATALOG_LIST: readonly CatalogSwatch[] =
   Object.values(SWATCH_CATALOG);
 
-const OLIVE_RACK_CUE_OVERRIDES: Readonly<
+const COOL_OLIVE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
-  twill: "Muted or garment-dyed olive cotton twill.",
-  "outerwear-casual": "Matte waxed canvas or brushed twill olive.",
-  carry: "Muted olive waxed canvas or nylon.",
-  belt: "Woven or web olive cotton/nylon belt.",
-  watch: "Matte olive nylon, NATO, or canvas field strap.",
+  twill:
+    "Muted gray-green or dark sage cotton twill (skip warm yellow-olive or tan khaki).",
+  "outerwear-casual":
+    "Matte gray-green waxed canvas or brushed twill (skip warm yellow-olive).",
+  carry: "Muted gray-green waxed canvas or matte nylon (skip yellow-olive).",
+  belt: "Woven or web gray-green olive cotton/nylon belt (skip yellow-olive).",
+  watch: "Matte gray-green olive nylon, NATO, or canvas field strap.",
 };
 
-const TAUPE_STONE_RACK_CUE_OVERRIDES: Readonly<
+const WARM_OLIVE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
-  tailoring: "Structured matte taupe or stone worsted/crepe.",
-  "outerwear-formal": "Classic stone or taupe gabardine or wool blend.",
-  "footwear-sneaker": "Muted suede or canvas stone/taupe.",
+  twill:
+    "Warm army or moss cotton twill — darker than khaki (skip cool gray-green).",
+  "outerwear-casual":
+    "Matte warm army-olive waxed canvas or brushed twill (skip cool gray-green).",
+  carry:
+    "Warm moss or fatigue-olive waxed canvas or nylon (skip cool gray-green).",
+  belt: "Woven or web warm army-olive cotton/nylon belt (skip cool gray-green).",
+  watch: "Matte warm olive nylon, NATO, or canvas field strap.",
 };
 
-const SHIRTING_BLUE_RACK_CUE_OVERRIDES: Readonly<
+const TAUPE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
-  shirting: "Classic Oxford, poplin, or chambray weave.",
-  "shirting-formal": "Classic pinpoint Oxford or fine twill light blue.",
+  tailoring:
+    "Structured matte mushroom or mid gray-brown worsted/crepe — deeper than pale stone (skip warm camel).",
+  "outerwear-formal":
+    "Mid mushroom or muted gray-brown gabardine or wool blend — deeper than tan trench (skip dark brown).",
+  "footwear-sneaker":
+    "Muted mid mushroom or gray-brown suede or canvas — darker than light stone (skip orange-tan).",
+};
+
+const STONE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  tailoring:
+    "Structured matte pale putty or light greige worsted/crepe — lighter than mid-gray (skip warm tan).",
+  "outerwear-formal":
+    "Light putty or pale greige gabardine or wool blend — grayer than tan trench khaki (skip yellow beige).",
+  "footwear-sneaker":
+    "Muted pale putty or light greige suede or canvas (skip warm tan or stark white).",
+};
+
+const LIGHT_BLUE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  shirting:
+    "Pale Oxford cloth or matte poplin — lighter than medium chambray (skip stark white or bright sky blue).",
+  "shirting-formal":
+    "Pale pinpoint Oxford or fine twill — clearly tinted past white (skip icy near-white or dark chambray).",
+};
+
+const CHAMBRAY_BLUE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  shirting:
+    "Medium washed chambray or light-indigo workshirt weave — deeper than pale Oxford blue (skip dark raw denim).",
+  "shirting-formal":
+    "Muted mid-light blue fine twill or end-on-end weave — deeper than pale Oxford (skip bright cobalt).",
 };
 
 const SOFT_WHITE_KNIT_JERSEY_RACK_CUE =
-  "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+  "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
 
 const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
@@ -809,20 +865,29 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     watch: "Matte navy nylon, NATO, or fluoroelastomer watch strap.",
   },
   charcoal: {
-    denim: "Soft-washed charcoal denim without heavy distressing.",
-    "fleece-lounge": "Heathered charcoal fleece or French terry.",
-    tailoring: "Heathered or micro-weave worsted charcoal.",
-    "outerwear-formal": "Wool, cashmere, or gabardine charcoal.",
-    "athletic-knit": "Opaque matte charcoal interlock knit.",
+    denim:
+      "Dark washed charcoal denim without heavy distressing — lighter than jet black, darker than mid-gray (skip faded gray).",
+    "fleece-lounge":
+      "Dark heathered charcoal fleece or French terry — darker than mid-gray (skip jet black or light heather).",
+    tailoring:
+      "Heathered or micro-weave worsted charcoal — clearly lighter than black, darker than pewter.",
+    "outerwear-formal":
+      "Dark charcoal wool, cashmere, or gabardine — noticeably lighter than black (skip mid-gray).",
+    "athletic-knit":
+      "Opaque matte dark charcoal interlock knit (skip faded mid-gray).",
     belt: "Woven or braided dark charcoal cotton/nylon belt.",
     watch: "Matte charcoal nylon, perlon, or fluoroelastomer strap.",
   },
   "light-gray": {
-    "fleece-lounge": "Athletic heather gray fleece or French terry.",
-    "athletic-knit": "Heathered light gray for squat-proof opacity.",
-    tailoring: "Heathered light gray worsted or crepe.",
-    "outerwear-formal": "Herringbone or heathered light gray.",
-    socks: "Heather light gray merino or cotton crew.",
+    "fleece-lounge":
+      "Cool athletic heather gray fleece or French terry — lighter than mid-gray (skip warm oatmeal).",
+    "athletic-knit":
+      "Cool heathered light gray for squat-proof opacity (skip warm greige or near-white).",
+    tailoring:
+      "Cool heathered silver-gray worsted or crepe — lighter than pewter (skip warm beige-gray).",
+    "outerwear-formal":
+      "Cool herringbone or heathered silver-gray — lighter than mid-gray (skip warm taupe).",
+    socks: "Cool heather light-gray merino or cotton crew (skip warm oatmeal).",
     belt: "Woven or braided light gray cotton/nylon belt.",
   },
   "warm-gray": {
@@ -839,19 +904,19 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     belt: "Woven or braided dark indigo cotton-web belt.",
     watch: "Matte dark indigo nylon, NATO, or canvas strap.",
   },
-  "cool-olive": OLIVE_RACK_CUE_OVERRIDES,
-  "warm-olive": OLIVE_RACK_CUE_OVERRIDES,
+  "cool-olive": COOL_OLIVE_RACK_CUE_OVERRIDES,
+  "warm-olive": WARM_OLIVE_RACK_CUE_OVERRIDES,
   sage: {
     belt: "Woven or braided sage cotton-web belt.",
     watch: "Matte sage nylon, NATO, or canvas strap.",
   },
   taupe: {
-    ...TAUPE_STONE_RACK_CUE_OVERRIDES,
+    ...TAUPE_RACK_CUE_OVERRIDES,
     belt: "Brushed taupe suede strap matched to suede footwear.",
     watch: "Matte taupe suede watch strap for smart-casual wear.",
   },
   stone: {
-    ...TAUPE_STONE_RACK_CUE_OVERRIDES,
+    ...STONE_RACK_CUE_OVERRIDES,
     belt: "Brushed stone suede strap matched to cool suede footwear.",
     watch: "Matte stone suede watch strap for smart-casual wear.",
   },
@@ -867,9 +932,12 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     watch: "Matte khaki nylon, NATO, or canvas field strap.",
   },
   "slate-blue": {
-    denim: "Clean mid-to-light vintage wash, skip heavy distressing.",
-    shirting: "Chambray or muted blue woven shirt.",
-    tailoring: "Textured mid-blue hopsack or birdseye.",
+    denim:
+      "Clean faded dark-to-medium indigo wash without heavy distressing (skip pale light-wash denim).",
+    shirting:
+      "Muted steel-blue Oxford, twill, or brushed weave — darker and grayer than chambray (skip pale sky blue).",
+    tailoring:
+      "Textured muted steel-blue hopsack or birdseye — lighter and grayer than navy (skip bright royal blue).",
     socks: "Tonal blue 3- or 5-pack casual-dress crew.",
     watch: "Matte slate-blue nylon, NATO, or canvas strap.",
   },
@@ -891,8 +959,8 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
     belt: "Cognac or walnut smooth calfskin.",
     watch: "Cognac or walnut smooth leather watch strap.",
   },
-  "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
-  "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
+  "chambray-blue": CHAMBRAY_BLUE_RACK_CUE_OVERRIDES,
+  "light-blue": LIGHT_BLUE_RACK_CUE_OVERRIDES,
   "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
   "off-white": WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
   ivory: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,

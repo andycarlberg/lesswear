@@ -90,9 +90,9 @@ describe("resolveColorRackCue", () => {
 
   it("splits soft-white (cool) from off-white/ivory/cream (warm) rack cues statically", () => {
     const coolBase =
-      "Chalk, alabaster, cloud, salt, or matte washed white (skip warm natural, ecru, or bone and glossy optic white).";
+      "Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).";
     const coolKnitJersey =
-      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton (skip warm ecru and bone).";
+      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
     const warmKnitJersey =
       "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
 
@@ -347,6 +347,70 @@ describe("resolveColorRackCue", () => {
         "menswear",
       ),
     ).toBe("Matte taupe suede watch strap for smart-casual wear.");
+  });
+
+  it("keeps domain overrides coherent with base relative-contrast anchors (#213)", () => {
+    const slateShirting = resolveColorRackCue(
+      SWATCH_CATALOG["slate-blue"].hex,
+      "Slate Blue",
+      "button-down",
+      "menswear",
+    );
+    expect(slateShirting).not.toBeNull();
+    expect(slateShirting?.startsWith("Chambray")).toBe(false);
+    expect(slateShirting).toContain("darker and grayer than chambray");
+
+    const slateDenim = resolveColorRackCue(
+      SWATCH_CATALOG["slate-blue"].hex,
+      "Slate Blue",
+      "jeans",
+      "menswear",
+    );
+    expect(slateDenim).toContain("faded dark-to-medium indigo");
+
+    const coolOliveTwill = resolveColorRackCue(
+      SWATCH_CATALOG["cool-olive"].hex,
+      "Olive",
+      "chinos",
+      "menswear",
+    );
+    const warmOliveTwill = resolveColorRackCue(
+      SWATCH_CATALOG["warm-olive"].hex,
+      "Olive",
+      "chinos",
+      "menswear",
+    );
+    expect(coolOliveTwill).not.toBe(warmOliveTwill);
+    expect(coolOliveTwill).toMatch(/gray-green|dark sage/i);
+    expect(warmOliveTwill).toMatch(/army|moss/i);
+
+    const lightBlueShirting = resolveColorRackCue(
+      SWATCH_CATALOG["light-blue"].hex,
+      "Light Blue",
+      "button-down",
+      "menswear",
+    );
+    const chambrayBlueShirting = resolveColorRackCue(
+      SWATCH_CATALOG["chambray-blue"].hex,
+      "Chambray Blue",
+      "button-down",
+      "menswear",
+    );
+    expect(lightBlueShirting).not.toBe(chambrayBlueShirting);
+
+    const stoneTailoring = resolveColorRackCue(
+      SWATCH_CATALOG.stone.hex,
+      "Stone",
+      "trousers",
+      "menswear",
+    );
+    const taupeTailoring = resolveColorRackCue(
+      SWATCH_CATALOG.taupe.hex,
+      "Taupe",
+      "trousers",
+      "menswear",
+    );
+    expect(stoneTailoring).not.toBe(taupeTailoring);
   });
 });
 
