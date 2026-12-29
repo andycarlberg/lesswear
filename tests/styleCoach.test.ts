@@ -929,9 +929,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
-          // Warm soft-whites reduce to temperature-appropriate Oatmeal on
-          // menswear tees (never a cool Light Gray).
-          "crewneck-tee(Y):Oatmeal",
+          "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Forest Green",
           "crewneck-tee(Y):Olive",
           "crewneck-tee(Y):Burgundy",
@@ -942,11 +940,11 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "button-down(Y):Deep Teal",
           "flannel(C):Burgundy",
           "flannel(C):Rust",
-          "short-sleeve-shirt(W):Cream",
-          "short-sleeve-shirt(W):Rust",
           "short-sleeve-shirt(W):Chambray Blue",
+          "short-sleeve-shirt(W):Rust",
+          "short-sleeve-shirt(W):Taupe",
           "polo(W):Dark Indigo",
-          "polo(W):Taupe",
+          "polo(W):Khaki",
           "dress-shirt(Y):White",
         ],
         Bottoms: [
@@ -1057,10 +1055,10 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
       track: "menswear",
       expected: {
         "Base Tops": [
+          "crewneck-tee(Y):Off-White",
           "crewneck-tee(Y):Oatmeal",
           "crewneck-tee(Y):Navy",
           "crewneck-tee(Y):Sage",
-          "crewneck-tee(Y):Sky Blue",
           "button-down(Y):Sky Blue",
           "button-down(Y):White",
           "button-down(Y):Burgundy",
@@ -1085,7 +1083,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Oatmeal",
+          "hoodie(C):Navy",
           "sweater(C):Burgundy",
           "blazer(Y):Navy",
           "jacket(Y):Sage",
@@ -3968,26 +3966,30 @@ describe("track-separated shoppability matrix and permissive union (#189)", () =
       }
     }
 
-    // Menswear crewneck tees rate soft-whites niche (Uniqlo/big-box racks
-    // stock optic whites, not muted soft-whites); long-sleeve-tee and the
-    // permissive gender-neutral union stay common.
+    // Menswear crewneck tees rate only the neutral/cool chalk soft-white
+    // niche (Uniqlo/big-box racks stock optic whites, not muted chalk);
+    // warm off-whites, long-sleeve-tee, and the permissive gender-neutral
+    // union stay common.
     for (const type of ["crewneck-tee", "long-sleeve-tee"] as const) {
       for (const swatch of opticWhites) {
         expect(evaluateRetailAvailability(type, swatch)).toBe("canonical");
       }
     }
-    for (const swatch of softWhites) {
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Soft White", "menswear"),
+    ).toBe("niche");
+    for (const swatch of ["Off-White", "Ivory", "Cream"] as const) {
       expect(
         evaluateRetailAvailability("crewneck-tee", swatch, "menswear"),
-      ).toBe("niche");
-      expect(
-        evaluateRetailAvailability("long-sleeve-tee", swatch, "menswear"),
       ).toBe("common");
-      for (const track of ["womenswear", "gender-neutral"] as const) {
-        expect(evaluateRetailAvailability("crewneck-tee", swatch, track)).toBe(
-          "common",
-        );
-      }
+    }
+    expect(
+      evaluateRetailAvailability("long-sleeve-tee", "Soft White", "menswear"),
+    ).toBe("common");
+    for (const track of ["womenswear", "gender-neutral"] as const) {
+      expect(
+        evaluateRetailAvailability("crewneck-tee", "Soft White", track),
+      ).toBe("common");
     }
   });
 
@@ -4970,9 +4972,7 @@ describe("gamut reduction RackLedger integration (#191)", () => {
       .map((item) => item.colorName);
 
     expect(midWarmTees).toHaveLength(8);
-    // Warm soft-whites reduce to Oatmeal on menswear tees, so no tee seeds one.
-    expect(midWarmTees).not.toContain("Cream");
-    expect(midWarmTees[0]).toBe("Oatmeal");
+    expect(midWarmTees.filter((color) => color === "Cream")).toEqual(["Cream"]);
     expect(midWarmTees).toContain("Dark Indigo");
     expect(midWarmTees).toContain("Chambray Blue");
   });

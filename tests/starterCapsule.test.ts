@@ -2017,10 +2017,9 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
       .map((entry) => entry.colorName);
-    // #173 + #189 + #191: canonical repeats hold 3 distinct shades across
-    // crisp-warm; the soft-white lead reduces into Oatmeal-class neutrals
-    // (already among the shade set), so one fewer distinct shade repeats.
-    expect(new Set(crispWarmFirstNineTees).size).toBe(3);
+    // #173 + #189 + #191: canonical repeats hold 4 distinct shades across
+    // warm palettes while gamut reduction shifts off-white/soft-white leads.
+    expect(new Set(crispWarmFirstNineTees).size).toBe(4);
 
     const lightWarmFirstEightTees = buildStarterCapsule(
       "light-warm",
@@ -2031,9 +2030,8 @@ describe("schedule-driven starter sizing", () => {
       .slice(0, 8)
       .map((entry) => entry.colorName);
     // #201 consolidation frees a focal Pass 4A accent slot onto crewneck-tee
-    // (Burgundy); the menswear soft-white tee reduces to Oatmeal, bringing
-    // the first 8 tees to 5 distinct shades.
-    expect(new Set(lightWarmFirstEightTees).size).toBe(5);
+    // (Burgundy), bringing the first 8 tees to 6 distinct shades.
+    expect(new Set(lightWarmFirstEightTees).size).toBe(6);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {

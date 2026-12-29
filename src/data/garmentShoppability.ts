@@ -177,9 +177,11 @@ const BASE_TEE_PROFILE: GarmentShoppabilityProfile = {
   gamutReduction: GAMUT_REDUCTION_DISABLED,
 };
 
-// Big-box/mid-tier menswear tee racks stock stark optic whites; muted
-// soft-whites require specialty DTC/blanks, so they sit at niche and reduce
-// into canonical heather-neutral stand-ins (never optic White).
+// Big-box/mid-tier menswear tee racks stock stark optic whites, and the
+// neutral/cool chalk Soft White sits above their tier; warm off-whites
+// (Cream/Ivory/Off-White, e.g. Uniqlo U 40 Cream, J.Crew Natural) are carried
+// and stay common. Niche soft-white reduces into canonical Light Gray (never
+// optic White).
 const CREWNECK_TEE_MENSWEAR_PROFILE: GarmentShoppabilityProfile = {
   rules: [
     {
@@ -189,17 +191,14 @@ const CREWNECK_TEE_MENSWEAR_PROFILE: GarmentShoppabilityProfile = {
       },
       tier: "canonical",
     },
-    { when: { families: ["soft-whites"] }, tier: "niche" },
+    { when: { swatches: ["Soft White"] }, tier: "niche" },
   ],
   defaultTier: "common",
   materialDomain: "knit-jersey",
   gamutReduction: {
     enabled: true,
-    // Light Gray covers cool palettes; Warm Gray/Oatmeal are canonical,
-    // temperature-appropriate landings so Warm palettes never reduce onto a
-    // cool gray.
-    familyOverrides: {
-      "soft-whites": ["light-gray", "warm-gray", "oatmeal"],
+    laneOverrides: {
+      "soft-white": ["light-gray"],
     },
   },
 };

@@ -258,7 +258,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "soft-whites",
-    rackCue: "Off-white, bone, natural, or ecru (skip stark white).",
+    rackCue:
+      "Chalk, alabaster, or stone white with no yellow cast—skip cream or natural.",
   },
   "crisp-white": {
     name: "Crisp White",
@@ -760,8 +761,14 @@ const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
 > = {
   "dress-woven": "Lined, opaque matte weave.",
   tailoring: "Lined, opaque matte weave for secondary pieces.",
-  "knit-jersey":
-    "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.",
+};
+
+// Shared static copy for the three warm off-whites on knit-jersey; each
+// swatch keeps its own per-swatch override key.
+const WARM_OFF_WHITE_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  "knit-jersey": "Natural, ecru, cream, or ivory.",
 };
 
 export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
@@ -876,9 +883,9 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   "chambray-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "light-blue": SHIRTING_BLUE_RACK_CUE_OVERRIDES,
   "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  "off-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
-  ivory: SOFT_WHITE_RACK_CUE_OVERRIDES,
-  cream: SOFT_WHITE_RACK_CUE_OVERRIDES,
+  cream: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  ivory: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
+  "off-white": WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
 };
 
 export const FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN: Readonly<

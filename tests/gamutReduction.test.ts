@@ -671,34 +671,40 @@ describe("reduceToGarmentGamut (#191)", () => {
   });
 });
 
-describe("menswear crewneck-tee soft-whites shoppability gap", () => {
-  const SOFT_WHITE_SWATCH_IDS = [
-    "soft-white",
-    "cream",
-    "ivory",
-    "off-white",
-  ] as const;
+describe("menswear crewneck-tee soft-white shoppability gap", () => {
+  const WARM_OFF_WHITE_SWATCH_IDS = ["cream", "ivory", "off-white"] as const;
 
-  it("rates menswear soft-whites niche while womenswear and gender-neutral stay common", () => {
-    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+  it("rates menswear soft-white niche while warm off-whites stay common", () => {
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Soft White", "menswear"),
+    ).toBe("niche");
+    expect(
+      evaluateRetailAvailability("crewneck-tee", "Soft White", "womenswear"),
+    ).toBe("common");
+    expect(
+      evaluateRetailAvailability(
+        "crewneck-tee",
+        "Soft White",
+        "gender-neutral",
+      ),
+    ).toBe("common");
+
+    // Mid-tier menswear tee racks carry warm off-whites (Uniqlo U 40 Cream,
+    // J.Crew Natural), so cream/ivory/off-white stay common with identity.
+    for (const swatchId of WARM_OFF_WHITE_SWATCH_IDS) {
       const name = SWATCH_CATALOG[swatchId].name;
       expect(
         evaluateRetailAvailability("crewneck-tee", name, "menswear"),
         `menswear ${name}`,
-      ).toBe("niche");
-      expect(
-        evaluateRetailAvailability("crewneck-tee", name, "womenswear"),
-        `womenswear ${name}`,
-      ).toBe("common");
-      expect(
-        evaluateRetailAvailability("crewneck-tee", name, "gender-neutral"),
-        `gender-neutral ${name}`,
       ).toBe("common");
     }
   });
 
-  it("never rates soft-whites canonical and keeps long-sleeve-tee shared", () => {
-    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+  it("keeps long-sleeve-tee soft-whites common on all tracks", () => {
+    for (const swatchId of [
+      "soft-white",
+      ...WARM_OFF_WHITE_SWATCH_IDS,
+    ] as const) {
       const name = SWATCH_CATALOG[swatchId].name;
       for (const track of [
         "menswear",
@@ -713,67 +719,60 @@ describe("menswear crewneck-tee soft-whites shoppability gap", () => {
     }
   });
 
-  it("reduces menswear soft-whites into temperature-appropriate gray stand-ins, never White", () => {
-    const lightCool = getPalette("light-cool");
-    const lightWarm = getPalette("light-warm");
+  it("reduces menswear soft-white into Light Gray on soft-white palettes and never into optic White", () => {
+    // The three cool cores carry soft-white; reduction lands on the canonical
+    // heather Light Gray on each.
+    for (const paletteId of ["light-cool", "mid-cool", "deep-cool"] as const) {
+      const softWhite = reduceToGarmentGamut(
+        swatchFromId("soft-white", "top"),
+        "crewneck-tee",
+        "menswear",
+        getPalette(paletteId),
+      );
+      expect(softWhite?.sourceRetailTier).toBe("niche");
+      expect(softWhite?.reducedFrom).toBe("soft-white");
+      expect(softWhite?.swatch.name).toBe("Light Gray");
+      expect(softWhite?.swatch.name).not.toBe("White");
+      expect(softWhite?.swatch.name).not.toBe("Crisp White");
+    }
 
-    const coolSoftWhite = reduceToGarmentGamut(
+    // Warm palettes never carry soft-white (they use cream/ivory/off-white),
+    // and crisp-warm hard-avoids Light Gray, so the niche fallback stays
+    // unreduced there rather than projecting into an optic white.
+    const crispWarm = reduceToGarmentGamut(
       swatchFromId("soft-white", "top"),
       "crewneck-tee",
       "menswear",
-      lightCool,
+      getPalette("crisp-warm"),
     );
-    expect(coolSoftWhite?.sourceRetailTier).toBe("niche");
-    expect(coolSoftWhite?.reducedFrom).toBe("soft-white");
-    expect(coolSoftWhite?.swatch.name).toBe("Light Gray");
-    expect(coolSoftWhite?.cueOverride).toBe(
-      getSwatchRackCueOverride("light-gray", "knit-jersey"),
-    );
+    expect(crispWarm?.sourceRetailTier).toBe("niche");
+    expect(crispWarm?.swatch.name).toBe("Soft White");
+    expect(crispWarm?.reducedFrom).toBeUndefined();
 
-    // Warm-temperature soft-whites land on warm canonical neutrals, not the
-    // cool Light Gray lane.
-    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
-      const warm = reduceToGarmentGamut(
-        swatchFromId(swatchId, "top"),
-        "crewneck-tee",
-        "menswear",
-        lightWarm,
-      );
-      expect(warm?.reducedFrom).toBe(swatchId);
-      expect(["Warm Gray", "Oatmeal"]).toContain(warm?.swatch.name);
-    }
-  });
-
-  it("never reduces a niche soft-white into stark optic White on any track or palette", () => {
+    // Warm off-whites are common, so they pass through with identity (no
+    // reduction) on every palette.
     for (const paletteId of PALETTE_IDS) {
-      for (const track of [
-        "menswear",
-        "womenswear",
-        "gender-neutral",
-      ] as const) {
-        for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
-          const result = reduceToGarmentGamut(
-            swatchFromId(swatchId, "top"),
-            "crewneck-tee",
-            track,
-            getPalette(paletteId),
-          );
-          expect(result?.swatch.name).not.toBe("White");
-          expect(result?.swatch.name).not.toBe("Crisp White");
-        }
+      for (const swatchId of WARM_OFF_WHITE_SWATCH_IDS) {
+        const warm = reduceToGarmentGamut(
+          swatchFromId(swatchId, "top"),
+          "crewneck-tee",
+          "menswear",
+          getPalette(paletteId),
+        );
+        expect(warm?.sourceRetailTier).toBe("common");
+        expect(warm?.reducedFrom).toBeUndefined();
+        expect(warm?.swatch.name).toBe(SWATCH_CATALOG[swatchId].name);
+        expect(warm?.swatch.name).not.toBe("White");
+        expect(warm?.swatch.name).not.toBe("Crisp White");
       }
     }
   });
 
-  it("keeps allowContrastCaution unset so soft-whites never reduce to White on tees", () => {
+  it("keeps allowContrastCaution unset and reduces soft-white via a light-gray lane override only", () => {
     const config = getGarmentGamutReductionConfig("crewneck-tee", "menswear");
     expect(config.enabled).toBe(true);
     expect(config.allowContrastCaution).toBeUndefined();
-    expect(config.familyOverrides?.["soft-whites"]).toEqual([
-      "light-gray",
-      "warm-gray",
-      "oatmeal",
-    ]);
+    expect(config.laneOverrides?.["soft-white"]).toEqual(["light-gray"]);
   });
 });
 
