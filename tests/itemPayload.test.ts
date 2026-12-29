@@ -406,11 +406,11 @@ describe("createDraft", () => {
     expect(draft.colorHex).toBe(expectedSwatch.hex);
     // Issue #208: the add draft opens pre-filled with the seeder's
     // `<Color> <Suffix>` convention (mid-cool balanced empty rack leads
-    // crewneck-tee with Soft White, per the #15/#189 pins).
+    // crewneck-tee with Navy now that menswear tees rate soft-whites niche).
     expect(draft.title).toBe(
       `${expectedSwatch.name} ${getStarterTemplateForGarment(initialGarmentType, track)?.titleSuffix}`,
     );
-    expect(draft.title).toBe("Soft White T-Shirt");
+    expect(draft.title).toBe("Navy T-Shirt");
     expect(SOCK_GARMENT_TYPES).not.toContain(initialGarmentType);
     expect("ownedCount" in draft).toBe(false);
     expect("targetCount" in draft).toBe(false);

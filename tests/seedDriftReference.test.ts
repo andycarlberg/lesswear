@@ -190,7 +190,7 @@ const DRIFT_ROWS: readonly {
     id: "starter-light-cool-base-tops-polo",
     title: "Plum Polo",
     from: "Plum",
-    to: "Dusty Blue",
+    to: "Sage",
   },
   {
     id: "starter-light-cool-accessories-watch",
@@ -942,7 +942,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
       // deficit — the observed suggested swatch, not Slate Blue.
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Plum Polo", "Plum", "Dusty Blue"],
+      ["Plum Polo", "Plum", "Sage"],
       ["Light Gray Watch", "Light Gray", "Brushed Steel"],
     ]) {
       const [title, from, to] = mapping;
@@ -1001,7 +1001,7 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Slate Blue",
         "Slate Blue T-Shirt",
       ],
-      ["starter-light-cool-base-tops-polo", "Dusty Blue", "Dusty Blue Polo"],
+      ["starter-light-cool-base-tops-polo", "Sage", "Sage Polo"],
       [
         "starter-light-cool-accessories-watch",
         "Brushed Steel",

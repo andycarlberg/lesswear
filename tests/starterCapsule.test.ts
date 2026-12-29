@@ -796,26 +796,26 @@ describe("schedule-driven starter sizing", () => {
     expect(tees.length).toBeGreaterThanOrEqual(10);
     // #173 + #189 + #191: Pass 3 prefers canonical staples at ordinal >= 1,
     // Pass 4B places core-family common tees once before canonical repeats,
-    // and never repeats common Soft White ahead of them.
+    // and menswear tees rate soft-whites niche so none seeds at all.
     expect(tees.slice(0, 10).map((item) => item.colorName)).toEqual([
-      "Soft White",
+      "Light Blue",
       "Navy",
       "Slate Blue",
       "Burgundy",
       "Olive",
       "Charcoal",
       "Pine Green",
-      "Light Blue",
       "Navy",
       "Olive",
+      "Charcoal",
     ]);
     expect(new Set(tees.slice(0, 10).map((item) => item.colorName)).size).toBe(
-      8,
+      7,
     );
-    expect(tees[10]?.colorName).toBe("Charcoal");
-    expect(tees[11]?.colorName).toBe("Navy");
-    expect(tees[11]?.title).toBe("Navy T-Shirt");
-    expect(tees[11]?.id).not.toBe(tees[1]?.id);
+    expect(tees[10]?.colorName).toBe("Navy");
+    expect(tees[11]?.colorName).toBe("Olive");
+    expect(tees[11]?.title).toBe("Olive T-Shirt");
+    expect(tees[11]?.id).not.toBe(tees[4]?.id);
   });
 
   it("pools crossover garments instead of summing overlapping tiers naively", () => {
@@ -1559,10 +1559,10 @@ describe("schedule-driven starter sizing", () => {
     };
 
     const seededWarm = buildStarterCapsule("mid-cool", twoDayWarm);
-    // #189: twoDayWarm seeds Olive + Stone crewneck-tees; mark the 2nd (Stone)
-    // Owned, shrink, then restore -> adds missing 1st (Olive).
+    // #189: twoDayWarm seeds Olive + Charcoal crewneck-tees; mark the 2nd
+    // (Charcoal) Owned, shrink, then restore -> adds missing 1st (Olive).
     const warmWithSecondOwned = seededWarm.map((item) =>
-      item.garmentType === "crewneck-tee" && item.colorName === "Stone"
+      item.garmentType === "crewneck-tee" && item.colorName === "Charcoal"
         ? { ...item, status: "Owned" as const }
         : item,
     );
@@ -1914,9 +1914,10 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit + #189 + #191: Sage & Dusty Teal take short-sleeve
-    // shirts alongside Dusty Blue on polo.
-    expect(warmCollaredColors).toEqual(["Sage", "Dusty Teal", "Dusty Blue"]);
+    // #80 accent refit + #189 + #191: Soft White & Dusty Teal take
+    // short-sleeve shirts alongside Sage on polo (menswear tees no longer
+    // absorb the palette's soft-white into a tee slot).
+    expect(warmCollaredColors).toEqual(["Soft White", "Dusty Teal", "Sage"]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
@@ -2016,9 +2017,10 @@ describe("schedule-driven starter sizing", () => {
       .filter((entry) => entry.garmentType === "crewneck-tee")
       .slice(0, 9)
       .map((entry) => entry.colorName);
-    // #173 + #189 + #191: canonical repeats hold 4 distinct shades across
-    // warm palettes while gamut reduction shifts off-white/soft-white leads.
-    expect(new Set(crispWarmFirstNineTees).size).toBe(4);
+    // #173 + #189 + #191: canonical repeats hold 3 distinct shades across
+    // crisp-warm; the soft-white lead reduces into Oatmeal-class neutrals
+    // (already among the shade set), so one fewer distinct shade repeats.
+    expect(new Set(crispWarmFirstNineTees).size).toBe(3);
 
     const lightWarmFirstEightTees = buildStarterCapsule(
       "light-warm",
@@ -2029,8 +2031,9 @@ describe("schedule-driven starter sizing", () => {
       .slice(0, 8)
       .map((entry) => entry.colorName);
     // #201 consolidation frees a focal Pass 4A accent slot onto crewneck-tee
-    // (Burgundy), bringing the first 8 tees to 6 distinct shades.
-    expect(new Set(lightWarmFirstEightTees).size).toBe(6);
+    // (Burgundy); the menswear soft-white tee reduces to Oatmeal, bringing
+    // the first 8 tees to 5 distinct shades.
+    expect(new Set(lightWarmFirstEightTees).size).toBe(5);
   });
 
   it("never throws across all 216 (paletteId, colorAppetite, vibrancy, harmony) combinations and matches resolved palette swatches", () => {

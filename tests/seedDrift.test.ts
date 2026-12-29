@@ -139,20 +139,19 @@ const CANONICAL_EXPECTED: [string, string, string][] = [
   // Slate Blue as the type's deficit, absorbed by the Charcoal edit on
   // shorts.
   ["starter-light-cool-bottoms-lounge-shorts-2", "Slate Blue", "Light Gray"],
-  // #101 + #189 + #191: teal flannels demote to niche and soft-white flannels
-  // yield to classic heritage shades at ordinal >= 1, so flannel #2 seeds Dusty Blue.
-  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
+  // #101 + #189 + #191: teal flannels demote to niche, and with menswear tees
+  // no longer absorbing the palette's soft-white, flannel #2 seeds Soft White.
+  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
   // #191 + near-face anchor separation: short-sleeve-shirt #1 seeds Soft
-  // White, polo seeds Sage, and sweatshirt seeds Sage (the Dark Brown
-  // leather-tone anchor no longer absorbs the casual-fleece spill-over next
-  // to the face).
+  // White, polo seeds Charcoal, and sweatshirt seeds Light Gray (the freed
+  // soft-white tee concentration rebalances the common-neutral passes).
   [
     "starter-light-cool-base-tops-short-sleeve-shirt",
     "Dusty Blue",
     "Soft White",
   ],
-  ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
-  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
+  ["starter-light-cool-base-tops-polo", "Plum", "Charcoal"],
+  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Light Gray"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Brushed Steel"],
 ];
@@ -553,11 +552,11 @@ describe("planSeedDrift", () => {
     );
     // The baseline Burgundy flannel (recolored to Dusty Teal) receives a
     // Burgundy suggestion, the canonical flannel #2 (also recolored to Dusty
-    // Teal) receives a Light Gray suggestion, while neither trailing extra
+    // Teal) receives a Soft White suggestion, while neither trailing extra
     // flannel produces a row.
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
       [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
-      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
+      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Soft White"],
     ]);
     expect(
       plan.suggestions.some((row) =>

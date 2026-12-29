@@ -709,10 +709,15 @@ describe("WardrobeView priority sorting", () => {
       return titles;
     };
 
+    // The fixture deliberately inverts suffixes vs slot ranks (-2 carries the
+    // slot-3 Charcoal, -3 the slot-2 Soft White): curated color rank must win,
+    // per the #73 review finding that allocation history can mint any suffix on
+    // any slot. (Curated mid-cool tee order now leads Light Blue, since
+    // menswear tees rate soft-whites niche.)
     expect(renderedOrder(items)).toEqual([
-      "Soft White Crewneck Tee",
-      "Charcoal Crewneck Tee",
       "Light Blue Crewneck Tee",
+      "Charcoal Crewneck Tee",
+      "Soft White Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);
@@ -723,9 +728,9 @@ describe("WardrobeView priority sorting", () => {
         : item,
     );
     expect(renderedOrder(flipped)).toEqual([
-      "Soft White Crewneck Tee",
-      "Charcoal Crewneck Tee",
       "Light Blue Crewneck Tee",
+      "Charcoal Crewneck Tee",
+      "Soft White Crewneck Tee",
       "Rust Crewneck Tee",
       "Navy Chinos",
     ]);

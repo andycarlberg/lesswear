@@ -671,6 +671,112 @@ describe("reduceToGarmentGamut (#191)", () => {
   });
 });
 
+describe("menswear crewneck-tee soft-whites shoppability gap", () => {
+  const SOFT_WHITE_SWATCH_IDS = [
+    "soft-white",
+    "cream",
+    "ivory",
+    "off-white",
+  ] as const;
+
+  it("rates menswear soft-whites niche while womenswear and gender-neutral stay common", () => {
+    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+      const name = SWATCH_CATALOG[swatchId].name;
+      expect(
+        evaluateRetailAvailability("crewneck-tee", name, "menswear"),
+        `menswear ${name}`,
+      ).toBe("niche");
+      expect(
+        evaluateRetailAvailability("crewneck-tee", name, "womenswear"),
+        `womenswear ${name}`,
+      ).toBe("common");
+      expect(
+        evaluateRetailAvailability("crewneck-tee", name, "gender-neutral"),
+        `gender-neutral ${name}`,
+      ).toBe("common");
+    }
+  });
+
+  it("never rates soft-whites canonical and keeps long-sleeve-tee shared", () => {
+    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+      const name = SWATCH_CATALOG[swatchId].name;
+      for (const track of [
+        "menswear",
+        "womenswear",
+        "gender-neutral",
+      ] as const) {
+        expect(
+          evaluateRetailAvailability("long-sleeve-tee", name, track),
+          `long-sleeve-tee ${track} ${name}`,
+        ).toBe("common");
+      }
+    }
+  });
+
+  it("reduces menswear soft-whites into temperature-appropriate gray stand-ins, never White", () => {
+    const lightCool = getPalette("light-cool");
+    const lightWarm = getPalette("light-warm");
+
+    const coolSoftWhite = reduceToGarmentGamut(
+      swatchFromId("soft-white", "top"),
+      "crewneck-tee",
+      "menswear",
+      lightCool,
+    );
+    expect(coolSoftWhite?.sourceRetailTier).toBe("niche");
+    expect(coolSoftWhite?.reducedFrom).toBe("soft-white");
+    expect(coolSoftWhite?.swatch.name).toBe("Light Gray");
+    expect(coolSoftWhite?.cueOverride).toBe(
+      getSwatchRackCueOverride("light-gray", "knit-jersey"),
+    );
+
+    // Warm-temperature soft-whites land on warm canonical neutrals, not the
+    // cool Light Gray lane.
+    for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+      const warm = reduceToGarmentGamut(
+        swatchFromId(swatchId, "top"),
+        "crewneck-tee",
+        "menswear",
+        lightWarm,
+      );
+      expect(warm?.reducedFrom).toBe(swatchId);
+      expect(["Warm Gray", "Oatmeal"]).toContain(warm?.swatch.name);
+    }
+  });
+
+  it("never reduces a niche soft-white into stark optic White on any track or palette", () => {
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of [
+        "menswear",
+        "womenswear",
+        "gender-neutral",
+      ] as const) {
+        for (const swatchId of SOFT_WHITE_SWATCH_IDS) {
+          const result = reduceToGarmentGamut(
+            swatchFromId(swatchId, "top"),
+            "crewneck-tee",
+            track,
+            getPalette(paletteId),
+          );
+          expect(result?.swatch.name).not.toBe("White");
+          expect(result?.swatch.name).not.toBe("Crisp White");
+        }
+      }
+    }
+  });
+
+  it("keeps allowContrastCaution unset so soft-whites never reduce to White on tees", () => {
+    const config = getGarmentGamutReductionConfig("crewneck-tee", "menswear");
+    expect(config.enabled).toBe(true);
+    expect(config.allowContrastCaution).toBeUndefined();
+    expect(config.familyOverrides?.["soft-whites"]).toEqual([
+      "light-gray",
+      "warm-gray",
+      "oatmeal",
+    ]);
+  });
+});
+
 describe("findReductionLineage and resolveSlotCandidates (#191)", () => {
   it("returns null for native palette hexes and returns lineage for reduced stand-ins", () => {
     const midCool = getPalette("mid-cool");

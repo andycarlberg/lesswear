@@ -177,6 +177,33 @@ const BASE_TEE_PROFILE: GarmentShoppabilityProfile = {
   gamutReduction: GAMUT_REDUCTION_DISABLED,
 };
 
+// Big-box/mid-tier menswear tee racks stock stark optic whites; muted
+// soft-whites require specialty DTC/blanks, so they sit at niche and reduce
+// into canonical heather-neutral stand-ins (never optic White).
+const CREWNECK_TEE_MENSWEAR_PROFILE: GarmentShoppabilityProfile = {
+  rules: [
+    {
+      when: {
+        families: ["optic-whites"],
+        swatches: BASE_TEE_CANONICAL_SWATCHES,
+      },
+      tier: "canonical",
+    },
+    { when: { families: ["soft-whites"] }, tier: "niche" },
+  ],
+  defaultTier: "common",
+  materialDomain: "knit-jersey",
+  gamutReduction: {
+    enabled: true,
+    // Light Gray covers cool palettes; Warm Gray/Oatmeal are canonical,
+    // temperature-appropriate landings so Warm palettes never reduce onto a
+    // cool gray.
+    familyOverrides: {
+      "soft-whites": ["light-gray", "warm-gray", "oatmeal"],
+    },
+  },
+};
+
 const HOODIE_AND_SWEATSHIRT_PROFILE: GarmentShoppabilityProfile = {
   rules: [
     {
@@ -1207,8 +1234,9 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
     profile: DRESS_HEEL_AND_FLAT_PROFILE,
   },
   "crewneck-tee": {
-    kind: "shared",
-    profile: BASE_TEE_PROFILE,
+    kind: "track-split",
+    menswear: CREWNECK_TEE_MENSWEAR_PROFILE,
+    womenswear: BASE_TEE_PROFILE,
   },
   "long-sleeve-tee": {
     kind: "shared",

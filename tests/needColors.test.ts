@@ -122,7 +122,9 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
       // canonical Charcoal leads #1.
       ["jeans", ["Charcoal", "Slate Blue", "Taupe", "Light Gray"]],
       ["loafers", ["Dark Brown", "Taupe", "Light Gray"]],
-      ["crewneck-tee", ["Soft White", "Light Gray", "Slate Blue", "Charcoal"]],
+      // Menswear tees rate soft-whites niche, so the muted-white lead drops
+      // and common Sage trails the gray/blue leads.
+      ["crewneck-tee", ["Light Gray", "Slate Blue", "Charcoal", "Sage"]],
       ["trench-coat", ["Taupe", "Charcoal", "Light Gray"]],
       ["sneakers", ["Soft White", "Charcoal", "Taupe", "Light Gray"]],
     ];
