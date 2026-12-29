@@ -5,7 +5,12 @@ import {
   VIVID_ELIGIBLE_GARMENT_TYPES,
 } from "../src/data/garmentCoaching";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
-import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
+import {
+  SWATCH_CATALOG,
+  SWATCH_CATALOG_LIST,
+  SWATCH_RACK_CUE_OVERRIDES,
+  type SwatchId,
+} from "../src/data/swatchCatalog";
 import { normalizeHex } from "../src/lib/color";
 import {
   clearOnboardingDraft,
@@ -108,31 +113,72 @@ function expectValidItemSwatch(
 }
 
 describe("palette & starter-capsule integrity", () => {
-  it("enforces non-empty plain-English rackCue without hex codes on every SWATCH_CATALOG entry", () => {
+  it("enforces non-empty <=160-char plain-English rackCue rules without hex codes on SWATCH_CATALOG and SWATCH_RACK_CUE_OVERRIDES", () => {
     expect(SWATCH_CATALOG_LIST.length).toBeGreaterThan(0);
 
+    const escapeRegExp = (value: string): string =>
+      value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+    const assertValidRackCue = (
+      cue: string,
+      swatchName: string,
+      label: string,
+    ): void => {
+      expect(cue.trim().length, `${label} must be non-empty`).toBeGreaterThan(
+        0,
+      );
+      expect(
+        cue.length,
+        `${label} must be <= 160 chars (got ${cue.length}): ${cue}`,
+      ).toBeLessThanOrEqual(160);
+      expect(cue, `${label} must not contain hex codes`).not.toMatch(
+        /#[0-9A-Fa-f]{3,6}/,
+      );
+      expect(cue, `${label} must not contain '#'`).not.toContain("#");
+      expect(cue, `${label} must not start with 'Look for'`).not.toMatch(
+        /^look for\b/i,
+      );
+      expect(
+        cue.toLowerCase(),
+        `${label} must not start with its own swatch name`,
+      ).not.toMatch(
+        new RegExp(`^${escapeRegExp(swatchName.toLowerCase())}\\b`),
+      );
+    };
+
     for (const swatch of SWATCH_CATALOG_LIST) {
-      expect(
-        swatch.rackCue.trim().length,
-        `${swatch.name} (${swatch.temperature}) rackCue must be non-empty`,
-      ).toBeGreaterThan(0);
-      expect(
+      assertValidRackCue(
         swatch.rackCue,
-        `${swatch.name} (${swatch.temperature}) rackCue must not contain hex codes`,
-      ).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
-      expect(
-        swatch.rackCue,
-        `${swatch.name} (${swatch.temperature}) rackCue must not contain '#'`,
-      ).not.toContain("#");
-      expect(
-        swatch.rackCue,
-        `${swatch.name} (${swatch.temperature}) rackCue must not start with 'Look for'`,
-      ).not.toMatch(/^look for\b/i);
-      expect(
-        swatch.rackCue.toLowerCase(),
-        `${swatch.name} (${swatch.temperature}) rackCue must not start with its own swatch name`,
-      ).not.toMatch(new RegExp(`^${swatch.name.toLowerCase()}\\b`));
+        swatch.name,
+        `${swatch.name} (${swatch.temperature}) rackCue`,
+      );
     }
+
+    let overrideCount = 0;
+    for (const [swatchId, byDomain] of Object.entries(
+      SWATCH_RACK_CUE_OVERRIDES,
+    )) {
+      expect(
+        Object.hasOwn(SWATCH_CATALOG, swatchId),
+        `SWATCH_RACK_CUE_OVERRIDES has unknown swatch "${swatchId}"`,
+      ).toBe(true);
+      const swatch = SWATCH_CATALOG[swatchId as SwatchId];
+      if (byDomain === undefined) {
+        continue;
+      }
+      for (const [domain, cue] of Object.entries(byDomain)) {
+        if (cue === undefined) {
+          continue;
+        }
+        overrideCount += 1;
+        assertValidRackCue(
+          cue,
+          swatch.name,
+          `SWATCH_RACK_CUE_OVERRIDES[${swatchId}][${domain}]`,
+        );
+      }
+    }
+    expect(overrideCount).toBeGreaterThan(0);
   });
 
   it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
