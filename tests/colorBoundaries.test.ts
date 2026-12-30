@@ -2,8 +2,14 @@ import { describe, expect, it } from "vitest";
 import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { hexToOklab, hexToOklch, oklabDistance } from "@/lib/color";
 import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
-import { getPalette } from "@/lib/seeding";
-import type { ColorPalette } from "@/types/wardrobe";
+import { getPalette, PALETTES, resolvePalette } from "@/lib/seeding";
+import {
+  COLOR_APPETITES,
+  type ColorPalette,
+  PALETTE_HARMONIES,
+  PALETTE_IDS,
+  PALETTE_VIBRANCIES,
+} from "@/types/wardrobe";
 
 const HEX_PATTERN = /^#[0-9A-F]{6}$/;
 
@@ -219,5 +225,160 @@ describe("resolveColorBoundarySwatches", () => {
     );
     expect(blackChips.length).toBeGreaterThanOrEqual(1);
     expect(blackChips.some((chip) => chip.kind === "too-dark")).toBe(false);
+  });
+
+  it("preserves perceptual boundary direction after gamut mapping for saturated custom targets", () => {
+    const saturatedTargets = [
+      "#0000FF",
+      "#FF0000",
+      "#00FF00",
+      "#FFFF00",
+      "#00FFFF",
+      "#FF00FF",
+    ];
+
+    const blueLightWarm = resolveColorBoundarySwatches("#0000FF", lightWarm);
+    expect(blueLightWarm.length).toBeGreaterThanOrEqual(1);
+    expect(blueLightWarm.length).toBeLessThanOrEqual(2);
+    expect(blueLightWarm.some((chip) => chip.kind === "too-cool")).toBe(false);
+
+    const violations: string[] = [];
+    for (const palette of PALETTES) {
+      for (const hex of saturatedTargets) {
+        const targetLab = hexToOklab(hex);
+        if (targetLab === null) {
+          throw new Error(`Expected valid OKLab for ${hex}`);
+        }
+        const chips = resolveColorBoundarySwatches(hex, palette);
+        if (chips.length < 1 || chips.length > 2) {
+          violations.push(
+            `${palette.id} ${hex}: expected 1-2 chips, got ${chips.length}`,
+          );
+          continue;
+        }
+        for (const chip of chips) {
+          const chipLab = hexToOklab(chip.hex);
+          if (chipLab === null) {
+            violations.push(`${palette.id} ${hex}: invalid chip ${chip.hex}`);
+            continue;
+          }
+          const dL = chipLab.L - targetLab.L;
+          const db = chipLab.b - targetLab.b;
+          const targetC = Math.hypot(targetLab.a, targetLab.b);
+          const chipC = Math.hypot(chipLab.a, chipLab.b);
+          const directionOk =
+            chip.kind === "too-light" || chip.kind === "too-stark"
+              ? dL > 0
+              : chip.kind === "too-dark"
+                ? dL < 0
+                : chip.kind === "too-bright"
+                  ? chipC > targetC
+                  : chip.kind === "too-warm"
+                    ? db >= 0.01
+                    : chip.kind === "too-cool"
+                      ? db <= -0.01
+                      : false;
+          if (!directionOk) {
+            violations.push(
+              `${palette.id} ${hex} -> ${chip.kind} (${chip.hex}): reversed/collapsed direction (dL=${dL.toFixed(4)}, db=${db.toFixed(4)}, dC=${(chipC - targetC).toFixed(4)})`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("falls back to non-colliding light counters for near-black custom targets across all 8 palettes and 288 mood combinations", () => {
+    const darkTargets = ["#001111", "#050A0A", "#110800"];
+    const violations: string[] = [];
+
+    const checkPalette = (palette: ColorPalette, labelPrefix: string): void => {
+      for (const hex of darkTargets) {
+        const targetLab = hexToOklab(hex);
+        if (targetLab === null) {
+          throw new Error(`Expected valid OKLab for ${hex}`);
+        }
+        const chips = resolveColorBoundarySwatches(hex, palette);
+        if (chips.length < 1 || chips.length > 2) {
+          violations.push(
+            `${labelPrefix} ${hex}: expected 1-2 chips, got ${chips.length}`,
+          );
+          continue;
+        }
+        for (const chip of chips) {
+          if (chip.kind === "too-dark") {
+            violations.push(
+              `${labelPrefix} ${hex}: must not emit too-dark (${chip.hex})`,
+            );
+          }
+          const chipLab = hexToOklab(chip.hex);
+          if (chipLab === null) {
+            violations.push(`${labelPrefix} ${hex}: invalid chip ${chip.hex}`);
+            continue;
+          }
+          const targetDistance = oklabDistance(targetLab, chipLab);
+          if (targetDistance < 0.05) {
+            violations.push(
+              `${labelPrefix} ${hex} -> ${chip.kind} (${chip.hex}): distance ${targetDistance.toFixed(4)} < 0.05`,
+            );
+          }
+          const dL = chipLab.L - targetLab.L;
+          const db = chipLab.b - targetLab.b;
+          const targetC = Math.hypot(targetLab.a, targetLab.b);
+          const chipC = Math.hypot(chipLab.a, chipLab.b);
+          const directionOk =
+            chip.kind === "too-light" || chip.kind === "too-stark"
+              ? dL > 0
+              : chip.kind === "too-bright"
+                ? chipC > targetC
+                : chip.kind === "too-warm"
+                  ? db >= 0.01
+                  : chip.kind === "too-cool"
+                    ? db <= -0.01
+                    : false;
+          if (!directionOk) {
+            violations.push(
+              `${labelPrefix} ${hex} -> ${chip.kind} (${chip.hex}): reversed/collapsed direction`,
+            );
+          }
+          for (const swatch of palette.swatches) {
+            if (swatch.hex.toUpperCase() === hex.toUpperCase()) continue;
+            const swatchLab = hexToOklab(swatch.hex);
+            if (swatchLab !== null) {
+              const collisionDistance = oklabDistance(chipLab, swatchLab);
+              if (collisionDistance < 0.035) {
+                violations.push(
+                  `${labelPrefix} ${hex} -> ${chip.kind} (${chip.hex}) collides with ${swatch.name} (${swatch.hex}) at ${collisionDistance.toFixed(4)}`,
+                );
+              }
+            }
+          }
+        }
+      }
+    };
+
+    for (const palette of PALETTES) {
+      checkPalette(palette, `base:${palette.id}`);
+    }
+
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            checkPalette(
+              resolvePalette(paletteId, appetite, { vibrancy, harmony }),
+              `${paletteId}/${appetite}/${vibrancy}/${harmony}`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(288);
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 });

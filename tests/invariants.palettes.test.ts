@@ -1227,6 +1227,27 @@ describe("palette & starter-capsule integrity", () => {
               `${labelPrefix} ${swatch.name} -> ${chip.kind} (${chip.hex}): distance ${targetDistance.toFixed(4)} < 0.05`,
             );
           }
+          const dL = chipLab.L - targetLab.L;
+          const db = chipLab.b - targetLab.b;
+          const targetC = Math.hypot(targetLab.a, targetLab.b);
+          const chipC = Math.hypot(chipLab.a, chipLab.b);
+          const directionOk =
+            chip.kind === "too-light" || chip.kind === "too-stark"
+              ? dL > 0
+              : chip.kind === "too-dark"
+                ? dL < 0
+                : chip.kind === "too-bright"
+                  ? chipC > targetC
+                  : chip.kind === "too-warm"
+                    ? db >= 0.01
+                    : chip.kind === "too-cool"
+                      ? db <= -0.01
+                      : false;
+          if (!directionOk) {
+            violations.push(
+              `${labelPrefix} ${swatch.name} -> ${chip.kind} (${chip.hex}): reversed/collapsed direction (dL=${dL.toFixed(4)}, db=${db.toFixed(4)}, dC=${(chipC - targetC).toFixed(4)})`,
+            );
+          }
           for (const other of palette.swatches) {
             if (normalizeHex(other.hex) === normalizeHex(swatch.hex)) {
               continue;

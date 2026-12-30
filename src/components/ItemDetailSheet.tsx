@@ -908,37 +908,32 @@ export function ItemDetailSheet({
             <div
               role="group"
               aria-label="Color match boundaries"
-              className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5"
+              className={cn(
+                "grid gap-1.5 pt-1",
+                colorBoundaryChips.length >= 2 ? "grid-cols-3" : "grid-cols-2",
+              )}
             >
-              <span className="inline-flex items-center gap-1.5">
+              <div className="flex min-w-0 flex-col gap-1">
                 <span
                   aria-hidden="true"
-                  className="h-4 w-4 shrink-0 rounded-sm border border-ink/20 ring-1 ring-ink/30"
+                  className="block h-10 w-full rounded-md border border-ink/15 ring-1 ring-ink/35"
                   style={{ backgroundColor: draft.colorHex }}
                 />
-                <span className="text-2xs font-medium text-ink">Target</span>
-              </span>
-              <span
-                aria-hidden="true"
-                className="h-3.5 w-px shrink-0 bg-hairline"
-              />
-              <span className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
-                Skip
-              </span>
+                <span className="text-2xs leading-tight font-medium text-ink">
+                  Target
+                </span>
+              </div>
               {colorBoundaryChips.map((chip) => (
-                <span
-                  key={chip.kind}
-                  className="inline-flex items-center gap-1.5"
-                >
+                <div key={chip.kind} className="flex min-w-0 flex-col gap-1">
                   <span
                     aria-hidden="true"
-                    className="relative h-4 w-4 shrink-0 overflow-hidden rounded-sm border border-ink/20"
+                    className="block h-10 w-full rounded-md border border-ink/15"
                     style={{ backgroundColor: chip.hex }}
-                  >
-                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-px w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink/45 ring-1 ring-surface/70" />
+                  />
+                  <span className="text-2xs leading-tight text-ink-muted">
+                    Skip · {chip.label}
                   </span>
-                  <span className="text-2xs text-ink-muted">{chip.label}</span>
-                </span>
+                </div>
               ))}
             </div>
           ) : null}

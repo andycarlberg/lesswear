@@ -4,6 +4,7 @@ import {
   hexToOklch,
   normalizeHex,
   type OklabColor,
+  type OklchColor,
   oklabDistance,
   oklabToHex,
   oklchToHex,
@@ -28,6 +29,8 @@ const MIN_TARGET_DISTANCE = 0.05;
 const PALETTE_COLLISION_DISTANCE = 0.035;
 const NEAR_WHITE_MIN_L = 0.9;
 const NEAR_WHITE_MAX_C = 0.03;
+const MIN_DIRECTION_DELTA = 1e-4;
+const MIN_TEMP_B_SHIFT = 0.01;
 
 const BOUNDARY_LABELS: Readonly<Record<ColorBoundaryKind, string>> = {
   "too-light": "Too light",
@@ -46,6 +49,34 @@ function hasStarkWhiteCaution(palette: ColorPalette): boolean {
       ) === true ||
       entry.sampleHexes.some((hex) => normalizeHex(hex) === "#FFFFFF"),
   );
+}
+
+// Rejects gamut-mapped shifts whose final color collapses or reverses the
+// intended perceptual axis (e.g., saturated #0000FF "too-cool" shifting warmer).
+function preservesBoundaryDirection(
+  kind: ColorBoundaryKind,
+  target: OklchColor,
+  candidateLab: OklabColor,
+): boolean {
+  const dL = candidateLab.L - target.L;
+  const da = candidateLab.a - target.a;
+  const db = candidateLab.b - target.b;
+  switch (kind) {
+    case "too-light":
+    case "too-stark":
+      return dL > MIN_DIRECTION_DELTA;
+    case "too-dark":
+      return -dL > MIN_DIRECTION_DELTA;
+    case "too-bright":
+      return (
+        Math.hypot(candidateLab.a, candidateLab.b) - target.C >
+        MIN_DIRECTION_DELTA
+      );
+    case "too-warm":
+      return db >= MIN_TEMP_B_SHIFT && da * 0.015 + db * 0.058 > 0;
+    case "too-cool":
+      return -db >= MIN_TEMP_B_SHIFT && da * -0.008 + db * -0.058 > 0;
+  }
 }
 
 /**
@@ -81,18 +112,21 @@ export function resolveColorBoundarySwatches(
 
   const tryCandidate = (
     kind: ColorBoundaryKind,
-    primaryHex: string,
-    nudgedHex?: string,
+    ...candidateHexes: readonly (string | undefined)[]
   ): boolean => {
     if (seenKinds.has(kind) || accepted.length >= 2) {
       return false;
     }
 
-    const candidates =
-      nudgedHex !== undefined ? [primaryHex, nudgedHex] : [primaryHex];
-    for (const candidateHex of candidates) {
+    for (const candidateHex of candidateHexes) {
+      if (candidateHex === undefined) {
+        continue;
+      }
       const candidateLab = hexToOklab(candidateHex);
       if (candidateLab === null) {
+        continue;
+      }
+      if (!preservesBoundaryDirection(kind, target, candidateLab)) {
         continue;
       }
       if (oklabDistance(target, candidateLab) < MIN_TARGET_DISTANCE) {
@@ -185,7 +219,12 @@ export function resolveColorBoundarySwatches(
     }
 
     if (accepted.length === 0) {
-      tryTooDark(0.14, 0.2);
+      tryCandidate(
+        "too-dark",
+        oklchToHex({ L: target.L - 0.14, C: target.C * 0.85, h: target.h }),
+        oklchToHex({ L: target.L - 0.2, C: target.C * 0.75, h: target.h }),
+        oklchToHex({ L: target.L - 0.32, C: target.C * 0.65, h: target.h }),
+      );
     }
 
     return accepted;
@@ -277,6 +316,27 @@ export function resolveColorBoundarySwatches(
     } else {
       tryTooDark(0.16, 0.22);
     }
+  }
+
+  // Stepped fallback when every primary/secondary axis collided or gamut-reversed
+  // (e.g., #001111 in mid-cool). Preserves the too-dark exclusion below L = 0.30.
+  if (accepted.length === 0) {
+    tryCandidate(
+      "too-light",
+      oklchToHex({ L: target.L + 0.32, C: target.C * 0.55, h: target.h }),
+      oklchToHex({ L: target.L + 0.44, C: target.C * 0.45, h: target.h }),
+      oklchToHex({ L: target.L + 0.56, C: target.C * 0.35, h: target.h }),
+      oklchToHex({ L: target.L + 0.68, C: target.C * 0.25, h: target.h }),
+      oklchToHex({ L: target.L + 0.8, C: target.C * 0.15, h: target.h }),
+    );
+  }
+  if (accepted.length === 0 && target.L >= 0.3) {
+    tryCandidate(
+      "too-dark",
+      oklchToHex({ L: target.L - 0.28, C: target.C * 0.7, h: target.h }),
+      oklchToHex({ L: target.L - 0.4, C: target.C * 0.6, h: target.h }),
+      oklchToHex({ L: target.L - 0.52, C: target.C * 0.5, h: target.h }),
+    );
   }
 
   return accepted;
