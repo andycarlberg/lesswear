@@ -28,6 +28,7 @@ import type {
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
 import { normalizeHex } from "@/lib/color";
+import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
 import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
@@ -52,6 +53,8 @@ import {
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import {
   buildDefaultItemTitle,
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
   getGarmentFinishLabel,
   getGarmentMaterialSwatches,
   getMultiFinishOptionsForGarment,
@@ -301,6 +304,18 @@ export function ItemDetailSheet({
     wardrobeTrack,
     activePalette,
     draft.finish,
+  );
+  const draftCatalogSwatchId = CATALOG_SWATCH_ID_BY_HEX.get(
+    normalizeHex(draft.colorHex),
+  );
+  const draftCatalogSwatch =
+    draftCatalogSwatchId !== undefined
+      ? CATALOG_SWATCH_BY_ID.get(draftCatalogSwatchId)
+      : undefined;
+  const colorBoundaryChips = resolveColorBoundarySwatches(
+    draft.colorHex,
+    activePalette,
+    draftCatalogSwatch,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item
@@ -875,6 +890,7 @@ export function ItemDetailSheet({
   const guideAndNotesSection = (
     <>
       {colorRackCue !== null ||
+      colorBoundaryChips.length > 0 ||
       garmentGuide !== null ||
       reductionNote !== null ? (
         <div className="rounded-lg border border-hairline bg-canvas px-3 py-2.5 space-y-1.5">
@@ -886,6 +902,45 @@ export function ItemDetailSheet({
               <span className="font-medium text-ink">Color: </span>
               {colorRackCue}
             </p>
+          ) : null}
+          {colorBoundaryChips.length > 0 ? (
+            // biome-ignore lint/a11y/useSemanticElements: read-only swatch comparison strip, not a form control fieldset (#214)
+            <div
+              role="group"
+              aria-label="Color match boundaries"
+              className="flex flex-wrap items-center gap-x-2 gap-y-1.5 pt-0.5"
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 rounded-sm border border-ink/20 ring-1 ring-ink/30"
+                  style={{ backgroundColor: draft.colorHex }}
+                />
+                <span className="text-2xs font-medium text-ink">Target</span>
+              </span>
+              <span
+                aria-hidden="true"
+                className="h-3.5 w-px shrink-0 bg-hairline"
+              />
+              <span className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                Skip
+              </span>
+              {colorBoundaryChips.map((chip) => (
+                <span
+                  key={chip.kind}
+                  className="inline-flex items-center gap-1.5"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="relative h-4 w-4 shrink-0 overflow-hidden rounded-sm border border-ink/20"
+                    style={{ backgroundColor: chip.hex }}
+                  >
+                    <span className="pointer-events-none absolute top-1/2 left-1/2 h-px w-[140%] -translate-x-1/2 -translate-y-1/2 -rotate-45 bg-ink/45 ring-1 ring-surface/70" />
+                  </span>
+                  <span className="text-2xs text-ink-muted">{chip.label}</span>
+                </span>
+              ))}
+            </div>
           ) : null}
           {reductionNote?.kind === "reduced-stand-in" ? (
             <p className="text-xs leading-relaxed text-ink-muted">

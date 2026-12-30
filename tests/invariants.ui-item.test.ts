@@ -29,6 +29,7 @@ import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { hexToOklch, normalizeHex, type OklchColor } from "../src/lib/color";
+import * as colorBoundaries from "../src/lib/colorBoundaries";
 import {
   formatGarmentDressTiers,
   getGarmentDressTiers,
@@ -4126,6 +4127,215 @@ describe("per-item material finish UI invariants (#199)", () => {
       }
       expect(text).not.toMatch(/Wear for:/i);
       expect(text).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    }
+  });
+});
+
+describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
+  it("renders Target / Skip counter-swatches directly below Color: and before Retail stand-in / Fabric & fit with zero hex leakage", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const dustyBlueItem: WardrobeItem = {
+      id: "boundary-dusty-blue",
+      title: "Dusty Blue Button-Down",
+      category: "Base Tops",
+      garmentType: "button-down",
+      colorName: "Dusty Blue",
+      colorHex: SWATCH_CATALOG["dusty-blue"].hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    const { rerender } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: dustyBlueItem,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    const colorLine = within(dialog).getByText("Color:");
+    const fabricLine = within(dialog).getByText("Fabric & fit:");
+    expect(
+      Boolean(
+        colorLine.compareDocumentPosition(group) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(
+      Boolean(
+        group.compareDocumentPosition(fabricLine) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+
+    expect(within(group).getByText("Target")).toBeTruthy();
+    expect(within(group).getByText("Skip")).toBeTruthy();
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // Verify ordering relative to Retail stand-in: on a reduced staple.
+    const reducedDressShirt: WardrobeItem = {
+      id: "boundary-reduced-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: reducedDressShirt,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const reducedGroup = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    const standInLine = within(dialog).getByText("Retail stand-in:");
+    expect(
+      Boolean(
+        reducedGroup.compareDocumentPosition(standInLine) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    // White (#F2F1ED) sits 0.0425 OKLab from #FFFFFF (< 0.05 floor), so too-stark is omitted.
+    expect(within(reducedGroup).queryByText("Too stark")).toBeNull();
+    expect(within(reducedGroup).getByText("Too warm")).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
+  it("updates live when switching swatches in both Add and Edit modes and omits cleanly when no boundary chips resolve", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+
+    const { rerender } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    // Add mode opens on reduced White stand-in (#F2F1ED) for light-cool crewneck-tee.
+    let group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).queryByText("Too stark")).toBeNull();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Dusty Blue(?:\s|$)/ }),
+    );
+    group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
+    expect(within(group).queryByText("Too stark")).toBeNull();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // Edit mode live swatch switch from Soft White to Dusty Blue.
+    const softWhiteItem: WardrobeItem = {
+      id: "boundary-edit-soft-white",
+      title: "Soft White Sweater",
+      category: "Layers & Outerwear",
+      garmentType: "sweater",
+      colorName: "Soft White",
+      colorHex: SWATCH_CATALOG["soft-white"].hex,
+      season: "Cold",
+      status: "Need",
+      notes: "",
+    };
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: softWhiteItem,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).getByText("Too stark")).toBeTruthy();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: /^Dusty Blue(?:\s|$)/ }),
+    );
+    group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // Empty boundary resolution omits the group cleanly while keeping Shopping guide.
+    const spy = vi
+      .spyOn(colorBoundaries, "resolveColorBoundarySwatches")
+      .mockReturnValue([]);
+    try {
+      rerender(
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: {
+            ...softWhiteItem,
+            id: "boundary-empty-resolution",
+          },
+          activePalette: lightCool,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      );
+
+      expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
+      expect(
+        within(dialog).queryByRole("group", { name: "Color match boundaries" }),
+      ).toBeNull();
+    } finally {
+      spy.mockRestore();
     }
   });
 });
