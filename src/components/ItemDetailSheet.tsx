@@ -1096,8 +1096,10 @@ export function ItemDetailSheet({
           {reductionNote?.kind === "reduced-stand-in" ? (
             <p className="text-xs leading-relaxed text-ink-muted">
               <span className="font-medium text-ink">Retail stand-in: </span>
-              For {reductionNote.sourceColorName}
-              {reductionNote.cue ? ` — ${reductionNote.cue}` : ""}
+              For {reductionNote.sourceColorName} —{" "}
+              {reductionNote.cue !== null && reductionNote.cue !== colorRackCue
+                ? reductionNote.cue
+                : "closest off-the-rack staple."}
             </p>
           ) : reductionNote?.kind === "niche-alternative" ? (
             <p className="text-xs leading-relaxed text-ink-muted">

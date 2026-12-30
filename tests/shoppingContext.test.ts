@@ -2103,6 +2103,31 @@ describe("buildItemShoppingContextMarkdown", () => {
       "- **Navy:** Heathered or marled navy fleece or French terry.",
     );
     expect(listMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const whiteCrewneckTee = makeBriefItem({
+      id: "reduced-crewneck-tee",
+      title: "White Crewneck Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const teeBrief = buildItemShoppingContextMarkdown(
+      whiteCrewneckTee,
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    const teeCue =
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.";
+    expect(teeBrief).toContain(
+      `- **Color:** White (retail stand-in for Soft White) — ${teeCue}`,
+    );
+    expect(teeBrief.split(teeCue).length - 1).toBe(1);
+    expect(teeBrief).not.toContain("- **Store Tip:**");
+    expect(teeBrief).not.toContain("- **Workable Fallback:**");
+    expect(teeBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
   it("keeps distinct material-domain cues separate for matching non-palette colors regardless of item order", () => {

@@ -3767,7 +3767,7 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
       notes: "",
     };
 
-    render(
+    const { rerender } = render(
       createElement(ItemDetailSheet, {
         open: true,
         onOpenChange: () => {},
@@ -3788,9 +3788,12 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     expect(within(dialog).queryByText(/Outside Light Cool/i)).toBeNull();
     expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
     expect(within(dialog).getByText(/Retail stand-in:/)).toBeTruthy();
+    const dressShirtCue =
+      "Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin.";
+    expect((dialog.textContent ?? "").split(dressShirtCue).length - 1).toBe(1);
     expect(
       within(dialog).getByText(
-        /For Soft White — Matte pinpoint Oxford, fine twill, or herringbone over glossy poplin\./,
+        /For Soft White — closest off-the-rack staple\./,
       ),
     ).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
@@ -3805,6 +3808,43 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
       });
       expect((swatchBtn as HTMLButtonElement).disabled).toBe(false);
     }
+
+    // Same deduplication holds for a reduced White crewneck-tee standing in for Soft White.
+    const reducedCrewneckTee: WardrobeItem = {
+      id: "reduced-crewneck-tee",
+      title: "White Crewneck Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: SWATCH_CATALOG.white.name,
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: reducedCrewneckTee,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const teeCue =
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.";
+    expect((dialog.textContent ?? "").split(teeCue).length - 1).toBe(1);
+    expect(
+      within(dialog).getByText(
+        /For Soft White — closest off-the-rack staple\./,
+      ),
+    ).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 });
 
