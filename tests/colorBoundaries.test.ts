@@ -381,4 +381,65 @@ describe("resolveColorBoundarySwatches", () => {
     expect(combinations).toBe(288);
     expect(violations, violations.join("\n")).toEqual([]);
   });
+
+  it("keeps light-cool basics in the established lightness band with dusty-blue strictly below L=0.86 and muted dark-neutral warm drift", () => {
+    const dustyBlue = SWATCH_CATALOG["dusty-blue"];
+    const dustyChips = resolveColorBoundarySwatches(
+      dustyBlue.hex,
+      lightCool,
+      dustyBlue,
+    );
+    const dustyTooLight = dustyChips.find((chip) => chip.kind === "too-light");
+    expect(dustyTooLight).toBeDefined();
+    const dustyTooLightL =
+      dustyTooLight !== undefined
+        ? hexToOklch(dustyTooLight.hex)?.L
+        : undefined;
+    expect(dustyTooLightL).toBeGreaterThanOrEqual(0.8);
+    expect(dustyTooLightL).toBeLessThan(0.86);
+    const iceBlueL = hexToOklch(SWATCH_CATALOG["ice-blue"].hex)?.L;
+    expect(iceBlueL).toBeGreaterThan(0.86);
+
+    for (const id of [
+      "light-gray",
+      "charcoal",
+      "pewter",
+      "slate-blue",
+    ] as const) {
+      const swatch = SWATCH_CATALOG[id];
+      const targetL = hexToOklch(swatch.hex)?.L;
+      expect(targetL).toBeDefined();
+      if (targetL === undefined) continue;
+      const chips = resolveColorBoundarySwatches(swatch.hex, lightCool, swatch);
+      const lightnessChip = chips.find(
+        (chip) => chip.kind === "too-light" || chip.kind === "too-dark",
+      );
+      expect(lightnessChip, `${id} lightness chip`).toBeDefined();
+      const chipL =
+        lightnessChip !== undefined
+          ? hexToOklch(lightnessChip.hex)?.L
+          : undefined;
+      expect(chipL, `${id} lightness value`).toBeDefined();
+      if (chipL !== undefined) {
+        expect(Math.abs(chipL - targetL), `${id} |dL|`).toBeGreaterThanOrEqual(
+          0.135,
+        );
+      }
+    }
+
+    for (const [id, palette] of [
+      ["charcoal", lightCool],
+      ["black", crispCool],
+    ] as const) {
+      const swatch = SWATCH_CATALOG[id];
+      const chips = resolveColorBoundarySwatches(swatch.hex, palette, swatch);
+      const tooWarm = chips.find((chip) => chip.kind === "too-warm");
+      expect(tooWarm, `${palette.id} ${id} too-warm`).toBeDefined();
+      const tooWarmC =
+        tooWarm !== undefined ? hexToOklch(tooWarm.hex)?.C : undefined;
+      expect(tooWarmC, `${palette.id} ${id} too-warm chroma`).toBeLessThan(
+        0.04,
+      );
+    }
+  });
 });

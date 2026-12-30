@@ -63,6 +63,7 @@ import {
 } from "@/lib/seeding";
 import { buildItemShoppingContextMarkdown } from "@/lib/shoppingContext";
 import {
+  COLOR_BOUNDARY_TOLERANCE_NOTE,
   resolveColorRackCue,
   resolveGarmentGuide,
   resolveRetailReductionNote,
@@ -904,67 +905,72 @@ export function ItemDetailSheet({
             </p>
           ) : null}
           {colorBoundaryChips.length > 0 ? (
-            // biome-ignore lint/a11y/useSemanticElements: read-only swatch comparison strip, not a form control fieldset (#214)
-            <div
-              role="group"
-              aria-label="Color match boundaries"
-              className="flex items-start gap-2.5 pt-1 pb-1"
-            >
-              <div className="w-[32%] shrink-0 space-y-1">
-                <p
-                  aria-hidden="true"
-                  className="text-2xs font-medium tracking-wide text-ink uppercase"
-                >
-                  Target
-                </p>
-                <div className="flex min-w-0 flex-col gap-1">
-                  <span
+            <div className="space-y-1.5 pt-1 pb-1">
+              {/* biome-ignore lint/a11y/useSemanticElements: read-only swatch comparison strip, not a form control fieldset (#214) */}
+              <div
+                role="group"
+                aria-label="Color match boundaries"
+                className="flex items-start gap-2.5"
+              >
+                <div className="w-[32%] shrink-0 space-y-1">
+                  <p
                     aria-hidden="true"
-                    className="block h-10 w-full rounded-md border border-ink/15 ring-2 ring-ink ring-offset-1 ring-offset-canvas"
-                    style={{ backgroundColor: draft.colorHex }}
-                  />
-                  <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
-                    <Check
-                      className="h-3 w-3 shrink-0 text-emerald-700/80"
+                    className="text-2xs font-medium tracking-wide text-ink uppercase"
+                  >
+                    Target
+                  </p>
+                  <div className="flex min-w-0 flex-col gap-1">
+                    <span
                       aria-hidden="true"
+                      className="block h-10 w-full rounded-md border border-ink/15 ring-2 ring-ink ring-offset-1 ring-offset-canvas"
+                      style={{ backgroundColor: draft.colorHex }}
                     />
-                    <span>Target</span>
-                  </span>
-                </div>
-              </div>
-              <div className="min-w-0 flex-1 space-y-1 border-l border-hairline pl-2.5">
-                <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
-                  Skip
-                </p>
-                <div
-                  className={cn(
-                    "grid gap-1.5",
-                    colorBoundaryChips.length >= 2
-                      ? "grid-cols-2"
-                      : "grid-cols-1",
-                  )}
-                >
-                  {colorBoundaryChips.map((chip) => (
-                    <div
-                      key={chip.kind}
-                      className="flex min-w-0 flex-col gap-1"
-                    >
-                      <span
+                    <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
+                      <Check
+                        className="h-3 w-3 shrink-0 text-emerald-700/80"
                         aria-hidden="true"
-                        className="block h-10 w-full rounded-md border border-dashed border-ink/25"
-                        style={{ backgroundColor: chip.hex }}
                       />
-                      <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
-                        <X
-                          className="h-3 w-3 shrink-0 text-danger/80"
+                      <span>Target</span>
+                    </span>
+                  </div>
+                </div>
+                <div className="min-w-0 flex-1 space-y-1 border-l border-hairline pl-2.5">
+                  <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                    Skip
+                  </p>
+                  <div
+                    className={cn(
+                      "grid gap-1.5",
+                      colorBoundaryChips.length >= 2
+                        ? "grid-cols-2"
+                        : "grid-cols-1",
+                    )}
+                  >
+                    {colorBoundaryChips.map((chip) => (
+                      <div
+                        key={chip.kind}
+                        className="flex min-w-0 flex-col gap-1"
+                      >
+                        <span
                           aria-hidden="true"
+                          className="block h-10 w-full rounded-md border border-dashed border-ink/25"
+                          style={{ backgroundColor: chip.hex }}
                         />
-                        <span>{chip.label}</span>
-                      </span>
-                    </div>
-                  ))}
+                        <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
+                          <X
+                            className="h-3 w-3 shrink-0 text-danger/80"
+                            aria-hidden="true"
+                          />
+                          <span>{chip.label}</span>
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
+              <p className="text-2xs text-ink-muted">
+                {COLOR_BOUNDARY_TOLERANCE_NOTE}
+              </p>
             </div>
           ) : null}
           {reductionNote?.kind === "reduced-stand-in" ? (

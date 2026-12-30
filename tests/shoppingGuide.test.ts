@@ -3,8 +3,10 @@ import { SOCK_NOTE_BY_TYPE } from "@/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { getStarterTemplateForGarment, resolvePalette } from "@/lib/seeding";
 import {
+  COLOR_BOUNDARY_TOLERANCE_NOTE,
   isLegacySeededNote,
   resolveColorRackCue,
+  resolveColorRetailNames,
   resolveGarmentGuide,
   resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
@@ -1109,5 +1111,56 @@ describe("isLegacySeededNote", () => {
         ),
       ).toBe(false);
     }
+  });
+});
+
+describe("COLOR_BOUNDARY_TOLERANCE_NOTE", () => {
+  it("stays concise, palette-agnostic, exact, and free of hex strings", () => {
+    expect(COLOR_BOUNDARY_TOLERANCE_NOTE).toBe(
+      "Prioritize undertone and mutedness — a shade lighter or darker still works on everyday basics.",
+    );
+    expect(COLOR_BOUNDARY_TOLERANCE_NOTE.length).toBeLessThanOrEqual(120);
+    expect(COLOR_BOUNDARY_TOLERANCE_NOTE).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+    expect(COLOR_BOUNDARY_TOLERANCE_NOTE).not.toContain("#");
+  });
+});
+
+describe("resolveColorRetailNames", () => {
+  it("resolves distinct aliases by hex for cool vs. warm Olive, supports normalization/name fallback, and returns null when omitted or uncataloged", () => {
+    expect(
+      resolveColorRetailNames(SWATCH_CATALOG["cool-olive"].hex, "Olive"),
+    ).toEqual(SWATCH_CATALOG["cool-olive"].retailNames);
+    expect(
+      resolveColorRetailNames(SWATCH_CATALOG["warm-olive"].hex, "Olive"),
+    ).toEqual(SWATCH_CATALOG["warm-olive"].retailNames);
+    expect(
+      resolveColorRetailNames(SWATCH_CATALOG["cool-olive"].hex, "Olive"),
+    ).not.toEqual(
+      resolveColorRetailNames(SWATCH_CATALOG["warm-olive"].hex, "Olive"),
+    );
+
+    expect(
+      resolveColorRetailNames(
+        `  ${SWATCH_CATALOG["light-gray"].hex.toLowerCase()}\t`,
+        "Custom Label",
+      ),
+    ).toEqual(SWATCH_CATALOG["light-gray"].retailNames);
+    expect(resolveColorRetailNames("#123456", "  dusty blue ")).toEqual(
+      SWATCH_CATALOG["dusty-blue"].retailNames,
+    );
+
+    expect(
+      resolveColorRetailNames(
+        SWATCH_CATALOG["brushed-steel"].hex,
+        "Brushed Steel",
+      ),
+    ).toBeNull();
+    expect(
+      resolveColorRetailNames(SWATCH_CATALOG["soft-gold"].hex, "Soft Gold"),
+    ).toBeNull();
+    expect(
+      resolveColorRetailNames(SWATCH_CATALOG["dusty-teal"].hex, "Dusty Teal"),
+    ).toBeNull();
+    expect(resolveColorRetailNames("#7FB3A8", "Sea Glass")).toBeNull();
   });
 });
