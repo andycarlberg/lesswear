@@ -71,6 +71,7 @@ import {
   buildShoppingContextMarkdown,
 } from "../src/lib/shoppingContext";
 import {
+  COLOR_BOUNDARY_TOLERANCE_NOTE,
   resolveColorRackCue,
   resolveGarmentGuide,
 } from "../src/lib/shoppingGuide";
@@ -4186,6 +4187,21 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     expect(within(group).getByText("Skip")).toBeTruthy();
     expect(within(group).getByText("Too light")).toBeTruthy();
     expect(within(group).getByText("Too bright")).toBeTruthy();
+    const toleranceNote = within(dialog).getByText(
+      COLOR_BOUNDARY_TOLERANCE_NOTE,
+    );
+    expect(
+      Boolean(
+        group.compareDocumentPosition(toleranceNote) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(
+      Boolean(
+        toleranceNote.compareDocumentPosition(fabricLine) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // Verify ordering relative to Retail stand-in: on a reduced staple.
@@ -4218,10 +4234,19 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     const reducedGroup = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
+    const reducedToleranceNote = within(dialog).getByText(
+      COLOR_BOUNDARY_TOLERANCE_NOTE,
+    );
     const standInLine = within(dialog).getByText("Retail stand-in:");
     expect(
       Boolean(
-        reducedGroup.compareDocumentPosition(standInLine) &
+        reducedGroup.compareDocumentPosition(reducedToleranceNote) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ),
+    ).toBe(true);
+    expect(
+      Boolean(
+        reducedToleranceNote.compareDocumentPosition(standInLine) &
           Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
@@ -4261,6 +4286,9 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     ).toBe(true);
     expect(within(group).queryByText("Too stark")).toBeNull();
     expect(within(group).getByText("Too warm")).toBeTruthy();
+    expect(
+      within(dialog).getByText(COLOR_BOUNDARY_TOLERANCE_NOTE),
+    ).toBeTruthy();
 
     fireEvent.click(
       within(dialog).getByRole("button", { name: /^Dusty Blue(?:\s|$)/ }),
@@ -4351,6 +4379,9 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
       expect(within(dialog).getByText("Shopping guide")).toBeTruthy();
       expect(
         within(dialog).queryByRole("group", { name: "Color match boundaries" }),
+      ).toBeNull();
+      expect(
+        within(dialog).queryByText(COLOR_BOUNDARY_TOLERANCE_NOTE),
       ).toBeNull();
     } finally {
       spy.mockRestore();

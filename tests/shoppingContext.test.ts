@@ -1779,7 +1779,9 @@ describe("buildItemShoppingContextMarkdown", () => {
 ## Item
 - **Status:** Need
 - **Type:** Base Tops · Button-Down Shirt
-- **Color:** Soft White — Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).
+- **Color:** Soft White — Chalk or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).
+- **Retail Names:** Chalk, Chalk White, Washed White
+- **Match Note:** Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.
 - **Store Tip:** Hard to find off the rack; White is the closest staple — Matte Oxford basketweave, naturally softer than poplin.
 - **Season:** Year-Round
 - **Fabric & Fit:** Classic basketweave Oxford cloth (OCBD) or crisp cotton poplin button-down with a soft collar roll; works tucked or untucked.
@@ -1861,6 +1863,8 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(md).toContain("- **Type:** Accessories · No-Show Socks");
     // The unedited no-show placeholder shade is not a shopping requirement.
     expect(md).not.toContain("- **Color:**");
+    expect(md).not.toContain("- **Retail Names:**");
+    expect(md).not.toContain("- **Match Note:**");
     expect(md).not.toContain("**Accessories Size:**");
     expect(md).toContain(
       `- **Fabric & Fit:** ${SOCK_NOTE_BY_TYPE["no-show-socks"]}`,
@@ -2439,6 +2443,125 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(briefMd).not.toContain("Matte leather or canvas white.");
     expect(briefMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
     expect(briefMd).not.toMatch(/Wear for:/i);
+  });
+
+  it("renders Match Note and Retail Names for populated swatches and omits Retail Names cleanly without blank lines when absent", () => {
+    const matchNoteLine =
+      "- **Match Note:** Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.";
+
+    const lightGrayTeeMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-light-gray-tee",
+        title: "Light Gray Crewneck Tee",
+        category: "Base Tops",
+        garmentType: "crewneck-tee",
+        colorName: "Light Gray",
+        colorHex: SWATCH_CATALOG["light-gray"].hex,
+      }),
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(lightGrayTeeMd).toContain(
+      `- **Color:** Light Gray — ${SWATCH_CATALOG["light-gray"].rackCue}\n- **Retail Names:** Heather Gray, Heathered Gray, Athletic Heather, Silver Gray\n${matchNoteLine}`,
+    );
+    expect(lightGrayTeeMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    expect(lightGrayTeeMd).not.toMatch(/\boklch\b|\boklab\b|\bAI\b|\bagent\b/i);
+
+    const charcoalMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-charcoal-tee",
+        title: "Charcoal Crewneck Tee",
+        garmentType: "crewneck-tee",
+        colorName: "Charcoal",
+        colorHex: SWATCH_CATALOG.charcoal.hex,
+      }),
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(charcoalMd).toContain(
+      `- **Retail Names:** Dark Heather Gray, Graphite, Carbon\n${matchNoteLine}`,
+    );
+
+    const dustyBlueMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-dusty-blue-shirt",
+        title: "Dusty Blue Button-Down Shirt",
+        colorName: "Dusty Blue",
+        colorHex: SWATCH_CATALOG["dusty-blue"].hex,
+      }),
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(dustyBlueMd).toContain(
+      `- **Retail Names:** Cadet Blue, Denim Blue, Washed Blue, Faded Blue\n${matchNoteLine}`,
+    );
+
+    const coolOliveMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-cool-olive",
+        title: "Olive Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Olive",
+        colorHex: SWATCH_CATALOG["cool-olive"].hex,
+      }),
+      makeBriefProfile({ activePaletteId: "mid-cool" }),
+    );
+    const warmOliveMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-warm-olive",
+        title: "Olive Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Olive",
+        colorHex: SWATCH_CATALOG["warm-olive"].hex,
+      }),
+      makeBriefProfile({ activePaletteId: "mid-warm" }),
+    );
+    expect(coolOliveMd).toContain(
+      "- **Retail Names:** Olive Gray, Loden Green, Cypress",
+    );
+    expect(warmOliveMd).toContain(
+      "- **Retail Names:** Army Green, Olive Drab, Moss Green, Fatigue Green",
+    );
+
+    for (const omittedItem of [
+      makeBriefItem({
+        id: "brief-steel-watch",
+        title: "Brushed Steel Watch",
+        category: "Accessories",
+        garmentType: "watch",
+        colorName: "Brushed Steel",
+        colorHex: SWATCH_CATALOG["brushed-steel"].hex,
+      }),
+      makeBriefItem({
+        id: "brief-dusty-teal-sweater",
+        title: "Dusty Teal Sweater",
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        colorName: "Dusty Teal",
+        colorHex: SWATCH_CATALOG["dusty-teal"].hex,
+      }),
+      makeBriefItem({
+        id: "brief-custom-sea-glass",
+        title: "Sea Glass Sweater",
+        category: "Layers & Outerwear",
+        garmentType: "sweater",
+        colorName: "Sea Glass",
+        colorHex: "#7FB3A8",
+      }),
+    ]) {
+      const md = buildItemShoppingContextMarkdown(
+        omittedItem,
+        makeBriefProfile({ activePaletteId: "light-cool" }),
+      );
+      expect(md, omittedItem.id).not.toContain("- **Retail Names:**");
+      expect(md, omittedItem.id).toContain(`\n${matchNoteLine}\n`);
+      const colorLineIdx = md.indexOf("- **Color:**");
+      const matchNoteIdx = md.indexOf(matchNoteLine);
+      expect(matchNoteIdx, omittedItem.id).toBeGreaterThan(colorLineIdx);
+      expect(
+        md.slice(colorLineIdx, matchNoteIdx),
+        omittedItem.id,
+      ).not.toContain("\n\n");
+    }
   });
 });
 

@@ -6,6 +6,7 @@ import {
 } from "../src/data/garmentCoaching";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
 import {
+  type CatalogSwatch,
   SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
@@ -185,6 +186,78 @@ describe("palette & starter-capsule integrity", () => {
       }
     }
     expect(overrideCount).toBeGreaterThan(0);
+  });
+
+  it("enforces non-empty, deduplicated, non-colliding retailNames on SWATCH_CATALOG (hardware omitted)", () => {
+    const canonicalNamesLower = new Set(
+      SWATCH_CATALOG_LIST.map((entry) => entry.name.trim().toLowerCase()),
+    );
+    const seenAliases = new Map<string, string>();
+    let populatedCount = 0;
+
+    for (const [swatchId, swatch] of Object.entries(SWATCH_CATALOG) as [
+      SwatchId,
+      CatalogSwatch,
+    ][]) {
+      if (swatch.retailFamily === "metals") {
+        expect(
+          swatch.retailNames,
+          `${swatchId} (metals) must omit retailNames`,
+        ).toBeUndefined();
+        continue;
+      }
+      if (swatch.retailNames === undefined) {
+        continue;
+      }
+      populatedCount += 1;
+      expect(
+        swatch.retailNames.length,
+        `${swatchId} retailNames count`,
+      ).toBeGreaterThanOrEqual(2);
+      expect(
+        swatch.retailNames.length,
+        `${swatchId} retailNames count`,
+      ).toBeLessThanOrEqual(5);
+
+      const localSeen = new Set<string>();
+      for (const alias of swatch.retailNames) {
+        expect(
+          alias.trim().length,
+          `${swatchId} empty retailName`,
+        ).toBeGreaterThan(0);
+        expect(alias, `${swatchId} untrimmed retailName "${alias}"`).toBe(
+          alias.trim(),
+        );
+        expect(
+          alias,
+          `${swatchId} hex/hash in retailName "${alias}"`,
+        ).not.toContain("#");
+        const key = alias.toLowerCase();
+        expect(
+          localSeen.has(key),
+          `${swatchId} duplicate retailName "${alias}"`,
+        ).toBe(false);
+        localSeen.add(key);
+        expect(
+          canonicalNamesLower.has(key),
+          `${swatchId} retailName "${alias}" collides with canonical swatch name`,
+        ).toBe(false);
+        expect(
+          seenAliases.get(key),
+          `${swatchId} retailName "${alias}" duplicates alias in ${seenAliases.get(key)}`,
+        ).toBeUndefined();
+        seenAliases.set(key, swatchId);
+      }
+    }
+
+    expect(populatedCount).toBeGreaterThan(0);
+    expect(SWATCH_CATALOG["light-gray"].retailNames).toBeDefined();
+    expect(SWATCH_CATALOG.charcoal.retailNames).toBeDefined();
+    expect(SWATCH_CATALOG["dusty-blue"].retailNames).toBeDefined();
+    expect(SWATCH_CATALOG["dusty-blue"].retailNames).not.toContain("Ice Blue");
+    expect(SWATCH_CATALOG["dusty-blue"].retailNames).not.toContain(
+      "Slate Blue",
+    );
   });
 
   it("validates all 8 palettes have #RRGGBB swatches and starter capsules start at Need", () => {
@@ -1314,7 +1387,9 @@ describe("palette & starter-capsule integrity", () => {
     );
     expect(tooLightChip).toBeDefined();
     if (tooLightChip !== undefined) {
-      expect(hexToOklch(tooLightChip.hex)?.L).toBeGreaterThanOrEqual(0.8);
+      const tooLightL = hexToOklch(tooLightChip.hex)?.L;
+      expect(tooLightL).toBeGreaterThanOrEqual(0.8);
+      expect(tooLightL).toBeLessThan(0.86);
     }
     expect(
       dustyBlueChips.some(

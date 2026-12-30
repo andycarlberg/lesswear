@@ -30,6 +30,7 @@ import {
   isSockGarmentType,
   resolvePalette,
 } from "../src/lib/seeding";
+import { COLOR_BOUNDARY_TOLERANCE_NOTE } from "../src/lib/shoppingGuide";
 import {
   clearSavedAppState,
   createDefaultState,
@@ -1720,6 +1721,9 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(within(dustyGroup).getByText("Skip")).toBeTruthy();
     expect(within(dustyGroup).getByText("Too light")).toBeTruthy();
     expect(within(dustyGroup).getByText("Too bright")).toBeTruthy();
+    expect(
+      within(dialog).getByText(COLOR_BOUNDARY_TOLERANCE_NOTE),
+    ).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
 

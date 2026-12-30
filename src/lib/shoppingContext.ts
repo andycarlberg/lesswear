@@ -21,6 +21,7 @@ import {
 import {
   isLegacySeededNote,
   resolveColorRackCue,
+  resolveColorRetailNames,
   resolveGarmentGuide,
   resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
@@ -43,6 +44,9 @@ import {
   type WardrobeItem,
   type WardrobeTrack,
 } from "@/types/wardrobe";
+
+export const SHOPPING_BRIEF_MATCH_NOTE =
+  "Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.";
 
 /**
  * Continuation lines for a multiline bullet value, normalized so Markdown
@@ -674,6 +678,11 @@ export function buildItemShoppingContextMarkdown(
         ? `- **Color:** ${colorValue}`
         : `- **Color:** ${colorValue} — ${cue}`,
     );
+    const retailNames = resolveColorRetailNames(item.colorHex, item.colorName);
+    if (retailNames !== null) {
+      itemBullets.push(`- **Retail Names:** ${retailNames.join(", ")}`);
+    }
+    itemBullets.push(`- **Match Note:** ${SHOPPING_BRIEF_MATCH_NOTE}`);
   }
   if (isUserPickedColor(item) && reductionNote?.kind === "niche-alternative") {
     itemBullets.push(

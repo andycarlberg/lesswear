@@ -116,6 +116,14 @@ for (const [garmentType, historicalNotes] of Object.entries(
 }
 
 /**
+ * Calm, palette-agnostic reminder paired with the color match boundary strip:
+ * undertone and mutedness are the hard skips, while modest lightness drift
+ * stays workable on everyday basics.
+ */
+export const COLOR_BOUNDARY_TOLERANCE_NOTE =
+  "Prioritize undertone and mutedness — a shade lighter or darker still works on everyday basics.";
+
+/**
  * Resolves a store-rack color cue for an item. When `garmentType` is provided,
  * checks material-domain `SWATCH_RACK_CUE_OVERRIDES` first before falling back
  * to normalized hex and case-insensitive swatch name in the base catalog.
@@ -166,6 +174,29 @@ export function resolveColorRackCue(
   }
   const nameCue = CATALOG_RACK_CUE_BY_LOWER_NAME.get(lowerName);
   return nameCue ?? null;
+}
+
+/**
+ * Resolves curated US retail color aliases (`retailNames`) for a catalog
+ * swatch by normalized hex first, falling back to case-insensitive swatch name.
+ * Returns `null` when uncataloged or when the swatch omits `retailNames`.
+ */
+export function resolveColorRetailNames(
+  colorHex: string,
+  colorName: string,
+): readonly string[] | null {
+  const normalizedHex = normalizeHex(colorHex);
+  const lowerName = colorName.trim().toLowerCase();
+  const swatchId =
+    CATALOG_SWATCH_ID_BY_HEX.get(normalizedHex) ??
+    CATALOG_SWATCH_ID_BY_LOWER_NAME.get(lowerName);
+  if (swatchId === undefined) {
+    return null;
+  }
+  const retailNames = CATALOG_SWATCH_BY_ID.get(swatchId)?.retailNames;
+  return retailNames !== undefined && retailNames.length > 0
+    ? retailNames
+    : null;
 }
 
 export type RetailReductionNote =
