@@ -5,6 +5,8 @@ import {
   TIER_COVERAGE_OPTION_BY_VALUE,
 } from "@/data/routineOptions";
 import { getCategorySize } from "@/lib/categorySizing";
+import { normalizeHex } from "@/lib/color";
+import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
 import {
   DEFAULT_PALETTE_HARMONY,
   DEFAULT_PALETTE_VIBRANCY,
@@ -12,6 +14,8 @@ import {
   PALETTE_VIBRANCY_OPTIONS,
 } from "@/lib/paletteTuning";
 import {
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
   findReductionLineage,
   getGarmentFinishLabel,
   getStarterTemplateForGarment,
@@ -683,6 +687,36 @@ export function buildItemShoppingContextMarkdown(
       itemBullets.push(`- **Retail Names:** ${retailNames.join(", ")}`);
     }
     itemBullets.push(`- **Match Note:** ${SHOPPING_BRIEF_MATCH_NOTE}`);
+    const catalogSwatchId = CATALOG_SWATCH_ID_BY_HEX.get(
+      normalizeHex(item.colorHex),
+    );
+    const catalogSwatch =
+      catalogSwatchId !== undefined
+        ? CATALOG_SWATCH_BY_ID.get(catalogSwatchId)
+        : undefined;
+    const boundaryChips = resolveColorBoundarySwatches(
+      item.colorHex,
+      palette,
+      catalogSwatch,
+      {
+        garmentType: item.garmentType,
+        track,
+        ...(item.finish !== undefined ? { finish: item.finish } : {}),
+      },
+    );
+    const cautionChip = boundaryChips.find(
+      (chip) => chip.severity === "caution" && chip.fallbackCue !== undefined,
+    );
+    const hasWhiteStoreTip =
+      reductionNote?.kind === "niche-alternative" &&
+      reductionNote.targetColorName === "White";
+    if (
+      cautionChip !== undefined &&
+      cautionChip.fallbackCue !== undefined &&
+      !hasWhiteStoreTip
+    ) {
+      itemBullets.push(`- **Workable Fallback:** ${cautionChip.fallbackCue}`);
+    }
   }
   if (isUserPickedColor(item) && reductionNote?.kind === "niche-alternative") {
     itemBullets.push(

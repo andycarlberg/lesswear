@@ -120,6 +120,7 @@ import {
   SWATCH_CATALOG,
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
+  WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN,
 } from "../src/data/swatchCatalog";
 import { normalizeHex } from "../src/lib/color";
 import { getGarmentDressTiers } from "../src/lib/garmentPurpose";
@@ -161,6 +162,7 @@ import {
   getStarterTemplates,
   getSwatchFinishAffinities,
   getSwatchFinishAffinitiesForGarment,
+  getWhiteMatteFallbackCue,
   isFootwearLeadAllowed,
   isSeededItemId,
   isSockGarmentType,
@@ -2890,6 +2892,89 @@ describe("domain invariants", () => {
         if (typeof profile.gamutReduction.enabled !== "boolean") {
           violations.push(
             `${garmentType}: gamutReduction.enabled must be boolean`,
+          );
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN synced 1:1 with SWATCH_RACK_CUE_OVERRIDES.white and covers every allowContrastCaution domain", () => {
+    const validDomains = new Set<string>(MATERIAL_DOMAINS);
+    const hexPattern = /#[0-9A-Fa-f]{3,6}/;
+    const jargonPattern = /\boklch\b|\boklab\b|\bAI\b|\bagent\b/i;
+    const violations: string[] = [];
+
+    const whiteOverrideDomains = Object.keys(
+      SWATCH_RACK_CUE_OVERRIDES.white ?? {},
+    ).sort();
+    const fallbackDomains = Object.keys(
+      WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN,
+    ).sort();
+    expect(fallbackDomains).toEqual(whiteOverrideDomains);
+
+    for (const [domain, cue] of Object.entries(
+      WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN,
+    )) {
+      if (!validDomains.has(domain)) {
+        violations.push(
+          `WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN has unknown domain "${domain}"`,
+        );
+        continue;
+      }
+      if (cue === undefined || cue.trim().length === 0) {
+        violations.push(
+          `WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[${domain}] must not be empty`,
+        );
+        continue;
+      }
+      if (cue.length > 160) {
+        violations.push(
+          `WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[${domain}] exceeds 160 chars (${cue.length})`,
+        );
+      }
+      if (hexPattern.test(cue) || cue.includes("#")) {
+        violations.push(
+          `WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[${domain}] leaked hex/hash: ${cue}`,
+        );
+      }
+      if (jargonPattern.test(cue)) {
+        violations.push(
+          `WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[${domain}] leaked jargon: ${cue}`,
+        );
+      }
+      if (
+        getWhiteMatteFallbackCue(
+          domain as (typeof MATERIAL_DOMAINS)[number],
+        ) !== cue
+      ) {
+        violations.push(
+          `getWhiteMatteFallbackCue(${domain}) diverged from WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN`,
+        );
+      }
+    }
+
+    for (const garmentType of GARMENT_TYPES) {
+      const entry = SHOPPABILITY_PROFILES_BY_GARMENT_TYPE[garmentType];
+      const profiles =
+        entry.kind === "shared"
+          ? [entry.profile]
+          : [
+              entry.menswear,
+              entry.womenswear,
+              ...(entry["gender-neutral"] !== undefined
+                ? [entry["gender-neutral"]]
+                : []),
+            ];
+      for (const profile of profiles) {
+        if (
+          profile.gamutReduction.allowContrastCaution === true &&
+          WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[profile.materialDomain] ===
+            undefined
+        ) {
+          violations.push(
+            `${garmentType} (${profile.materialDomain}) enables allowContrastCaution without a WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN entry`,
           );
         }
       }

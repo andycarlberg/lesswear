@@ -2103,6 +2103,31 @@ describe("buildItemShoppingContextMarkdown", () => {
       "- **Navy:** Heathered or marled navy fleece or French terry.",
     );
     expect(listMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const whiteCrewneckTee = makeBriefItem({
+      id: "reduced-crewneck-tee",
+      title: "White Crewneck Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "White",
+      colorHex: SWATCH_CATALOG.white.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    });
+    const teeBrief = buildItemShoppingContextMarkdown(
+      whiteCrewneckTee,
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    const teeCue =
+      "Heavyweight, slub, garment-dyed, or ribbed matte cotton white; lean on layering instead of stark dark contrast.";
+    expect(teeBrief).toContain(
+      `- **Color:** White (retail stand-in for Soft White) — ${teeCue}`,
+    );
+    expect(teeBrief.split(teeCue).length - 1).toBe(1);
+    expect(teeBrief).not.toContain("- **Store Tip:**");
+    expect(teeBrief).not.toContain("- **Workable Fallback:**");
+    expect(teeBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
   it("keeps distinct material-domain cues separate for matching non-palette colors regardless of item order", () => {
@@ -2561,6 +2586,253 @@ describe("buildItemShoppingContextMarkdown", () => {
         md.slice(colorLineIdx, matchNoteIdx),
         omittedItem.id,
       ).not.toContain("\n\n");
+    }
+  });
+
+  it("emits Workable Fallback directly after Match Note for finish-mitigated stark-white cautions without duplicating Store Tip", () => {
+    const matchNoteLine =
+      "- **Match Note:** Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.";
+    const jargonPattern = /\boklch\b|\boklab\b|\bAI\b|\bagent\b/i;
+
+    const emittedCases: readonly {
+      readonly label: string;
+      readonly item: WardrobeItem;
+      readonly profile: ReferenceProfile;
+      readonly expectedFallback: string;
+    }[] = [
+      {
+        label: "light-cool Soft White short-sleeve-shirt",
+        item: makeBriefItem({
+          id: "wf-lc-ss",
+          title: "Soft White Short-Sleeve Button-Up",
+          garmentType: "short-sleeve-shirt",
+          season: "Warm",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte or textured weaves (slub linen, Oxford cloth) rather than glossy poplin.",
+      },
+      {
+        label: "light-cool womenswear Soft White button-down",
+        item: makeBriefItem({
+          id: "wf-lc-w-bd",
+          title: "Soft White Button-Down Shirt",
+          garmentType: "button-down",
+        }),
+        profile: makeBriefProfile({
+          activePaletteId: "light-cool",
+          wardrobeTrack: "womenswear",
+        }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte or textured weaves (slub linen, Oxford cloth) rather than glossy poplin.",
+      },
+      {
+        label: "light-cool Soft White long-sleeve-tee",
+        item: makeBriefItem({
+          id: "wf-lc-ls",
+          title: "Soft White Long-Sleeve Tee",
+          garmentType: "long-sleeve-tee",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in heavyweight, slub, garment-dyed, or ribbed matte cotton; layer to soften contrast.",
+      },
+      {
+        label: "light-cool Soft White sneakers (default)",
+        item: makeBriefItem({
+          id: "wf-lc-snk",
+          title: "Soft White Sneakers",
+          category: "Shoes",
+          garmentType: "sneakers",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte leather, suede, or canvas.",
+      },
+      {
+        label: "light-cool Soft White sneakers (explicit suede)",
+        item: makeBriefItem({
+          id: "wf-lc-snk-suede",
+          title: "Soft White Sneakers",
+          category: "Shoes",
+          garmentType: "sneakers",
+          finish: "suede",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte or brushed finishes — Brushed white suede trainer upper.",
+      },
+      {
+        label: "mid-warm Cream short-sleeve-shirt",
+        item: makeBriefItem({
+          id: "wf-mw-ss",
+          title: "Cream Short-Sleeve Button-Up",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Cream",
+          colorHex: SWATCH_CATALOG.cream.hex,
+          season: "Warm",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "mid-warm" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte or textured weaves (slub linen, Oxford cloth) rather than glossy poplin.",
+      },
+      {
+        label: "deep-warm Ivory short-sleeve-shirt",
+        item: makeBriefItem({
+          id: "wf-dw-ss",
+          title: "Ivory Short-Sleeve Button-Up",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Ivory",
+          colorHex: SWATCH_CATALOG.ivory.hex,
+          season: "Warm",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "deep-warm" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in matte or textured weaves (slub linen, Oxford cloth) rather than glossy poplin.",
+      },
+      {
+        label: "mid-warm Cream crewneck-tee",
+        item: makeBriefItem({
+          id: "wf-mw-tee",
+          title: "Cream Crewneck Tee",
+          garmentType: "crewneck-tee",
+          colorName: "Cream",
+          colorHex: SWATCH_CATALOG.cream.hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "mid-warm" }),
+        expectedFallback:
+          "- **Workable Fallback:** White works in heavyweight, slub, garment-dyed, or ribbed matte cotton; layer to soften contrast.",
+      },
+    ];
+
+    for (const entry of emittedCases) {
+      const md = buildItemShoppingContextMarkdown(entry.item, entry.profile);
+      expect(md, entry.label).toContain(
+        `${matchNoteLine}\n${entry.expectedFallback}\n- **Season:**`,
+      );
+      expect(md, entry.label).not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(md, entry.label).not.toMatch(jargonPattern);
+      expect(md, entry.label).not.toMatch(/Wear for:/i);
+    }
+
+    const omittedCases: readonly {
+      readonly label: string;
+      readonly item: WardrobeItem;
+      readonly profile: ReferenceProfile;
+    }[] = [
+      {
+        label: "menswear Soft White button-down (already has Store Tip)",
+        item: makeBriefItem({ id: "omit-bd", garmentType: "button-down" }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "menswear Soft White dress-shirt (already has Store Tip)",
+        item: makeBriefItem({ id: "omit-ds", garmentType: "dress-shirt" }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "menswear Soft White polo (already has Store Tip)",
+        item: makeBriefItem({ id: "omit-polo", garmentType: "polo" }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "menswear Soft White pocket-square (already has Store Tip)",
+        item: makeBriefItem({
+          id: "omit-ps",
+          category: "Accessories",
+          garmentType: "pocket-square",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "light-cool Soft White sweater (non-mitigated)",
+        item: makeBriefItem({
+          id: "omit-sw",
+          category: "Layers & Outerwear",
+          garmentType: "sweater",
+          season: "Cold",
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "crisp-cool Crisp White short-sleeve-shirt (no stark caution)",
+        item: makeBriefItem({
+          id: "omit-cc",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Crisp White",
+          colorHex: SWATCH_CATALOG["crisp-white"].hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "crisp-cool" }),
+      },
+      {
+        label: "light-warm Off-White short-sleeve-shirt (no stark caution)",
+        item: makeBriefItem({
+          id: "omit-lw",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Off-White",
+          colorHex: SWATCH_CATALOG["off-white"].hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-warm" }),
+      },
+      {
+        label: "crisp-warm Ivory short-sleeve-shirt (no stark caution)",
+        item: makeBriefItem({
+          id: "omit-cw",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Ivory",
+          colorHex: SWATCH_CATALOG.ivory.hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "crisp-warm" }),
+      },
+      {
+        label: "light-cool Dusty Blue button-down",
+        item: makeBriefItem({
+          id: "omit-db",
+          colorName: "Dusty Blue",
+          colorHex: SWATCH_CATALOG["dusty-blue"].hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "light-cool Charcoal sweater",
+        item: makeBriefItem({
+          id: "omit-ch",
+          category: "Layers & Outerwear",
+          garmentType: "sweater",
+          colorName: "Charcoal",
+          colorHex: SWATCH_CATALOG.charcoal.hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "light-cool Dark Brown boots",
+        item: makeBriefItem({
+          id: "omit-dbr",
+          category: "Shoes",
+          garmentType: "boots",
+          colorName: "Dark Brown",
+          colorHex: SWATCH_CATALOG["dark-brown"].hex,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+      {
+        label: "unedited no-show socks",
+        item: makeBriefItem({
+          id: "omit-ns",
+          category: "Accessories",
+          garmentType: "no-show-socks",
+          ownedCount: 1,
+          targetCount: 3,
+        }),
+        profile: makeBriefProfile({ activePaletteId: "light-cool" }),
+      },
+    ];
+
+    for (const entry of omittedCases) {
+      const md = buildItemShoppingContextMarkdown(entry.item, entry.profile);
+      expect(md, entry.label).not.toContain("- **Workable Fallback:**");
+      expect(md, entry.label).not.toMatch(/#[0-9A-Fa-f]{6}/);
+      expect(md, entry.label).not.toMatch(jargonPattern);
     }
   });
 });

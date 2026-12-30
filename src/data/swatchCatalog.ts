@@ -1033,6 +1033,25 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   cream: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
 };
 
+/**
+ * Declarative fallback guidance paired 1:1 with `SWATCH_RACK_CUE_OVERRIDES.white`:
+ * explains how matte/textured finishes mitigate stark-white contrast cautions
+ * for garments in each domain (used by boundary caution chips and Shopping Brief).
+ */
+export const WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  "shirting-formal":
+    "White works in matte pinpoint Oxford, fine twill, or herringbone rather than glossy poplin.",
+  shirting:
+    "White works in matte or textured weaves (slub linen, Oxford cloth) rather than glossy poplin.",
+  "knit-pique": "White works in a textured pique knit that diffuses glare.",
+  "knit-jersey":
+    "White works in heavyweight, slub, garment-dyed, or ribbed matte cotton; layer to soften contrast.",
+  neckwear: "White works in matte linen with texture that diffuses glare.",
+  "footwear-sneaker": "White works in matte leather, suede, or canvas.",
+};
+
 export const FINISH_RACK_CUE_TEMPLATE_BY_DOMAIN: Readonly<
   Partial<
     Record<MaterialDomain, Readonly<Partial<Record<MaterialFinish, string>>>>
