@@ -157,7 +157,7 @@ export const SWATCH_CATALOG = {
     retailFamily: "earth-greens",
     rackCue:
       "Gray-green or dark sage — darker than dusty sage, lighter than pine, with a cool gray cast (skip warm yellow-olive or khaki).",
-    retailNames: ["Olive Gray", "Loden Green", "Dark Sage", "Cypress"],
+    retailNames: ["Olive Gray", "Loden Green", "Cypress"],
   },
   "warm-olive": {
     name: "Olive",
@@ -188,7 +188,7 @@ export const SWATCH_CATALOG = {
     chroma: "balanced",
     retailFamily: "dark-neutrals",
     rackCue: "Cocoa, warm chestnut, or dark mahogany.",
-    retailNames: ["Chocolate", "Cocoa", "Chestnut", "Dark Mahogany"],
+    retailNames: ["Chocolate", "Cocoa", "Chestnut"],
   },
   espresso: {
     name: "Espresso",
@@ -282,7 +282,7 @@ export const SWATCH_CATALOG = {
     retailFamily: "soft-whites",
     rackCue:
       "Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).",
-    retailNames: ["Chalk", "Chalk White", "Alabaster", "Washed White"],
+    retailNames: ["Chalk", "Chalk White", "Washed White"],
   },
   "crisp-white": {
     name: "Crisp White",
@@ -381,7 +381,7 @@ export const SWATCH_CATALOG = {
     retailFamily: "shirting-blues",
     rackCue:
       "Classic pale Oxford shirt blue — clearly lighter than chambray, softer than bright baby blue (skip near-white or royal blue).",
-    retailNames: ["Oxford Blue", "Pale Blue", "Soft Blue"],
+    retailNames: ["Pale Blue", "Soft Blue"],
   },
   "sky-blue": {
     name: "Sky Blue",
@@ -392,7 +392,7 @@ export const SWATCH_CATALOG = {
     retailFamily: "shirting-blues",
     rackCue:
       "Clear baby blue or soft cornflower — lighter than mid-wash denim and clearer than grayed slate (skip icy white or royal blue).",
-    retailNames: ["Cornflower Blue", "Baby Blue", "Clear Blue"],
+    retailNames: ["Baby Blue", "Clear Blue"],
   },
   "dusty-blue": {
     name: "Dusty Blue",
@@ -691,12 +691,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "knit-light-grays",
     rackCue: "Gunmetal, medium-dark gray, or dark steel gray.",
-    retailNames: [
-      "Pewter Heather",
-      "Steel Gray",
-      "Medium Heather Gray",
-      "Gunmetal",
-    ],
+    retailNames: ["Pewter Heather", "Steel Gray", "Medium Heather Gray"],
   },
   oatmeal: {
     name: "Oatmeal",
