@@ -66,9 +66,10 @@ const BASE_RANGE_DL = 0.05;
 const BOUNDARY_MARGIN_RATIO = 0.45;
 const MIN_RANGE_STEP_DL = 0.015;
 const MIN_BOUNDARY_CLEARANCE = 0.025;
+const MAX_RANGE_CHROMA_LOSS = 0.015;
 const PRESERVE_UNDERTONE_TARGET_CEILING = 0.97;
 const PRESERVE_UNDERTONE_MAX_L = 0.986;
-const RANGE_SHRINK_FACTORS = [1, 0.85, 0.7, 0.55] as const;
+const RANGE_SHRINK_FACTORS = [1, 0.85, 0.7, 0.55, 0.4, 0.3] as const;
 
 const BOUNDARY_LABELS: Readonly<Record<ColorBoundaryKind, string>> = {
   "too-light": "Too light",
@@ -476,8 +477,15 @@ export function resolveColorAcceptableRange(
 
   const normalizedTarget = normalizeHex(targetHex);
   const boundaryLabs: OklabColor[] = [];
+  const starkCaution = hasStarkWhiteCaution(palette);
+  if (starkCaution && normalizedTarget !== "#FFFFFF") {
+    const whiteLab = hexToOklab("#FFFFFF");
+    if (whiteLab !== null) {
+      boundaryLabs.push(whiteLab);
+    }
+  }
   let maxLightDL = Math.min(BASE_RANGE_DL, 1 - target.L);
-  if (hasStarkWhiteCaution(palette)) {
+  if (starkCaution) {
     maxLightDL = Math.min(maxLightDL, (1 - target.L) * BOUNDARY_MARGIN_RATIO);
   } else if (target.L < PRESERVE_UNDERTONE_TARGET_CEILING) {
     maxLightDL = Math.min(
@@ -526,6 +534,10 @@ export function resolveColorAcceptableRange(
       }
       const actualDL = (candLab.L - target.L) * dir;
       if (actualDL < MIN_RANGE_STEP_DL) {
+        continue;
+      }
+      const candC = Math.hypot(candLab.a, candLab.b);
+      if (target.C - candC > MAX_RANGE_CHROMA_LOSS) {
         continue;
       }
       const distTarget = oklabDistance(candLab, target);

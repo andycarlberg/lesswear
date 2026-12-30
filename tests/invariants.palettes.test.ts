@@ -1227,6 +1227,10 @@ describe("palette & starter-capsule integrity", () => {
 
   it("satisfies parametric boundary counter-swatch invariants across all 8 palettes and all 288 mood combinations (#214)", () => {
     const violations: string[] = [];
+    const whiteLab = hexToOklab("#FFFFFF");
+    if (whiteLab === null) {
+      throw new Error("Expected valid OKLab for #FFFFFF");
+    }
     const validatePaletteBoundaries = (
       palette: ReturnType<typeof resolvePalette>,
       labelPrefix: string,
@@ -1425,10 +1429,23 @@ describe("palette & starter-capsule integrity", () => {
               `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) inflated chroma (${sideC.toFixed(4)} > ${targetC.toFixed(4)} + 0.005)`,
             );
           }
+          if (targetC - sideC > 0.015) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) lost chroma (${targetC.toFixed(4)} -> ${sideC.toFixed(4)}, loss=${(targetC - sideC).toFixed(4)} > 0.015)`,
+            );
+          }
           if (targetC < 0.03 && Math.abs(sideLab.b - targetLab.b) >= 0.01) {
             violations.push(
               `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) drifted undertone b by ${(sideLab.b - targetLab.b).toFixed(4)}`,
             );
+          }
+          if (hasStarkCaution && normalizeHex(swatch.hex) !== "#FFFFFF") {
+            const whiteDist = oklabDistance(sideLab, whiteLab);
+            if (whiteDist < 0.025) {
+              violations.push(
+                `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) too close to stark white (${whiteDist.toFixed(4)} < 0.025)`,
+              );
+            }
           }
           const distTarget = oklabDistance(sideLab, targetLab);
           for (const bound of chipLabs) {

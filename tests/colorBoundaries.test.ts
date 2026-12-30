@@ -697,4 +697,108 @@ describe("resolveColorBoundarySwatches", () => {
       }
     }
   });
+
+  it("enforces stark-white clearance on stark-white-caution palettes even when too-stark is omitted", () => {
+    const whiteLab = hexToOklab("#FFFFFF");
+    expect(whiteLab).not.toBeNull();
+    if (whiteLab === null) return;
+
+    const nearWhiteGrayChips = resolveColorBoundarySwatches(
+      "#F2F2F2",
+      lightCool,
+    );
+    expect(nearWhiteGrayChips.some((chip) => chip.kind === "too-stark")).toBe(
+      false,
+    );
+    const nearWhiteGrayRange = resolveColorAcceptableRange(
+      "#F2F2F2",
+      lightCool,
+      nearWhiteGrayChips,
+    );
+    expect(nearWhiteGrayRange?.lighterHex).toBeNull();
+    expect(nearWhiteGrayRange?.darkerHex).toMatch(HEX_PATTERN);
+
+    const whiteStandInChips = resolveColorBoundarySwatches(
+      SWATCH_CATALOG.white.hex,
+      lightCool,
+      SWATCH_CATALOG.white,
+    );
+    expect(whiteStandInChips.some((chip) => chip.kind === "too-stark")).toBe(
+      false,
+    );
+    const whiteStandInRange = resolveColorAcceptableRange(
+      SWATCH_CATALOG.white.hex,
+      lightCool,
+      whiteStandInChips,
+    );
+    expect(whiteStandInRange?.lighterHex).toMatch(HEX_PATTERN);
+    const lighterLab =
+      whiteStandInRange?.lighterHex != null
+        ? hexToOklab(whiteStandInRange.lighterHex)
+        : null;
+    expect(lighterLab).not.toBeNull();
+    if (lighterLab !== null) {
+      expect(oklabDistance(lighterLab, whiteLab)).toBeGreaterThanOrEqual(0.025);
+    }
+
+    const pureWhiteChips = resolveColorBoundarySwatches("#FFFFFF", lightCool);
+    const pureWhiteRange = resolveColorAcceptableRange(
+      "#FFFFFF",
+      lightCool,
+      pureWhiteChips,
+    );
+    expect(pureWhiteRange?.lighterHex).toBeNull();
+    expect(pureWhiteRange?.darkerHex).toMatch(HEX_PATTERN);
+  });
+
+  it("caps chroma loss after gamut mapping by trying smaller lightness steps or omitting unstable flanks", () => {
+    const vividLightWarm = resolvePalette("light-warm", "balanced", {
+      vibrancy: "vivid",
+    });
+    const vividMidCool = resolvePalette("mid-cool", "balanced", {
+      vibrancy: "vivid",
+    });
+
+    for (const [palette, swatchId] of [
+      [vividLightWarm, "bright-tangerine"],
+      [vividMidCool, "electric-blue"],
+    ] as const) {
+      const swatch = SWATCH_CATALOG[swatchId];
+      const targetLch = hexToOklch(swatch.hex);
+      expect(targetLch).not.toBeNull();
+      if (targetLch === null) continue;
+      const chips = resolveColorBoundarySwatches(swatch.hex, palette, swatch);
+      const range = resolveColorAcceptableRange(swatch.hex, palette, chips);
+      expect(range?.lighterHex, `${palette.id} ${swatchId} lighter`).toMatch(
+        HEX_PATTERN,
+      );
+      expect(range?.darkerHex, `${palette.id} ${swatchId} darker`).toMatch(
+        HEX_PATTERN,
+      );
+      for (const sideHex of [range?.lighterHex, range?.darkerHex]) {
+        if (sideHex == null) continue;
+        const sideLch = hexToOklch(sideHex);
+        expect(sideLch).not.toBeNull();
+        if (sideLch !== null) {
+          expect(targetLch.C - sideLch.C).toBeLessThanOrEqual(0.015);
+        }
+      }
+    }
+
+    const greenTarget = hexToOklch("#00FF00");
+    expect(greenTarget).not.toBeNull();
+    const greenChips = resolveColorBoundarySwatches("#00FF00", lightCool);
+    const greenRange = resolveColorAcceptableRange(
+      "#00FF00",
+      lightCool,
+      greenChips,
+    );
+    expect(greenRange?.lighterHex).toBeNull();
+    expect(greenRange?.darkerHex).toMatch(HEX_PATTERN);
+    const greenDarker =
+      greenRange?.darkerHex != null ? hexToOklch(greenRange.darkerHex) : null;
+    if (greenTarget !== null && greenDarker !== null) {
+      expect(greenTarget.C - greenDarker.C).toBeLessThanOrEqual(0.015);
+    }
+  });
 });
