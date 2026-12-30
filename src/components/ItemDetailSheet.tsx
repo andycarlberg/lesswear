@@ -924,7 +924,10 @@ export function ItemDetailSheet({
                     style={{ backgroundColor: draft.colorHex }}
                   />
                   <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
-                    <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <Check
+                      className="h-3 w-3 shrink-0 text-emerald-700/80"
+                      aria-hidden="true"
+                    />
                     <span>Target</span>
                   </span>
                 </div>
@@ -952,7 +955,10 @@ export function ItemDetailSheet({
                         style={{ backgroundColor: chip.hex }}
                       />
                       <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
-                        <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <X
+                          className="h-3 w-3 shrink-0 text-danger/80"
+                          aria-hidden="true"
+                        />
                         <span>{chip.label}</span>
                       </span>
                     </div>

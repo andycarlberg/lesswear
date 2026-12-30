@@ -267,6 +267,23 @@ export function resolveColorBoundarySwatches(
         }),
       );
     }
+    // Keep dark low-chroma cool neutrals in warm espresso/brown-charcoal
+    // territory instead of jumping chroma into saddle brown (#214).
+    if (target.L <= 0.4 && target.C < 0.03) {
+      return tryCandidate(
+        "too-warm",
+        oklabToHex({
+          L: target.L - 0.035,
+          a: target.a + 0.01,
+          b: target.b + 0.036,
+        }),
+        oklabToHex({
+          L: target.L - 0.055,
+          a: target.a + 0.014,
+          b: target.b + 0.048,
+        }),
+      );
+    }
     return tryCandidate(
       "too-warm",
       oklabToHex({
