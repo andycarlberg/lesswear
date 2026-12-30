@@ -1779,7 +1779,7 @@ describe("buildItemShoppingContextMarkdown", () => {
 ## Item
 - **Status:** Need
 - **Type:** Base Tops · Button-Down Shirt
-- **Color:** Soft White — Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).
+- **Color:** Soft White — Chalk or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).
 - **Retail Names:** Chalk, Chalk White, Washed White
 - **Match Note:** Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.
 - **Store Tip:** Hard to find off the rack; White is the closest staple — Matte Oxford basketweave, naturally softer than poplin.

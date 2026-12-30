@@ -156,7 +156,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "earth-greens",
     rackCue:
-      "Gray-green or dark sage — darker than dusty sage, lighter than pine, with a cool gray cast (skip warm yellow-olive or khaki).",
+      "Gray-green or loden — darker than dusty sage, lighter than pine, with a cool gray cast (skip warm yellow-olive or khaki).",
     retailNames: ["Olive Gray", "Loden Green", "Cypress"],
   },
   "warm-olive": {
@@ -187,7 +187,7 @@ export const SWATCH_CATALOG = {
     value: "dark",
     chroma: "balanced",
     retailFamily: "dark-neutrals",
-    rackCue: "Cocoa, warm chestnut, or dark mahogany.",
+    rackCue: "Rich cocoa or warm chestnut.",
     retailNames: ["Chocolate", "Cocoa", "Chestnut"],
   },
   espresso: {
@@ -281,7 +281,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "soft-whites",
     rackCue:
-      "Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).",
+      "Chalk or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).",
     retailNames: ["Chalk", "Chalk White", "Washed White"],
   },
   "crisp-white": {
@@ -380,7 +380,7 @@ export const SWATCH_CATALOG = {
     chroma: "balanced",
     retailFamily: "shirting-blues",
     rackCue:
-      "Classic pale Oxford shirt blue — clearly lighter than chambray, softer than bright baby blue (skip near-white or royal blue).",
+      "Pale blue or soft shirt blue — clearly lighter than chambray, softer than bright baby blue (skip near-white or royal blue).",
     retailNames: ["Pale Blue", "Soft Blue"],
   },
   "sky-blue": {
@@ -391,7 +391,7 @@ export const SWATCH_CATALOG = {
     chroma: "balanced",
     retailFamily: "shirting-blues",
     rackCue:
-      "Clear baby blue or soft cornflower — lighter than mid-wash denim and clearer than grayed slate (skip icy white or royal blue).",
+      "Clear baby blue — lighter than mid-wash denim and clearer than grayed slate (skip icy white or royal blue).",
     retailNames: ["Baby Blue", "Clear Blue"],
   },
   "dusty-blue": {
@@ -690,7 +690,7 @@ export const SWATCH_CATALOG = {
     value: "mid",
     chroma: "muted",
     retailFamily: "knit-light-grays",
-    rackCue: "Gunmetal, medium-dark gray, or dark steel gray.",
+    rackCue: "Medium-dark gray or steel gray.",
     retailNames: ["Pewter Heather", "Steel Gray", "Medium Heather Gray"],
   },
   oatmeal: {
@@ -817,7 +817,7 @@ const COOL_OLIVE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
   twill:
-    "Muted gray-green or dark sage cotton twill (skip warm yellow-olive or tan khaki).",
+    "Muted gray-green or loden cotton twill (skip warm yellow-olive or tan khaki).",
   "outerwear-casual":
     "Matte gray-green waxed canvas or brushed twill (skip warm yellow-olive).",
   carry: "Muted gray-green waxed canvas or matte nylon (skip yellow-olive).",
@@ -879,7 +879,7 @@ const CHAMBRAY_BLUE_RACK_CUE_OVERRIDES: Readonly<
 };
 
 const SOFT_WHITE_KNIT_JERSEY_RACK_CUE =
-  "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
+  "Chalk or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
 
 const SOFT_WHITE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>

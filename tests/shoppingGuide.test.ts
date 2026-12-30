@@ -92,9 +92,9 @@ describe("resolveColorRackCue", () => {
 
   it("splits soft-white (cool) from off-white/ivory/cream (warm) rack cues statically", () => {
     const coolBase =
-      "Chalk, alabaster, or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).";
+      "Chalk or matte washed white — just off stark white with cool/gray undertone (skip glossy optic white, warm ecru/bone, or tan-flecked oatmeal).";
     const coolKnitJersey =
-      "Chalk, alabaster, or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
+      "Chalk or matte washed heavyweight, waffle, or ribbed cotton — cool/gray cast (skip glossy optic white, warm ecru/bone, or tan oatmeal heather).";
     const warmKnitJersey =
       "Natural, ecru, or bone mid-tier heavyweight, waffle, or ribbed cotton.";
 
@@ -388,9 +388,7 @@ describe("resolveColorRackCue", () => {
     expect(coolOliveTwill).not.toBe(warmOliveTwill);
     expect(coolOliveTwill).not.toBe(SWATCH_CATALOG["cool-olive"].rackCue);
     expect(warmOliveTwill).not.toBe(SWATCH_CATALOG["warm-olive"].rackCue);
-    expect(coolOliveTwill).toContain(
-      "Muted gray-green or dark sage cotton twill",
-    );
+    expect(coolOliveTwill).toContain("Muted gray-green or loden cotton twill");
     expect(warmOliveTwill).toContain("Warm army or moss cotton twill");
 
     const lightBlueShirting = resolveColorRackCue(
