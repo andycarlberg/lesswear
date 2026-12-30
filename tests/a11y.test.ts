@@ -1679,4 +1679,85 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });
+
+  it("passes axe-core for the Color match boundaries strip in ItemDetailSheet (#214)", async () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const dustyBlueItem: WardrobeItem = {
+      id: "a11y-boundary-dusty-blue",
+      title: "Dusty Blue Button-Down",
+      category: "Base Tops",
+      garmentType: "button-down",
+      colorName: "Dusty Blue",
+      colorHex: SWATCH_CATALOG["dusty-blue"].hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    const { rerender } = render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: dustyBlueItem,
+          activePalette: lightCool,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      ),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const dustyGroup = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(dustyGroup).getAllByText("Target")).toHaveLength(2);
+    expect(within(dustyGroup).getByText("Skip")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Too light")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Too bright")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+
+    const softWhiteItem: WardrobeItem = {
+      ...dustyBlueItem,
+      id: "a11y-boundary-soft-white",
+      title: "Soft White Sweater",
+      category: "Layers & Outerwear",
+      garmentType: "sweater",
+      colorName: "Soft White",
+      colorHex: SWATCH_CATALOG["soft-white"].hex,
+      season: "Cold",
+    };
+
+    rerender(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: softWhiteItem,
+          activePalette: lightCool,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      ),
+    );
+
+    const softWhiteGroup = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(softWhiteGroup).getByText("Too stark")).toBeTruthy();
+    expect(within(softWhiteGroup).getByText("Too warm")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
 });

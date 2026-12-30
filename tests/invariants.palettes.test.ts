@@ -11,7 +11,13 @@ import {
   SWATCH_RACK_CUE_OVERRIDES,
   type SwatchId,
 } from "../src/data/swatchCatalog";
-import { normalizeHex } from "../src/lib/color";
+import {
+  hexToOklab,
+  hexToOklch,
+  normalizeHex,
+  oklabDistance,
+} from "../src/lib/color";
+import { resolveColorBoundarySwatches } from "../src/lib/colorBoundaries";
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
@@ -1141,6 +1147,199 @@ describe("palette & starter-capsule integrity", () => {
 
     expect(combinations).toBe(8 * 3 * 4 * 3 * 3 * GARMENT_TYPES.length);
     expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("satisfies parametric boundary counter-swatch invariants across all 8 palettes and all 288 mood combinations (#214)", () => {
+    const violations: string[] = [];
+    const validatePaletteBoundaries = (
+      palette: ReturnType<typeof resolvePalette>,
+      labelPrefix: string,
+    ): void => {
+      for (const swatch of palette.swatches) {
+        const targetLab = hexToOklab(swatch.hex);
+        if (targetLab === null) {
+          violations.push(
+            `${labelPrefix} ${swatch.name}: invalid target hex ${swatch.hex}`,
+          );
+          continue;
+        }
+        const catalogId = CATALOG_SWATCH_ID_BY_HEX.get(
+          normalizeHex(swatch.hex),
+        );
+        const catalogSwatch =
+          catalogId !== undefined
+            ? CATALOG_SWATCH_BY_ID.get(catalogId)
+            : undefined;
+        const chips = resolveColorBoundarySwatches(
+          swatch.hex,
+          palette,
+          catalogSwatch,
+        );
+
+        if (chips.length < 1 || chips.length > 2) {
+          violations.push(
+            `${labelPrefix} ${swatch.name} (${swatch.hex}): expected 1-2 chips, got ${chips.length}`,
+          );
+          continue;
+        }
+
+        const seenKinds = new Set<string>();
+        const chipLabs: Array<{
+          label: string;
+          lab: NonNullable<ReturnType<typeof hexToOklab>>;
+        }> = [];
+
+        for (const chip of chips) {
+          if (
+            !HEX_SWATCH_PATTERN.test(chip.hex) ||
+            chip.hex !== chip.hex.toUpperCase()
+          ) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: chip ${chip.kind} has invalid/non-uppercase hex ${chip.hex}`,
+            );
+            continue;
+          }
+          if (
+            chip.label.trim().length === 0 ||
+            /#[0-9A-Fa-f]{3,6}/.test(chip.label)
+          ) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: chip ${chip.kind} has invalid label "${chip.label}"`,
+            );
+          }
+          if (seenKinds.has(chip.kind)) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: duplicate boundary kind ${chip.kind}`,
+            );
+          }
+          seenKinds.add(chip.kind);
+
+          const chipLab = hexToOklab(chip.hex);
+          if (chipLab === null) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: chip ${chip.kind} failed OKLab conversion (${chip.hex})`,
+            );
+            continue;
+          }
+          const targetDistance = oklabDistance(targetLab, chipLab);
+          if (targetDistance < 0.05) {
+            violations.push(
+              `${labelPrefix} ${swatch.name} -> ${chip.kind} (${chip.hex}): distance ${targetDistance.toFixed(4)} < 0.05`,
+            );
+          }
+          const dL = chipLab.L - targetLab.L;
+          const db = chipLab.b - targetLab.b;
+          const targetC = Math.hypot(targetLab.a, targetLab.b);
+          const chipC = Math.hypot(chipLab.a, chipLab.b);
+          const directionOk =
+            chip.kind === "too-light" || chip.kind === "too-stark"
+              ? dL > 0
+              : chip.kind === "too-dark"
+                ? dL < 0
+                : chip.kind === "too-bright"
+                  ? chipC > targetC
+                  : chip.kind === "too-warm"
+                    ? db >= 0.01
+                    : chip.kind === "too-cool"
+                      ? db <= -0.01
+                      : false;
+          if (!directionOk) {
+            violations.push(
+              `${labelPrefix} ${swatch.name} -> ${chip.kind} (${chip.hex}): reversed/collapsed direction (dL=${dL.toFixed(4)}, db=${db.toFixed(4)}, dC=${(chipC - targetC).toFixed(4)})`,
+            );
+          }
+          for (const other of palette.swatches) {
+            if (normalizeHex(other.hex) === normalizeHex(swatch.hex)) {
+              continue;
+            }
+            const otherLab = hexToOklab(other.hex);
+            if (otherLab === null) {
+              continue;
+            }
+            const collisionDistance = oklabDistance(chipLab, otherLab);
+            if (collisionDistance < 0.035) {
+              violations.push(
+                `${labelPrefix} ${swatch.name} -> ${chip.kind} (${chip.hex}) collides with ${other.name} (${other.hex}) at ${collisionDistance.toFixed(4)} < 0.035`,
+              );
+            }
+          }
+          for (const existing of chipLabs) {
+            const pairDistance = oklabDistance(chipLab, existing.lab);
+            if (pairDistance < 0.035) {
+              violations.push(
+                `${labelPrefix} ${swatch.name}: chip ${chip.kind} (${chip.hex}) collides with sibling ${existing.label} at ${pairDistance.toFixed(4)} < 0.035`,
+              );
+            }
+          }
+          chipLabs.push({ label: chip.kind, lab: chipLab });
+        }
+      }
+    };
+
+    for (const palette of PALETTES) {
+      validatePaletteBoundaries(palette, `base:${palette.id}`);
+    }
+
+    let combinations = 0;
+    for (const paletteId of PALETTE_IDS) {
+      for (const appetite of COLOR_APPETITES) {
+        for (const vibrancy of PALETTE_VIBRANCIES) {
+          for (const harmony of PALETTE_HARMONIES) {
+            combinations += 1;
+            validatePaletteBoundaries(
+              resolvePalette(paletteId, appetite, { vibrancy, harmony }),
+              `${paletteId}/${appetite}/${vibrancy}/${harmony}`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(288);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("pins issue #214 boundary expectations for dusty-blue, soft-white, and black", () => {
+    const lightCool = getPalette("light-cool");
+    const crispCool = getPalette("crisp-cool");
+
+    const dustyBlueChips = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["dusty-blue"].hex,
+      lightCool,
+      SWATCH_CATALOG["dusty-blue"],
+    );
+    expect(dustyBlueChips).toHaveLength(2);
+    const tooLightChip = dustyBlueChips.find(
+      (chip) => chip.kind === "too-light",
+    );
+    expect(tooLightChip).toBeDefined();
+    if (tooLightChip !== undefined) {
+      expect(hexToOklch(tooLightChip.hex)?.L).toBeGreaterThanOrEqual(0.8);
+    }
+    expect(
+      dustyBlueChips.some(
+        (chip) => chip.kind === "too-bright" || chip.kind === "too-warm",
+      ),
+    ).toBe(true);
+
+    const softWhiteChips = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["soft-white"].hex,
+      lightCool,
+      SWATCH_CATALOG["soft-white"],
+    );
+    expect(softWhiteChips.map((chip) => chip.kind)).toEqual([
+      "too-stark",
+      "too-warm",
+    ]);
+    expect(softWhiteChips[0]?.hex).toBe("#FFFFFF");
+
+    const blackChips = resolveColorBoundarySwatches(
+      SWATCH_CATALOG.black.hex,
+      crispCool,
+      SWATCH_CATALOG.black,
+    );
+    expect(blackChips.length).toBeGreaterThanOrEqual(1);
+    expect(blackChips.some((chip) => chip.kind === "too-dark")).toBe(false);
   });
 });
 

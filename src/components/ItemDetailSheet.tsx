@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Search } from "lucide-react";
+import { Check, Copy, ExternalLink, Search, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -28,6 +28,7 @@ import type {
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
 import { normalizeHex } from "@/lib/color";
+import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
 import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
@@ -52,6 +53,8 @@ import {
 import { planSeedDrift, type SeedDriftPlan } from "@/lib/seedDrift";
 import {
   buildDefaultItemTitle,
+  CATALOG_SWATCH_BY_ID,
+  CATALOG_SWATCH_ID_BY_HEX,
   getGarmentFinishLabel,
   getGarmentMaterialSwatches,
   getMultiFinishOptionsForGarment,
@@ -301,6 +304,18 @@ export function ItemDetailSheet({
     wardrobeTrack,
     activePalette,
     draft.finish,
+  );
+  const draftCatalogSwatchId = CATALOG_SWATCH_ID_BY_HEX.get(
+    normalizeHex(draft.colorHex),
+  );
+  const draftCatalogSwatch =
+    draftCatalogSwatchId !== undefined
+      ? CATALOG_SWATCH_BY_ID.get(draftCatalogSwatchId)
+      : undefined;
+  const colorBoundaryChips = resolveColorBoundarySwatches(
+    draft.colorHex,
+    activePalette,
+    draftCatalogSwatch,
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item
@@ -875,6 +890,7 @@ export function ItemDetailSheet({
   const guideAndNotesSection = (
     <>
       {colorRackCue !== null ||
+      colorBoundaryChips.length > 0 ||
       garmentGuide !== null ||
       reductionNote !== null ? (
         <div className="rounded-lg border border-hairline bg-canvas px-3 py-2.5 space-y-1.5">
@@ -886,6 +902,70 @@ export function ItemDetailSheet({
               <span className="font-medium text-ink">Color: </span>
               {colorRackCue}
             </p>
+          ) : null}
+          {colorBoundaryChips.length > 0 ? (
+            // biome-ignore lint/a11y/useSemanticElements: read-only swatch comparison strip, not a form control fieldset (#214)
+            <div
+              role="group"
+              aria-label="Color match boundaries"
+              className="flex items-start gap-2.5 pt-1 pb-1"
+            >
+              <div className="w-[32%] shrink-0 space-y-1">
+                <p
+                  aria-hidden="true"
+                  className="text-2xs font-medium tracking-wide text-ink uppercase"
+                >
+                  Target
+                </p>
+                <div className="flex min-w-0 flex-col gap-1">
+                  <span
+                    aria-hidden="true"
+                    className="block h-10 w-full rounded-md border border-ink/15 ring-2 ring-ink ring-offset-1 ring-offset-canvas"
+                    style={{ backgroundColor: draft.colorHex }}
+                  />
+                  <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
+                    <Check
+                      className="h-3 w-3 shrink-0 text-emerald-700/80"
+                      aria-hidden="true"
+                    />
+                    <span>Target</span>
+                  </span>
+                </div>
+              </div>
+              <div className="min-w-0 flex-1 space-y-1 border-l border-hairline pl-2.5">
+                <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                  Skip
+                </p>
+                <div
+                  className={cn(
+                    "grid gap-1.5",
+                    colorBoundaryChips.length >= 2
+                      ? "grid-cols-2"
+                      : "grid-cols-1",
+                  )}
+                >
+                  {colorBoundaryChips.map((chip) => (
+                    <div
+                      key={chip.kind}
+                      className="flex min-w-0 flex-col gap-1"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="block h-10 w-full rounded-md border border-dashed border-ink/25"
+                        style={{ backgroundColor: chip.hex }}
+                      />
+                      <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
+                        <X
+                          className="h-3 w-3 shrink-0 text-danger/80"
+                          aria-hidden="true"
+                        />
+                        <span>{chip.label}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
           ) : null}
           {reductionNote?.kind === "reduced-stand-in" ? (
             <p className="text-xs leading-relaxed text-ink-muted">

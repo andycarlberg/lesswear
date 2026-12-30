@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
+import { SWATCH_CATALOG, SWATCH_CATALOG_LIST } from "@/data/swatchCatalog";
 import {
   getSmokedLensHex,
   hexToOklab,
   hexToOklch,
   normalizeHex,
   oklabDistance,
+  oklabToHex,
+  oklchToHex,
   squaredOklabDistance,
 } from "@/lib/color";
 
@@ -160,5 +163,87 @@ describe("normalizeHex", () => {
     // Validity is the caller's concern (isValidHex); a future guard/throw here
     // would break every consumer's tolerance of passthrough normalization.
     expect(normalizeHex("not-a-color")).toBe("NOT-A-COLOR");
+  });
+});
+
+function shortestHueDeltaDegrees(first: number, second: number): number {
+  const raw = Math.abs(first - second) % 360;
+  return raw > 180 ? 360 - raw : raw;
+}
+
+describe("oklabToHex and oklchToHex", () => {
+  it("round-trips sRGB corners, neutrals, and every catalog swatch exactly as uppercase #RRGGBB", () => {
+    const samples = [
+      "#000000",
+      "#FFFFFF",
+      "#FF0000",
+      "#00FF00",
+      "#0000FF",
+      "#FFFF00",
+      "#00FFFF",
+      "#FF00FF",
+      "#808080",
+      "#123456",
+      ...SWATCH_CATALOG_LIST.map((entry) => entry.hex),
+    ];
+
+    for (const hex of samples) {
+      const normalized = normalizeHex(hex);
+      const lab = hexToOklab(normalized);
+      const lch = hexToOklch(normalized);
+      if (lab === null || lch === null) {
+        throw new Error(`Expected valid OKLab/OKLCH for ${normalized}`);
+      }
+      expect(oklabToHex(lab), `oklabToHex round-trip for ${normalized}`).toBe(
+        normalized,
+      );
+      expect(oklchToHex(lch), `oklchToHex round-trip for ${normalized}`).toBe(
+        normalized,
+      );
+    }
+  });
+
+  it("clamps L outside [0, 1] and treats negative C as neutral", () => {
+    expect(oklabToHex({ L: -0.2, a: 0.05, b: -0.04 })).toBe("#000000");
+    expect(oklabToHex({ L: 1.2, a: 0.05, b: -0.04 })).toBe("#FFFFFF");
+    expect(oklchToHex({ L: 0.5, C: -0.1, h: 120 })).toBe(
+      oklchToHex({ L: 0.5, C: 0, h: 120 }),
+    );
+  });
+
+  it("clamps out-of-gamut chroma via binary search while preserving L and hue direction", () => {
+    for (const hue of [20, 85, 150, 245, 320]) {
+      const targetL = 0.65;
+      const targetC = 0.45;
+      const clampedHex = oklchToHex({ L: targetL, C: targetC, h: hue });
+      expect(clampedHex).toMatch(/^#[0-9A-F]{6}$/);
+
+      const roundTripped = hexToOklch(clampedHex);
+      expect(roundTripped).not.toBeNull();
+      if (roundTripped === null) {
+        continue;
+      }
+      expect(Math.abs(roundTripped.L - targetL)).toBeLessThan(0.015);
+      expect(roundTripped.C).toBeGreaterThan(0.05);
+      expect(roundTripped.C).toBeLessThan(targetC);
+      expect(shortestHueDeltaDegrees(roundTripped.h, hue)).toBeLessThan(3);
+    }
+  });
+
+  it("derives a/b from updated C and h rather than stale OklchColor spread fields", () => {
+    const dustyBlueHex = SWATCH_CATALOG["dusty-blue"].hex;
+    const dustyBlue = hexToOklch(dustyBlueHex);
+    if (dustyBlue === null) {
+      throw new Error("Expected valid OKLCH for dusty blue");
+    }
+    const boostedC = Math.max(dustyBlue.C * 2, dustyBlue.C + 0.075);
+    const fromSpread = oklchToHex({ ...dustyBlue, C: boostedC });
+    const fromSubset = oklchToHex({
+      L: dustyBlue.L,
+      C: boostedC,
+      h: dustyBlue.h,
+    });
+    expect(fromSpread).toBe(fromSubset);
+    expect(fromSpread).not.toBe(dustyBlueHex);
   });
 });

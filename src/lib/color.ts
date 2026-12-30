@@ -94,6 +94,114 @@ export function hexToOklch(hex: string): OklchColor | null {
   };
 }
 
+const GAMUT_EPSILON = 1e-6;
+const GAMUT_BINARY_SEARCH_STEPS = 32;
+
+function delinearizeChannel(linear: number): number {
+  const clamped = Math.max(0, Math.min(1, linear));
+  return clamped <= 0.0031308
+    ? 12.92 * clamped
+    : 1.055 * clamped ** (1 / 2.4) - 0.055;
+}
+
+function oklabToLinearSrgb(
+  L: number,
+  a: number,
+  b: number,
+): readonly [number, number, number] {
+  const lRoot = L + 0.3963377774 * a + 0.2158037573 * b;
+  const mRoot = L - 0.1055613458 * a - 0.0638541728 * b;
+  const sRoot = L - 0.0894841775 * a - 1.291485548 * b;
+  const l = lRoot * lRoot * lRoot;
+  const m = mRoot * mRoot * mRoot;
+  const s = sRoot * sRoot * sRoot;
+
+  return [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s,
+  ];
+}
+
+// Small tolerance keeps forward→inverse float noise at sRGB corners exact.
+function isLinearSrgbInGamut(rgb: readonly [number, number, number]): boolean {
+  return (
+    rgb[0] >= -GAMUT_EPSILON &&
+    rgb[0] <= 1 + GAMUT_EPSILON &&
+    rgb[1] >= -GAMUT_EPSILON &&
+    rgb[1] <= 1 + GAMUT_EPSILON &&
+    rgb[2] >= -GAMUT_EPSILON &&
+    rgb[2] <= 1 + GAMUT_EPSILON
+  );
+}
+
+function formatLinearSrgbToHex(rgb: readonly [number, number, number]): string {
+  const channels = rgb.map((value) =>
+    Math.max(0, Math.min(255, Math.round(delinearizeChannel(value) * 255))),
+  );
+  return `#${channels
+    .map((channel) => channel.toString(16).toUpperCase().padStart(2, "0"))
+    .join("")}`;
+}
+
+/**
+ * Convert an OKLab color to uppercase `#RRGGBB` sRGB. Out-of-gamut colors
+ * binary-search chroma down at fixed `L` and hue direction rather than
+ * clipping individual RGB channels, which shifts hue.
+ */
+export function oklabToHex(lab: OklabColor): string {
+  const rawL = Number.isFinite(lab.L) ? lab.L : 0;
+  const a = Number.isFinite(lab.a) ? lab.a : 0;
+  const b = Number.isFinite(lab.b) ? lab.b : 0;
+  const L = Math.max(0, Math.min(1, rawL));
+
+  if (L <= 0) {
+    return "#000000";
+  }
+  if (L >= 1) {
+    return "#FFFFFF";
+  }
+
+  let rgb = oklabToLinearSrgb(L, a, b);
+  if (!isLinearSrgbInGamut(rgb)) {
+    const C = Math.hypot(a, b);
+    if (C === 0) {
+      rgb = oklabToLinearSrgb(L, 0, 0);
+    } else {
+      const cosH = a / C;
+      const sinH = b / C;
+      let lo = 0;
+      let hi = C;
+      for (let i = 0; i < GAMUT_BINARY_SEARCH_STEPS; i += 1) {
+        const mid = (lo + hi) * 0.5;
+        if (isLinearSrgbInGamut(oklabToLinearSrgb(L, mid * cosH, mid * sinH))) {
+          lo = mid;
+        } else {
+          hi = mid;
+        }
+      }
+      rgb = oklabToLinearSrgb(L, lo * cosH, lo * sinH);
+    }
+  }
+
+  return formatLinearSrgbToHex(rgb);
+}
+
+/**
+ * Convert an OKLCH color (or `{ L, C, h }` subset) to uppercase `#RRGGBB` sRGB.
+ * Always derives `a`/`b` from `C` and `h` so modified spreads ignore stale components.
+ */
+export function oklchToHex(lch: Pick<OklchColor, "L" | "C" | "h">): string {
+  const C = Number.isFinite(lch.C) ? Math.max(0, lch.C) : 0;
+  const h = Number.isFinite(lch.h) ? lch.h : 0;
+  const radians = (h * Math.PI) / 180;
+  return oklabToHex({
+    L: lch.L,
+    a: C * Math.cos(radians),
+    b: C * Math.sin(radians),
+  });
+}
+
 /** Compute squared Euclidean distance between two colors in OKLab space. */
 export function squaredOklabDistance(
   first: OklabColor,
