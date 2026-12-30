@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Search } from "lucide-react";
+import { Check, Copy, ExternalLink, Search, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -908,33 +908,57 @@ export function ItemDetailSheet({
             <div
               role="group"
               aria-label="Color match boundaries"
-              className={cn(
-                "grid gap-1.5 pt-1",
-                colorBoundaryChips.length >= 2 ? "grid-cols-3" : "grid-cols-2",
-              )}
+              className="flex items-start gap-2.5 pt-1 pb-1"
             >
-              <div className="flex min-w-0 flex-col gap-1">
-                <span
+              <div className="w-[32%] shrink-0 space-y-1">
+                <p
                   aria-hidden="true"
-                  className="block h-10 w-full rounded-md border border-ink/15 ring-1 ring-ink/35"
-                  style={{ backgroundColor: draft.colorHex }}
-                />
-                <span className="text-2xs leading-tight font-medium text-ink">
+                  className="text-2xs font-medium tracking-wide text-ink uppercase"
+                >
                   Target
-                </span>
-              </div>
-              {colorBoundaryChips.map((chip) => (
-                <div key={chip.kind} className="flex min-w-0 flex-col gap-1">
+                </p>
+                <div className="flex min-w-0 flex-col gap-1">
                   <span
                     aria-hidden="true"
-                    className="block h-10 w-full rounded-md border border-ink/15"
-                    style={{ backgroundColor: chip.hex }}
+                    className="block h-10 w-full rounded-md border border-ink/15 ring-2 ring-ink ring-offset-1 ring-offset-canvas"
+                    style={{ backgroundColor: draft.colorHex }}
                   />
-                  <span className="text-2xs leading-tight text-ink-muted">
-                    Skip · {chip.label}
+                  <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
+                    <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+                    <span>Target</span>
                   </span>
                 </div>
-              ))}
+              </div>
+              <div className="min-w-0 flex-1 space-y-1 border-l border-hairline pl-2.5">
+                <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                  Skip
+                </p>
+                <div
+                  className={cn(
+                    "grid gap-1.5",
+                    colorBoundaryChips.length >= 2
+                      ? "grid-cols-2"
+                      : "grid-cols-1",
+                  )}
+                >
+                  {colorBoundaryChips.map((chip) => (
+                    <div
+                      key={chip.kind}
+                      className="flex min-w-0 flex-col gap-1"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="block h-10 w-full rounded-md border border-dashed border-ink/25"
+                        style={{ backgroundColor: chip.hex }}
+                      />
+                      <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
+                        <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        <span>{chip.label}</span>
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           ) : null}
           {reductionNote?.kind === "reduced-stand-in" ? (

@@ -1716,9 +1716,10 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const dustyGroup = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(within(dustyGroup).getByText("Target")).toBeTruthy();
-    expect(within(dustyGroup).getByText("Skip · Too light")).toBeTruthy();
-    expect(within(dustyGroup).getByText("Skip · Too bright")).toBeTruthy();
+    expect(within(dustyGroup).getAllByText("Target")).toHaveLength(2);
+    expect(within(dustyGroup).getByText("Skip")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Too light")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Too bright")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
 
@@ -1754,8 +1755,8 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const softWhiteGroup = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(within(softWhiteGroup).getByText("Skip · Too stark")).toBeTruthy();
-    expect(within(softWhiteGroup).getByText("Skip · Too warm")).toBeTruthy();
+    expect(within(softWhiteGroup).getByText("Too stark")).toBeTruthy();
+    expect(within(softWhiteGroup).getByText("Too warm")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });

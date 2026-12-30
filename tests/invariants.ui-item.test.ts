@@ -4179,10 +4179,13 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
       ),
     ).toBe(true);
 
-    expect(group.classList.contains("grid-cols-3")).toBe(true);
-    expect(within(group).getByText("Target")).toBeTruthy();
-    expect(within(group).getByText("Skip · Too light")).toBeTruthy();
-    expect(within(group).getByText("Skip · Too bright")).toBeTruthy();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-2"),
+    ).toBe(true);
+    expect(within(group).getAllByText("Target")).toHaveLength(2);
+    expect(within(group).getByText("Skip")).toBeTruthy();
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // Verify ordering relative to Retail stand-in: on a reduced staple.
@@ -4222,10 +4225,12 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
-    expect(reducedGroup.classList.contains("grid-cols-2")).toBe(true);
+    expect(
+      reducedGroup.querySelector(".grid")?.classList.contains("grid-cols-1"),
+    ).toBe(true);
     // White (#F2F1ED) sits 0.0425 OKLab from #FFFFFF (< 0.05 floor), so too-stark is omitted.
-    expect(within(reducedGroup).queryByText("Skip · Too stark")).toBeNull();
-    expect(within(reducedGroup).getByText("Skip · Too warm")).toBeTruthy();
+    expect(within(reducedGroup).queryByText("Too stark")).toBeNull();
+    expect(within(reducedGroup).getByText("Too warm")).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
@@ -4251,9 +4256,11 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     let group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(group.classList.contains("grid-cols-2")).toBe(true);
-    expect(within(group).queryByText("Skip · Too stark")).toBeNull();
-    expect(within(group).getByText("Skip · Too warm")).toBeTruthy();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-1"),
+    ).toBe(true);
+    expect(within(group).queryByText("Too stark")).toBeNull();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
 
     fireEvent.click(
       within(dialog).getByRole("button", { name: /^Dusty Blue(?:\s|$)/ }),
@@ -4261,10 +4268,12 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(group.classList.contains("grid-cols-3")).toBe(true);
-    expect(within(group).getByText("Skip · Too light")).toBeTruthy();
-    expect(within(group).getByText("Skip · Too bright")).toBeTruthy();
-    expect(within(group).queryByText("Skip · Too stark")).toBeNull();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-2"),
+    ).toBe(true);
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
+    expect(within(group).queryByText("Too stark")).toBeNull();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // Edit mode live swatch switch from Soft White to Dusty Blue.
@@ -4297,9 +4306,11 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(group.classList.contains("grid-cols-3")).toBe(true);
-    expect(within(group).getByText("Skip · Too stark")).toBeTruthy();
-    expect(within(group).getByText("Skip · Too warm")).toBeTruthy();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-2"),
+    ).toBe(true);
+    expect(within(group).getByText("Too stark")).toBeTruthy();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
     fireEvent.click(
@@ -4308,9 +4319,11 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(group.classList.contains("grid-cols-3")).toBe(true);
-    expect(within(group).getByText("Skip · Too light")).toBeTruthy();
-    expect(within(group).getByText("Skip · Too bright")).toBeTruthy();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-2"),
+    ).toBe(true);
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too bright")).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // Empty boundary resolution omits the group cleanly while keeping Shopping guide.
