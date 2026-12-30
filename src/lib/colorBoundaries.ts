@@ -9,7 +9,21 @@ import {
   oklabToHex,
   oklchToHex,
 } from "@/lib/color";
-import type { ColorPalette } from "@/types/wardrobe";
+import {
+  evaluateRetailAvailability,
+  getFinishRackCueTemplate,
+  getGarmentGamutReductionConfig,
+  getGarmentMaterialDomain,
+  getSwatchRackCueOverride,
+  getWhiteMatteFallbackCue,
+  resolveEffectiveGarmentFinish,
+} from "@/lib/seeding";
+import type {
+  ColorPalette,
+  GarmentType,
+  MaterialFinish,
+  WardrobeTrack,
+} from "@/types/wardrobe";
 
 export type ColorBoundaryKind =
   | "too-light"
@@ -19,10 +33,26 @@ export type ColorBoundaryKind =
   | "too-cool"
   | "too-stark";
 
+export type ColorBoundarySeverity = "avoid" | "caution";
+
+export interface ColorBoundaryGarmentContext {
+  readonly garmentType: GarmentType;
+  readonly track: WardrobeTrack;
+  readonly finish?: MaterialFinish | undefined;
+}
+
 export interface ColorBoundaryChip {
   readonly kind: ColorBoundaryKind;
+  readonly severity: ColorBoundarySeverity;
   readonly label: string;
   readonly hex: string;
+  readonly fallbackCue?: string | undefined;
+}
+
+export interface ColorAcceptableRange {
+  readonly lighterHex: string | null;
+  readonly targetHex: string;
+  readonly darkerHex: string | null;
 }
 
 const MIN_TARGET_DISTANCE = 0.05;
@@ -31,6 +61,14 @@ const NEAR_WHITE_MIN_L = 0.9;
 const NEAR_WHITE_MAX_C = 0.03;
 const MIN_DIRECTION_DELTA = 1e-4;
 const MIN_TEMP_B_SHIFT = 0.01;
+
+const BASE_RANGE_DL = 0.05;
+const BOUNDARY_MARGIN_RATIO = 0.45;
+const MIN_RANGE_STEP_DL = 0.015;
+const MIN_BOUNDARY_CLEARANCE = 0.025;
+const PRESERVE_UNDERTONE_TARGET_CEILING = 0.97;
+const PRESERVE_UNDERTONE_MAX_L = 0.986;
+const RANGE_SHRINK_FACTORS = [1, 0.85, 0.7, 0.55] as const;
 
 const BOUNDARY_LABELS: Readonly<Record<ColorBoundaryKind, string>> = {
   "too-light": "Too light",
@@ -41,6 +79,8 @@ const BOUNDARY_LABELS: Readonly<Record<ColorBoundaryKind, string>> = {
   "too-stark": "Too stark",
 };
 
+const STARK_CAUTION_LABEL = "Stark · matte OK";
+
 function hasStarkWhiteCaution(palette: ColorPalette): boolean {
   return palette.contrastCautions.some(
     (entry) =>
@@ -49,6 +89,48 @@ function hasStarkWhiteCaution(palette: ColorPalette): boolean {
       ) === true ||
       entry.sampleHexes.some((hex) => normalizeHex(hex) === "#FFFFFF"),
   );
+}
+
+function isStarkWhiteFinishMitigated(
+  context?: ColorBoundaryGarmentContext,
+): boolean {
+  if (context === undefined) {
+    return false;
+  }
+  if (
+    getGarmentGamutReductionConfig(context.garmentType, context.track)
+      .allowContrastCaution === true
+  ) {
+    return true;
+  }
+  const domain = getGarmentMaterialDomain(context.garmentType, context.track);
+  return (
+    evaluateRetailAvailability(context.garmentType, "White", context.track) ===
+      "canonical" && getSwatchRackCueOverride("white", domain) !== undefined
+  );
+}
+
+function resolveStarkWhiteFallbackCue(
+  context: ColorBoundaryGarmentContext,
+): string | undefined {
+  const domain = getGarmentMaterialDomain(context.garmentType, context.track);
+  const baseFallback = getWhiteMatteFallbackCue(domain);
+  if (baseFallback === undefined) {
+    return undefined;
+  }
+  if (context.finish !== undefined) {
+    const inferredFinish = resolveEffectiveGarmentFinish(
+      context.garmentType,
+      "White",
+    );
+    if (context.finish !== inferredFinish) {
+      const finishTemplate = getFinishRackCueTemplate(domain, context.finish);
+      if (finishTemplate !== undefined) {
+        return `White works in matte or brushed finishes — ${finishTemplate.replaceAll("{color}", "white")}`;
+      }
+    }
+  }
+  return baseFallback;
 }
 
 // Rejects gamut-mapped shifts whose final color collapses or reverses the
@@ -80,14 +162,15 @@ function preservesBoundaryDirection(
 }
 
 /**
- * Parametrically derive 1–2 labeled "Skip" boundary counter-swatches in
- * OKLab/OKLCH space calibrated to `palette` characteristics. Returns `[]`
- * when `targetHex` is invalid.
+ * Parametrically derive 1–2 labeled "Skip" or "Caution" boundary counter-swatches
+ * in OKLab/OKLCH space calibrated to `palette` characteristics and optional
+ * garment finish-mitigation context. Returns `[]` when `targetHex` is invalid.
  */
 export function resolveColorBoundarySwatches(
   targetHex: string,
   palette: ColorPalette,
   catalogSwatch?: CatalogSwatch,
+  garmentContext?: ColorBoundaryGarmentContext,
 ): readonly ColorBoundaryChip[] {
   const target = hexToOklch(targetHex);
   if (target === null) {
@@ -149,11 +232,27 @@ export function resolveColorBoundarySwatches(
         continue;
       }
 
-      accepted.push({
-        kind,
-        label: BOUNDARY_LABELS[kind],
-        hex: candidateHex,
-      });
+      if (
+        kind === "too-stark" &&
+        garmentContext !== undefined &&
+        isStarkWhiteFinishMitigated(garmentContext)
+      ) {
+        const fallbackCue = resolveStarkWhiteFallbackCue(garmentContext);
+        accepted.push({
+          kind,
+          severity: "caution",
+          label: STARK_CAUTION_LABEL,
+          hex: candidateHex,
+          ...(fallbackCue !== undefined ? { fallbackCue } : {}),
+        });
+      } else {
+        accepted.push({
+          kind,
+          severity: "avoid",
+          label: BOUNDARY_LABELS[kind],
+          hex: candidateHex,
+        });
+      }
       acceptedLabs.push(candidateLab);
       seenKinds.add(kind);
       return true;
@@ -357,4 +456,93 @@ export function resolveColorBoundarySwatches(
   }
 
   return accepted;
+}
+
+/**
+ * Derive a compact lighter/darker acceptable tonal band around `targetHex` in
+ * OKLCH space while keeping hue/chroma stable and maintaining clearance from
+ * every resolved boundary chip (and `#FFFFFF` on stark-white-caution palettes).
+ * Returns `null` when `targetHex` is invalid.
+ */
+export function resolveColorAcceptableRange(
+  targetHex: string,
+  palette: ColorPalette,
+  boundaryChips: readonly ColorBoundaryChip[],
+): ColorAcceptableRange | null {
+  const target = hexToOklch(targetHex);
+  if (target === null) {
+    return null;
+  }
+
+  const normalizedTarget = normalizeHex(targetHex);
+  const boundaryLabs: OklabColor[] = [];
+  let maxLightDL = Math.min(BASE_RANGE_DL, 1 - target.L);
+  if (hasStarkWhiteCaution(palette)) {
+    maxLightDL = Math.min(maxLightDL, (1 - target.L) * BOUNDARY_MARGIN_RATIO);
+  } else if (target.L < PRESERVE_UNDERTONE_TARGET_CEILING) {
+    maxLightDL = Math.min(
+      maxLightDL,
+      Math.max(0, PRESERVE_UNDERTONE_MAX_L - target.L),
+    );
+  }
+  let maxDarkDL = Math.min(BASE_RANGE_DL, target.L);
+
+  for (const chip of boundaryChips) {
+    const lab = hexToOklab(chip.hex);
+    if (lab === null) {
+      continue;
+    }
+    boundaryLabs.push(lab);
+    if (chip.kind === "too-light" || chip.kind === "too-stark") {
+      const gap = lab.L - target.L;
+      if (gap > 0) {
+        maxLightDL = Math.min(maxLightDL, gap * BOUNDARY_MARGIN_RATIO);
+      }
+    } else if (chip.kind === "too-dark") {
+      const gap = target.L - lab.L;
+      if (gap > 0) {
+        maxDarkDL = Math.min(maxDarkDL, gap * BOUNDARY_MARGIN_RATIO);
+      }
+    }
+  }
+
+  const pickSide = (dir: 1 | -1, maxDL: number): string | null => {
+    for (const factor of RANGE_SHRINK_FACTORS) {
+      const dL = maxDL * factor;
+      if (dL < MIN_RANGE_STEP_DL) {
+        continue;
+      }
+      const candHex = oklchToHex({
+        L: target.L + dir * dL,
+        C: target.C,
+        h: target.h,
+      });
+      if (candHex === normalizedTarget) {
+        continue;
+      }
+      const candLab = hexToOklab(candHex);
+      if (candLab === null) {
+        continue;
+      }
+      const actualDL = (candLab.L - target.L) * dir;
+      if (actualDL < MIN_RANGE_STEP_DL) {
+        continue;
+      }
+      const distTarget = oklabDistance(candLab, target);
+      const safeFromAll = boundaryLabs.every((lab) => {
+        const distBound = oklabDistance(candLab, lab);
+        return distTarget < distBound && distBound >= MIN_BOUNDARY_CLEARANCE;
+      });
+      if (safeFromAll) {
+        return candHex;
+      }
+    }
+    return null;
+  };
+
+  return {
+    lighterHex: pickSide(1, maxLightDL),
+    targetHex: normalizedTarget,
+    darkerHex: pickSide(-1, maxDarkDL),
+  };
 }

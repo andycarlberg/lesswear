@@ -9,6 +9,7 @@ import {
   SWATCH_CATALOG_LIST,
   SWATCH_RACK_CUE_OVERRIDES,
   type SwatchId,
+  WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN,
 } from "@/data/swatchCatalog";
 import type { ColorValue, MaterialFinish } from "@/types/wardrobe";
 
@@ -73,6 +74,12 @@ export function getSwatchRackCueOverride(
   domain: MaterialDomain,
 ): string | undefined {
   return SWATCH_RACK_CUE_OVERRIDES[swatchId]?.[domain];
+}
+
+export function getWhiteMatteFallbackCue(
+  domain: MaterialDomain,
+): string | undefined {
+  return WHITE_MATTE_FALLBACK_CUE_BY_DOMAIN[domain];
 }
 
 export function getFinishRackCueTemplate(

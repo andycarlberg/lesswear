@@ -18,7 +18,10 @@ import {
   normalizeHex,
   oklabDistance,
 } from "../src/lib/color";
-import { resolveColorBoundarySwatches } from "../src/lib/colorBoundaries";
+import {
+  resolveColorAcceptableRange,
+  resolveColorBoundarySwatches,
+} from "../src/lib/colorBoundaries";
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
@@ -1344,7 +1347,98 @@ describe("palette & starter-capsule integrity", () => {
               );
             }
           }
+          if (chip.severity !== "avoid" && chip.severity !== "caution") {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: chip ${chip.kind} has invalid severity ${String(chip.severity)}`,
+            );
+          }
+          if (
+            chip.fallbackCue !== undefined &&
+            (chip.fallbackCue.trim().length === 0 ||
+              /#[0-9A-Fa-f]{3,6}/.test(chip.fallbackCue))
+          ) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: chip ${chip.kind} has invalid fallbackCue "${chip.fallbackCue}"`,
+            );
+          }
           chipLabs.push({ label: chip.kind, lab: chipLab });
+        }
+
+        const hasStarkCaution = palette.contrastCautions.some(
+          (entry) =>
+            entry.swatchNames?.some(
+              (name) => name === "White" || name === "Crisp White",
+            ) === true ||
+            entry.sampleHexes.some((hex) => normalizeHex(hex) === "#FFFFFF"),
+        );
+        const range = resolveColorAcceptableRange(swatch.hex, palette, chips);
+        if (range === null) {
+          violations.push(
+            `${labelPrefix} ${swatch.name} (${swatch.hex}): expected acceptable range, got null`,
+          );
+          continue;
+        }
+        if (range.lighterHex === null || range.darkerHex === null) {
+          violations.push(
+            `${labelPrefix} ${swatch.name} (${swatch.hex}): expected both lighterHex and darkerHex, got ${JSON.stringify(range)}`,
+          );
+          continue;
+        }
+        const targetC = Math.hypot(targetLab.a, targetLab.b);
+        for (const [sideName, sideHex] of [
+          ["lighterHex", range.lighterHex],
+          ["darkerHex", range.darkerHex],
+        ] as const) {
+          if (
+            !HEX_SWATCH_PATTERN.test(sideHex) ||
+            sideHex !== sideHex.toUpperCase()
+          ) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} has invalid/non-uppercase hex ${sideHex}`,
+            );
+            continue;
+          }
+          if (sideHex === "#FFFFFF" && hasStarkCaution) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} hit #FFFFFF in stark-white-caution palette`,
+            );
+          }
+          const sideLab = hexToOklab(sideHex);
+          if (sideLab === null) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} failed OKLab conversion (${sideHex})`,
+            );
+            continue;
+          }
+          const actualDL =
+            sideName === "lighterHex"
+              ? sideLab.L - targetLab.L
+              : targetLab.L - sideLab.L;
+          if (actualDL < 0.015) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) has insufficient |dL|=${actualDL.toFixed(4)} < 0.015`,
+            );
+          }
+          const sideC = Math.hypot(sideLab.a, sideLab.b);
+          if (sideC > targetC + 0.005) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) inflated chroma (${sideC.toFixed(4)} > ${targetC.toFixed(4)} + 0.005)`,
+            );
+          }
+          if (targetC < 0.03 && Math.abs(sideLab.b - targetLab.b) >= 0.01) {
+            violations.push(
+              `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) drifted undertone b by ${(sideLab.b - targetLab.b).toFixed(4)}`,
+            );
+          }
+          const distTarget = oklabDistance(sideLab, targetLab);
+          for (const bound of chipLabs) {
+            const distBound = oklabDistance(sideLab, bound.lab);
+            if (!(distTarget < distBound) || distBound < 0.025) {
+              violations.push(
+                `${labelPrefix} ${swatch.name}: ${sideName} (${sideHex}) too close to ${bound.label} (distTarget=${distTarget.toFixed(4)}, distBound=${distBound.toFixed(4)})`,
+              );
+            }
+          }
         }
       }
     };
@@ -1415,6 +1509,119 @@ describe("palette & starter-capsule integrity", () => {
     );
     expect(blackChips.length).toBeGreaterThanOrEqual(1);
     expect(blackChips.some((chip) => chip.kind === "too-dark")).toBe(false);
+  });
+
+  it("tiers too-stark as caution only on finish-mitigated garments across all 8 palettes and 3 tracks", () => {
+    const mitigatedTypes: readonly GarmentType[] = [
+      "short-sleeve-shirt",
+      "button-down",
+      "crewneck-tee",
+      "long-sleeve-tee",
+      "tank-top",
+      "knit-top",
+      "polo",
+      "dress-shirt",
+      "pocket-square",
+      "sneakers",
+    ];
+    const nonMitigatedTypes: readonly GarmentType[] = [
+      "sweater",
+      "cardigan",
+      "coat",
+      "suit",
+      "blazer",
+      "trousers",
+      "blouse",
+      "day-dress",
+      "tie",
+    ];
+    const violations: string[] = [];
+
+    for (const palette of PALETTES) {
+      const hasStarkCaution = palette.contrastCautions.some(
+        (entry) =>
+          entry.swatchNames?.some(
+            (name) => name === "White" || name === "Crisp White",
+          ) === true ||
+          entry.sampleHexes.some((hex) => normalizeHex(hex) === "#FFFFFF"),
+      );
+      const nearWhiteSwatch = palette.swatches.find((swatch) => {
+        const lch = hexToOklch(swatch.hex);
+        return lch !== null && lch.L >= 0.9 && lch.C < 0.03;
+      });
+      if (nearWhiteSwatch === undefined) {
+        violations.push(`${palette.id}: missing near-white swatch`);
+        continue;
+      }
+      const catalogId = CATALOG_SWATCH_ID_BY_HEX.get(
+        normalizeHex(nearWhiteSwatch.hex),
+      );
+      const catalogSwatch =
+        catalogId !== undefined
+          ? CATALOG_SWATCH_BY_ID.get(catalogId)
+          : undefined;
+      for (const track of WARDROBE_TRACKS) {
+        for (const garmentType of mitigatedTypes) {
+          const chips = resolveColorBoundarySwatches(
+            nearWhiteSwatch.hex,
+            palette,
+            catalogSwatch,
+            { garmentType, track },
+          );
+          const stark = chips.find((chip) => chip.kind === "too-stark");
+          if (hasStarkCaution) {
+            if (
+              stark === undefined ||
+              stark.severity !== "caution" ||
+              stark.fallbackCue === undefined
+            ) {
+              violations.push(
+                `${palette.id}/${track}/${garmentType}: expected too-stark caution chip`,
+              );
+            }
+          } else if (stark !== undefined) {
+            violations.push(
+              `${palette.id}/${track}/${garmentType}: unexpected too-stark chip without palette caution`,
+            );
+          }
+          if (
+            chips.some(
+              (chip) => chip.kind !== "too-stark" && chip.severity !== "avoid",
+            )
+          ) {
+            violations.push(
+              `${palette.id}/${track}/${garmentType}: non-stark boundary must remain severity avoid`,
+            );
+          }
+        }
+        for (const garmentType of nonMitigatedTypes) {
+          const chips = resolveColorBoundarySwatches(
+            nearWhiteSwatch.hex,
+            palette,
+            catalogSwatch,
+            { garmentType, track },
+          );
+          const stark = chips.find((chip) => chip.kind === "too-stark");
+          if (hasStarkCaution) {
+            if (
+              stark === undefined ||
+              stark.severity !== "avoid" ||
+              stark.fallbackCue !== undefined
+            ) {
+              violations.push(
+                `${palette.id}/${track}/${garmentType}: expected too-stark hard avoid chip`,
+              );
+            }
+          } else if (stark !== undefined) {
+            violations.push(
+              `${palette.id}/${track}/${garmentType}: unexpected too-stark chip without palette caution`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(violations, violations.join("\n")).toEqual([]);
   });
 });
 

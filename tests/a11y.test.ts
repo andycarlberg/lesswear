@@ -1717,7 +1717,11 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const dustyGroup = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
-    expect(within(dustyGroup).getAllByText("Target")).toHaveLength(2);
+    expect(dustyGroup.querySelectorAll("svg")).toHaveLength(0);
+    expect(within(dustyGroup).getByText("In-zone range")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Lighter OK")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Target")).toBeTruthy();
+    expect(within(dustyGroup).getByText("Darker OK")).toBeTruthy();
     expect(within(dustyGroup).getByText("Skip")).toBeTruthy();
     expect(within(dustyGroup).getByText("Too light")).toBeTruthy();
     expect(within(dustyGroup).getByText("Too bright")).toBeTruthy();
@@ -1759,8 +1763,49 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const softWhiteGroup = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
+    expect(softWhiteGroup.querySelectorAll("svg")).toHaveLength(0);
+    expect(within(softWhiteGroup).getByText("In-zone range")).toBeTruthy();
     expect(within(softWhiteGroup).getByText("Too stark")).toBeTruthy();
     expect(within(softWhiteGroup).getByText("Too warm")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+
+    const softWhiteShortSleeve: WardrobeItem = {
+      ...dustyBlueItem,
+      id: "a11y-boundary-soft-white-ss",
+      title: "Soft White Short-Sleeve Button-Up",
+      garmentType: "short-sleeve-shirt",
+      colorName: "Soft White",
+      colorHex: SWATCH_CATALOG["soft-white"].hex,
+      season: "Warm",
+    };
+
+    rerender(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: () => {},
+          item: softWhiteShortSleeve,
+          activePalette: lightCool,
+          wardrobeTrack: "menswear",
+          onSaveNew: () => {},
+          onUpdateItem: () => {},
+          onSetStatus: () => {},
+          onDeleteItem: () => {},
+        }),
+      ),
+    );
+
+    const cautionGroup = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(cautionGroup.querySelectorAll("svg")).toHaveLength(0);
+    expect(within(cautionGroup).getByText("Caution")).toBeTruthy();
+    expect(within(cautionGroup).getByText("Stark · matte OK")).toBeTruthy();
+    expect(within(cautionGroup).getByText("Skip")).toBeTruthy();
+    expect(within(cautionGroup).getByText("Too warm")).toBeTruthy();
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });

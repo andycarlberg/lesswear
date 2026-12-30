@@ -4133,7 +4133,7 @@ describe("per-item material finish UI invariants (#199)", () => {
 });
 
 describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
-  it("renders Target / Skip counter-swatches directly below Color: and before Retail stand-in / Fabric & fit with zero hex leakage", () => {
+  it("renders In-zone range, monochrome pips (no SVG icons), and Skip counter-swatches directly below Color: and before Retail stand-in / Fabric & fit with zero hex leakage", () => {
     const lightCool = resolvePalette("light-cool", "balanced");
     const dustyBlueItem: WardrobeItem = {
       id: "boundary-dusty-blue",
@@ -4180,10 +4180,15 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
       ),
     ).toBe(true);
 
+    expect(group.querySelectorAll("svg")).toHaveLength(0);
+    expect(within(group).getByText("In-zone range")).toBeTruthy();
+    expect(within(group).getByText("Lighter OK")).toBeTruthy();
+    expect(within(group).getByText("Target")).toBeTruthy();
+    expect(within(group).getByText("Darker OK")).toBeTruthy();
     expect(
       group.querySelector(".grid")?.classList.contains("grid-cols-2"),
     ).toBe(true);
-    expect(within(group).getAllByText("Target")).toHaveLength(2);
+    expect(within(group).queryByText("Caution")).toBeNull();
     expect(within(group).getByText("Skip")).toBeTruthy();
     expect(within(group).getByText("Too light")).toBeTruthy();
     expect(within(group).getByText("Too bright")).toBeTruthy();
@@ -4202,6 +4207,48 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // Mixed Caution + Skip on a finish-mitigated garment (Soft White Short-Sleeve Button-Up).
+    const softWhiteShortSleeve: WardrobeItem = {
+      id: "boundary-soft-white-ss",
+      title: "Soft White Short-Sleeve Button-Up",
+      category: "Base Tops",
+      garmentType: "short-sleeve-shirt",
+      colorName: "Soft White",
+      colorHex: SWATCH_CATALOG["soft-white"].hex,
+      season: "Warm",
+      status: "Need",
+      notes: "",
+    };
+
+    rerender(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: softWhiteShortSleeve,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const mixedGroup = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(mixedGroup.querySelectorAll("svg")).toHaveLength(0);
+    expect(within(mixedGroup).getByText("In-zone range")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Lighter OK")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Target")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Darker OK")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Caution")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Stark · matte OK")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Skip")).toBeTruthy();
+    expect(within(mixedGroup).getByText("Too warm")).toBeTruthy();
+    expect(within(mixedGroup).queryByText("Too stark")).toBeNull();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
     // Verify ordering relative to Retail stand-in: on a reduced staple.
@@ -4250,11 +4297,13 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
           Node.DOCUMENT_POSITION_FOLLOWING,
       ),
     ).toBe(true);
+    expect(reducedGroup.querySelectorAll("svg")).toHaveLength(0);
     expect(
       reducedGroup.querySelector(".grid")?.classList.contains("grid-cols-1"),
     ).toBe(true);
     // White (#F2F1ED) sits 0.0425 OKLab from #FFFFFF (< 0.05 floor), so too-stark is omitted.
     expect(within(reducedGroup).queryByText("Too stark")).toBeNull();
+    expect(within(reducedGroup).queryByText("Caution")).toBeNull();
     expect(within(reducedGroup).getByText("Too warm")).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
@@ -4281,6 +4330,7 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     let group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
+    expect(group.querySelectorAll("svg")).toHaveLength(0);
     expect(
       group.querySelector(".grid")?.classList.contains("grid-cols-1"),
     ).toBe(true);
@@ -4304,7 +4354,7 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     expect(within(group).queryByText("Too stark")).toBeNull();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
 
-    // Edit mode live swatch switch from Soft White to Dusty Blue.
+    // Edit mode non-mitigated garment: Soft White Sweater stays hard-avoid Skip (no Caution).
     const softWhiteItem: WardrobeItem = {
       id: "boundary-edit-soft-white",
       title: "Soft White Sweater",
@@ -4334,9 +4384,11 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     group = within(dialog).getByRole("group", {
       name: "Color match boundaries",
     });
+    expect(group.querySelectorAll("svg")).toHaveLength(0);
     expect(
       group.querySelector(".grid")?.classList.contains("grid-cols-2"),
     ).toBe(true);
+    expect(within(group).queryByText("Caution")).toBeNull();
     expect(within(group).getByText("Too stark")).toBeTruthy();
     expect(within(group).getByText("Too warm")).toBeTruthy();
 

@@ -121,7 +121,7 @@ for (const [garmentType, historicalNotes] of Object.entries(
  * stays workable on everyday basics.
  */
 export const COLOR_BOUNDARY_TOLERANCE_NOTE =
-  "Prioritize undertone and mutedness — a shade lighter or darker still works on everyday basics.";
+  "Prioritize undertone and mutedness — weave texture and lighting shift lightness; anywhere in this band works.";
 
 /**
  * Resolves a store-rack color cue for an item. When `garmentType` is provided,

@@ -1,14 +1,19 @@
 import { describe, expect, it } from "vitest";
 import { SWATCH_CATALOG } from "@/data/swatchCatalog";
 import { hexToOklab, hexToOklch, oklabDistance } from "@/lib/color";
-import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
+import {
+  resolveColorAcceptableRange,
+  resolveColorBoundarySwatches,
+} from "@/lib/colorBoundaries";
 import { getPalette, PALETTES, resolvePalette } from "@/lib/seeding";
 import {
   COLOR_APPETITES,
   type ColorPalette,
+  type GarmentType,
   PALETTE_HARMONIES,
   PALETTE_IDS,
   PALETTE_VIBRANCIES,
+  WARDROBE_TRACKS,
 } from "@/types/wardrobe";
 
 const HEX_PATTERN = /^#[0-9A-F]{6}$/;
@@ -440,6 +445,256 @@ describe("resolveColorBoundarySwatches", () => {
       expect(tooWarmC, `${palette.id} ${id} too-warm chroma`).toBeLessThan(
         0.04,
       );
+    }
+  });
+
+  it("defaults to severity avoid when garmentContext is omitted and softens too-stark to caution only on finish-mitigated garments", () => {
+    const omitted = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["soft-white"].hex,
+      lightCool,
+      SWATCH_CATALOG["soft-white"],
+    );
+    expect(omitted.map((chip) => [chip.kind, chip.severity])).toEqual([
+      ["too-stark", "avoid"],
+      ["too-warm", "avoid"],
+    ]);
+    expect(omitted[0]?.fallbackCue).toBeUndefined();
+
+    const starkCautionPalettes = [
+      {
+        id: "mid-cool" as const,
+        swatchId: "soft-white" as const,
+        hardKind: "too-warm" as const,
+      },
+      {
+        id: "light-cool" as const,
+        swatchId: "soft-white" as const,
+        hardKind: "too-warm" as const,
+      },
+      {
+        id: "deep-cool" as const,
+        swatchId: "soft-white" as const,
+        hardKind: "too-warm" as const,
+      },
+      {
+        id: "mid-warm" as const,
+        swatchId: "cream" as const,
+        hardKind: "too-cool" as const,
+      },
+      {
+        id: "deep-warm" as const,
+        swatchId: "ivory" as const,
+        hardKind: "too-cool" as const,
+      },
+    ];
+    const mitigatedGarments: readonly GarmentType[] = [
+      "short-sleeve-shirt",
+      "button-down",
+      "crewneck-tee",
+      "long-sleeve-tee",
+      "tank-top",
+      "knit-top",
+      "polo",
+      "dress-shirt",
+      "pocket-square",
+      "sneakers",
+    ];
+    const nonMitigatedGarments: readonly GarmentType[] = [
+      "sweater",
+      "cardigan",
+      "coat",
+      "suit",
+      "blazer",
+      "trousers",
+      "blouse",
+      "day-dress",
+      "tie",
+    ];
+
+    const violations: string[] = [];
+    for (const entry of starkCautionPalettes) {
+      const palette = getPalette(entry.id);
+      const swatch = SWATCH_CATALOG[entry.swatchId];
+      for (const track of WARDROBE_TRACKS) {
+        for (const garmentType of mitigatedGarments) {
+          const chips = resolveColorBoundarySwatches(
+            swatch.hex,
+            palette,
+            swatch,
+            { garmentType, track },
+          );
+          const stark = chips.find((chip) => chip.kind === "too-stark");
+          const hard = chips.find((chip) => chip.kind === entry.hardKind);
+          if (
+            stark === undefined ||
+            stark.severity !== "caution" ||
+            stark.label !== "Stark · matte OK" ||
+            stark.fallbackCue === undefined ||
+            stark.fallbackCue.trim().length === 0 ||
+            /#[0-9A-Fa-f]{3,6}/.test(stark.fallbackCue)
+          ) {
+            violations.push(
+              `${entry.id}/${track}/${garmentType}: expected caution stark chip with cue, got ${JSON.stringify(stark)}`,
+            );
+          }
+          if (hard === undefined || hard.severity !== "avoid") {
+            violations.push(
+              `${entry.id}/${track}/${garmentType}: expected ${entry.hardKind} avoid, got ${JSON.stringify(hard)}`,
+            );
+          }
+        }
+        for (const garmentType of nonMitigatedGarments) {
+          const chips = resolveColorBoundarySwatches(
+            swatch.hex,
+            palette,
+            swatch,
+            { garmentType, track },
+          );
+          const stark = chips.find((chip) => chip.kind === "too-stark");
+          if (
+            stark === undefined ||
+            stark.severity !== "avoid" ||
+            stark.label !== "Too stark" ||
+            stark.fallbackCue !== undefined
+          ) {
+            violations.push(
+              `${entry.id}/${track}/${garmentType}: expected hard-avoid stark chip, got ${JSON.stringify(stark)}`,
+            );
+          }
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("reflects explicit finish overrides in sneaker caution fallbackCue while staying hex-free", () => {
+    const defaultSneakers = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["soft-white"].hex,
+      lightCool,
+      SWATCH_CATALOG["soft-white"],
+      { garmentType: "sneakers", track: "menswear" },
+    );
+    expect(defaultSneakers[0]?.fallbackCue).toBe(
+      "White works in matte leather, suede, or canvas.",
+    );
+
+    const suedeSneakers = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["soft-white"].hex,
+      lightCool,
+      SWATCH_CATALOG["soft-white"],
+      { garmentType: "sneakers", track: "menswear", finish: "suede" },
+    );
+    expect(suedeSneakers[0]?.severity).toBe("caution");
+    expect(suedeSneakers[0]?.fallbackCue).toBe(
+      "White works in matte or brushed finishes — Brushed white suede trainer upper.",
+    );
+    expect(suedeSneakers[0]?.fallbackCue).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+
+    const textileSneakers = resolveColorBoundarySwatches(
+      SWATCH_CATALOG["soft-white"].hex,
+      lightCool,
+      SWATCH_CATALOG["soft-white"],
+      { garmentType: "sneakers", track: "menswear", finish: "textile" },
+    );
+    expect(textileSneakers[0]?.severity).toBe("caution");
+    expect(textileSneakers[0]?.fallbackCue).toBe(
+      "White works in matte or brushed finishes — Matte white breathable mesh or canvas trainer upper.",
+    );
+    expect(textileSneakers[0]?.fallbackCue).not.toMatch(/#[0-9A-Fa-f]{3,6}/);
+  });
+
+  it("computes resolveColorAcceptableRange cleanly for invalid hexes, extremes, and representative palette swatches", () => {
+    expect(resolveColorAcceptableRange("invalid", lightCool, [])).toBeNull();
+    expect(resolveColorAcceptableRange("#12345", lightCool, [])).toBeNull();
+
+    const whiteChips = resolveColorBoundarySwatches("#FFFFFF", lightCool);
+    const whiteRange = resolveColorAcceptableRange(
+      "#FFFFFF",
+      lightCool,
+      whiteChips,
+    );
+    expect(whiteRange?.targetHex).toBe("#FFFFFF");
+    expect(whiteRange?.lighterHex).toBeNull();
+    expect(whiteRange?.darkerHex).toMatch(HEX_PATTERN);
+
+    const blackChips = resolveColorBoundarySwatches("#000000", crispCool);
+    const blackRange = resolveColorAcceptableRange(
+      "#000000",
+      crispCool,
+      blackChips,
+    );
+    expect(blackRange?.targetHex).toBe("#000000");
+    expect(blackRange?.darkerHex).toBeNull();
+
+    for (const hex of ["#FF0000", "#0000FF"]) {
+      const chips = resolveColorBoundarySwatches(hex, lightCool);
+      const range = resolveColorAcceptableRange(hex, lightCool, chips);
+      expect(range?.targetHex).toBe(hex);
+      const targetLab = hexToOklab(hex);
+      if (targetLab === null) continue;
+      for (const sideHex of [range?.lighterHex, range?.darkerHex]) {
+        if (sideHex == null) continue;
+        expect(sideHex).toMatch(HEX_PATTERN);
+        const sideLab = hexToOklab(sideHex);
+        expect(sideLab).not.toBeNull();
+        if (sideLab === null) continue;
+        const distTarget = oklabDistance(sideLab, targetLab);
+        for (const chip of chips) {
+          const boundLab = hexToOklab(chip.hex);
+          if (boundLab === null) continue;
+          const distBound = oklabDistance(sideLab, boundLab);
+          expect(distTarget).toBeLessThan(distBound);
+          expect(distBound).toBeGreaterThanOrEqual(0.025);
+        }
+      }
+    }
+
+    const samplePairs = [
+      ["light-cool", "soft-white"],
+      ["light-cool", "white"],
+      ["crisp-cool", "crisp-white"],
+      ["light-warm", "off-white"],
+      ["mid-warm", "cream"],
+      ["deep-warm", "ivory"],
+      ["light-cool", "charcoal"],
+      ["light-cool", "dark-brown"],
+      ["crisp-cool", "black"],
+      ["deep-warm", "espresso"],
+      ["light-cool", "dusty-blue"],
+      ["light-warm", "sand"],
+      ["light-warm", "oatmeal"],
+    ] as const;
+
+    for (const [paletteId, swatchId] of samplePairs) {
+      const palette = getPalette(paletteId);
+      const swatch = SWATCH_CATALOG[swatchId];
+      const chips = resolveColorBoundarySwatches(swatch.hex, palette, swatch);
+      const range = resolveColorAcceptableRange(swatch.hex, palette, chips);
+      expect(range, `${paletteId} ${swatchId}`).not.toBeNull();
+      expect(range?.lighterHex, `${paletteId} ${swatchId} lighter`).toMatch(
+        HEX_PATTERN,
+      );
+      expect(range?.darkerHex, `${paletteId} ${swatchId} darker`).toMatch(
+        HEX_PATTERN,
+      );
+      const targetLch = hexToOklch(swatch.hex);
+      const lighterLch =
+        range?.lighterHex != null ? hexToOklch(range.lighterHex) : null;
+      const darkerLch =
+        range?.darkerHex != null ? hexToOklch(range.darkerHex) : null;
+      if (targetLch && lighterLch && darkerLch) {
+        expect(darkerLch.L).toBeLessThan(targetLch.L);
+        expect(lighterLch.L).toBeGreaterThan(targetLch.L);
+        expect(lighterLch.L - targetLch.L).toBeGreaterThanOrEqual(0.015);
+        expect(targetLch.L - darkerLch.L).toBeGreaterThanOrEqual(0.015);
+      }
+      if (
+        paletteId === "light-cool" ||
+        paletteId === "mid-warm" ||
+        paletteId === "deep-warm"
+      ) {
+        expect(range?.lighterHex).not.toBe("#FFFFFF");
+      }
     }
   });
 });

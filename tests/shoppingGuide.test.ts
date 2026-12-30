@@ -1115,7 +1115,7 @@ describe("isLegacySeededNote", () => {
 describe("COLOR_BOUNDARY_TOLERANCE_NOTE", () => {
   it("stays concise, palette-agnostic, exact, and free of hex strings", () => {
     expect(COLOR_BOUNDARY_TOLERANCE_NOTE).toBe(
-      "Prioritize undertone and mutedness — a shade lighter or darker still works on everyday basics.",
+      "Prioritize undertone and mutedness — weave texture and lighting shift lightness; anywhere in this band works.",
     );
     expect(COLOR_BOUNDARY_TOLERANCE_NOTE.length).toBeLessThanOrEqual(120);
     expect(COLOR_BOUNDARY_TOLERANCE_NOTE).not.toMatch(/#[0-9A-Fa-f]{3,6}/);

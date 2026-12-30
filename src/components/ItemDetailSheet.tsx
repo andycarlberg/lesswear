@@ -1,4 +1,4 @@
-import { Check, Copy, ExternalLink, Search, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Search } from "lucide-react";
 import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -28,7 +28,10 @@ import type {
 } from "@/hooks/useWardrobeStore";
 import { getCategorySize } from "@/lib/categorySizing";
 import { normalizeHex } from "@/lib/color";
-import { resolveColorBoundarySwatches } from "@/lib/colorBoundaries";
+import {
+  resolveColorAcceptableRange,
+  resolveColorBoundarySwatches,
+} from "@/lib/colorBoundaries";
 import { formatGarmentDressTiers } from "@/lib/garmentPurpose";
 import {
   getDefaultSeasonForGarment,
@@ -317,6 +320,25 @@ export function ItemDetailSheet({
     draft.colorHex,
     activePalette,
     draftCatalogSwatch,
+    {
+      garmentType: draft.garmentType,
+      track: wardrobeTrack,
+      ...(draft.finish !== undefined ? { finish: draft.finish } : {}),
+    },
+  );
+  const colorAcceptableRange =
+    colorBoundaryChips.length > 0
+      ? resolveColorAcceptableRange(
+          draft.colorHex,
+          activePalette,
+          colorBoundaryChips,
+        )
+      : null;
+  const cautionBoundaryChips = colorBoundaryChips.filter(
+    (chip) => chip.severity === "caution",
+  );
+  const avoidBoundaryChips = colorBoundaryChips.filter(
+    (chip) => chip.severity === "avoid",
   );
   // Issue #109: sock items never use the status cycle — their Need/Owned
   // status derives from the pair counts. Edit mode reads the live store item
@@ -904,71 +926,169 @@ export function ItemDetailSheet({
               {colorRackCue}
             </p>
           ) : null}
-          {colorBoundaryChips.length > 0 ? (
-            <div className="space-y-1.5 pt-1 pb-1">
+          {colorBoundaryChips.length > 0 && colorAcceptableRange !== null ? (
+            <div className="space-y-2 pt-1 pb-1">
               {/* biome-ignore lint/a11y/useSemanticElements: read-only swatch comparison strip, not a form control fieldset (#214) */}
               <div
                 role="group"
                 aria-label="Color match boundaries"
-                className="flex items-start gap-2.5"
+                className="space-y-2"
               >
-                <div className="w-[32%] shrink-0 space-y-1">
-                  <p
-                    aria-hidden="true"
-                    className="text-2xs font-medium tracking-wide text-ink uppercase"
-                  >
-                    Target
+                <div className="space-y-1">
+                  <p className="text-2xs font-medium tracking-wide text-ink uppercase">
+                    In-zone range
                   </p>
-                  <div className="flex min-w-0 flex-col gap-1">
+                  <div className="flex items-stretch">
+                    {colorAcceptableRange.lighterHex !== null ? (
+                      <span
+                        aria-hidden="true"
+                        className="block h-9 flex-1 rounded-l-md border border-r-0 border-ink/15"
+                        style={{
+                          backgroundColor: colorAcceptableRange.lighterHex,
+                        }}
+                      />
+                    ) : null}
                     <span
                       aria-hidden="true"
-                      className="block h-10 w-full rounded-md border border-ink/15 ring-2 ring-ink ring-offset-1 ring-offset-canvas"
-                      style={{ backgroundColor: draft.colorHex }}
+                      className={cn(
+                        "z-10 block h-9 flex-[1.35] border border-ink/20 ring-2 ring-ink ring-offset-1 ring-offset-canvas",
+                        colorAcceptableRange.lighterHex === null &&
+                          colorAcceptableRange.darkerHex === null
+                          ? "rounded-md"
+                          : "rounded-[5px]",
+                      )}
+                      style={{
+                        backgroundColor: colorAcceptableRange.targetHex,
+                      }}
                     />
-                    <span className="inline-flex items-center gap-1 text-2xs leading-tight font-medium text-ink">
-                      <Check
-                        className="h-3 w-3 shrink-0 text-emerald-700/80"
+                    {colorAcceptableRange.darkerHex !== null ? (
+                      <span
                         aria-hidden="true"
+                        className="block h-9 flex-1 rounded-r-md border border-l-0 border-ink/15"
+                        style={{
+                          backgroundColor: colorAcceptableRange.darkerHex,
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                  <div className="flex items-center text-2xs leading-tight">
+                    {colorAcceptableRange.lighterHex !== null ? (
+                      <span className="flex-1 text-left text-ink-muted">
+                        Lighter OK
+                      </span>
+                    ) : null}
+                    <span
+                      className={cn(
+                        "inline-flex flex-[1.35] items-center gap-1 font-medium text-ink",
+                        colorAcceptableRange.lighterHex !== null &&
+                          colorAcceptableRange.darkerHex !== null
+                          ? "justify-center"
+                          : colorAcceptableRange.lighterHex === null
+                            ? "justify-start"
+                            : "justify-end",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-ink"
                       />
                       <span>Target</span>
                     </span>
+                    {colorAcceptableRange.darkerHex !== null ? (
+                      <span className="flex-1 text-right text-ink-muted">
+                        Darker OK
+                      </span>
+                    ) : null}
                   </div>
                 </div>
-                <div className="min-w-0 flex-1 space-y-1 border-l border-hairline pl-2.5">
-                  <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
-                    Skip
-                  </p>
-                  <div
-                    className={cn(
-                      "grid gap-1.5",
-                      colorBoundaryChips.length >= 2
-                        ? "grid-cols-2"
-                        : "grid-cols-1",
-                    )}
-                  >
-                    {colorBoundaryChips.map((chip) => (
+                <div
+                  className={cn(
+                    cautionBoundaryChips.length > 0 &&
+                      avoidBoundaryChips.length > 0
+                      ? "flex items-start gap-2.5"
+                      : "space-y-1",
+                  )}
+                >
+                  {cautionBoundaryChips.length > 0 ? (
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-2xs font-medium tracking-wide text-ink uppercase">
+                        Caution
+                      </p>
                       <div
-                        key={chip.kind}
-                        className="flex min-w-0 flex-col gap-1"
+                        className={cn(
+                          "grid gap-1.5",
+                          cautionBoundaryChips.length >= 2
+                            ? "grid-cols-2"
+                            : "grid-cols-1",
+                        )}
                       >
-                        <span
-                          aria-hidden="true"
-                          className="block h-10 w-full rounded-md border border-dashed border-ink/25"
-                          style={{ backgroundColor: chip.hex }}
-                        />
-                        <span className="inline-flex items-center gap-1 text-2xs leading-tight text-ink-muted">
-                          <X
-                            className="h-3 w-3 shrink-0 text-danger/80"
-                            aria-hidden="true"
-                          />
-                          <span>{chip.label}</span>
-                        </span>
+                        {cautionBoundaryChips.map((chip) => (
+                          <div
+                            key={chip.kind}
+                            className="flex min-w-0 flex-col gap-1"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="block h-8 w-full rounded-md border border-ink/25"
+                              style={{ backgroundColor: chip.hex }}
+                            />
+                            <span className="inline-flex items-center gap-1.5 text-2xs leading-tight text-ink">
+                              <span
+                                aria-hidden="true"
+                                className="h-1.5 w-1.5 shrink-0 rounded-full border border-ink/70"
+                              />
+                              <span>{chip.label}</span>
+                            </span>
+                          </div>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ) : null}
+                  {avoidBoundaryChips.length > 0 ? (
+                    <div
+                      className={cn(
+                        "min-w-0 flex-1 space-y-1",
+                        cautionBoundaryChips.length > 0
+                          ? "border-l border-hairline pl-2.5"
+                          : "",
+                      )}
+                    >
+                      <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                        Skip
+                      </p>
+                      <div
+                        className={cn(
+                          "grid gap-1.5",
+                          avoidBoundaryChips.length >= 2
+                            ? "grid-cols-2"
+                            : "grid-cols-1",
+                        )}
+                      >
+                        {avoidBoundaryChips.map((chip) => (
+                          <div
+                            key={chip.kind}
+                            className="flex min-w-0 flex-col gap-1"
+                          >
+                            <span
+                              aria-hidden="true"
+                              className="block h-8 w-full rounded-md border border-dashed border-ink/30"
+                              style={{ backgroundColor: chip.hex }}
+                            />
+                            <span className="inline-flex items-center gap-1.5 text-2xs leading-tight text-ink-muted">
+                              <span
+                                aria-hidden="true"
+                                className="h-0.5 w-2 shrink-0 rounded-full bg-ink-muted/75"
+                              />
+                              <span>{chip.label}</span>
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               </div>
-              <p className="text-2xs text-ink-muted">
+              <p className="text-2xs leading-relaxed text-ink-muted">
                 {COLOR_BOUNDARY_TOLERANCE_NOTE}
               </p>
             </div>
