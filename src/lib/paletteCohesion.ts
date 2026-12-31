@@ -1,3 +1,5 @@
+import { PALETTE_DEFINITIONS_BY_ID } from "@/data/palettes";
+import { SWATCH_CATALOG, type SwatchId } from "@/data/swatchCatalog";
 import { hexToOklab, normalizeHex, squaredOklabDistance } from "@/lib/color";
 import {
   type CuratedNeedColorOptions,
@@ -28,8 +30,47 @@ export function isItemInPalette(
 }
 
 /**
- * Return whether an item's hex matches a swatch in `palette` directly, or
- * represents a valid gamut-reduced retail stand-in for a full `ColorPalette`.
+ * ADR 0008: base accents demoted by a track's `accentOverridesByTrack`
+ * (e.g. Plum and Dusty Teal once the menswear override replaces them on
+ * light-cool) stay in `compatibleAccents` so owned pieces keep reading as
+ * on-palette. The exemption is limited to exactly those demoted hues —
+ * appetite- or mood-tuning-dropped accents stay excluded (the cohesion
+ * suite pins that contract), and `palette.swatches` is never widened.
+ */
+function isTrackDemotedBaseAccentItem(
+  item: Pick<WardrobeItem, "colorHex">,
+  palette: ColorPalette,
+  track: WardrobeTrack,
+): boolean {
+  // Optional chain guards hand-rolled palette-shaped inputs whose id is not
+  // a catalog PaletteId: they simply skip the demoted-accent exemption.
+  const definition = PALETTE_DEFINITIONS_BY_ID[palette.id];
+  const trackAccents = definition?.accentOverridesByTrack?.[track];
+  if (definition === undefined || trackAccents === undefined) {
+    return false;
+  }
+  const trackAccentIds = new Set<SwatchId>(trackAccents);
+  const compatibleNames = new Set(palette.compatibleAccents);
+  const itemHex = normalizeHex(item.colorHex);
+  for (const baseAccentId of definition.accents) {
+    if (trackAccentIds.has(baseAccentId)) {
+      continue;
+    }
+    const entry = SWATCH_CATALOG[baseAccentId];
+    if (
+      compatibleNames.has(entry.name) &&
+      normalizeHex(entry.hex) === itemHex
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Return whether an item's hex matches a swatch in `palette` directly,
+ * represents a valid gamut-reduced retail stand-in, or is a track-demoted
+ * base accent for a full `ColorPalette`.
  */
 export function isInPaletteOrReduced(
   item: Pick<WardrobeItem, "colorHex" | "garmentType">,
@@ -40,6 +81,9 @@ export function isInPaletteOrReduced(
     return true;
   }
   if (isFullColorPalette(palette)) {
+    if (isTrackDemotedBaseAccentItem(item, palette, track)) {
+      return true;
+    }
     return (
       findGarmentMaterialSwatch(item.colorHex, item.garmentType, palette) !==
         undefined ||
@@ -51,8 +95,9 @@ export function isInPaletteOrReduced(
 }
 
 /**
- * Return items whose hex color is absent from `palette.swatches` (and not a
- * valid retail stand-in for full `ColorPalette` inputs), preserving input order.
+ * Return items whose hex color is absent from `palette.swatches` (and
+ * neither a valid retail stand-in nor a track-demoted base accent for
+ * full `ColorPalette` inputs), preserving input order.
  * Kept pieces (explicit `colorEdited` provenance) are excluded — the user's
  * explicit choice wins, mirroring planSeedDrift's absorber/representative
  * exclusions in `src/lib/seedDrift.ts`.

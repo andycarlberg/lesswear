@@ -213,6 +213,107 @@ describe("paletteCohesion", () => {
     expect(findOffPaletteItems(items, pastelPalette)).toEqual(items);
   });
 
+  it("treats track-demoted base accents as in-palette without loosening appetite or tuning exclusions", () => {
+    // ADR 0008: menswear overrides demote light-cool's Plum / Dusty Teal and
+    // mid-warm's Deep Teal out of the active accent set, but compatibleAccents
+    // keeps them valid for owned pieces on every track.
+    const lightCoolMenswear = resolvePalette(
+      "light-cool",
+      "rich",
+      undefined,
+      "menswear",
+    );
+    const plumItem = makeItem({
+      id: "owned-plum",
+      colorName: SWATCH_CATALOG.plum.name,
+      colorHex: SWATCH_CATALOG.plum.hex,
+      status: "Owned",
+    });
+    const dustyTealItem = makeItem({
+      id: "owned-dusty-teal",
+      colorName: SWATCH_CATALOG["dusty-teal"].name,
+      colorHex: SWATCH_CATALOG["dusty-teal"].hex,
+      status: "Owned",
+    });
+    expect(isInPaletteOrReduced(plumItem, lightCoolMenswear, "menswear")).toBe(
+      true,
+    );
+    expect(
+      isInPaletteOrReduced(dustyTealItem, lightCoolMenswear, "menswear"),
+    ).toBe(true);
+    expect(
+      findOffPaletteItems(
+        [plumItem, dustyTealItem],
+        lightCoolMenswear,
+        "menswear",
+      ),
+    ).toEqual([]);
+
+    const midWarmMenswear = resolvePalette(
+      "mid-warm",
+      "rich",
+      undefined,
+      "menswear",
+    );
+    const deepTealItem = makeItem({
+      id: "owned-deep-teal",
+      colorName: SWATCH_CATALOG["deep-teal"].name,
+      colorHex: SWATCH_CATALOG["deep-teal"].hex,
+      status: "Owned",
+    });
+    expect(
+      isInPaletteOrReduced(deepTealItem, midWarmMenswear, "menswear"),
+    ).toBe(true);
+
+    // The exemption is demoted-hues only: truly off-palette colors still
+    // fail, appetite-dropped override accents stay flagged, and tracks
+    // without overrides never apply it (gender-neutral keeps the base
+    // accents as active swatches anyway).
+    const offPaletteItem = makeItem({
+      id: "off-palette",
+      colorName: "Hot Magenta",
+      colorHex: "#FF00AA",
+    });
+    expect(
+      isInPaletteOrReduced(offPaletteItem, lightCoolMenswear, "menswear"),
+    ).toBe(false);
+
+    const lightCoolMenswearMinimal = resolvePalette(
+      "light-cool",
+      "minimal",
+      undefined,
+      "menswear",
+    );
+    const powderPinkItem = makeItem({
+      id: "appetite-dropped",
+      colorName: SWATCH_CATALOG["powder-pink"].name,
+      colorHex: SWATCH_CATALOG["powder-pink"].hex,
+    });
+    expect(
+      isInPaletteOrReduced(
+        powderPinkItem,
+        lightCoolMenswearMinimal,
+        "menswear",
+      ),
+    ).toBe(false);
+
+    const crispCoolMenswear = resolvePalette(
+      "crisp-cool",
+      "rich",
+      undefined,
+      "menswear",
+    );
+    const plumItemOnCrisp = makeItem({
+      id: "owned-plum-crisp",
+      colorName: SWATCH_CATALOG.plum.name,
+      colorHex: SWATCH_CATALOG.plum.hex,
+      status: "Owned",
+    });
+    expect(
+      isInPaletteOrReduced(plumItemOnCrisp, crispCoolMenswear, "menswear"),
+    ).toBe(false);
+  });
+
   it("returns an empty array for empty items and never mutates inputs", () => {
     const midCoolPalette = resolvePalette("mid-cool");
     expect(findOffPaletteItems([], midCoolPalette)).toEqual([]);
