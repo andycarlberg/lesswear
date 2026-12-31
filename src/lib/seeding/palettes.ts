@@ -10,17 +10,19 @@ import {
   DEFAULT_PALETTE_HARMONY,
   DEFAULT_PALETTE_VIBRANCY,
 } from "@/lib/paletteTuning";
-import type {
-  AvoidColorGuidance,
-  ColorAppetite,
-  ColorPalette,
-  ColorSwatch,
-  PaletteHarmony,
-  PaletteId,
-  PaletteMoodTuning,
-  PaletteVibrancy,
-  SwatchChroma,
-  SwatchRole,
+import {
+  type AvoidColorGuidance,
+  type ColorAppetite,
+  type ColorPalette,
+  type ColorSwatch,
+  DEFAULT_WARDROBE_TRACK,
+  type PaletteHarmony,
+  type PaletteId,
+  type PaletteMoodTuning,
+  type PaletteVibrancy,
+  type SwatchChroma,
+  type SwatchRole,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 function toSwatch(id: SwatchId, role: SwatchRole): ColorSwatch {
@@ -153,6 +155,7 @@ function collectUniqueSwatches(
 
 function getAccentCandidateIds(
   definition: PaletteDefinition,
+  primaryAccentIds: readonly SwatchId[],
   vibrancy: PaletteVibrancy,
   harmony: PaletteHarmony,
   accentCount: number,
@@ -165,7 +168,7 @@ function getAccentCandidateIds(
           definition.contrastAccent,
           definition.vividAccents[0],
           ...definition.richAccents,
-          ...definition.accents,
+          ...primaryAccentIds,
         ];
       }
       return [
@@ -173,20 +176,20 @@ function getAccentCandidateIds(
         definition.contrastAccent,
         definition.vividAccents[1],
         ...definition.richAccents,
-        ...definition.accents,
+        ...primaryAccentIds,
       ];
     }
     if (harmony === "tonal") {
       return [
         definition.vividAccents[0],
         ...sortByChroma(definition.tonalAccents, CHROMA_ORDER_RICH_FIRST),
-        ...definition.accents,
+        ...primaryAccentIds,
       ];
     }
     return [
       ...definition.vividAccents,
       ...definition.richAccents,
-      ...definition.accents,
+      ...primaryAccentIds,
     ];
   }
 
@@ -207,7 +210,7 @@ function getAccentCandidateIds(
   }
 
   const baseAccents =
-    vibrancy === "rich" ? definition.richAccents : definition.accents;
+    vibrancy === "rich" ? definition.richAccents : primaryAccentIds;
 
   if (harmony === "contrast") {
     return [definition.contrastAccent, ...baseAccents];
@@ -216,13 +219,17 @@ function getAccentCandidateIds(
   return baseAccents;
 }
 
-/** Resolves a biological core palette with its active accents sliced to the chosen color appetite and mood tuning. */
+/** Resolves a biological core palette with its active accents sliced to the chosen color appetite, mood tuning, and wardrobe track. */
 export function resolvePalette(
   id: PaletteId,
   colorAppetite: ColorAppetite = DEFAULT_COLOR_APPETITE,
   tuning?: PaletteMoodTuning,
+  styleTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): ColorPalette {
   const base = PALETTES_BY_ID[id];
+  const definition = PALETTE_DEFINITIONS_BY_ID[id];
+  const primaryAccentIds =
+    definition.accentOverridesByTrack?.[styleTrack] ?? definition.accents;
   const vibrancy = tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY;
   const harmony = tuning?.harmony ?? DEFAULT_PALETTE_HARMONY;
   const accentCount = ACCENT_COUNT_BY_APPETITE[colorAppetite];
@@ -231,20 +238,27 @@ export function resolvePalette(
     vibrancy === DEFAULT_PALETTE_VIBRANCY &&
     harmony === DEFAULT_PALETTE_HARMONY
   ) {
-    const activeAccents = base.accents.slice(0, accentCount);
-    const activeAccentSet = new Set(activeAccents);
+    const activeAccentSwatches = toSwatches(
+      primaryAccentIds.slice(0, accentCount),
+      "accent",
+    );
+    const activeAccents = activeAccentSwatches.map((swatch) => swatch.name);
+    const nonAccentSwatches = base.swatches.filter(
+      (swatch) => swatch.role !== "accent",
+    );
+    const compatibleSet = new Set<string>(base.compatibleAccents);
+    for (const accentName of activeAccents) {
+      compatibleSet.add(accentName);
+    }
 
     return {
       ...base,
       accents: activeAccents,
-      swatches: base.swatches.filter(
-        (swatch) =>
-          swatch.role !== "accent" || activeAccentSet.has(swatch.name),
-      ),
+      compatibleAccents: [...compatibleSet],
+      swatches: [...nonAccentSwatches, ...activeAccentSwatches],
     };
   }
 
-  const definition = PALETTE_DEFINITIONS_BY_ID[id];
   const anchorIds =
     vibrancy === "vivid" ? definition.compressedAnchors : definition.anchors;
   const topIds =
@@ -259,6 +273,7 @@ export function resolvePalette(
           : definition.topsAndLayers;
   const accentCandidateIds = getAccentCandidateIds(
     definition,
+    primaryAccentIds,
     vibrancy,
     harmony,
     accentCount,

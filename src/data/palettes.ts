@@ -2,6 +2,7 @@ import type {
   ColorAppetite,
   PaletteCharacteristics,
   PaletteId,
+  WardrobeTrack,
 } from "../types/wardrobe";
 import type { SwatchId } from "./swatchCatalog";
 
@@ -18,7 +19,10 @@ export interface PaletteDefinition {
   readonly characteristics: PaletteCharacteristics;
   readonly anchors: readonly SwatchId[];
   readonly topsAndLayers: readonly SwatchId[];
-  readonly accents: readonly SwatchId[];
+  readonly accents: readonly [SwatchId, SwatchId, SwatchId];
+  readonly accentOverridesByTrack?: Readonly<
+    Partial<Record<WardrobeTrack, readonly [SwatchId, SwatchId, SwatchId]>>
+  >;
   readonly compatibleAccents: readonly SwatchId[];
   readonly richAccents: readonly [SwatchId, SwatchId, SwatchId];
   readonly vividAccents: readonly [SwatchId, SwatchId];
@@ -128,6 +132,9 @@ const MID_COOL_DEFINITION: PaletteDefinition = {
   anchors: ["navy", "charcoal", "cool-olive", "dark-brown"],
   topsAndLayers: ["soft-white", "stone", "light-blue", "pine-green"],
   accents: ["burgundy", "slate-blue", "plum"],
+  accentOverridesByTrack: {
+    menswear: ["burgundy", "slate-blue", "sage"],
+  },
   compatibleAccents: ["burgundy", "slate-blue", "plum", "dusty-teal", "sage"],
   richAccents: ["cobalt", "emerald", "violet"],
   vividAccents: ["electric-blue", "hyper-magenta"],
@@ -170,7 +177,16 @@ const LIGHT_COOL_DEFINITION: PaletteDefinition = {
   anchors: ["slate-blue", "charcoal", "taupe", "dark-brown"],
   topsAndLayers: ["soft-white", "light-gray", "dusty-blue", "sage"],
   accents: ["burgundy", "dusty-teal", "plum"],
-  compatibleAccents: ["burgundy", "pine-green", "plum", "dusty-teal"],
+  accentOverridesByTrack: {
+    menswear: ["burgundy", "pine-green", "powder-pink"],
+  },
+  compatibleAccents: [
+    "burgundy",
+    "pine-green",
+    "powder-pink",
+    "plum",
+    "dusty-teal",
+  ],
   richAccents: ["cobalt", "violet", "emerald"],
   vividAccents: ["bright-cyan", "hyper-magenta"],
   compressedAnchors: ["slate-blue", "charcoal", "dark-brown"],
@@ -208,7 +224,17 @@ const DEEP_COOL_DEFINITION: PaletteDefinition = {
   anchors: ["navy", "charcoal", "taupe", "dark-brown"],
   topsAndLayers: ["soft-white", "light-gray", "slate-blue", "cool-olive"],
   accents: ["burgundy", "plum", "deep-teal"],
-  compatibleAccents: ["burgundy", "plum", "deep-teal", "dusty-teal"],
+  accentOverridesByTrack: {
+    menswear: ["burgundy", "pine-green", "dusty-blue"],
+  },
+  compatibleAccents: [
+    "burgundy",
+    "pine-green",
+    "dusty-blue",
+    "plum",
+    "deep-teal",
+    "dusty-teal",
+  ],
   richAccents: ["cobalt", "emerald", "violet"],
   vividAccents: ["vivid-cobalt", "hyper-magenta"],
   compressedAnchors: ["navy", "charcoal", "dark-brown"],
@@ -288,6 +314,9 @@ const LIGHT_WARM_DEFINITION: PaletteDefinition = {
   anchors: ["navy", "chocolate-brown", "tan", "sand"],
   topsAndLayers: ["off-white", "oatmeal", "sky-blue", "sage"],
   accents: ["terracotta", "burgundy", "teal"],
+  accentOverridesByTrack: {
+    menswear: ["terracotta", "burgundy", "amber"],
+  },
   compatibleAccents: [
     "terracotta",
     "burgundy",
@@ -330,6 +359,9 @@ const MID_WARM_DEFINITION: PaletteDefinition = {
   anchors: ["chocolate-brown", "warm-olive", "khaki", "dark-indigo"],
   topsAndLayers: ["cream", "forest-green", "chambray-blue", "taupe"],
   accents: ["rust", "burgundy", "deep-teal"],
+  accentOverridesByTrack: {
+    menswear: ["rust", "burgundy", "mustard"],
+  },
   compatibleAccents: ["rust", "burgundy", "deep-teal", "mustard", "terracotta"],
   richAccents: ["coral", "ochre", "emerald"],
   vividAccents: ["bright-tangerine", "kelly-green"],
@@ -368,6 +400,9 @@ const DEEP_WARM_DEFINITION: PaletteDefinition = {
   anchors: ["navy", "espresso", "camel", "tan"],
   topsAndLayers: ["ivory", "warm-gray", "forest-green", "chambray-blue"],
   accents: ["burgundy", "deep-teal", "rust"],
+  accentOverridesByTrack: {
+    menswear: ["burgundy", "rust", "amber"],
+  },
   compatibleAccents: ["burgundy", "deep-teal", "rust", "amber", "warm-olive"],
   richAccents: ["crimson", "ochre", "emerald"],
   vividAccents: ["bright-tangerine", "kelly-green"],

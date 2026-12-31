@@ -10,7 +10,10 @@ import { LEATHER_TONE_NAMES as MATERIAL_LEATHER_TONE_NAMES } from "../src/data/g
 import { CANONICAL_LEADS_BY_GARMENT_TYPE } from "../src/data/garmentStyling";
 import { DEFAULT_COLOR_APPETITE } from "../src/data/palettes";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
-import { NEAR_FACE_GARMENT_TYPES } from "../src/data/silhouetteCoachingTables";
+import {
+  FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
+  NEAR_FACE_GARMENT_TYPES,
+} from "../src/data/silhouetteCoachingTables";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import { getGarmentDressTiers } from "../src/lib/garmentPurpose";
 import {
@@ -26,6 +29,7 @@ import {
   CATALOG_VALUE_BY_LOWER_NAME,
   createRackLedger,
   evaluateGarmentColorFit,
+  evaluateRetailAvailability,
   findGarmentMaterialSwatch,
   findReductionLineage,
   getAccentHueFitTier,
@@ -43,6 +47,7 @@ import {
   type ColorAppetite,
   type ColorValue,
   GARMENT_TRACKS_BY_TYPE,
+  GARMENT_TYPES,
   type GarmentType,
   PALETTE_HARMONIES,
   PALETTE_IDS,
@@ -194,15 +199,22 @@ function collectAccentCapableSwatchNames(): Set<string> {
     for (const appetite of COLOR_APPETITES) {
       for (const vibrancy of PALETTE_VIBRANCIES) {
         for (const harmony of PALETTE_HARMONIES) {
-          const palette = resolvePalette(paletteId, appetite, {
-            vibrancy,
-            harmony,
-          });
-          for (const name of palette.accents) {
-            names.add(name);
-          }
-          for (const name of palette.compatibleAccents) {
-            names.add(name);
+          for (const track of WARDROBE_TRACKS) {
+            const palette = resolvePalette(
+              paletteId,
+              appetite,
+              {
+                vibrancy,
+                harmony,
+              },
+              track,
+            );
+            for (const name of palette.accents) {
+              names.add(name);
+            }
+            for (const name of palette.compatibleAccents) {
+              names.add(name);
+            }
           }
         }
       }
@@ -403,15 +415,14 @@ describe("palette core slot integrity", () => {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
             const mood = { vibrancy, harmony };
-            const palette = resolvePalette(paletteId, appetite, mood);
-            const swatchByHex = new Map(
-              palette.swatches.map((swatch) => [
-                swatch.hex.trim().toUpperCase(),
-                swatch,
-              ]),
-            );
-
             for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(paletteId, appetite, mood, track);
+              const swatchByHex = new Map(
+                palette.swatches.map((swatch) => [
+                  swatch.hex.trim().toUpperCase(),
+                  swatch,
+                ]),
+              );
               for (const [routineLabel, routine] of STANDARD_COACH_ROUTINES) {
                 combinations += 1;
                 const items = getCachedStarterCapsule(
@@ -494,15 +505,15 @@ describe("palette core slot integrity", () => {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
             const mood = { vibrancy, harmony };
-            const palette = resolvePalette(paletteId, appetite, mood);
-            const swatchByHex = new Map(
-              palette.swatches.map((swatch) => [
-                swatch.hex.trim().toUpperCase(),
-                swatch,
-              ]),
-            );
 
             for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(paletteId, appetite, mood, track);
+              const swatchByHex = new Map(
+                palette.swatches.map((swatch) => [
+                  swatch.hex.trim().toUpperCase(),
+                  swatch,
+                ]),
+              );
               for (const [routineLabel, routine] of STANDARD_COACH_ROUTINES) {
                 combinations += 1;
                 const items = getCachedStarterCapsule(
@@ -883,8 +894,13 @@ describe("palette core slot integrity", () => {
 
     for (const paletteId of PALETTE_IDS) {
       for (const appetite of ["balanced", "rich"] as const) {
-        const activeAccents = resolvePalette(paletteId, appetite).accents;
         for (const track of WARDROBE_TRACKS) {
+          const activeAccents = resolvePalette(
+            paletteId,
+            appetite,
+            undefined,
+            track,
+          ).accents;
           for (const [routineLabel, routine] of STANDARD_COACH_ROUTINES) {
             combinations += 1;
             const items = getCachedStarterCapsule(
@@ -908,6 +924,49 @@ describe("palette core slot integrity", () => {
     }
 
     expect(combinations).toBe(8 * 2 * 3 * 4);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("ensures every resolved primary accent has at least 2 non-niche, non-unavailable focal-eligible garment types on its styleTrack", () => {
+    const violations: string[] = [];
+    let combinations = 0;
+
+    for (const styleTrack of WARDROBE_TRACKS) {
+      const focalTypesForTrack = GARMENT_TYPES.filter(
+        (type) =>
+          GARMENT_TRACKS_BY_TYPE[type].includes(styleTrack) &&
+          (FOCAL_MULTIPLIER_BY_GARMENT_TYPE[type]?.[0] ?? 0) > 0,
+      );
+
+      for (const paletteId of PALETTE_IDS) {
+        for (const colorAppetite of COLOR_APPETITES) {
+          combinations += 1;
+          const resolved = resolvePalette(
+            paletteId,
+            colorAppetite,
+            undefined,
+            styleTrack,
+          );
+          for (const accentName of resolved.accents) {
+            const eligibleFocalTypes = focalTypesForTrack.filter((type) => {
+              const tier = evaluateRetailAvailability(
+                type,
+                accentName,
+                styleTrack,
+              );
+              return tier !== "niche" && tier !== "unavailable";
+            });
+            if (eligibleFocalTypes.length < 2) {
+              violations.push(
+                `${paletteId} (${colorAppetite}, ${styleTrack}): primary accent "${accentName}" has only ${eligibleFocalTypes.length} non-niche/non-unavailable focal garment(s) [${eligibleFocalTypes.join(", ")}]`,
+              );
+            }
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(8 * 3 * 3);
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
@@ -1177,6 +1236,7 @@ describe("palette core slot integrity", () => {
           paletteId,
           options?.appetite ?? "balanced",
           options?.mood,
+          options?.track ?? "menswear",
         ),
         wardrobeTrack: options?.track ?? "menswear",
         colorAppetite: options?.appetite ?? "balanced",
@@ -1393,8 +1453,8 @@ describe("palette core slot integrity", () => {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
             const mood = { vibrancy, harmony };
-            const palette = resolvePalette(paletteId, appetite, mood);
             for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(paletteId, appetite, mood, track);
               for (const [routineLabel, routine] of STANDARD_COACH_ROUTINES) {
                 combinations += 1;
                 const items = getCachedStarterCapsule(
@@ -1463,10 +1523,15 @@ describe("capsule material & formal safety", () => {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
             for (const track of WARDROBE_TRACKS) {
-              const palette = resolvePalette(paletteId, appetite, {
-                vibrancy,
-                harmony,
-              });
+              const palette = resolvePalette(
+                paletteId,
+                appetite,
+                {
+                  vibrancy,
+                  harmony,
+                },
+                track,
+              );
               const swatchRoleByName = new Map(
                 palette.swatches.map((swatch) => [swatch.name, swatch.role]),
               );
@@ -1645,10 +1710,15 @@ describe("capsule material & formal safety", () => {
             for (const track of WARDROBE_TRACKS) {
               for (const routine of FORMAL_ORDINAL_ROUTINES) {
                 combinations += 1;
-                const palette = resolvePalette(paletteId, appetite, {
-                  vibrancy,
-                  harmony,
-                });
+                const palette = resolvePalette(
+                  paletteId,
+                  appetite,
+                  {
+                    vibrancy,
+                    harmony,
+                  },
+                  track,
+                );
                 const items = getCachedStarterCapsule(
                   paletteId,
                   routine,
@@ -1825,7 +1895,12 @@ describe("capsule material & formal safety", () => {
     for (const paletteId of PALETTE_IDS) {
       for (const track of WARDROBE_TRACKS) {
         for (const routine of [OFFICE_BIZ, OFFICE_FORMAL]) {
-          const palette = resolvePalette(paletteId, "balanced");
+          const palette = resolvePalette(
+            paletteId,
+            "balanced",
+            undefined,
+            track,
+          );
           const accent0 = palette.accents[0];
           const accent1 = palette.accents[1];
           if (!accent0 || !accent1) {
@@ -1958,10 +2033,10 @@ describe("capsule material & formal safety", () => {
     ];
     const violations: string[] = [];
     for (const paletteId of PALETTE_IDS) {
-      const accentNames = new Set(
-        resolvePalette(paletteId, "balanced").accents,
-      );
       for (const track of WARDROBE_TRACKS) {
+        const accentNames = new Set(
+          resolvePalette(paletteId, "balanced", undefined, track).accents,
+        );
         for (const [routineLabel, routine, threshold] of FREQUENCY_ROUTINES) {
           if (routineLabel === "everydayMinimalist" && track === "womenswear") {
             // Audit P2-9 / re-audit §5 #3: the womenswear everyday-heavy
@@ -2074,7 +2149,12 @@ describe("capsule material & formal safety", () => {
               ]) {
                 builds += 1;
                 const mood = { vibrancy, harmony };
-                const palette = resolvePalette(paletteId, appetite, mood);
+                const palette = resolvePalette(
+                  paletteId,
+                  appetite,
+                  mood,
+                  track,
+                );
                 const items = getCachedStarterCapsule(
                   paletteId,
                   routine,
@@ -2247,11 +2327,16 @@ describe("footwear finish & collision safety (#66)", () => {
       for (const appetite of COLOR_APPETITES) {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
-            const palette = resolvePalette(paletteId, appetite, {
-              vibrancy,
-              harmony,
-            });
             for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(
+                paletteId,
+                appetite,
+                {
+                  vibrancy,
+                  harmony,
+                },
+                track,
+              );
               for (const routine of MATERIAL_ROUTINES) {
                 combinations += 1;
                 const items = getCachedStarterCapsule(
@@ -2346,34 +2431,34 @@ describe("footwear finish & collision safety (#66)", () => {
     let combinations = 0;
     for (const paletteId of PALETTE_IDS) {
       for (const appetite of COLOR_APPETITES) {
-        const palette = resolvePalette(paletteId, appetite);
-        const roleByName = new Map(
-          palette.swatches.map((swatch) => [swatch.name, swatch.role]),
-        );
-        const eligibleSuedeNames = new Set(
-          palette.swatches
-            .filter(
-              (swatch) =>
-                swatch.role !== "accent" &&
-                swatch.isStatement !== true &&
-                !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
-                (SUEDE_NEUTRAL_NAMES.has(swatch.name) ||
-                  SMOOTH_LEATHER_SUEDE_AFFINE.has(swatch.name)),
-            )
-            .map((swatch) => swatch.name),
-        );
-        const eligibleLeatherNames = new Set(
-          palette.swatches
-            .filter(
-              (swatch) =>
-                swatch.role !== "accent" &&
-                swatch.isStatement !== true &&
-                !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
-                MATERIAL_LEATHER_TONE_NAMES.has(swatch.name),
-            )
-            .map((swatch) => swatch.name),
-        );
         for (const track of WARDROBE_TRACKS) {
+          const palette = resolvePalette(paletteId, appetite, undefined, track);
+          const roleByName = new Map(
+            palette.swatches.map((swatch) => [swatch.name, swatch.role]),
+          );
+          const eligibleSuedeNames = new Set(
+            palette.swatches
+              .filter(
+                (swatch) =>
+                  swatch.role !== "accent" &&
+                  swatch.isStatement !== true &&
+                  !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
+                  (SUEDE_NEUTRAL_NAMES.has(swatch.name) ||
+                    SMOOTH_LEATHER_SUEDE_AFFINE.has(swatch.name)),
+              )
+              .map((swatch) => swatch.name),
+          );
+          const eligibleLeatherNames = new Set(
+            palette.swatches
+              .filter(
+                (swatch) =>
+                  swatch.role !== "accent" &&
+                  swatch.isStatement !== true &&
+                  !FOOTWEAR_FIRST_FORBIDDEN.has(swatch.name) &&
+                  MATERIAL_LEATHER_TONE_NAMES.has(swatch.name),
+              )
+              .map((swatch) => swatch.name),
+          );
           for (const routine of MATERIAL_ROUTINES) {
             combinations += 1;
             const items = buildStarterCapsule(
@@ -2634,7 +2719,12 @@ describe("footwear finish & collision safety (#66)", () => {
     const violations: string[] = [];
     for (const paletteId of PALETTE_IDS) {
       for (const track of WARDROBE_TRACKS) {
-        const resolvedPalette = resolvePalette(paletteId);
+        const resolvedPalette = resolvePalette(
+          paletteId,
+          DEFAULT_COLOR_APPETITE,
+          undefined,
+          track,
+        );
         const seeded = buildStarterCapsule(
           paletteId,
           DEFAULT_STARTER_ROUTINE,
@@ -2727,7 +2817,12 @@ describe("metadata-driven seeding generalization (near-face anchors, depth repea
             ["everydayMinimalist", EVERYDAY_MINIMALIST],
           ] as const) {
             combinations += 1;
-            const palette = resolvePalette(paletteId, appetite);
+            const palette = resolvePalette(
+              paletteId,
+              appetite,
+              undefined,
+              track,
+            );
             if (palette.characteristics.depth !== "light") {
               continue;
             }
@@ -2885,7 +2980,12 @@ describe("metadata-driven seeding generalization (near-face anchors, depth repea
             ["everydayMinimalist", EVERYDAY_MINIMALIST],
           ] as const) {
             combinations += 1;
-            const palette = resolvePalette(paletteId, appetite);
+            const palette = resolvePalette(
+              paletteId,
+              appetite,
+              undefined,
+              track,
+            );
             const leatherEntry = CATALOG_SWATCH_BY_ID.get(
               palette.characteristics.leatherTone,
             );

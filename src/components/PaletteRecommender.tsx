@@ -34,6 +34,7 @@ import {
   type SkinDepth,
   UNDERTONES,
   type Undertone,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 
 const SKIN_DEPTH_OPTIONS = toOptionList(
@@ -68,6 +69,7 @@ export interface PaletteRecommenderProps {
   activePaletteId: PaletteId;
   activeColorAppetite: ColorAppetite;
   tuning?: PaletteMoodTuning | undefined;
+  wardrobeTrack?: WardrobeTrack | undefined;
   mode: "live" | "collapsible";
   draft?: PaletteRecommenderDraft | undefined;
   savedAnswers?: RecommenderAnswers | undefined;
@@ -182,6 +184,7 @@ export function PaletteRecommender({
   activePaletteId,
   activeColorAppetite,
   tuning,
+  wardrobeTrack,
   mode,
   draft: controlledDraft,
   savedAnswers,
@@ -200,7 +203,7 @@ export function PaletteRecommender({
   const answeredCount = countAnswered(draft);
   const completeAnswers = toCompleteAnswers(draft);
   const recommendation: PaletteRecommendation | null = completeAnswers
-    ? recommendPalette(completeAnswers, tuning)
+    ? recommendPalette(completeAnswers, tuning, wardrobeTrack)
     : null;
 
   const candidates: readonly CandidateCard[] = recommendation
@@ -236,6 +239,7 @@ export function PaletteRecommender({
     validPreviewId,
     completeAnswers?.colorAppetite ?? activeColorAppetite,
     tuning,
+    wardrobeTrack,
   );
 
   function updateDraft(nextDraft: PaletteRecommenderDraft) {
@@ -266,7 +270,7 @@ export function PaletteRecommender({
     const isAppetiteOnlyChange =
       !isBioChange && updates.colorAppetite !== undefined;
 
-    const nextRec = recommendPalette(nextComplete, tuning);
+    const nextRec = recommendPalette(nextComplete, tuning, wardrobeTrack);
     const nextCandidateIds: readonly PaletteId[] = nextRec.isRunnerUpClose
       ? [nextRec.primary.palette.id, nextRec.runnerUp.palette.id]
       : [nextRec.primary.palette.id];
@@ -519,6 +523,7 @@ export function PaletteRecommender({
           colorAppetite: activeColorAppetite,
         },
         tuning,
+        wardrobeTrack,
       )
     : null;
 

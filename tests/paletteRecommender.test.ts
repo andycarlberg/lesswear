@@ -448,4 +448,53 @@ describe("recommendPalette", () => {
       expect(reachedIds.has(id)).toBe(true);
     }
   });
+
+  it("resolves primary and runner-up palette accents and prose for the requested styleTrack", () => {
+    const deepCoolRichAnswers = {
+      skinDepth: "deep" as const,
+      hairColor: "dark-black" as const,
+      eyeColor: "dark-brown" as const,
+      undertone: "cool" as const,
+      blackWhiteTest: "harsh" as const,
+      colorAppetite: "rich" as const,
+    };
+
+    const menswearRec = recommendPalette(
+      deepCoolRichAnswers,
+      undefined,
+      "menswear",
+    );
+    const womenswearRec = recommendPalette(
+      deepCoolRichAnswers,
+      undefined,
+      "womenswear",
+    );
+    const genderNeutralRec = recommendPalette(
+      deepCoolRichAnswers,
+      undefined,
+      "gender-neutral",
+    );
+
+    expect(menswearRec.primary.palette.id).toBe("deep-cool");
+    expect(menswearRec.primary.palette.accents).toEqual([
+      "Burgundy",
+      "Pine Green",
+      "Dusty Blue",
+    ]);
+    expect(menswearRec.explanation).toContain("Pine Green");
+    expect(menswearRec.explanation).toContain("Dusty Blue");
+
+    expect(womenswearRec.primary.palette.accents).toEqual([
+      "Burgundy",
+      "Plum",
+      "Deep Teal",
+    ]);
+    expect(genderNeutralRec.primary.palette.accents).toEqual([
+      "Burgundy",
+      "Plum",
+      "Deep Teal",
+    ]);
+    expect(womenswearRec.explanation).toContain("Plum");
+    expect(womenswearRec.explanation).toContain("Deep Teal");
+  });
 });

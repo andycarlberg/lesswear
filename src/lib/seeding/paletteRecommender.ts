@@ -6,19 +6,21 @@ import {
   TEMPERATURE_PHRASE,
 } from "@/data/paletteRecommenderOptions";
 import { DEFAULT_PALETTE_VIBRANCY } from "@/lib/paletteTuning";
-import type {
-  ColorAppetite,
-  ColorChroma,
-  ColorPalette,
-  ColorTemperature,
-  ColorValue,
-  ContrastLevel,
-  EyeColor,
-  HairColor,
-  PaletteMoodTuning,
-  PaletteVibrancy,
-  RecommenderAnswers,
-  SkinDepth,
+import {
+  type ColorAppetite,
+  type ColorChroma,
+  type ColorPalette,
+  type ColorTemperature,
+  type ColorValue,
+  type ContrastLevel,
+  DEFAULT_WARDROBE_TRACK,
+  type EyeColor,
+  type HairColor,
+  type PaletteMoodTuning,
+  type PaletteVibrancy,
+  type RecommenderAnswers,
+  type SkinDepth,
+  type WardrobeTrack,
 } from "@/types/wardrobe";
 import { PALETTES, resolvePalette } from "./palettes";
 
@@ -375,6 +377,7 @@ function buildExplanation(
 export function recommendPalette(
   answers: RecommenderAnswers,
   tuning?: PaletteMoodTuning,
+  styleTrack: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): PaletteRecommendation {
   if (PALETTES.length < 2) {
     throw new Error(
@@ -414,11 +417,13 @@ export function recommendPalette(
     top.palette.id,
     answers.colorAppetite,
     tuning,
+    styleTrack,
   );
   const resolvedRunnerUp = resolvePalette(
     second.palette.id,
     answers.colorAppetite,
     tuning,
+    styleTrack,
   );
 
   const resolvedVibrancy = tuning?.vibrancy ?? DEFAULT_PALETTE_VIBRANCY;

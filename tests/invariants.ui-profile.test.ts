@@ -2177,14 +2177,11 @@ describe("seed drift disclosure boundaries (#63)", () => {
   const DRIFT_TRACK = "menswear" as const;
 
   const DRIFT_RECOLORS_BY_ID: Record<string, string> = {
-    "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-    // Slate Blue (not Dusty Teal): after the #80 accent-refit, Dusty Teal is a
-    // legitimate seeded flannel color, so a Dusty Teal flannel edit no longer
-    // drifts against the regenerated target capsule.
+    "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
     "starter-light-cool-base-tops-flannel": "Slate Blue",
     "starter-light-cool-base-tops-flannel-2": "Charcoal",
-    "starter-light-cool-base-tops-polo": "Plum",
-    "starter-light-cool-layers-sweater": "Plum",
+    "starter-light-cool-base-tops-polo": "Powder Pink",
+    "starter-light-cool-layers-sweater": "Powder Pink",
     "starter-light-cool-layers-overshirt": "Slate Blue",
     "starter-light-cool-accessories-watch": "Light Gray",
     // #116: lounge-shorts now seeds Light Gray under the knit-native pool,
@@ -3021,11 +3018,11 @@ describe("unified disclosure anatomy (#110)", () => {
   // the same 8 seed-drift edits without coupling this suite to that one's
   // local scope.
   const UNIFIED_DRIFT_RECOLORS_BY_ID: Record<string, string> = {
-    "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+    "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
     "starter-light-cool-base-tops-flannel": "Slate Blue",
     "starter-light-cool-base-tops-flannel-2": "Charcoal",
-    "starter-light-cool-base-tops-polo": "Plum",
-    "starter-light-cool-layers-sweater": "Plum",
+    "starter-light-cool-base-tops-polo": "Powder Pink",
+    "starter-light-cool-layers-sweater": "Powder Pink",
     "starter-light-cool-layers-overshirt": "Slate Blue",
     "starter-light-cool-accessories-watch": "Light Gray",
     "starter-light-cool-bottoms-lounge-shorts": "Charcoal",

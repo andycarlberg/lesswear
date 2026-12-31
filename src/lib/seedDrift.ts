@@ -109,6 +109,7 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
     params.paletteId,
     params.colorAppetite,
     params.tuning,
+    track,
   );
   const targetCounts = computeStarterCounts(params.routine, track);
 

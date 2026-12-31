@@ -1043,20 +1043,15 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       return swatch.hex;
     };
     const recolorsById: Record<string, string> = {
-      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
-      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-      "starter-light-cool-base-tops-flannel": "Dusty Teal",
-      "starter-light-cool-base-tops-polo": "Plum",
-      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+      "starter-light-cool-base-tops-flannel-2": "Powder Pink",
+      "starter-light-cool-base-tops-polo": "Powder Pink",
+      "starter-light-cool-layers-sweater": "Powder Pink",
       "starter-light-cool-layers-overshirt": "Slate Blue",
-      "starter-light-cool-layers-overshirt-2": "Sage",
       "starter-light-cool-layers-jacket": "Sage",
       "starter-light-cool-accessories-watch": "Light Gray",
       "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-      "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-      "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-      "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
     };
     const state: AppState = {
       ...defaultState,
@@ -1138,7 +1133,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     );
     expect(intro.tagName).toBe("P");
 
-    // Rows derive from the same lib seam the component plans with: 8
+    // Rows derive from the same lib seam the component plans with: 9
     // actionable suggestions in this fixture, all rendered with the unified
     // row anatomy.
     const tuning = resolvePaletteTuning(state.profile);
@@ -1155,7 +1150,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     const actionableDriftRows = driftPlan.suggestions.filter(
       (suggestion) => !suggestion.informational,
     );
-    expect(actionableDriftRows).toHaveLength(8);
+    expect(actionableDriftRows).toHaveLength(9);
     const driftRowFor = (title: string) => {
       const row = driftRows.find((candidate) =>
         (candidate.textContent ?? "").includes(title),
@@ -1230,20 +1225,15 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     // the drift plan (with one piece flipped to Owned so the informational
     // caption and Keep-only row variant render too).
     const recolorsById: Record<string, string> = {
-      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
-      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-      "starter-light-cool-base-tops-flannel": "Dusty Teal",
-      "starter-light-cool-base-tops-polo": "Plum",
-      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+      "starter-light-cool-base-tops-flannel-2": "Powder Pink",
+      "starter-light-cool-base-tops-polo": "Powder Pink",
+      "starter-light-cool-layers-sweater": "Powder Pink",
       "starter-light-cool-layers-overshirt": "Slate Blue",
-      "starter-light-cool-layers-overshirt-2": "Sage",
       "starter-light-cool-layers-jacket": "Sage",
       "starter-light-cool-accessories-watch": "Light Gray",
       "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
-      "starter-light-cool-bottoms-lounge-shorts-3": "Taupe",
-      "starter-light-cool-bottoms-lounge-shorts-4": "Sage",
-      "starter-light-cool-bottoms-lounge-shorts-5": "Light Gray",
     };
     // Warm-palette swatches absent from Light Cool's swatch set. Two
     // untouched Need pieces are recolored (not one) because the #110

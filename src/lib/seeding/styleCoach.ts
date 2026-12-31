@@ -877,25 +877,99 @@ export function allocateWardrobeColors(
     // for other accents.
     const maxPerAccent = Math.ceil(rawBudget / activeAccents.length);
 
+    const slotCandidatesByType = new Map<
+      GarmentType,
+      readonly EffectiveSlotCandidate[]
+    >();
+    const getPass4ACandidates = (
+      garmentType: GarmentType,
+    ): readonly EffectiveSlotCandidate[] => {
+      const cached = slotCandidatesByType.get(garmentType);
+      if (cached !== undefined) {
+        return cached;
+      }
+      const resolved = resolveSlotCandidates(
+        garmentType,
+        ledger.track,
+        ledger.palette,
+      );
+      slotCandidatesByType.set(garmentType, resolved);
+      return resolved;
+    };
+
     let accentsAssigned = 0;
-    for (const candidate of focalSlots) {
+    for (let focalIdx = 0; focalIdx < focalSlots.length; focalIdx += 1) {
       if (accentsAssigned >= accentBudget) {
         break;
+      }
+      const candidate = focalSlots[focalIdx];
+      if (candidate === undefined) {
+        continue;
       }
       const slot = slotsToFill[candidate.index];
       if (slot === undefined) {
         continue;
       }
       const remainingBudget = accentBudget - accentsAssigned;
-      const unusedActiveAccentCount = activeAccents.filter(
-        (accent) =>
-          !ledger.placed.some(
-            (entry) =>
-              !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
-              isSamePlacedColor(normalizeHex(accent.hex), entry),
-          ),
-      ).length;
-      const unusedAccentsOnly = unusedActiveAccentCount >= remainingBudget;
+      // Only reserve remaining budget for unplaced accents that can actually
+      // land on at least one remaining Pass 4A slot; an unplaceable accent
+      // must not block feasible active accents below maxPerAccent.
+      const feasibleUnusedActiveAccentCount = activeAccents.filter((accent) => {
+        const accentHex = normalizeHex(accent.hex);
+        const alreadyPlaced = ledger.placed.some(
+          (entry) =>
+            !LOUNGE_BOTTOM_TYPES.has(entry.garmentType) &&
+            isSamePlacedColor(accentHex, entry),
+        );
+        if (alreadyPlaced) {
+          return false;
+        }
+        for (let remIdx = focalIdx; remIdx < focalSlots.length; remIdx += 1) {
+          const remFocal = focalSlots[remIdx];
+          if (remFocal === undefined || results[remFocal.index] !== undefined) {
+            continue;
+          }
+          const remSlot = slotsToFill[remFocal.index];
+          if (remSlot === undefined) {
+            continue;
+          }
+          const matchingCandidate = getPass4ACandidates(
+            remSlot.garmentType,
+          ).find(
+            (c) =>
+              c.reducedFrom === undefined &&
+              normalizeHex(c.swatch.hex) === accentHex,
+          );
+          if (matchingCandidate === undefined) {
+            continue;
+          }
+          if (
+            evaluateGarmentColorFit(
+              remSlot.garmentType,
+              matchingCandidate.swatch,
+              remSlot.ordinal,
+              undefined,
+              ledger.track,
+              false,
+            ).tier !== "forbidden" &&
+            isSwatchFeasibleForSlot(ledger, remSlot, matchingCandidate.swatch, {
+              allowAccents: true,
+              forceAccentOnly: true,
+              unusedAccentsOnly: false,
+              maxPerAccent,
+              totalSlotsForType: totalSlotsByType.get(remSlot.garmentType),
+              hasColdFocalLayers,
+              isReduced: false,
+              swatchIndex: matchingCandidate.paletteIndex,
+            })
+          ) {
+            return true;
+          }
+        }
+        return false;
+      }).length;
+      const unusedAccentsOnly =
+        feasibleUnusedActiveAccentCount >= remainingBudget;
       const chosen = pickBestSwatchForSlot(ledger, slot, {
         allowAccents: true,
         forceAccentOnly: true,

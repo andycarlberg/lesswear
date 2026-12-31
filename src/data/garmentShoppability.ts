@@ -475,7 +475,7 @@ const SHORT_SLEEVE_SHIRT_ACCENT_HUE_FIT: Readonly<
 > = {
   blue: "canonical",
   green: "canonical",
-  teal: "canonical",
+  teal: "niche",
   wine: "common",
   "pink-rose": "common",
   purple: "niche",
@@ -1489,8 +1489,10 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
           },
           tier: "canonical",
         },
+        // Solid teal camp-collar and short-sleeve button-ups are seasonal/specialty
+        // stock rather than core year-round shirting inventory at mainstream retailers.
         {
-          when: { families: ["purple"], swatches: ["Pine Green"] },
+          when: { families: ["purple", "teal"], swatches: ["Pine Green"] },
           tier: "niche",
         },
       ],
@@ -1500,6 +1502,7 @@ export const SHOPPABILITY_PROFILES_BY_GARMENT_TYPE: Readonly<
         enabled: true,
         familyOverrides: {
           purple: ["navy", "burgundy"],
+          teal: ["forest-green", "navy"],
         },
         laneOverrides: {
           "pine-green": ["cool-olive", "warm-olive"],
