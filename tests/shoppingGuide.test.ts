@@ -10,7 +10,11 @@ import {
   resolveGarmentGuide,
   resolveRetailReductionNote,
 } from "@/lib/shoppingGuide";
-import { WARDROBE_TRACKS } from "@/types/wardrobe";
+import {
+  type GarmentType,
+  WARDROBE_TRACKS,
+  type WardrobeTrack,
+} from "@/types/wardrobe";
 
 describe("resolveColorRackCue", () => {
   it("resolves distinct cues by hex for swatches that share a name (cool vs. warm Olive)", () => {
@@ -428,6 +432,49 @@ describe("resolveColorRackCue", () => {
     expect(taupeTailoring).not.toBe(SWATCH_CATALOG.taupe.rackCue);
     expect(stoneTailoring).toContain("Structured matte pale putty");
     expect(taupeTailoring).toContain("Structured matte mushroom");
+  });
+
+  it("resolves track-agnostic powder-pink rack cues per material domain", () => {
+    const powderPink = SWATCH_CATALOG["powder-pink"];
+    // Ballet Pink stays a retail alias; the base cue is neutral and
+    // track-agnostic.
+    expect(powderPink.retailNames).toContain("Ballet Pink");
+    expect(powderPink.rackCue).toBe(
+      "Pale cool pink or soft blush — noticeably tinted against white (skip peach or salmon).",
+    );
+
+    const cueFor = (garmentType: GarmentType, track: WardrobeTrack) =>
+      resolveColorRackCue(powderPink.hex, "Powder Pink", garmentType, track);
+
+    // Every material domain where powder-pink is shoppable across tracks
+    // carries matte/texture guidance instead of the base cue, identically on
+    // menswear, womenswear, and gender-neutral.
+    const domainCases: readonly (readonly [GarmentType, string])[] = [
+      [
+        "button-down",
+        "Matte Oxford, end-on-end, or slub linen in pale cool pink",
+      ],
+      [
+        "dress-shirt",
+        "Matte pinpoint Oxford, fine twill, or end-on-end in pale cool pink",
+      ],
+      ["polo", "Textured pique in pale cool pink or soft blush"],
+      ["crewneck-tee", "Matte, heathered, or slub pale cool pink jersey"],
+      ["blouse", "Matte, brushed, or textured cool blush or pale pink woven"],
+      ["sweater", "Matte, brushed, or textured cool blush or pale pink knit"],
+    ];
+    for (const [garmentType, expected] of domainCases) {
+      for (const track of WARDROBE_TRACKS) {
+        const cue = cueFor(garmentType, track);
+        expect(cue).toContain(expected);
+        expect(cue).not.toBe(powderPink.rackCue);
+      }
+    }
+
+    // Unoverridden domains fall back to the tightened base cue on every
+    // track.
+    expect(cueFor("hoodie", "menswear")).toBe(powderPink.rackCue);
+    expect(cueFor("jeans", "womenswear")).toBe(powderPink.rackCue);
   });
 });
 

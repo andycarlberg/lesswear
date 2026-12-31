@@ -743,7 +743,8 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "pink-rose",
-    rackCue: "Pale blush, ballet pink, or light cool pink (skip peach).",
+    rackCue:
+      "Pale cool pink or soft blush — noticeably tinted against white (skip peach or salmon).",
     retailNames: ["Blush", "Ballet Pink", "Pale Pink", "Soft Pink"],
   },
   "butter-yellow": {
@@ -904,6 +905,27 @@ const WARM_OFF_WHITE_RACK_CUE_OVERRIDES: Readonly<
   "knit-jersey": WARM_OFF_WHITE_KNIT_JERSEY_RACK_CUE,
 };
 
+// Pale cool pink is shoppable as a common accent across every track on
+// shirting, formal shirting, polo pique, jersey, dresses/blouses, and
+// knitwear, so its domain cues stay track-agnostic: matte and textured
+// finishes keep the tint reading deliberate rather than glossy or peach.
+const POWDER_PINK_RACK_CUE_OVERRIDES: Readonly<
+  Partial<Record<MaterialDomain, string>>
+> = {
+  shirting:
+    "Matte Oxford, end-on-end, or slub linen in pale cool pink (skip peach, salmon, or glossy poplin).",
+  "shirting-formal":
+    "Matte pinpoint Oxford, fine twill, or end-on-end in pale cool pink (skip warm peach or saturated rose).",
+  "knit-pique":
+    "Textured pique in pale cool pink or soft blush (skip coral, peach, or hot pink).",
+  "knit-jersey":
+    "Matte, heathered, or slub pale cool pink jersey (skip glossy blush, peach, or near-white tint).",
+  "dress-woven":
+    "Matte, brushed, or textured cool blush or pale pink woven (skip glossy satin peach or warm coral).",
+  knitwear:
+    "Matte, brushed, or textured cool blush or pale pink knit (skip glossy satin peach or warm coral).",
+};
+
 export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<SwatchId, Readonly<Partial<Record<MaterialDomain, string>>>>>
 > = {
@@ -1027,6 +1049,7 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   },
   "chambray-blue": CHAMBRAY_BLUE_RACK_CUE_OVERRIDES,
   "light-blue": LIGHT_BLUE_RACK_CUE_OVERRIDES,
+  "powder-pink": POWDER_PINK_RACK_CUE_OVERRIDES,
   "soft-white": SOFT_WHITE_RACK_CUE_OVERRIDES,
   "off-white": WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
   ivory: WARM_OFF_WHITE_RACK_CUE_OVERRIDES,
