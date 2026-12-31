@@ -568,6 +568,19 @@ export function OnboardingView({
               100% offline in your browser · No account or closet photos · Free
               &amp; open source
             </p>
+            <div>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
+              >
+                <Eye
+                  className="h-4 w-4 shrink-0 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <span>Explore &amp; preview first</span>
+              </button>
+            </div>
           </div>
 
           <section
@@ -956,17 +969,6 @@ export function OnboardingView({
               className="min-h-11 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
             >
               Start Empty
-            </button>
-            <button
-              type="button"
-              onClick={() => setPreviewOpen(true)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
-            >
-              <Eye
-                className="h-4 w-4 shrink-0 text-ink-muted"
-                aria-hidden="true"
-              />
-              <span>Explore &amp; preview first</span>
             </button>
           </div>
         </div>
