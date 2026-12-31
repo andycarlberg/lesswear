@@ -123,7 +123,9 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
     // the rotation sort.
     const LEAD_TABLE: readonly (readonly [GarmentType, readonly string[]])[] = [
       ["coat", ["Charcoal", "Taupe", "Light Gray"]],
-      ["hoodie", ["Charcoal", "Slate Blue", "Burgundy", "Pine Green"]],
+      // Pine Green (light-cool menswear accent) is niche on fleece and reduces
+      // to canonical Navy (#189), so Navy leads common Burgundy at #4.
+      ["hoodie", ["Charcoal", "Slate Blue", "Navy", "Burgundy"]],
       // #189: Charcoal is canonical on chinos while Taupe/Dark Brown/Light Gray
       // are common and Sage/Slate Blue are niche.
       ["chinos", ["Charcoal", "Taupe", "Dark Brown", "Light Gray"]],
