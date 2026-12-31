@@ -270,6 +270,9 @@ describe("ProfilePreviewDialog shell", () => {
     expect(cards.length).toBeGreaterThan(0);
     for (const card of cards) {
       expect(within(card).queryByRole("button")).toBeNull();
+      // Status is not shown in the preview, so freshly seeded Need pieces
+      // must render solid neutral chrome, never the live dashed Need framing.
+      expect(card.className).not.toContain("border-dashed");
     }
   });
 

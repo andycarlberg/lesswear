@@ -264,9 +264,14 @@ export function WardrobeView({
     );
     const articleClassName = cn(
       "group flex flex-col overflow-hidden rounded-lg border transition-colors",
-      item.status === "Need"
-        ? "border-dashed border-ink/25 bg-canvas/70 hover:border-ink/45"
-        : "border-hairline bg-surface hover:border-ink/35",
+      // readOnly (issue #220 preview): status is not shown, so the Need
+      // dashed framing would read as a live status cue — always solid
+      // neutral chrome.
+      readOnly
+        ? "border-hairline bg-surface"
+        : item.status === "Need"
+          ? "border-dashed border-ink/25 bg-canvas/70 hover:border-ink/45"
+          : "border-hairline bg-surface hover:border-ink/35",
     );
     const cardBody = (
       <div className="flex w-full flex-1 flex-col items-center px-3 pt-5 pb-3.5 text-center">
