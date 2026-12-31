@@ -312,6 +312,92 @@ describe("paletteCohesion", () => {
     expect(
       isInPaletteOrReduced(plumItemOnCrisp, crispCoolMenswear, "menswear"),
     ).toBe(false);
+
+    // Appetite scoping: an exemption only applies to a base accent the
+    // resolved appetite kept live (index < activeCount). Mid-cool keeps
+    // Plum exempt only under rich; minimal and balanced drop it from the
+    // base window exactly like they drop override accents.
+    const midCoolMenswearMinimal = resolvePalette(
+      "mid-cool",
+      "minimal",
+      undefined,
+      "menswear",
+    );
+    const midCoolMenswearBalanced = resolvePalette(
+      "mid-cool",
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    const midCoolMenswearRich = resolvePalette(
+      "mid-cool",
+      "rich",
+      undefined,
+      "menswear",
+    );
+    expect(
+      isInPaletteOrReduced(plumItem, midCoolMenswearMinimal, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(plumItem, midCoolMenswearBalanced, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(plumItem, midCoolMenswearRich, "menswear"),
+    ).toBe(true);
+
+    // Light-cool minimal drops both demoted hues; balanced keeps only
+    // Dusty Teal (base index 1) exempt while Plum (index 2) stays flagged;
+    // rich exempts both (pinned above).
+    expect(
+      isInPaletteOrReduced(dustyTealItem, lightCoolMenswearMinimal, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(plumItem, lightCoolMenswearMinimal, "menswear"),
+    ).toBe(false);
+    const lightCoolMenswearBalanced = resolvePalette(
+      "light-cool",
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    expect(
+      isInPaletteOrReduced(
+        dustyTealItem,
+        lightCoolMenswearBalanced,
+        "menswear",
+      ),
+    ).toBe(true);
+    expect(
+      isInPaletteOrReduced(plumItem, lightCoolMenswearBalanced, "menswear"),
+    ).toBe(false);
+
+    // Default-tuning gate: pastel mood tuning replaces the accent plan, so
+    // the demotion exemption never applies to a tuned palette.
+    const pastelTuning = { vibrancy: "pastel", harmony: "balanced" } as const;
+    const midCoolMenswearPastel = resolvePalette(
+      "mid-cool",
+      "rich",
+      pastelTuning,
+      "menswear",
+    );
+    const lightCoolMenswearPastel = resolvePalette(
+      "light-cool",
+      "rich",
+      pastelTuning,
+      "menswear",
+    );
+    expect(
+      isInPaletteOrReduced(plumItem, midCoolMenswearPastel, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(dustyTealItem, midCoolMenswearPastel, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(plumItem, lightCoolMenswearPastel, "menswear"),
+    ).toBe(false);
+    expect(
+      isInPaletteOrReduced(dustyTealItem, lightCoolMenswearPastel, "menswear"),
+    ).toBe(false);
   });
 
   it("returns an empty array for empty items and never mutates inputs", () => {

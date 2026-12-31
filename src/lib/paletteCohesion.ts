@@ -33,15 +33,20 @@ export function isItemInPalette(
  * ADR 0008: base accents demoted by a track's `accentOverridesByTrack`
  * (e.g. Plum and Dusty Teal once the menswear override replaces them on
  * light-cool) stay in `compatibleAccents` so owned pieces keep reading as
- * on-palette. The exemption is limited to exactly those demoted hues —
- * appetite- or mood-tuning-dropped accents stay excluded (the cohesion
- * suite pins that contract), and `palette.swatches` is never widened.
+ * on-palette. The exemption is limited to exactly those demoted hues, at
+ * the resolved appetite, on default-tuning palettes — appetite- or
+ * mood-tuning-dropped accents stay excluded (the cohesion suite pins that
+ * contract), and `palette.swatches` is never widened.
  */
 function isTrackDemotedBaseAccentItem(
   item: Pick<WardrobeItem, "colorHex">,
   palette: ColorPalette,
   track: WardrobeTrack,
 ): boolean {
+  const activeCount = palette.accents.length;
+  if (activeCount === 0) {
+    return false;
+  }
   // Optional chain guards hand-rolled palette-shaped inputs whose id is not
   // a catalog PaletteId: they simply skip the demoted-accent exemption.
   const definition = PALETTE_DEFINITIONS_BY_ID[palette.id];
@@ -49,11 +54,32 @@ function isTrackDemotedBaseAccentItem(
   if (definition === undefined || trackAccents === undefined) {
     return false;
   }
-  const trackAccentIds = new Set<SwatchId>(trackAccents);
+  // Default-tuning gate: the muted/balanced fast path activates exactly the
+  // override's leading accents, so a resolved accent plan that differs in
+  // length or order (pastel, vivid, rich, tonal, or contrast tuning) skips
+  // the exemption entirely.
+  const activeTrackAccentNames = trackAccents
+    .slice(0, activeCount)
+    .map((id) => SWATCH_CATALOG[id].name);
+  if (
+    activeTrackAccentNames.length !== activeCount ||
+    activeTrackAccentNames.some(
+      (name, index) => name !== palette.accents[index],
+    )
+  ) {
+    return false;
+  }
+  // Scope demotion to the resolved appetite: only a base accent the
+  // appetite kept live (index < activeCount) that the track override
+  // displaced is exempt — an accent minimal or balanced would have
+  // dropped anyway stays flagged.
+  const activeTrackAccentIds = new Set<SwatchId>(
+    trackAccents.slice(0, activeCount),
+  );
   const compatibleNames = new Set(palette.compatibleAccents);
   const itemHex = normalizeHex(item.colorHex);
-  for (const baseAccentId of definition.accents) {
-    if (trackAccentIds.has(baseAccentId)) {
+  for (const baseAccentId of definition.accents.slice(0, activeCount)) {
+    if (activeTrackAccentIds.has(baseAccentId)) {
       continue;
     }
     const entry = SWATCH_CATALOG[baseAccentId];
