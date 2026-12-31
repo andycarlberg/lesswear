@@ -238,6 +238,18 @@ export const WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS = 0.48;
 /** Scored (never vetoed) penalty for deep accents on Warm-season garments. */
 export const WARM_SEASON_DEEP_ACCENT_PENALTY = 2.0;
 
+/**
+ * OKLab lightness at or above which accent colors read as pastel warm-season
+ * fabric (airy shirting, light knits); cold-season garments lean heavier.
+ * Sits in the OKLab gap between the lightest non-pastel accent (Dusty Blue,
+ * L ≈ 0.68) and the true pastels (Warm Aqua, L ≈ 0.80), so mid-tone accents
+ * like Sage, Mustard, or Amber never trip it.
+ */
+export const COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS = 0.78;
+
+/** Scored (never vetoed) penalty for pastel accents on Cold-season garments. */
+export const COLD_SEASON_PASTEL_ACCENT_PENALTY = 2.0;
+
 /** Minimum OKLab distance between same-type focal siblings in a seeded closet. */
 export const SIBLING_DISTINCTNESS_MIN_OKLAB_DISTANCE = 0.08;
 

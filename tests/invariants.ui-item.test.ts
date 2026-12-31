@@ -2273,6 +2273,7 @@ describe("smart item defaults & color rotation invariants (#15)", () => {
         totalClothingCount: 12,
         hasOvershirtInScope: false,
         hasNonDeepAccent: true,
+        hasNonPastelAccent: true,
         placed: [],
         typeColorCounts: new Map(),
         coreBottomClaims: new Set(),

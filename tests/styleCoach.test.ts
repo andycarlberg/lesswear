@@ -806,7 +806,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Powder Pink",
+          "long-sleeve-tee(C):Pine Green",
           "button-down(Y):Dusty Blue",
           "button-down(Y):Sage",
           "button-down(Y):Pine Green",
@@ -1639,6 +1639,71 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
       );
     });
 
+    it("keeps pastel accents off Cold-season slots while pastel mood tuning still places them", () => {
+      const items = buildStarterCapsule(
+        "light-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "rich",
+        undefined,
+        "menswear",
+      );
+
+      // Cold-season pastel guard: non-pastel accents (Burgundy, Pine Green)
+      // are available, so Powder Pink never spends the Pass 4A budget on a
+      // Cold slot — the trailing Cold long-sleeve-tee takes Pine Green
+      // instead.
+      const powderPinkItems = items.filter(
+        (item) => item.colorName === "Powder Pink",
+      );
+      expect(powderPinkItems.length).toBeGreaterThanOrEqual(1);
+      for (const item of powderPinkItems) {
+        expect(item.season).not.toBe("Cold");
+      }
+      const coldLongSleeveTees = items.filter(
+        (item) =>
+          item.garmentType === "long-sleeve-tee" && item.season === "Cold",
+      );
+      expect(coldLongSleeveTees.length).toBeGreaterThanOrEqual(2);
+      for (const item of coldLongSleeveTees) {
+        expect(item.colorName).not.toBe("Powder Pink");
+      }
+      // Powder Pink keeps its realistic warm-season shirting placement.
+      expect(
+        items.some(
+          (item) =>
+            item.colorName === "Powder Pink" &&
+            (item.season === "Warm" || item.season === "Year-Round"),
+        ),
+      ).toBe(true);
+
+      // Pastel mood tuning: every active accent is pastel, so
+      // hasNonPastelAccent is false and the hard guard stands down — pastel
+      // accents still activate, including on Cold slots.
+      const pastelTuning: PaletteMoodTuning = {
+        vibrancy: "pastel",
+        harmony: "balanced",
+      };
+      const pastelItems = buildStarterCapsule(
+        "light-cool",
+        DEFAULT_STARTER_ROUTINE,
+        "rich",
+        pastelTuning,
+        "menswear",
+      );
+      const pastelAccentNames = new Set(
+        resolvePalette("light-cool", "rich", pastelTuning, "menswear")
+          .swatches.filter((swatch) => swatch.role === "accent")
+          .map((swatch) => swatch.name),
+      );
+      const seededPastelAccents = pastelItems.filter((item) =>
+        pastelAccentNames.has(item.colorName),
+      );
+      expect(seededPastelAccents.length).toBeGreaterThanOrEqual(1);
+      expect(seededPastelAccents.some((item) => item.season === "Cold")).toBe(
+        true,
+      );
+    });
+
     it("keeps flannel siblings perceptually distinct in OKLab", () => {
       const items = buildLightCoolRichOfficeBizCapsule();
       const flannels = items
@@ -2463,6 +2528,7 @@ function buildBreakdownLedger(
     totalClothingCount: 12,
     hasOvershirtInScope: false,
     hasNonDeepAccent: true,
+    hasNonPastelAccent: true,
     placed: [...placed],
     typeColorCounts: new Map(),
     coreBottomClaims: new Set(coreBottomClaims),

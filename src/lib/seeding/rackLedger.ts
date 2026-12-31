@@ -1,4 +1,5 @@
 import {
+  COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS,
   DEPTH_VALUE_RANK_BY_PALETTE_DEPTH,
   LOUNGE_BOTTOM_TYPES,
   MAX_VIVID_ITEMS,
@@ -291,6 +292,14 @@ export interface RackLedger {
    * still spend the Pass 4A budget on Warm-season slots.
    */
   readonly hasNonDeepAccent: boolean;
+  /**
+   * Whether the resolved palette offers at least one accent deep enough
+   * (OKLab L < COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS) for cold-season
+   * fabric. When false (pastel mood tuning), pastel accents are the only
+   * accents available and still spend the Pass 4A budget on Cold-season
+   * slots.
+   */
+  readonly hasNonPastelAccent: boolean;
   readonly placed: PlacedRackEntry[];
   readonly typeColorCounts: Map<GarmentType, Map<string, number>>;
   readonly coreBottomClaims: Set<string>;
@@ -403,14 +412,22 @@ export function createRackLedger(params: {
   }
 
   let hasNonDeepAccent = false;
+  let hasNonPastelAccent = false;
   for (const swatch of palette.swatches) {
+    if (swatch.role !== "accent") {
+      continue;
+    }
     const oklch = swatchOklchByHex.get(normalizeHex(swatch.hex)) ?? null;
-    if (
-      swatch.role === "accent" &&
-      oklch !== null &&
-      oklch.L >= WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS
-    ) {
+    if (oklch === null) {
+      continue;
+    }
+    if (oklch.L >= WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS) {
       hasNonDeepAccent = true;
+    }
+    if (oklch.L < COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS) {
+      hasNonPastelAccent = true;
+    }
+    if (hasNonDeepAccent && hasNonPastelAccent) {
       break;
     }
   }
@@ -422,6 +439,7 @@ export function createRackLedger(params: {
     totalClothingCount,
     hasOvershirtInScope,
     hasNonDeepAccent,
+    hasNonPastelAccent,
     placed,
     typeColorCounts,
     coreBottomClaims,

@@ -1918,7 +1918,8 @@ describe("schedule-driven starter sizing", () => {
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
     // #173: common accents stay off crewneck tees when cold focal layers are
     // in scope, so tees repeat canonical shades while Powder Pink lands on
-    // shirting and the trailing Cold long-sleeve-tee slot.
+    // warm shirting only (the Cold-season pastel guard keeps it off the
+    // trailing Cold long-sleeve-tee slot).
     expect(teeColors.has("Powder Pink")).toBe(false);
 
     expect(
@@ -1940,11 +1941,13 @@ describe("schedule-driven starter sizing", () => {
       (item) => item.colorName === "Powder Pink",
     ).length;
     expect(powderPinkCount).toBeGreaterThanOrEqual(1);
+    // Cold-season pastel guard: with non-pastel accents available, Powder
+    // Pink seeds only on Warm/Year-Round slots, never Cold ones.
     expect(
       items.some(
         (item) => item.colorName === "Powder Pink" && item.season === "Cold",
       ),
-    ).toBe(true);
+    ).toBe(false);
 
     const loungeShorts = items.filter(
       (item) => item.garmentType === "lounge-shorts",

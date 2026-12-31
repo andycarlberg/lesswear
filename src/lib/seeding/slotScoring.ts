@@ -1,5 +1,7 @@
 import {
   CARRY_AND_EVENING_ACCESSORY_TYPES,
+  COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS,
+  COLD_SEASON_PASTEL_ACCENT_PENALTY,
   DEPTH_ALIGNED_REPEAT_PENALTY,
   EARTH_GREEN_TWILL_NAMES,
   FLAGSHIP_OVERCOAT_LEAD_TYPES,
@@ -168,6 +170,17 @@ function isDeepAccentSwatch(ledger: RackLedger, swatch: ColorSwatch): boolean {
   return oklch !== null && oklch.L < WARM_SEASON_DEEP_ACCENT_MAX_LIGHTNESS;
 }
 
+/** Returns whether an accent swatch's OKLab lightness reads as a warm-season pastel. */
+function isPastelAccentSwatch(
+  ledger: RackLedger,
+  swatch: ColorSwatch,
+): boolean {
+  const oklch =
+    ledger.swatchOklchByHex.get(normalizeHex(swatch.hex)) ??
+    hexToOklch(swatch.hex);
+  return oklch !== null && oklch.L >= COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS;
+}
+
 export function isSwatchFeasibleForSlot(
   ledger: RackLedger,
   slot: CoachSlotRequest,
@@ -239,6 +252,21 @@ export function isSwatchFeasibleForSlot(
       slot.season === "Warm" &&
       ledger.hasNonDeepAccent &&
       isDeepAccentSwatch(ledger, swatch)
+    ) {
+      return false;
+    }
+    // Pass 4A cold-season pastel budget guard (symmetric to the warm-depth
+    // guard): a pastel accent never spends the accent budget on a Cold-season
+    // slot while the palette offers a deeper accent (pastels read as
+    // warm-season fabric, and cold-weather menswear knits rarely stock
+    // them); the slot defers to Pass 4B neutrals and the budget flows to
+    // lower-ROI focal slots. When every palette accent is pastel (pastel
+    // mood tuning), pastels are the only accents available and still place —
+    // the scored penalty below then applies.
+    if (
+      slot.season === "Cold" &&
+      ledger.hasNonPastelAccent &&
+      isPastelAccentSwatch(ledger, swatch)
     ) {
       return false;
     }
@@ -435,6 +463,31 @@ function scoreWarmSeasonDepth(
   ) {
     return [
       { rule: "warm-season-depth", delta: -WARM_SEASON_DEEP_ACCENT_PENALTY },
+    ];
+  }
+  return [];
+}
+
+function scoreColdSeasonPastel(
+  slot: CoachSlotRequest,
+  swatch: ColorSwatch,
+  swatchOklch: OklchColor | null,
+): readonly SwatchScoreContribution[] {
+  // Accent-role only, deliberately narrower than scoreWarmSeasonDepth's
+  // Pass 4B clause: winter-classic light neutrals (Cream, Oatmeal, Stone,
+  // Light Blue) are legitimately shoppable on Cold slots, so only true
+  // pastel accents take the nudge.
+  if (
+    slot.season === "Cold" &&
+    swatch.role === "accent" &&
+    swatchOklch !== null &&
+    swatchOklch.L >= COLD_SEASON_PASTEL_ACCENT_MIN_LIGHTNESS
+  ) {
+    return [
+      {
+        rule: "cold-season-pastel",
+        delta: -COLD_SEASON_PASTEL_ACCENT_PENALTY,
+      },
     ];
   }
   return [];
@@ -896,6 +949,7 @@ function composeSwatchScoreRules(
       effectiveSameCount,
     ),
     ...scoreWarmSeasonDepth(slot, swatch, options, swatchOklch),
+    ...scoreColdSeasonPastel(slot, swatch, swatchOklch),
     ...scoreDepthAlignedRepeat(ledger, options, swatch),
     ...scoreSiblingDistinctness(ledger, slot, swatchOklch),
     ...scoreCoWearContrast(
