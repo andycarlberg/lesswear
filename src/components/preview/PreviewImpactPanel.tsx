@@ -198,7 +198,10 @@ export function PreviewImpactPanel({
 
       {!hasAnyList ? (
         <p className="text-xs leading-relaxed text-ink-muted">
-          No suggested updates — this closet already matches the preview.
+          No suggested updates came back from the color and routine reviews.
+          Pieces you marked &quot;Keep as-is&quot; stay out of these
+          suggestions, so an empty list here is not an exact-match check —
+          Profile&apos;s review sections show the full picture after you apply.
         </p>
       ) : null}
     </div>

@@ -217,6 +217,10 @@ export function ReferenceView({
   // Issue #220: the ephemeral preview is dialog-local only; opening it never
   // mutates the profile — Apply is the sole commit path.
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Closing the preview must return keyboard focus to the "Preview changes"
+  // trigger: this dialog has no Radix Trigger, so Radix's built-in restore
+  // target is absent (parent-owned ref, #112/#114 pattern).
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   // Issue #220: snapshot of the resolved settings taken when the dialog
   // opened. An import or background Drive pull can change the profile while
   // the dialog stays open, so Apply diffs the draft against this opening
@@ -338,6 +342,11 @@ export function ReferenceView({
     setPreviewOpen(true);
   }
 
+  /** Closes the preview; focus restoration rides Radix's close-auto-focus. */
+  function closePreview(): void {
+    setPreviewOpen(false);
+  }
+
   // Issue #220: field-wise diff of the draft against the OPENING snapshot
   // (never the live profile), so Apply commits only the keys the user
   // actually changed — never an empty payload, and never a stale field
@@ -366,7 +375,7 @@ export function ReferenceView({
     if (Object.keys(changed).length > 0) {
       onUpdateProfile(changed);
     }
-    setPreviewOpen(false);
+    closePreview();
   }
 
   async function handleCopyShoppingContext() {
@@ -500,6 +509,7 @@ export function ReferenceView({
             </p>
             <button
               type="button"
+              ref={previewTriggerRef}
               onClick={() => openPreview()}
               className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
             >
@@ -765,14 +775,21 @@ export function ReferenceView({
       <ProfilePreviewDialog
         mode="profile"
         open={previewOpen}
-        onOpenChange={setPreviewOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            closePreview();
+            return;
+          }
+          setPreviewOpen(true);
+        }}
         // The opening snapshot (not the live profile) anchors the dialog's
         // draft and dirty check, so a concurrent import cannot re-anchor an
         // open preview mid-edit (issue #220).
         initialSettings={previewOpening ?? resolvePreviewSettings()}
         existingItems={state.items}
         onCommit={handlePreviewCommit}
-        onDiscard={() => setPreviewOpen(false)}
+        onDiscard={closePreview}
+        focusTargetRef={previewTriggerRef}
       />
 
       <section

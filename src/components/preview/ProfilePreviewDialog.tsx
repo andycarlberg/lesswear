@@ -1,5 +1,6 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
+import type { RefObject } from "react";
 import { type KeyboardEvent, useId, useMemo, useRef, useState } from "react";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { RoutineSelector } from "@/components/RoutineSelector";
@@ -32,6 +33,14 @@ export interface ProfilePreviewDialogProps {
   /** Fires with the exact draft; the ENTRY owns closing and any dispatch. */
   readonly onCommit: (settings: PreviewSettings) => void;
   readonly onDiscard: () => void;
+  /**
+   * Entry-owned ref to the control that opened the preview. This dialog has
+   * no Radix Trigger, so closing (Escape, Discard/Back, Apply) must restore
+   * focus explicitly through `onCloseAutoFocus` — the entry stays the focus
+   * owner (#112/#114 parent-owned pattern); the shell only redirects the
+   * restore event.
+   */
+  readonly focusTargetRef?: RefObject<HTMLButtonElement | null> | undefined;
 }
 
 const PROFILE_TABS = [
@@ -96,6 +105,9 @@ function PreviewDialogBody({
   const fieldIdPrefix = useId();
   const settingsPanelId = `${fieldIdPrefix}-preview-settings-panel`;
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  // Focus restoration for the mobile expander: Done unmounts the panel the
+  // user focused from, so it hands focus back to the visible toggle.
+  const settingsToggleRef = useRef<HTMLButtonElement | null>(null);
 
   // Heavy memos key on the exhaustive draft scalar set (the
   // useActivePaletteContext contract: key on the primitives, never on the
@@ -266,6 +278,7 @@ function PreviewDialogBody({
         </p>
         <button
           type="button"
+          ref={settingsToggleRef}
           aria-expanded={filtersOpen}
           aria-controls={settingsPanelId}
           onClick={() => setFiltersOpen((prev) => !prev)}
@@ -407,7 +420,10 @@ function PreviewDialogBody({
           <div className="sticky bottom-0 mt-4 border-t border-hairline bg-surface px-4 py-3 lg:hidden">
             <button
               type="button"
-              onClick={() => setFiltersOpen(false)}
+              onClick={() => {
+                setFiltersOpen(false);
+                settingsToggleRef.current?.focus();
+              }}
               className="min-h-11 w-full rounded-lg bg-ink px-4 py-2.5 text-sm font-medium text-surface transition-opacity hover:opacity-90"
             >
               Done
@@ -567,12 +583,22 @@ export function ProfilePreviewDialog({
   existingItems,
   onCommit,
   onDiscard,
+  focusTargetRef,
 }: ProfilePreviewDialogProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-ink/30 backdrop-blur-[1px]" />
-        <DialogPrimitive.Content className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink">
+        <DialogPrimitive.Content
+          className="fixed inset-0 z-50 flex flex-col bg-canvas text-ink"
+          onCloseAutoFocus={(event) => {
+            const target = focusTargetRef?.current;
+            if (target) {
+              event.preventDefault();
+              target.focus();
+            }
+          }}
+        >
           <PreviewDialogBody
             mode={mode}
             initialSettings={initialSettings}

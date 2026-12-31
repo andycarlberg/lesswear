@@ -1,5 +1,5 @@
 import { ArrowLeft, Check, Eye, SlidersHorizontal } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   PaletteRecommender,
@@ -201,6 +201,12 @@ export function OnboardingView({
   );
   const [isFeelOpen, setIsFeelOpen] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
+  // Closing the preview must return keyboard focus to the trigger that opened
+  // it: this dialog has no Radix Trigger, so Radix's built-in restore target
+  // is absent. Both steps' CTAs share the ref (only one step renders at a
+  // time), mirroring the parent-owned toggle refs of the Profile disclosures
+  // (#112/#114).
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [selectedTrack, setSelectedTrack] = useState<WardrobeTrack>(
     savedDraft?.selectedTrack ?? initialWardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
   );
@@ -388,6 +394,11 @@ export function OnboardingView({
   // Issue #220: the preview's commit reuses the existing positional seed
   // path verbatim — issue #152's runtime pins hold the 7-positional
   // invocation, so this must never migrate to the SeedOptions object form.
+  /** Closes the preview; focus restoration rides Radix's close-auto-focus. */
+  function closePreview(): void {
+    setPreviewOpen(false);
+  }
+
   function handlePreviewCommit(settings: PreviewSettings) {
     clearOnboardingDraft();
     scrollToTop();
@@ -400,7 +411,7 @@ export function OnboardingView({
       settings.harmony,
       settings.track,
     );
-    setPreviewOpen(false);
+    closePreview();
   }
 
   // Shared across both steps so each step's CTA row opens the same preview
@@ -410,7 +421,13 @@ export function OnboardingView({
     <ProfilePreviewDialog
       mode="onboarding"
       open={previewOpen}
-      onOpenChange={setPreviewOpen}
+      onOpenChange={(open) => {
+        if (!open) {
+          closePreview();
+          return;
+        }
+        setPreviewOpen(true);
+      }}
       initialSettings={{
         paletteId: selectedPaletteId,
         colorAppetite: selectedColorAppetite,
@@ -420,7 +437,8 @@ export function OnboardingView({
         routine,
       }}
       onCommit={handlePreviewCommit}
-      onDiscard={() => setPreviewOpen(false)}
+      onDiscard={closePreview}
+      focusTargetRef={previewTriggerRef}
     />
   );
 
@@ -529,6 +547,7 @@ export function OnboardingView({
               </button>
               <button
                 type="button"
+                ref={previewTriggerRef}
                 onClick={() => setPreviewOpen(true)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
               >
@@ -571,6 +590,7 @@ export function OnboardingView({
             <div>
               <button
                 type="button"
+                ref={previewTriggerRef}
                 onClick={() => setPreviewOpen(true)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
               >

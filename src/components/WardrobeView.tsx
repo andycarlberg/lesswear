@@ -484,15 +484,18 @@ export function WardrobeView({
         <div className="mt-10 rounded-xl border border-hairline bg-surface px-6 py-12 text-center">
           <p className="text-base font-medium text-ink">
             {readOnly
-              ? "No pieces yet"
+              ? items.length === 0
+                ? "No pieces yet"
+                : "No pieces match this season filter"
               : items.length === 0
                 ? "Your wardrobe is empty"
                 : "No garments match these filters"}
           </p>
           {readOnly ? (
             <p className="mt-1.5 text-sm text-ink-muted">
-              Select at least one active style in settings to generate a
-              capsule.
+              {items.length === 0
+                ? "Select at least one active style in settings to generate a capsule."
+                : "Try a different season to see every seeded piece."}
             </p>
           ) : (
             <>

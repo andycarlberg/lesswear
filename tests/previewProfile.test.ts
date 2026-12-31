@@ -206,7 +206,7 @@ describe("ReferenceView Preview changes entry point (#220)", () => {
     assertZeroMutations(harness);
   });
 
-  it("closes from Discard with zero mutations", () => {
+  it("closes from Discard with zero mutations", async () => {
     const harness = renderProfileReference(
       buildProfileState(buildFixtureItems()),
     );
@@ -217,6 +217,16 @@ describe("ReferenceView Preview changes entry point (#220)", () => {
     fireEvent.click(view.getByRole("button", { name: "Discard" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     assertZeroMutations(harness);
+
+    // Focus returns to the trigger that opened the preview. Radix dispatches
+    // close-auto-focus on a deferred macrotask after the unmount flush (the
+    // #114 lesson), so the restore needs one tick to land.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: "Preview changes" }),
+    );
   });
 
   it("commits exactly once with only the changed subset and stays disabled while clean", () => {

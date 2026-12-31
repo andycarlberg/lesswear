@@ -183,9 +183,11 @@ describe("ProfilePreviewDialog shell", () => {
       within(settingsPanel).getByRole("button", { name: /Light Warm/ }),
     ).toBeTruthy();
 
-    // Done collapses back to the wardrobe without touching the draft.
+    // Done collapses back to the wardrobe without touching the draft, and
+    // hands keyboard focus back to the visible toggle.
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(document.activeElement).toBe(toggle);
   });
 
   it("groups capsule garments under labeled category sections in canonical Wardrobe order with per-category counts", () => {

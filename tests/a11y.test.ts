@@ -1803,7 +1803,7 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
   });
 
   it("passes axe-core, min-h-11 targets, and no-tablist checks inside the OnboardingView preview dialog (#220)", async () => {
-    const { container } = render(
+    render(
       createElement(OnboardingView, {
         initialPaletteId: "mid-cool",
         onLoadStarterCapsule: vi.fn(),
@@ -1859,7 +1859,10 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       expect(button.classList.contains("min-h-11")).toBe(true);
     }
 
-    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    // The preview dialog renders through a Radix Portal, so `container` holds
+    // the underlying onboarding view — assert hex absence on the portaled
+    // dialog itself, where the Generated Capsule actually renders.
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });
 

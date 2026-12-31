@@ -195,7 +195,7 @@ describe("OnboardingView Explore & preview first entry point", () => {
     expect(startButton.disabled).toBe(false);
   });
 
-  it("closes from Back to guided setup with zero mutations and leaves wizard selections untouched", () => {
+  it("closes from Back to guided setup with zero mutations and leaves wizard selections untouched", async () => {
     const { onLoadStarterCapsule, onStartEmpty } = renderOnboarding();
 
     const trackGroup = screen.getByRole("group", {
@@ -213,6 +213,16 @@ describe("OnboardingView Explore & preview first entry point", () => {
     fireEvent.click(view.getByRole("button", { name: "Back to guided setup" }));
     expect(screen.queryByRole("dialog")).toBeNull();
     assertZeroSeedCalls(onLoadStarterCapsule, onStartEmpty);
+
+    // Focus returns to the CTA that opened the preview. Radix dispatches
+    // close-auto-focus on a deferred macrotask after the unmount flush (the
+    // #114 lesson), so the restore needs one tick to land.
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: /Explore & preview first/i }),
+    );
 
     // The wizard's own selections survive the preview round-trip untouched.
     expect(
