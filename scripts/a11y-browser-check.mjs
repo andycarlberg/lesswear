@@ -216,6 +216,37 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       );
     }
 
+    // Issue #220: the onboarding preview's conditional CTAs only render
+    // while the dialog is open — audit them before continuing, then discard.
+    await page
+      .getByRole("button", { name: /Explore & preview first/i })
+      .click();
+    const onboardingPreview = page.getByRole("dialog", {
+      name: "Wardrobe preview",
+    });
+    await onboardingPreview.waitFor();
+    await onboardingPreview
+      .getByRole("button", { name: "Start with this wardrobe" })
+      .waitFor();
+    await onboardingPreview
+      .getByRole("button", { name: "Back to guided setup" })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: onboarding preview dialog`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: onboarding preview dialog`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: onboarding preview dialog`,
+      );
+    }
+    await onboardingPreview
+      .getByRole("button", { name: "Back to guided setup" })
+      .click();
+    await onboardingPreview.waitFor({ state: "detached" });
+
     await page.getByRole("button", { name: /^Pick directly$/i }).click();
     const previewRegion = page.getByRole("region", {
       name: "Palette silhouette preview",
@@ -431,6 +462,40 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     }
     await page.keyboard.press("Escape");
     await page.getByRole("alertdialog").waitFor({ state: "detached" });
+
+    // Issue #220: the ephemeral Profile preview dialog — audit axe and touch
+    // targets inside the OPEN dialog for both entry flows' gates. The
+    // horizontal-overflow assert is inert under Radix scroll-lock per issue
+    // #123 (the lock clamps scrollWidth) — axe and touch targets still fire.
+    await page
+      .getByRole("button", { name: "Preview changes", exact: true })
+      .click();
+    const previewDialog = page.getByRole("dialog", {
+      name: "Wardrobe preview",
+    });
+    await previewDialog.waitFor();
+    await assertNoAxeViolations(page, `${label}: profile preview dialog`);
+    await assertNoHorizontalOverflow(page, `${label}: profile preview dialog`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: profile preview dialog`);
+    }
+
+    await previewDialog
+      .getByRole("tab", { name: "Impact on My Closet" })
+      .click();
+    await assertNoAxeViolations(page, `${label}: profile preview impact tab`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile preview impact tab`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile preview impact tab`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await previewDialog.waitFor({ state: "detached" });
 
     // Switch to Warm Earth so off-palette disclosure (including 1 Owned + Need items) renders
     await page.getByRole("button", { name: /^Warm Earth/i }).click();

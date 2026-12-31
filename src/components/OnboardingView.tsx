@@ -1,4 +1,4 @@
-import { ArrowLeft, Check, SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, Check, Eye, SlidersHorizontal } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
@@ -7,6 +7,7 @@ import {
   toCompleteAnswers,
 } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
+import { ProfilePreviewDialog } from "@/components/preview/ProfilePreviewDialog";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PaletteCard } from "@/components/ui/palette-card";
@@ -19,6 +20,7 @@ import {
   saveOnboardingDraft,
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
+import type { PreviewSettings } from "@/lib/profilePreview";
 import {
   buildStarterCapsule,
   hasActiveRoutineTier,
@@ -198,6 +200,7 @@ export function OnboardingView({
     savedDraft?.paletteMode ?? "recommend",
   );
   const [isFeelOpen, setIsFeelOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [selectedTrack, setSelectedTrack] = useState<WardrobeTrack>(
     savedDraft?.selectedTrack ?? initialWardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
   );
@@ -382,6 +385,45 @@ export function OnboardingView({
     );
   }
 
+  // Issue #220: the preview's commit reuses the existing positional seed
+  // path verbatim — issue #152's runtime pins hold the 7-positional
+  // invocation, so this must never migrate to the SeedOptions object form.
+  function handlePreviewCommit(settings: PreviewSettings) {
+    clearOnboardingDraft();
+    scrollToTop();
+    onLoadStarterCapsule(
+      settings.paletteId,
+      settings.routine,
+      settings.colorAppetite,
+      completeGuideAnswers ?? undefined,
+      settings.vibrancy,
+      settings.harmony,
+      settings.track,
+    );
+    setPreviewOpen(false);
+  }
+
+  // Shared across both steps so each step's CTA row opens the same preview
+  // seeded from the wizard's current selections; the dialog manages its own
+  // draft, so edits inside never touch the wizard state above.
+  const previewDialog = (
+    <ProfilePreviewDialog
+      mode="onboarding"
+      open={previewOpen}
+      onOpenChange={setPreviewOpen}
+      initialSettings={{
+        paletteId: selectedPaletteId,
+        colorAppetite: selectedColorAppetite,
+        vibrancy: selectedVibrancy,
+        harmony: selectedHarmony,
+        track: selectedTrack,
+        routine,
+      }}
+      onCommit={handlePreviewCommit}
+      onDiscard={() => setPreviewOpen(false)}
+    />
+  );
+
   if (step === "routine") {
     return (
       <div className="flex min-h-dvh flex-col bg-canvas">
@@ -485,10 +527,22 @@ export function OnboardingView({
               >
                 Start Empty
               </button>
+              <button
+                type="button"
+                onClick={() => setPreviewOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
+              >
+                <Eye
+                  className="h-4 w-4 shrink-0 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <span>Explore &amp; preview first</span>
+              </button>
             </div>
           </div>
         </main>
         <SiteFooter className="mx-auto w-full max-w-4xl px-4 pb-8 sm:px-6" />
+        {previewDialog}
       </div>
     );
   }
@@ -903,10 +957,22 @@ export function OnboardingView({
             >
               Start Empty
             </button>
+            <button
+              type="button"
+              onClick={() => setPreviewOpen(true)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
+            >
+              <Eye
+                className="h-4 w-4 shrink-0 text-ink-muted"
+                aria-hidden="true"
+              />
+              <span>Explore &amp; preview first</span>
+            </button>
           </div>
         </div>
       </main>
       <SiteFooter className="mx-auto w-full max-w-4xl px-4 pb-8 sm:px-6" />
+      {previewDialog}
     </div>
   );
 }

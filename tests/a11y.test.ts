@@ -1799,4 +1799,178 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });
+
+  it("passes axe-core, min-h-11 targets, and no-tablist checks inside the OnboardingView preview dialog (#220)", async () => {
+    const { container } = render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: vi.fn(),
+        onStartEmpty: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Explore & preview first/i }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
+    expect(
+      within(dialog).getByText("Previewing — nothing has been saved yet"),
+    ).toBeTruthy();
+
+    // Onboarding mode has nothing saved to compare against: the two-tab
+    // tablist is profile-mode-only (#220).
+    expect(within(dialog).queryByRole("tablist")).toBeNull();
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+
+    // Brain.md #27: exercise a draft control so the re-seeded capsule grid
+    // is the audited state — the dialog-local palette switch must not leak
+    // into the wizard behind (the draft re-initializes on every open).
+    const lightWarmCard = within(dialog).getByRole("button", {
+      name: /Light Warm/,
+    });
+    fireEvent.click(lightWarmCard);
+    expect(lightWarmCard.getAttribute("aria-pressed")).toBe("true");
+    const crispCoolCard = within(dialog).getByRole("button", {
+      name: /Crisp Cool/,
+    });
+    expect(crispCoolCard.getAttribute("aria-pressed")).toBe("false");
+
+    const dialogButtons = within(dialog).getAllByRole("button");
+    expect(dialogButtons.length).toBeGreaterThan(0);
+    for (const button of dialogButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    expect(container.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core in the ReferenceView preview dialog with the Impact tab open over a non-kept off-palette Owned item (#220)", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const items = seedWardrobeItems().map((item, index) => {
+      if (index === 0) {
+        // Issue #27 lesson: conditional content must render BEFORE axe runs.
+        // Recolor the Owned piece off-palette (no user Keep) so the impact
+        // tab's off-palette list renders in the audited state; kept pieces
+        // leave the mutating plans, so the fixture stays non-kept.
+        return {
+          ...item,
+          colorName: "Terracotta",
+          colorHex: "#B8654A",
+        };
+      }
+      return item;
+    });
+    const offPaletteOwned = items[0];
+    if (!offPaletteOwned) {
+      throw new Error("Expected starter capsule item");
+    }
+    expect(offPaletteOwned.status).toBe("Owned");
+    expect(offPaletteOwned.colorEdited).toBeUndefined();
+
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items,
+    };
+
+    // Oracle through the same lib seam the impact panel plans with.
+    const palette = resolvePalette("mid-cool", "balanced");
+    expect(findOffPaletteItems(state.items, palette)).toEqual([
+      offPaletteOwned,
+    ]);
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview changes" }));
+    const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
+    expect(
+      within(dialog).getByText(
+        "Previewing — your saved wardrobe hasn't changed",
+      ),
+    ).toBeTruthy();
+
+    const tablist = within(dialog).getByRole("tablist", {
+      name: "Preview views",
+    });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
+    for (const tab of tabs) {
+      expect(tab.classList.contains("min-h-11")).toBe(true);
+      const panelId = tab.getAttribute("aria-controls");
+      expect(panelId).toBeTruthy();
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (tab.getAttribute("aria-selected") === "true") {
+        expect(panel).not.toBeNull();
+        expect(panel?.getAttribute("role")).toBe("tabpanel");
+        expect(panel?.getAttribute("aria-labelledby")).toBe(
+          tab.getAttribute("id"),
+        );
+      } else {
+        // Only the active tab's panel mounts (#220); the inactive tab still
+        // names its future panel via aria-controls.
+        expect(panel).toBeNull();
+      }
+    }
+
+    fireEvent.click(
+      within(dialog).getByRole("tab", { name: "Impact on My Closet" }),
+    );
+    const impactTab = within(dialog).getByRole("tab", {
+      name: "Impact on My Closet",
+    });
+    expect(impactTab.getAttribute("aria-selected")).toBe("true");
+    const impactPanelId = impactTab.getAttribute("aria-controls");
+    const impactPanel = impactPanelId
+      ? document.getElementById(impactPanelId)
+      : null;
+    if (!impactPanel) {
+      throw new Error("Expected impact tabpanel in DOM");
+    }
+
+    // The non-kept Owned piece renders in the off-palette list before the
+    // audit runs, alongside the preserved tally.
+    const offPaletteSection = within(impactPanel)
+      .getByText("Pieces outside the palette")
+      .closest("section");
+    if (!offPaletteSection) {
+      throw new Error("Expected off-palette section in the impact panel");
+    }
+    const offRows = within(offPaletteSection).getAllByRole("listitem");
+    expect(offRows).toHaveLength(
+      findOffPaletteItems(state.items, palette).length,
+    );
+    expect(offRows[0]?.textContent ?? "").toContain(offPaletteOwned.title);
+    expect(offRows[0]?.textContent ?? "").toContain("Owned");
+    const preservedLine = within(impactPanel).getByText(/Staying as-is:/);
+    expect(preservedLine.textContent ?? "").toContain("1 owned");
+    expect(preservedLine.textContent ?? "").toContain("1 to upgrade");
+    expect(preservedLine.textContent ?? "").toContain("0 kept by you");
+
+    // Every dialog control keeps the 44px touch target, in both tabs.
+    const dialogButtons = within(dialog).getAllByRole("button");
+    expect(dialogButtons.length).toBeGreaterThan(0);
+    for (const button of dialogButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
 });
