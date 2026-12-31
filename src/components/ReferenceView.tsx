@@ -263,6 +263,7 @@ export function ReferenceView({
           colorAppetite: activeColorAppetite,
         },
         activeTuning,
+        activeTrack,
       )
     : null;
   const activeSearchEngine =
@@ -526,6 +527,7 @@ export function ReferenceView({
             activePaletteId={activePalette.id}
             activeColorAppetite={activeColorAppetite}
             tuning={activeTuning}
+            wardrobeTrack={activeTrack}
             savedAnswers={savedGuideAnswers}
             onSelectPalette={(paletteId, colorAppetite, answers) =>
               onUpdateProfile({
@@ -544,6 +546,7 @@ export function ReferenceView({
               basePalette.id,
               activeColorAppetite,
               activeTuning,
+              activeTrack,
             );
             const isSelected = palette.id === activePalette.id;
             const guideMatchLabel =

@@ -1043,12 +1043,12 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       return swatch.hex;
     };
     const recolorsById: Record<string, string> = {
-      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
-      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-      "starter-light-cool-base-tops-flannel": "Dusty Teal",
-      "starter-light-cool-base-tops-polo": "Plum",
-      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
+      "starter-light-cool-base-tops-crewneck-tee-7": "Powder Pink",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+      "starter-light-cool-base-tops-flannel-2": "Powder Pink",
+      "starter-light-cool-base-tops-polo": "Powder Pink",
+      "starter-light-cool-layers-sweater": "Powder Pink",
       "starter-light-cool-layers-overshirt": "Slate Blue",
       "starter-light-cool-layers-overshirt-2": "Sage",
       "starter-light-cool-layers-jacket": "Sage",
@@ -1230,12 +1230,12 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     // the drift plan (with one piece flipped to Owned so the informational
     // caption and Keep-only row variant render too).
     const recolorsById: Record<string, string> = {
-      "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
-      "starter-light-cool-base-tops-crewneck-tee-7": "Plum",
-      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Teal",
-      "starter-light-cool-base-tops-flannel": "Dusty Teal",
-      "starter-light-cool-base-tops-polo": "Plum",
-      "starter-light-cool-layers-sweater": "Plum",
+      "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
+      "starter-light-cool-base-tops-crewneck-tee-7": "Powder Pink",
+      "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
+      "starter-light-cool-base-tops-flannel-2": "Powder Pink",
+      "starter-light-cool-base-tops-polo": "Powder Pink",
+      "starter-light-cool-layers-sweater": "Powder Pink",
       "starter-light-cool-layers-overshirt": "Slate Blue",
       "starter-light-cool-layers-overshirt-2": "Sage",
       "starter-light-cool-layers-jacket": "Sage",

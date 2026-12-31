@@ -84,11 +84,11 @@ function rowTitlePattern(title: string): RegExp {
  * the Burgundy-stripping edit moved onto flannel #1.
  */
 const RECOLORS_BY_ID: Record<string, string> = {
-  "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+  "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
   "starter-light-cool-base-tops-short-sleeve-shirt-2": "Dusty Blue",
-  "starter-light-cool-base-tops-flannel": "Dusty Teal",
-  "starter-light-cool-base-tops-polo": "Plum",
-  "starter-light-cool-layers-sweater": "Plum",
+  "starter-light-cool-base-tops-flannel-2": "Powder Pink",
+  "starter-light-cool-base-tops-polo": "Powder Pink",
+  "starter-light-cool-layers-sweater": "Powder Pink",
   "starter-light-cool-accessories-watch": "Light Gray",
   "starter-light-cool-bottoms-lounge-shorts": "Charcoal",
 };
@@ -157,21 +157,21 @@ const DRIFT_ROWS: readonly {
   to: string;
 }[] = [
   {
-    id: "starter-light-cool-base-tops-flannel",
-    title: "Dusty Teal Flannel Shirt",
-    from: "Dusty Teal",
+    id: "starter-light-cool-base-tops-flannel-2",
+    title: "Powder Pink Flannel Shirt",
+    from: "Powder Pink",
     to: "Burgundy",
   },
   {
     id: "starter-light-cool-base-tops-short-sleeve-shirt-2",
     title: "Dusty Blue Short-Sleeve Button-Up",
     from: "Dusty Blue",
-    to: "Dusty Teal",
+    to: "Powder Pink",
   },
   {
     id: "starter-light-cool-layers-sweater",
-    title: "Plum Sweater",
-    from: "Plum",
+    title: "Powder Pink Sweater",
+    from: "Powder Pink",
     to: "Burgundy",
   },
   {
@@ -182,14 +182,14 @@ const DRIFT_ROWS: readonly {
   },
   {
     id: "starter-light-cool-base-tops-crewneck-tee-4",
-    title: "Dusty Teal T-Shirt",
-    from: "Dusty Teal",
-    to: "Slate Blue",
+    title: "Pine Green T-Shirt",
+    from: "Pine Green",
+    to: "Sage",
   },
   {
     id: "starter-light-cool-base-tops-polo",
-    title: "Plum Polo",
-    from: "Plum",
+    title: "Powder Pink Polo",
+    from: "Powder Pink",
     to: "Dusty Blue",
   },
   {
@@ -334,7 +334,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       "balanced",
       undefined,
       TRACK,
-    ).filter((item) => item.colorName !== "Dusty Teal");
+    ).filter((item) => item.colorName !== "Pine Green");
     render(
       createElement(SeedDriftHarness, {
         initialState: buildState(balancedItems, { colorAppetite: "balanced" }),
@@ -343,7 +343,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
     expect(screen.queryByText(/earlier capsule/i)).toBeNull();
     expect(
-      screen.getByText("Dusty Teal is in your palette but not your wardrobe."),
+      screen.getByText("Pine Green is in your palette but not your wardrobe."),
     ).toBeTruthy();
   });
 
@@ -422,8 +422,8 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(panelId).toBeTruthy();
     expect(panelId ? document.getElementById(panelId) : null).toBeNull();
     expect(toggle.textContent ?? "").toContain("1 Owned · 6 Need");
-    // Six unique target swatches (Burgundy, Dusty Teal, Light Gray, Slate
-    // Blue, Dusty Blue, Brushed Steel), all within the dot cap.
+    // Six unique target swatches (Burgundy, Powder Pink, Light Gray, Sage,
+    // Dusty Blue, Brushed Steel), all within the dot cap.
     expect(
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
     ).toHaveLength(6);
@@ -492,9 +492,9 @@ describe("ReferenceView seed-drift disclosure", () => {
             item.id === tee4.id
               ? {
                   ...item,
-                  title: "Dusty Teal T-Shirt",
-                  colorName: "Dusty Teal",
-                  colorHex: hexFor("Dusty Teal"),
+                  title: "Pine Green T-Shirt",
+                  colorName: "Pine Green",
+                  colorHex: hexFor("Pine Green"),
                 }
               : { ...item },
           ),
@@ -522,7 +522,7 @@ describe("ReferenceView seed-drift disclosure", () => {
     ).toBeNull();
     expect(
       within(singlePanel).getByRole("button", {
-        name: "Update color: Dusty Teal T-Shirt to Slate Blue",
+        name: "Update color: Pine Green T-Shirt to Sage",
       }),
     ).toBeTruthy();
     expect(within(singlePanel).queryByText(/not your wardrobe/i)).toBeNull();
@@ -539,9 +539,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
+    const row = getSeedDriftRow(panel, "Pine Green T-Shirt");
     const updateButton = within(row).getByRole("button", {
-      name: "Update color: Dusty Teal T-Shirt to Slate Blue",
+      name: "Update color: Pine Green T-Shirt to Sage",
     });
     expect(updateButton.classList.contains("min-h-11")).toBe(true);
 
@@ -551,12 +551,12 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(recolorSpy).toHaveBeenCalledWith([
       {
         id: "starter-light-cool-base-tops-crewneck-tee-4",
-        colorName: "Slate Blue",
-        colorHex: hexFor("Slate Blue"),
-        title: "Slate Blue T-Shirt",
+        colorName: "Sage",
+        colorHex: hexFor("Sage"),
+        title: "Sage T-Shirt",
       },
     ]);
-    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
+    expect(within(panel).queryByText("Pine Green T-Shirt")).toBeNull();
     // The old per-row provenance prose is replaced by the panel intro (#110).
     expect(
       within(panel).queryByText(
@@ -578,10 +578,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
+    const row = getSeedDriftRow(panel, "Pine Green T-Shirt");
     fireEvent.click(
       within(row).getByRole("button", {
-        name: "Keep Dusty Teal T-Shirt as-is",
+        name: "Keep Pine Green T-Shirt as-is",
       }),
     );
 
@@ -590,7 +590,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       "starter-light-cool-base-tops-crewneck-tee-4",
     );
     expect(recolorSpy).not.toHaveBeenCalled();
-    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
+    expect(within(panel).queryByText("Pine Green T-Shirt")).toBeNull();
   });
 
   it("renders Owned rows as informational with Keep only and never recolors them", () => {
@@ -606,10 +606,10 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const ownedRow = getSeedDriftRow(panel, "Plum Sweater");
+    const ownedRow = getSeedDriftRow(panel, "Powder Pink Sweater");
     // Informational rows keep the from-to line and gain the muted Keep
     // caption; the status lives in the badge, not the prose (#110).
-    expect(ownedRow.textContent ?? "").toContain("Plum");
+    expect(ownedRow.textContent ?? "").toContain("Powder Pink");
     expect(ownedRow.textContent ?? "").toContain("Burgundy");
     expect(
       within(ownedRow).getByText(
@@ -622,12 +622,14 @@ describe("ReferenceView seed-drift disclosure", () => {
     expect(ownedRowButtons).toHaveLength(1);
     expect(
       within(ownedRow).queryByRole("button", {
-        name: "Update color: Plum Sweater to Burgundy",
+        name: "Update color: Powder Pink Sweater to Burgundy",
       }),
     ).toBeNull();
 
     fireEvent.click(
-      within(ownedRow).getByRole("button", { name: "Keep Plum Sweater as-is" }),
+      within(ownedRow).getByRole("button", {
+        name: "Keep Powder Pink Sweater as-is",
+      }),
     );
 
     expect(recolorSpy).not.toHaveBeenCalled();
@@ -649,24 +651,24 @@ describe("ReferenceView seed-drift disclosure", () => {
     );
 
     const { panel } = expandSeedDriftDisclosure();
-    const row = getSeedDriftRow(panel, "Dusty Teal T-Shirt");
+    const row = getSeedDriftRow(panel, "Pine Green T-Shirt");
     // The Update and Keep affordances exist, so the main-button query below
     // is a genuine disambiguation: rowTitlePattern anchors at the title and
     // matches neither "Update ..." nor "Keep ... as-is".
     expect(
       within(row).getByRole("button", {
-        name: "Update color: Dusty Teal T-Shirt to Slate Blue",
+        name: "Update color: Pine Green T-Shirt to Sage",
       }),
     ).toBeTruthy();
     expect(
       within(row).getByRole("button", {
-        name: "Keep Dusty Teal T-Shirt as-is",
+        name: "Keep Pine Green T-Shirt as-is",
       }),
     ).toBeTruthy();
 
     fireEvent.click(
       within(row).getByRole("button", {
-        name: rowTitlePattern("Dusty Teal T-Shirt"),
+        name: rowTitlePattern("Pine Green T-Shirt"),
       }),
     );
 
@@ -723,12 +725,12 @@ describe("ReferenceView seed-drift disclosure", () => {
       toggle.querySelectorAll('span[aria-hidden="true"] span'),
     ).toHaveLength(6);
     expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
-    expect(within(panel).queryByText("Dusty Teal T-Shirt")).toBeNull();
+    expect(within(panel).queryByText("Pine Green T-Shirt")).toBeNull();
 
     // The visible-only queue: the Owned informational row's main button.
     fireEvent.click(
       within(panel).getByRole("button", {
-        name: rowTitlePattern("Plum Sweater"),
+        name: rowTitlePattern("Powder Pink Sweater"),
       }),
     );
     expect(selectSpy).toHaveBeenCalledTimes(1);
@@ -741,7 +743,9 @@ describe("ReferenceView seed-drift disclosure", () => {
     // Stale-filter fallback: keeping the only Owned row empties that status,
     // so the filter falls back to All and every remaining row renders.
     fireEvent.click(
-      within(panel).getByRole("button", { name: "Keep Plum Sweater as-is" }),
+      within(panel).getByRole("button", {
+        name: "Keep Powder Pink Sweater as-is",
+      }),
     );
     expect(within(panel).getAllByRole("listitem")).toHaveLength(6);
     expect(
@@ -934,15 +938,15 @@ describe("ReferenceView seed-drift disclosure", () => {
     });
     expect(within(mappingList).getAllByRole("listitem")).toHaveLength(7);
     for (const mapping of [
-      ["Dusty Teal T-Shirt", "Dusty Teal", "Slate Blue"],
-      ["Dusty Teal Flannel Shirt", "Dusty Teal", "Burgundy"],
-      ["Dusty Blue Short-Sleeve Button-Up", "Dusty Blue", "Dusty Teal"],
-      ["Plum Sweater", "Plum", "Burgundy"],
+      ["Pine Green T-Shirt", "Pine Green", "Sage"],
+      ["Powder Pink Flannel Shirt", "Powder Pink", "Burgundy"],
+      ["Dusty Blue Short-Sleeve Button-Up", "Dusty Blue", "Powder Pink"],
+      ["Powder Pink Sweater", "Powder Pink", "Burgundy"],
       // #116: with the knit-native lounge pool, the Charcoal edit on
       // lounge-shorts (seeded Light Gray) leaves Light Gray as the type's
       // deficit — the observed suggested swatch, not Slate Blue.
       ["Charcoal Lounge Shorts", "Charcoal", "Light Gray"],
-      ["Plum Polo", "Plum", "Dusty Blue"],
+      ["Powder Pink Polo", "Powder Pink", "Dusty Blue"],
       ["Light Gray Watch", "Light Gray", "Brushed Steel"],
     ]) {
       const [title, from, to] = mapping;
@@ -979,14 +983,14 @@ describe("ReferenceView seed-drift disclosure", () => {
       title: string,
     ][] = [
       [
-        "starter-light-cool-base-tops-flannel",
+        "starter-light-cool-base-tops-flannel-2",
         "Burgundy",
         "Burgundy Flannel Shirt",
       ],
       [
         "starter-light-cool-base-tops-short-sleeve-shirt-2",
-        "Dusty Teal",
-        "Dusty Teal Short-Sleeve Button-Up",
+        "Powder Pink",
+        "Powder Pink Short-Sleeve Button-Up",
       ],
       ["starter-light-cool-layers-sweater", "Burgundy", "Burgundy Sweater"],
       // #116: observed suggested swatch for the recolored lounge shorts is
@@ -996,11 +1000,7 @@ describe("ReferenceView seed-drift disclosure", () => {
         "Light Gray",
         "Light Gray Lounge Shorts",
       ],
-      [
-        "starter-light-cool-base-tops-crewneck-tee-4",
-        "Slate Blue",
-        "Slate Blue T-Shirt",
-      ],
+      ["starter-light-cool-base-tops-crewneck-tee-4", "Sage", "Sage T-Shirt"],
       ["starter-light-cool-base-tops-polo", "Dusty Blue", "Dusty Blue Polo"],
       [
         "starter-light-cool-accessories-watch",
@@ -1144,7 +1144,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       // Default tab is Wardrobe; open the drifted starter card.
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal T-Shirt"),
+          name: rowTitlePattern("Pine Green T-Shirt"),
         }),
       );
 
@@ -1153,18 +1153,18 @@ describe("ReferenceView seed-drift disclosure", () => {
       // carries the current-capsule suggestion.
       expect(within(dialog).getByText(/Current capsule suggests/)).toBeTruthy();
       const useButton = within(dialog).getByRole("button", {
-        name: "Use Slate Blue",
+        name: "Use Sage",
       });
       expect(useButton.classList.contains("min-h-11")).toBe(true);
 
       fireEvent.click(useButton);
 
-      // The suggestion applies to the draft: the color label reads Slate Blue.
+      // The suggestion applies to the draft: the color label reads Sage.
       // (Save is intentionally not asserted here.)
       expect(
         within(dialog).getByText(
           (_content, element) =>
-            element?.tagName === "P" && element.textContent === "Slate Blue",
+            element?.tagName === "P" && element.textContent === "Sage",
         ),
       ).toBeTruthy();
     } finally {
@@ -1269,7 +1269,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal T-Shirt"),
+          name: rowTitlePattern("Pine Green T-Shirt"),
         }),
       );
 
@@ -1310,7 +1310,7 @@ describe("ReferenceView seed-drift disclosure", () => {
 
       fireEvent.click(
         screen.getByRole("button", {
-          name: rowTitlePattern("Dusty Teal T-Shirt"),
+          name: rowTitlePattern("Pine Green T-Shirt"),
         }),
       );
 
@@ -1320,9 +1320,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       ) as HTMLInputElement;
       fireEvent.change(titleInput, { target: { value: "Weekend tee" } });
 
-      fireEvent.click(
-        within(dialog).getByRole("button", { name: "Use Slate Blue" }),
-      );
+      fireEvent.click(within(dialog).getByRole("button", { name: "Use Sage" }));
 
       // Custom titles are never overwritten by the suggestion's default
       // title conversion; the color still applies.
@@ -1330,7 +1328,7 @@ describe("ReferenceView seed-drift disclosure", () => {
       expect(
         within(dialog).getByText(
           (_content, element) =>
-            element?.tagName === "P" && element.textContent === "Slate Blue",
+            element?.tagName === "P" && element.textContent === "Sage",
         ),
       ).toBeTruthy();
     } finally {

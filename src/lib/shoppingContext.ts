@@ -405,6 +405,7 @@ function buildPaletteGuardrailTailBullets(palette: ColorPalette): string[] {
 }
 
 export function buildShoppingContextMarkdown(state: AppState): string {
+  const track = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const palette = resolvePalette(
     state.profile.activePaletteId,
     state.profile.colorAppetite,
@@ -412,10 +413,9 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       vibrancy: state.profile.paletteVibrancy,
       harmony: state.profile.paletteHarmony,
     },
+    track,
   );
   const tuningLabels = resolvePaletteTuningLabels(state.profile);
-
-  const track = state.profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const routine = state.profile.starterRoutine;
   const needItems = state.items.filter((item) => item.status === "Need");
   const upgradeItems = state.items.filter((item) => item.status === "Upgrade");
@@ -622,6 +622,7 @@ export function buildItemShoppingContextMarkdown(
   item: WardrobeItem,
   profile: ReferenceProfile,
 ): string {
+  const track = profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const palette = resolvePalette(
     profile.activePaletteId,
     profile.colorAppetite,
@@ -629,9 +630,9 @@ export function buildItemShoppingContextMarkdown(
       vibrancy: profile.paletteVibrancy,
       harmony: profile.paletteHarmony,
     },
+    track,
   );
   const tuningLabels = resolvePaletteTuningLabels(profile);
-  const track = profile.wardrobeTrack ?? DEFAULT_WARDROBE_TRACK;
   const routine = profile.starterRoutine;
   const briefTitle =
     item.title.trim() || GARMENT_LABEL_BY_TYPE[item.garmentType];

@@ -574,7 +574,7 @@ describe("palette & starter-capsule integrity", () => {
       for (const paletteId of PALETTE_IDS) {
         for (const vibrancy of ["muted", "vivid"] as const) {
           const tuning = { vibrancy, harmony: "balanced" as const };
-          const palette = resolvePalette(paletteId, "balanced", tuning);
+          const palette = resolvePalette(paletteId, "balanced", tuning, track);
           const statementNames = new Set(
             palette.swatches
               .filter((swatch) => swatch.isStatement === true)
@@ -971,18 +971,18 @@ describe("palette & starter-capsule integrity", () => {
 
     for (const paletteId of PALETTE_IDS) {
       for (const appetite of COLOR_APPETITES) {
-        const palette = resolvePalette(paletteId, appetite, mood);
-        const swatchByHex = new Map(
-          palette.swatches.map((swatch) => [
-            swatch.hex.trim().toUpperCase(),
-            swatch,
-          ]),
-        );
-        const firstStatement = palette.swatches.find(
-          (swatch) => swatch.isStatement === true,
-        );
-
         for (const track of WARDROBE_TRACKS) {
+          const palette = resolvePalette(paletteId, appetite, mood, track);
+          const swatchByHex = new Map(
+            palette.swatches.map((swatch) => [
+              swatch.hex.trim().toUpperCase(),
+              swatch,
+            ]),
+          );
+          const firstStatement = palette.swatches.find(
+            (swatch) => swatch.isStatement === true,
+          );
+
           const initial = buildStarterCapsule(
             paletteId,
             DEFAULT_STARTER_ROUTINE,
@@ -1149,19 +1149,26 @@ describe("palette & starter-capsule integrity", () => {
       for (const appetite of COLOR_APPETITES) {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
-            combinations += 1;
-            const palette = resolvePalette(paletteId, appetite, {
-              vibrancy,
-              harmony,
-            });
-            const avoidNames = new Set(
-              palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
-            );
-            for (const swatch of palette.swatches) {
-              if (avoidNames.has(swatch.name)) {
-                violations.push(
-                  `${paletteId} (${appetite}, ${vibrancy}/${harmony}): ${swatch.name} appears in both palette.swatches and palette.avoid.swatchNames`,
-                );
+            for (const track of WARDROBE_TRACKS) {
+              combinations += 1;
+              const palette = resolvePalette(
+                paletteId,
+                appetite,
+                {
+                  vibrancy,
+                  harmony,
+                },
+                track,
+              );
+              const avoidNames = new Set(
+                palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
+              );
+              for (const swatch of palette.swatches) {
+                if (avoidNames.has(swatch.name)) {
+                  violations.push(
+                    `${paletteId} (${appetite}, ${vibrancy}/${harmony}, ${track}): ${swatch.name} appears in both palette.swatches and palette.avoid.swatchNames`,
+                  );
+                }
               }
             }
           }
@@ -1169,7 +1176,7 @@ describe("palette & starter-capsule integrity", () => {
       }
     }
 
-    expect(combinations).toBe(8 * 3 * 4 * 3);
+    expect(combinations).toBe(8 * 3 * 4 * 3 * 3);
     expect(violations, violations.join("\n")).toEqual([]);
   });
 
@@ -1181,14 +1188,19 @@ describe("palette & starter-capsule integrity", () => {
       for (const appetite of COLOR_APPETITES) {
         for (const vibrancy of PALETTE_VIBRANCIES) {
           for (const harmony of PALETTE_HARMONIES) {
-            const palette = resolvePalette(paletteId, appetite, {
-              vibrancy,
-              harmony,
-            });
-            const avoidNames = new Set(
-              palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
-            );
             for (const track of WARDROBE_TRACKS) {
+              const palette = resolvePalette(
+                paletteId,
+                appetite,
+                {
+                  vibrancy,
+                  harmony,
+                },
+                track,
+              );
+              const avoidNames = new Set(
+                palette.avoid.flatMap((entry) => entry.swatchNames ?? []),
+              );
               for (const garmentType of GARMENT_TYPES) {
                 combinations += 1;
                 for (const candidate of resolveSlotCandidates(

@@ -123,7 +123,7 @@ describe("need-color planning + rotation kernel (issue #155)", () => {
     // the rotation sort.
     const LEAD_TABLE: readonly (readonly [GarmentType, readonly string[]])[] = [
       ["coat", ["Charcoal", "Taupe", "Light Gray"]],
-      ["hoodie", ["Charcoal", "Slate Blue", "Burgundy", "Dusty Teal"]],
+      ["hoodie", ["Charcoal", "Slate Blue", "Burgundy", "Pine Green"]],
       // #189: Charcoal is canonical on chinos while Taupe/Dark Brown/Light Gray
       // are common and Sage/Slate Blue are niche.
       ["chinos", ["Charcoal", "Taupe", "Dark Brown", "Light Gray"]],

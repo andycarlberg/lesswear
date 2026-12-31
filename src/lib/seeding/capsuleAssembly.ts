@@ -135,7 +135,7 @@ export function buildStarterCapsule(
   tuning?: PaletteMoodTuning,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): WardrobeItem[] {
-  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const palette = resolvePalette(paletteId, colorAppetite, tuning, track);
   const counts = computeStarterCounts(routine, track);
   const templates = getStarterTemplates(track);
   const usedIds = new Set<string>();
@@ -206,7 +206,7 @@ export function buildSeededCloset(
     tuning,
     track,
   );
-  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const palette = resolvePalette(paletteId, colorAppetite, tuning, track);
   const usedIds = new Set(items.map((item) => item.id));
   // Issue #109 follow-up: sock groups are planned per COLOR GROUP from the
   // built capsule's own bottoms (trousers/chinos/jeans) — dress socks mirror
@@ -339,7 +339,7 @@ export function planRoutineSync(
   tuning?: PaletteMoodTuning,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): RoutineSyncPlan {
-  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const palette = resolvePalette(paletteId, colorAppetite, tuning, track);
   const demand = computeScheduleDemand(routine, track);
   const targetCounts = selectCoachSilhouettes(demand, routine, track);
   const templates = getStarterTemplates(track);

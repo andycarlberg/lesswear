@@ -1908,6 +1908,77 @@ describe("domain invariants", () => {
           }
         }
       }
+      if (
+        definition.accents.length !== 3 ||
+        new Set(definition.accents).size !== 3
+      ) {
+        violations.push(
+          `PALETTE_DEFINITIONS[${definition.id}].accents must contain exactly 3 distinct SwatchIds`,
+        );
+      }
+      if (definition.accentOverridesByTrack !== undefined) {
+        const anchorAndTopNames = new Set(
+          [
+            ...definition.anchors,
+            ...definition.topsAndLayers,
+            ...definition.compressedAnchors,
+            ...definition.compressedTops,
+          ]
+            .filter((id) => Object.hasOwn(SWATCH_CATALOG, id))
+            .map((id) => SWATCH_CATALOG[id].name),
+        );
+        const compatibleSet = new Set(definition.compatibleAccents);
+        for (const [trackKey, overrideIds] of Object.entries(
+          definition.accentOverridesByTrack,
+        )) {
+          if (
+            !(WARDROBE_TRACKS as readonly string[]).includes(trackKey) ||
+            trackKey === "gender-neutral"
+          ) {
+            violations.push(
+              `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack: invalid or disallowed track key "${trackKey}" (gender-neutral must resolve directly to accents)`,
+            );
+            continue;
+          }
+          if (
+            overrideIds === undefined ||
+            overrideIds.length !== 3 ||
+            new Set(overrideIds).size !== 3
+          ) {
+            violations.push(
+              `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack[${trackKey}] must contain 3 distinct SwatchIds`,
+            );
+            continue;
+          }
+          for (const swatchId of overrideIds) {
+            if (!Object.hasOwn(SWATCH_CATALOG, swatchId)) {
+              violations.push(
+                `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack[${trackKey}]: unknown SwatchId "${swatchId}"`,
+              );
+              continue;
+            }
+            const catalogEntry = SWATCH_CATALOG[swatchId];
+            if (anchorAndTopNames.has(catalogEntry.name)) {
+              violations.push(
+                `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack[${trackKey}]: "${swatchId}" (${catalogEntry.name}) overlaps anchors/topsAndLayers`,
+              );
+            }
+            if (!compatibleSet.has(swatchId)) {
+              violations.push(
+                `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack[${trackKey}]: "${swatchId}" missing from compatibleAccents`,
+              );
+            }
+            if (
+              definition.characteristics.chroma === "muted" &&
+              catalogEntry.chroma === "clear"
+            ) {
+              violations.push(
+                `PALETTE_DEFINITIONS[${definition.id}].accentOverridesByTrack[${trackKey}]: clear-chroma "${swatchId}" disallowed on muted palette`,
+              );
+            }
+          }
+        }
+      }
       if (!Object.hasOwn(SWATCH_CATALOG, definition.contrastAccent)) {
         violations.push(
           `PALETTE_DEFINITIONS[${definition.id}].contrastAccent: unknown SwatchId "${definition.contrastAccent}"`,

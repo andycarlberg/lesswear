@@ -75,8 +75,9 @@ function getResolvedSwatch(
   colorAppetite: ColorAppetite,
   tuning: PaletteMoodTuning,
   name: string,
+  track?: WardrobeTrack,
 ): ColorSwatch {
-  const palette = resolvePalette(paletteId, colorAppetite, tuning);
+  const palette = resolvePalette(paletteId, colorAppetite, tuning, track);
   const found = palette.swatches.find((swatch) => swatch.name === name);
   if (found !== undefined) {
     return found;
@@ -805,18 +806,17 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Charcoal",
           "crewneck-tee(Y):Burgundy",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Dusty Teal",
+          "long-sleeve-tee(C):Powder Pink",
           "button-down(Y):Dusty Blue",
           "button-down(Y):Sage",
-          "button-down(Y):Plum",
+          "button-down(Y):Pine Green",
+          "flannel(C):Pine Green",
           "flannel(C):Burgundy",
-          // The White tee frees the Soft White name for the flannel slot.
-          "flannel(C):Soft White",
           "short-sleeve-shirt(W):Soft White",
-          "short-sleeve-shirt(W):Dusty Teal",
-          "short-sleeve-shirt(W):Dusty Blue",
+          "short-sleeve-shirt(W):Powder Pink",
+          "short-sleeve-shirt(W):Taupe",
           "polo(W):Slate Blue",
-          "polo(W):Taupe",
+          "polo(W):Powder Pink",
           "dress-shirt(Y):White",
         ],
         Bottoms: [
@@ -876,15 +876,15 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):White",
           "crewneck-tee(Y):Light Gray",
           "crewneck-tee(Y):Charcoal",
-          "crewneck-tee(Y):Sage",
+          "crewneck-tee(Y):Slate Blue",
           "long-sleeve-tee(C):Soft White",
-          "long-sleeve-tee(C):Dusty Teal",
+          "long-sleeve-tee(C):Pine Green",
           "button-down(Y):White",
-          "flannel(C):Burgundy",
+          "flannel(C):Pine Green",
           "flannel(C):Dusty Blue",
           // The White tee frees the Soft White name for the shirt slot.
           "short-sleeve-shirt(W):Soft White",
-          "short-sleeve-shirt(W):Dusty Teal",
+          "short-sleeve-shirt(W):Burgundy",
           "polo(W):Dusty Blue",
         ],
         Bottoms: [
@@ -900,7 +900,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         ],
         "Dresses & One-Pieces": [],
         "Layers & Outerwear": [
-          "hoodie(C):Light Gray",
+          "hoodie(C):Sage",
           "sweater(C):Burgundy",
           "cardigan(C):Light Gray",
           "overshirt(C):Sage",
@@ -933,19 +933,19 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "crewneck-tee(Y):Cream",
           "crewneck-tee(Y):Forest Green",
           "crewneck-tee(Y):Olive",
-          "crewneck-tee(Y):Burgundy",
+          "crewneck-tee(Y):Dark Indigo",
           "long-sleeve-tee(C):Cream",
-          "long-sleeve-tee(C):Deep Teal",
+          "long-sleeve-tee(C):Olive",
           "button-down(Y):Chambray Blue",
           "button-down(Y):Olive",
-          "button-down(Y):Deep Teal",
+          "button-down(Y):Burgundy",
           "flannel(C):Burgundy",
-          "flannel(C):Rust",
+          "flannel(C):Mustard",
           "short-sleeve-shirt(W):Chambray Blue",
           "short-sleeve-shirt(W):Rust",
-          "short-sleeve-shirt(W):Taupe",
+          "short-sleeve-shirt(W):Mustard",
           "polo(W):Dark Indigo",
-          "polo(W):Khaki",
+          "polo(W):Rust",
           "dress-shirt(Y):White",
         ],
         Bottoms: [
@@ -1065,9 +1065,9 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
           "button-down(Y):Burgundy",
           "short-sleeve-shirt(W):Off-White",
           "short-sleeve-shirt(W):Terracotta",
-          "short-sleeve-shirt(W):Teal",
+          "short-sleeve-shirt(W):Amber",
           "polo(W):Tan",
-          "polo(W):Teal",
+          "polo(W):Amber",
         ],
         Bottoms: [
           "jeans(Y):Navy",
@@ -1299,6 +1299,7 @@ describe("styleCoach Tier 3 whole-closet canary snapshots", () => {
         canary.paletteId,
         canary.colorAppetite,
         canary.tuning,
+        canary.track,
       );
       const usedNames = new Set(items.map((item) => item.colorName));
       const unused = palette.swatches
@@ -1450,14 +1451,14 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
           "menswear",
         ).tier,
       ).toBe("niche");
-      // #189: short-sleeve-shirt and polo carry "canonical" in accentHueFit
-      // (which is demotion-only), so retail rules place Dusty Teal in "common".
+      // short-sleeve-shirt classifies teal as niche, while polo keeps teal
+      // canonical in accentHueFit (demotion-only, so retail rules place Dusty Teal in common).
       expect(getAccentHueFitTier("short-sleeve-shirt", "Dusty Teal")).toBe(
-        "canonical",
+        "niche",
       );
       expect(
         evaluateGarmentColorFit("short-sleeve-shirt", dustyTealAccent, 0).tier,
-      ).toBe("common");
+      ).toBe("niche");
       expect(getAccentHueFitTier("polo", "Dusty Teal")).toBe("canonical");
       expect(evaluateGarmentColorFit("polo", dustyTealAccent, 0).tier).toBe(
         "common",
@@ -1604,18 +1605,34 @@ describe("accent retail fit, seasonal depth & sibling distinctness (issue 80 ref
   });
 
   describe("whole-closet properties (light-cool / rich / Office Biz / menswear)", () => {
-    it("relocates Plum off retail-rare shirts while keeping it on a keeper silhouette", () => {
+    it("seeds menswear track-resolved accents cleanly off retail-rare shirts while womenswear keeps Plum on keeper silhouettes", () => {
       const items = buildLightCoolRichOfficeBizCapsule();
 
       const retailRareNames = items
         .filter((item) => RETAIL_RARE_SHIRT_TYPES.includes(item.garmentType))
         .map((item) => item.colorName);
       expect(retailRareNames).not.toContain("Plum");
+      expect(retailRareNames).not.toContain("Dusty Teal");
 
-      const keeperNames = items
+      const seededColors = new Set(items.map((item) => item.colorName));
+      expect(seededColors).toContain("Burgundy");
+      expect(seededColors).toContain("Pine Green");
+      expect(seededColors).toContain("Powder Pink");
+
+      const womenswearItems = buildStarterCapsule(
+        "light-cool",
+        OFFICE_BIZ_ROUTINE,
+        "rich",
+        undefined,
+        "womenswear",
+      );
+      const womenswearKeeperNames = womenswearItems
         .filter((item) => ACCENT_KEEPER_TYPES.includes(item.garmentType))
         .map((item) => item.colorName);
-      expect(keeperNames).toContain("Plum");
+      expect(womenswearKeeperNames).toContain("Plum");
+      expect(
+        womenswearItems.some((item) => item.colorName === "Dusty Teal"),
+      ).toBe(true);
     });
 
     it("keeps flannel siblings perceptually distinct in OKLab", () => {
@@ -3194,6 +3211,7 @@ describe("retail availability vs styling overlay seam (#188)", () => {
     "rich",
     { vibrancy: "muted", harmony: "balanced" },
     "Plum",
+    "gender-neutral",
   );
   const oliveAnchor = getSwatch("mid-cool", "Olive");
   const oliveAccent: ColorSwatch = { ...oliveAnchor, role: "accent" };
@@ -5045,5 +5063,131 @@ describe("collared sibling preference locked-wardrobe regression (#206)", () => 
     );
     expect(addedButtonDowns).toHaveLength(1);
     expect(addedButtonDowns[0]?.colorName).toBe("Crisp White");
+  });
+});
+
+describe("Pass 4A feasibility-aware unusedAccentsOnly", () => {
+  it("does not starve remaining Pass 4A budget for an unplaceable accent, while still reserving budget when a remaining slot can host it", () => {
+    const base = resolvePalette("light-cool", "rich", undefined, "menswear");
+    const burgundy = getSwatch("light-cool", "Burgundy");
+    const plum = getSwatch("light-cool", "Plum");
+    const pineGreen = base.swatches.find((s) => s.name === "Pine Green");
+    expect(pineGreen).toBeDefined();
+    if (!pineGreen) return;
+
+    // Synthetic rich palette on menswear with [Burgundy, Pine Green, Plum]:
+    // Plum is unavailable on menswear sweater/cardigan/flannel and niche on
+    // short-sleeve-shirt, so without polo or a trailing Cold long-sleeve-tee
+    // Plum has zero valid Pass 4A placements.
+    const customPalette: ColorPalette = {
+      ...base,
+      accents: ["Burgundy", "Pine Green", "Plum"],
+      swatches: [
+        ...base.swatches.filter((s) => s.role !== "accent"),
+        { ...burgundy, role: "accent" },
+        { ...pineGreen, role: "accent" },
+        { ...plum, role: "accent" },
+      ],
+    };
+
+    // 17 clothing slots -> rawBudget = round(17 * 0.24) = 4, maxPerAccent = 2.
+    const baseNeutralSlots = [
+      {
+        garmentType: "jeans" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      {
+        garmentType: "jeans" as const,
+        season: "Year-Round" as const,
+        ordinal: 1,
+      },
+      {
+        garmentType: "chinos" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      {
+        garmentType: "trousers" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      { garmentType: "shorts" as const, season: "Warm" as const, ordinal: 0 },
+      {
+        garmentType: "crewneck-tee" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      {
+        garmentType: "crewneck-tee" as const,
+        season: "Year-Round" as const,
+        ordinal: 1,
+      },
+      {
+        garmentType: "crewneck-tee" as const,
+        season: "Year-Round" as const,
+        ordinal: 2,
+      },
+      {
+        garmentType: "button-down" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      { garmentType: "coat" as const, season: "Cold" as const, ordinal: 0 },
+      {
+        garmentType: "jacket" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      {
+        garmentType: "blazer" as const,
+        season: "Year-Round" as const,
+        ordinal: 0,
+      },
+      { garmentType: "hoodie" as const, season: "Cold" as const, ordinal: 0 },
+    ];
+    const focalOnlyUnplaceableForPlum = [
+      { garmentType: "sweater" as const, season: "Cold" as const, ordinal: 0 },
+      { garmentType: "flannel" as const, season: "Cold" as const, ordinal: 0 },
+      { garmentType: "flannel" as const, season: "Cold" as const, ordinal: 1 },
+      { garmentType: "cardigan" as const, season: "Cold" as const, ordinal: 0 },
+    ];
+
+    const allocatedWithoutPlumSlot = allocateWardrobeColors({
+      palette: customPalette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "rich",
+      track: "menswear",
+      slotsToFill: [...baseNeutralSlots, ...focalOnlyUnplaceableForPlum],
+    });
+    const focalColorsWithoutPlum = allocatedWithoutPlumSlot
+      .slice(baseNeutralSlots.length)
+      .map((s) => s.name);
+    // All 4 focal slots fill from feasible active accents (2x Burgundy + 2x Pine Green)
+    // instead of starving the 4th slot waiting on unplaceable Plum.
+    expect(
+      focalColorsWithoutPlum.filter((name) => name === "Burgundy"),
+    ).toHaveLength(2);
+    expect(
+      focalColorsWithoutPlum.filter((name) => name === "Pine Green"),
+    ).toHaveLength(2);
+    expect(focalColorsWithoutPlum).not.toContain("Plum");
+
+    // When a remaining focal slot CAN host Plum (polo #2, ordinal 1), Pass 4A
+    // counts Plum as feasible and reserves remainingBudget so Plum activates.
+    const slotsWithFeasiblePolo = [
+      ...baseNeutralSlots.slice(0, 11),
+      { garmentType: "polo" as const, season: "Warm" as const, ordinal: 0 },
+      { garmentType: "polo" as const, season: "Warm" as const, ordinal: 1 },
+      ...focalOnlyUnplaceableForPlum,
+    ];
+    const allocatedWithPolo = allocateWardrobeColors({
+      palette: customPalette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "rich",
+      track: "menswear",
+      slotsToFill: slotsWithFeasiblePolo,
+    });
+    expect(allocatedWithPolo.map((s) => s.name)).toContain("Plum");
   });
 });

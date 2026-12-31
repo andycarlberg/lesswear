@@ -299,7 +299,20 @@ describe("buildShoppingContextMarkdown", () => {
         },
       }),
     );
-    expect(deepWarmRichMd).toContain(
+    expect(deepWarmRichMd).toContain("- **Accents:** Burgundy, Rust, Amber\n");
+
+    const deepWarmRichWomenswearMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "deep-warm",
+          wardrobeTrack: "womenswear",
+          colorAppetite: "rich",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(deepWarmRichWomenswearMd).toContain(
       "- **Accents:** Burgundy, Deep Teal, Rust\n",
     );
   });

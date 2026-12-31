@@ -1208,4 +1208,49 @@ describe("menswear knitwear track-split shoppability & gamut reduction", () => {
       expect(navyCandidates[0]?.reducedFrom).toBeUndefined();
     }
   });
+
+  it("classifies teal as niche on short-sleeve-shirt and reduces via [forest-green, navy] across all 3 tracks", () => {
+    const config = getGarmentGamutReductionConfig(
+      "short-sleeve-shirt",
+      "menswear",
+    );
+    expect(config).toEqual({
+      enabled: true,
+      familyOverrides: {
+        purple: ["navy", "burgundy"],
+        teal: ["forest-green", "navy"],
+      },
+      laneOverrides: {
+        "pine-green": ["cool-olive", "warm-olive"],
+      },
+    });
+
+    const deepCoolBase = getPalette("deep-cool");
+    for (const track of ["menswear", "womenswear", "gender-neutral"] as const) {
+      for (const tealId of ["dusty-teal", "deep-teal", "teal"] as const) {
+        const swatch = swatchFromId(tealId, "accent");
+        expect(
+          evaluateRetailAvailability("short-sleeve-shirt", swatch.name, track),
+          `${tealId}/${track} retail tier`,
+        ).toBe("niche");
+        const reduced = reduceToGarmentGamut(
+          swatch,
+          "short-sleeve-shirt",
+          track,
+          deepCoolBase,
+        );
+        expect(reduced?.sourceRetailTier).toBe("niche");
+        expect(reduced?.reducedFrom).toBe(tealId);
+        // Forest Green is common on short-sleeve-shirt, so canonical Navy wins.
+        expect(reduced?.swatch.name).toBe("Navy");
+        expect(
+          evaluateRetailAvailability(
+            "short-sleeve-shirt",
+            reduced?.swatch.name ?? "",
+            track,
+          ),
+        ).toBe("canonical");
+      }
+    }
+  });
 });

@@ -37,12 +37,12 @@ function hexFor(colorName: string): string {
 
 /** Canonical pre/post-audit drift case: real substitutions + a rotation. */
 const RECOLORS_BY_ID: Record<string, string> = {
-  "starter-light-cool-base-tops-crewneck-tee-4": "Dusty Teal",
+  "starter-light-cool-base-tops-crewneck-tee-4": "Pine Green",
   "starter-light-cool-base-tops-short-sleeve-shirt": "Dusty Blue",
-  "starter-light-cool-base-tops-flannel-2": "Dusty Teal",
-  "starter-light-cool-base-tops-polo": "Plum",
-  "starter-light-cool-layers-sweatshirt": "Dusty Teal",
-  "starter-light-cool-layers-sweater": "Plum",
+  "starter-light-cool-base-tops-flannel": "Powder Pink",
+  "starter-light-cool-base-tops-polo": "Powder Pink",
+  "starter-light-cool-layers-sweatshirt": "Pine Green",
+  "starter-light-cool-layers-sweater": "Powder Pink",
   "starter-light-cool-layers-overshirt": "Slate Blue",
   "starter-light-cool-accessories-watch": "Light Gray",
   // #116: the knit-native lounge pool reseeded lounge-shorts as Light Gray
@@ -132,27 +132,21 @@ function suggestionTuples(plan: {
 }
 
 const CANONICAL_EXPECTED: [string, string, string][] = [
-  ["starter-light-cool-base-tops-crewneck-tee-4", "Dusty Teal", "Burgundy"],
-  ["starter-light-cool-layers-sweater", "Plum", "Burgundy"],
+  ["starter-light-cool-base-tops-crewneck-tee-4", "Pine Green", "Burgundy"],
+  ["starter-light-cool-base-tops-flannel", "Powder Pink", "Pine Green"],
+  ["starter-light-cool-layers-sweater", "Powder Pink", "Burgundy"],
   // #116: with the knit-native pool reseeding these slots, both lounge
   // recolors are real substitutions — the Light Gray edit on -2 leaves
   // Slate Blue as the type's deficit, absorbed by the Charcoal edit on
   // shorts.
   ["starter-light-cool-bottoms-lounge-shorts-2", "Slate Blue", "Light Gray"],
-  // #101 + #189 + #191: teal flannels demote to niche and soft-white flannels
-  // yield to classic heritage shades at ordinal >= 1, so flannel #2 seeds Dusty Blue.
-  ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
-  // #191 + near-face anchor separation: short-sleeve-shirt #1 seeds Soft
-  // White, polo seeds Sage, and sweatshirt seeds Sage (the Dark Brown
-  // leather-tone anchor no longer absorbs the casual-fleece spill-over next
-  // to the face).
   [
     "starter-light-cool-base-tops-short-sleeve-shirt",
     "Dusty Blue",
     "Soft White",
   ],
-  ["starter-light-cool-base-tops-polo", "Plum", "Sage"],
-  ["starter-light-cool-layers-sweatshirt", "Dusty Teal", "Sage"],
+  ["starter-light-cool-base-tops-polo", "Powder Pink", "Sage"],
+  ["starter-light-cool-layers-sweatshirt", "Pine Green", "Sage"],
   ["starter-light-cool-layers-overshirt", "Slate Blue", "Sage"],
   ["starter-light-cool-accessories-watch", "Light Gray", "Brushed Steel"],
 ];
@@ -270,7 +264,7 @@ describe("planSeedDrift", () => {
     expect(sweaterRows).toHaveLength(1);
     expect(sweaterRows[0]?.informational).toBe(true);
     expect(sweaterRows[0]?.item.id).toBe("starter-light-cool-layers-sweater");
-    expect(sweaterRows[0]?.fromName).toBe("Plum");
+    expect(sweaterRows[0]?.fromName).toBe("Powder Pink");
     expect(sweaterRows[0]?.toSwatch.name).toBe("Burgundy");
     expect(sweaterRows[0]?.nextTitle).toBeUndefined();
     const [nonInformationalCount] = [
@@ -476,10 +470,10 @@ describe("planSeedDrift", () => {
     // through seeded pieces only, so the plan stays silent for the type.
     const customOwnedSweater: SeedDriftItem = {
       id: "item-manual-1",
-      title: "Plum Sweater",
+      title: "Powder Pink Sweater",
       garmentType: "sweater",
-      colorName: "Plum",
-      colorHex: hexFor("Plum"),
+      colorName: "Powder Pink",
+      colorHex: hexFor("Powder Pink"),
       status: "Owned",
     };
     const wardrobe = [
@@ -527,16 +521,16 @@ describe("planSeedDrift", () => {
       },
       {
         id: "starter-light-cool-base-tops-flannel-extra-2",
-        title: "Dusty Teal Flannel Shirt",
+        title: "Powder Pink Flannel Shirt",
         garmentType: "flannel",
-        colorName: "Dusty Teal",
-        colorHex: hexFor("Dusty Teal"),
+        colorName: "Powder Pink",
+        colorHex: hexFor("Powder Pink"),
         status: "Need",
       },
     ];
     const wardrobe = [
       ...recolor(buildCanonicalWardrobe(), {
-        [burgundyFlannel.id]: "Dusty Teal",
+        [burgundyFlannel.id]: "Powder Pink",
       }),
       ...extraFlannels,
     ];
@@ -551,13 +545,9 @@ describe("planSeedDrift", () => {
     const flannelRows = plan.suggestions.filter(
       (row) => row.item.garmentType === "flannel",
     );
-    // The baseline Burgundy flannel (recolored to Dusty Teal) receives a
-    // Burgundy suggestion, the canonical flannel #2 (also recolored to Dusty
-    // Teal) receives a Light Gray suggestion, while neither trailing extra
-    // flannel produces a row.
     expect(suggestionTuples({ suggestions: flannelRows })).toEqual([
-      [burgundyFlannel.id, "Dusty Teal", "Burgundy"],
-      ["starter-light-cool-base-tops-flannel-2", "Dusty Teal", "Dusty Blue"],
+      ["starter-light-cool-base-tops-flannel", "Powder Pink", "Pine Green"],
+      [burgundyFlannel.id, "Powder Pink", "Burgundy"],
     ]);
     expect(
       plan.suggestions.some((row) =>

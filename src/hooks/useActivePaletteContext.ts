@@ -62,15 +62,17 @@ export function useActivePaletteContext(
       vibrancy: tuning.vibrancy,
       harmony: tuning.harmony,
     };
+    const activeTrack = track ?? DEFAULT_WARDROBE_TRACK;
     return {
       activePalette: resolvePalette(
         paletteId,
         tuning.colorAppetite,
         activeTuning,
+        activeTrack,
       ),
       activeTuning,
       activeColorAppetite: tuning.colorAppetite,
-      activeTrack: track ?? DEFAULT_WARDROBE_TRACK,
+      activeTrack,
     };
   }, [paletteId, colorAppetite, vibrancy, harmony, track]);
 }

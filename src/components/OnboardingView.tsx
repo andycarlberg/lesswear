@@ -307,10 +307,15 @@ export function OnboardingView({
               { vibrancy: selectedVibrancy, harmony: selectedHarmony },
               selectedTrack,
             ),
-            palette: resolvePalette(selectedPaletteId, selectedColorAppetite, {
-              vibrancy: selectedVibrancy,
-              harmony: selectedHarmony,
-            }),
+            palette: resolvePalette(
+              selectedPaletteId,
+              selectedColorAppetite,
+              {
+                vibrancy: selectedVibrancy,
+                harmony: selectedHarmony,
+              },
+              selectedTrack,
+            ),
           }),
     [
       step,
@@ -658,6 +663,7 @@ export function OnboardingView({
                   activePaletteId={selectedPaletteId}
                   activeColorAppetite={selectedColorAppetite}
                   tuning={activeTuning}
+                  wardrobeTrack={selectedTrack}
                   draft={recommenderDraft}
                   onDraftChange={setRecommenderDraft}
                   onSelectPalette={(paletteId, colorAppetite) => {
@@ -708,6 +714,7 @@ export function OnboardingView({
                       basePalette.id,
                       selectedColorAppetite,
                       activeTuning,
+                      selectedTrack,
                     );
                     return (
                       <PaletteCard
@@ -749,7 +756,7 @@ export function OnboardingView({
             className="rounded-xl border border-hairline bg-surface p-4 sm:p-5"
           >
             <div
-              key={`${selectedPalette.id}-${selectedColorAppetite}-${selectedVibrancy}-${selectedHarmony}`}
+              key={`${selectedPalette.id}-${selectedTrack}-${selectedColorAppetite}-${selectedVibrancy}-${selectedHarmony}`}
               className="animate-palette-preview motion-reduce:animate-none"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-hairline pb-3">

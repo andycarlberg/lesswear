@@ -165,6 +165,7 @@ describe("paletteCohesion", () => {
 
     const burgundy = SWATCH_CATALOG.burgundy;
     const slateBlue = SWATCH_CATALOG["slate-blue"];
+    const sage = SWATCH_CATALOG.sage;
     const plum = SWATCH_CATALOG.plum;
 
     const firstAccentItem = makeItem({
@@ -179,8 +180,8 @@ describe("paletteCohesion", () => {
     });
     const thirdAccentItem = makeItem({
       id: "accent-3",
-      colorName: plum.name,
-      colorHex: plum.hex,
+      colorName: sage.name,
+      colorHex: sage.hex,
     });
 
     const items = [firstAccentItem, secondAccentItem, thirdAccentItem];
@@ -190,6 +191,19 @@ describe("paletteCohesion", () => {
       secondAccentItem,
       thirdAccentItem,
     ]);
+
+    const plumItem = makeItem({
+      id: "accent-plum",
+      colorName: plum.name,
+      colorHex: plum.hex,
+    });
+    expect(
+      findOffPaletteItems(
+        [firstAccentItem, secondAccentItem, plumItem],
+        resolvePalette("mid-cool", "rich", undefined, "gender-neutral"),
+        "gender-neutral",
+      ),
+    ).toEqual([]);
 
     const pastelPalette = resolvePalette("mid-cool", "balanced", {
       vibrancy: "pastel",

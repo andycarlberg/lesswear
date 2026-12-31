@@ -426,27 +426,78 @@ describe("palettes", () => {
     ]);
   });
 
-  it("slices active accents via resolvePalette for minimal (1), balanced (2), and rich (3)", () => {
+  it("slices active accents via resolvePalette for minimal (1), balanced (2), and rich (3) across tracks", () => {
     expect(DEFAULT_COLOR_APPETITE).toBe("balanced");
 
     for (const paletteId of PALETTE_IDS) {
       const base = getPalette(paletteId);
       expect(base.accents).toHaveLength(3);
 
-      const minimal = resolvePalette(paletteId, "minimal");
-      const balanced = resolvePalette(paletteId, "balanced");
-      const rich = resolvePalette(paletteId, "rich");
+      // gender-neutral resolves directly to the 3-swatch unisex base.
+      const gnMinimal = resolvePalette(
+        paletteId,
+        "minimal",
+        undefined,
+        "gender-neutral",
+      );
+      const gnBalanced = resolvePalette(
+        paletteId,
+        "balanced",
+        undefined,
+        "gender-neutral",
+      );
+      const gnRich = resolvePalette(
+        paletteId,
+        "rich",
+        undefined,
+        "gender-neutral",
+      );
+      expect(gnMinimal.accents).toEqual(base.accents.slice(0, 1));
+      expect(gnBalanced.accents).toEqual(base.accents.slice(0, 2));
+      expect(gnRich.accents).toEqual(base.accents);
 
-      expect(minimal.accents).toEqual(base.accents.slice(0, 1));
-      expect(balanced.accents).toEqual(base.accents.slice(0, 2));
-      expect(rich.accents).toEqual(base.accents);
-      expect(minimal.swatches.filter((s) => s.role === "accent")).toHaveLength(
-        1,
+      // Omitted styleTrack defaults to menswear (DEFAULT_WARDROBE_TRACK).
+      expect(resolvePalette(paletteId, "rich")).toEqual(
+        resolvePalette(paletteId, "rich", undefined, "menswear"),
       );
-      expect(balanced.swatches.filter((s) => s.role === "accent")).toHaveLength(
-        2,
-      );
-      expect(rich.swatches.filter((s) => s.role === "accent")).toHaveLength(3);
+
+      for (const track of WARDROBE_TRACKS) {
+        const minimal = resolvePalette(paletteId, "minimal", undefined, track);
+        const balanced = resolvePalette(
+          paletteId,
+          "balanced",
+          undefined,
+          track,
+        );
+        const rich = resolvePalette(paletteId, "rich", undefined, track);
+
+        expect(rich.accents).toHaveLength(3);
+        expect(new Set(rich.accents).size).toBe(3);
+        expect(minimal.accents).toEqual(rich.accents.slice(0, 1));
+        expect(balanced.accents).toEqual(rich.accents.slice(0, 2));
+        expect(
+          minimal.swatches.filter((s) => s.role === "accent"),
+        ).toHaveLength(1);
+        expect(
+          balanced.swatches.filter((s) => s.role === "accent"),
+        ).toHaveLength(2);
+        expect(rich.swatches.filter((s) => s.role === "accent")).toHaveLength(
+          3,
+        );
+
+        const anchorAndTopNames = new Set([
+          ...rich.anchors,
+          ...rich.topsAndLayers,
+        ]);
+        for (const accentName of rich.accents) {
+          expect(anchorAndTopNames.has(accentName)).toBe(false);
+          expect(rich.compatibleAccents).toContain(accentName);
+        }
+        // Secondary/base hues remain in compatibleAccents across all tracks.
+        for (const baseAccent of base.accents) {
+          expect(rich.compatibleAccents).toContain(baseAccent);
+        }
+      }
     }
   });
 });
@@ -673,8 +724,13 @@ describe("schedule-driven starter sizing", () => {
     // 5s testTimeout, so no per-case timeout is needed.
     "generates valid, deterministic capsules across diverse personas for palette %s",
     (paletteId) => {
-      const palette = getPalette(paletteId);
       for (const track of WARDROBE_TRACKS) {
+        const palette = resolvePalette(
+          paletteId,
+          DEFAULT_COLOR_APPETITE,
+          undefined,
+          track,
+        );
         for (const routine of TEST_ROUTINES) {
           // The full seeded closet (issue #109) so the per-category
           // assertions below cover the sock groups' Accessories membership
@@ -1744,7 +1800,7 @@ describe("schedule-driven starter sizing", () => {
 
   it("scales accent seeding across colorAppetite levels and reaches accentTertiary for all 8 palettes", () => {
     for (const paletteId of PALETTE_IDS) {
-      const fullPalette = getPalette(paletteId);
+      const fullPalette = resolvePalette(paletteId, "rich");
       const balancedPalette = resolvePalette(paletteId, "balanced");
 
       const countAccents = (appetite: (typeof COLOR_APPETITES)[number]) => {
@@ -1770,15 +1826,20 @@ describe("schedule-driven starter sizing", () => {
       expect(rich.distinctNames).toEqual(new Set(fullPalette.accents));
       expect(minimal.total).toBeGreaterThan(0);
       expect(minimal.total).toBeLessThan(balanced.total);
+      expect(balanced.total).toBeLessThan(rich.total);
+
       if (paletteId === "light-cool") {
-        // Menswear knitwear excludes Plum and Dusty Teal, so both share the
-        // single final Cold long-sleeve-tee Pass 4A slot; rich still expands
-        // distinctNames 2 -> 3 at total 4 while womenswear stays strictly higher.
-        expect(balanced.total).toBeLessThanOrEqual(rich.total);
-        expect(balanced.distinctNames.size).toBe(2);
-        expect(rich.distinctNames.size).toBe(3);
-        expect(rich.distinctNames.size).toBeGreaterThan(
-          balanced.distinctNames.size,
+        const womensBalancedPalette = resolvePalette(
+          paletteId,
+          "balanced",
+          undefined,
+          "womenswear",
+        );
+        const womensRichPalette = resolvePalette(
+          paletteId,
+          "rich",
+          undefined,
+          "womenswear",
         );
         const womensBalanced = buildStarterCapsule(
           paletteId,
@@ -1787,7 +1848,7 @@ describe("schedule-driven starter sizing", () => {
           undefined,
           "womenswear",
         ).filter((item) =>
-          new Set(balancedPalette.accents).has(item.colorName),
+          new Set(womensBalancedPalette.accents).has(item.colorName),
         ).length;
         const womensRich = buildStarterCapsule(
           paletteId,
@@ -1796,11 +1857,9 @@ describe("schedule-driven starter sizing", () => {
           undefined,
           "womenswear",
         ).filter((item) =>
-          new Set(fullPalette.accents).has(item.colorName),
+          new Set(womensRichPalette.accents).has(item.colorName),
         ).length;
         expect(womensBalanced).toBeLessThan(womensRich);
-      } else {
-        expect(balanced.total).toBeLessThan(rich.total);
       }
     }
   });
@@ -1857,17 +1916,16 @@ describe("schedule-driven starter sizing", () => {
       crewneckTees.filter((item) => item.colorName === "Soft White"),
     ).toHaveLength(0);
     const teeColors = new Set(crewneckTees.map((item) => item.colorName));
-    // #173: Plum is common on crewneck tees, so tees repeat canonical shades
-    // while Plum lands on Cold layers/base-tops instead.
-    expect(teeColors.has("Plum")).toBe(false);
+    // #173: common accents stay off crewneck tees when cold focal layers are
+    // in scope, so tees repeat canonical shades while Powder Pink lands on
+    // shirting and the trailing Cold long-sleeve-tee slot.
+    expect(teeColors.has("Powder Pink")).toBe(false);
 
     expect(
       items.filter((item) => item.colorName === "Burgundy").length,
     ).toBeGreaterThanOrEqual(2);
-    // Menswear cardigan no longer takes niche Dusty Teal; short-sleeve-shirt
-    // holds the warm-season placement while knitwear stays clear of it.
     expect(
-      items.filter((item) => item.colorName === "Dusty Teal").length,
+      items.filter((item) => item.colorName === "Pine Green").length,
     ).toBeGreaterThanOrEqual(1);
     const knitwear = items.filter(
       (item) =>
@@ -1875,13 +1933,17 @@ describe("schedule-driven starter sizing", () => {
     );
     expect(knitwear.some((item) => item.garmentType === "sweater")).toBe(true);
     expect(knitwear.some((item) => item.garmentType === "cardigan")).toBe(true);
-    expect(knitwear.some((item) => item.colorName === "Dusty Teal")).toBe(
+    expect(knitwear.some((item) => item.colorName === "Powder Pink")).toBe(
       false,
     );
-    const plumCount = items.filter((item) => item.colorName === "Plum").length;
-    expect(plumCount).toBeGreaterThanOrEqual(1);
+    const powderPinkCount = items.filter(
+      (item) => item.colorName === "Powder Pink",
+    ).length;
+    expect(powderPinkCount).toBeGreaterThanOrEqual(1);
     expect(
-      items.some((item) => item.colorName === "Plum" && item.season === "Cold"),
+      items.some(
+        (item) => item.colorName === "Powder Pink" && item.season === "Cold",
+      ),
     ).toBe(true);
 
     const loungeShorts = items.filter(
@@ -1916,21 +1978,17 @@ describe("schedule-driven starter sizing", () => {
           item.garmentType === "polo",
       )
       .map((item) => item.colorName);
-    // #80 accent refit + #189 + #191: the reduced White tee frees the Soft
-    // White name for the short-sleeve shirt, pushing Sage onto the fourth
-    // crewneck-tee slot; Dusty Teal stays on short-sleeve and Dusty Blue on
-    // polo.
+    // Soft White leads short-sleeve-shirt #1, Powder Pink takes short-sleeve #2
+    // (teal demoted to niche on short-sleeve-shirt), and Dusty Blue takes polo.
     expect(warmCollaredColors).toEqual([
       "Soft White",
-      "Dusty Teal",
+      "Powder Pink",
       "Dusty Blue",
     ]);
 
     const overshirtColors = items
       .filter((item) => item.garmentType === "overshirt")
       .map((item) => item.colorName);
-    // Audit P2-12 / WI-4: the shoppability-first rule demotes accentTertiary
-    // (Plum — a narrow woven-layer color) behind the canonical shacket leads.
     expect(overshirtColors).toEqual(["Sage"]);
   });
 
