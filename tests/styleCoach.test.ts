@@ -5307,4 +5307,75 @@ describe("Pass 4A feasibility-aware unusedAccentsOnly", () => {
     });
     expect(allocatedWithPolo.map((s) => s.name)).toContain("Plum");
   });
+
+  it("reserves trailing Pass 4A budget for a feasible unused accent against an already-used accent", () => {
+    const base = resolvePalette("light-cool", "rich", undefined, "menswear");
+    const burgundy = getSwatch("light-cool", "Burgundy");
+    const plum = getSwatch("light-cool", "Plum");
+    const pineGreen = base.swatches.find((s) => s.name === "Pine Green");
+    expect(pineGreen).toBeDefined();
+    if (!pineGreen) return;
+
+    const customPalette: ColorPalette = {
+      ...base,
+      accents: ["Burgundy", "Pine Green", "Plum"],
+      swatches: [
+        ...base.swatches.filter((s) => s.role !== "accent"),
+        { ...burgundy, role: "accent" },
+        { ...pineGreen, role: "accent" },
+        { ...plum, role: "accent" },
+      ],
+    };
+
+    // Tight budget: 15 slot clothing + 2 locked Owned Burgundy knits = 17
+    // clothing -> rawBudget = round(17 * 0.24) = 4, maxPerAccent = 2, and the
+    // locked Burgundies sit at their own cap while shrinking accentBudget to
+    // min(3 focal slots, 4 - 2) = 2. Plum is retail-unavailable on menswear
+    // flannel, so after Pine Green takes the sweater the one remaining
+    // budget unit is exactly what Plum needs on polo #2 — the reservation
+    // gate holds the flannel for unplaced accents. Without the reservation
+    // the already-used Pine Green would double onto the flannel, exhaust the
+    // budget, and strand Plum, so these assertions fail in that world.
+    const neutralSlots: CoachSlotRequest[] = [
+      { garmentType: "jeans", season: "Year-Round", ordinal: 0 },
+      { garmentType: "jeans", season: "Year-Round", ordinal: 1 },
+      { garmentType: "chinos", season: "Year-Round", ordinal: 0 },
+      { garmentType: "trousers", season: "Year-Round", ordinal: 0 },
+      { garmentType: "shorts", season: "Warm", ordinal: 0 },
+      { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 0 },
+      { garmentType: "crewneck-tee", season: "Year-Round", ordinal: 1 },
+      { garmentType: "button-down", season: "Year-Round", ordinal: 0 },
+      { garmentType: "coat", season: "Cold", ordinal: 0 },
+      { garmentType: "jacket", season: "Year-Round", ordinal: 0 },
+      { garmentType: "blazer", season: "Year-Round", ordinal: 0 },
+    ];
+    const picks = allocateWardrobeColors({
+      palette: customPalette,
+      routine: DEFAULT_STARTER_ROUTINE,
+      colorAppetite: "rich",
+      track: "menswear",
+      slotsToFill: [
+        ...neutralSlots,
+        { garmentType: "sweater", season: "Cold", ordinal: 0 },
+        { garmentType: "flannel", season: "Cold", ordinal: 0 },
+        { garmentType: "polo", season: "Warm", ordinal: 0 },
+        { garmentType: "polo", season: "Warm", ordinal: 1 },
+      ],
+      lockedItems: [
+        makeLockedItem("light-cool", "cardigan", "Burgundy", "Cold", "Owned"),
+        makeLockedItem("light-cool", "turtleneck", "Burgundy", "Cold", "Owned"),
+      ],
+    });
+    const pickNames = picks.map((swatch) => swatch.name);
+    const focalPicks = picks.slice(neutralSlots.length);
+    // The already-used Pine Green leads the sweater but is held to one
+    // copy: the flannel defers to a neutral instead of doubling it.
+    expect(focalPicks[0]?.name).toBe("Pine Green");
+    expect(focalPicks[1]?.name).not.toBe("Pine Green");
+    expect(pickNames.filter((name) => name === "Pine Green")).toHaveLength(1);
+    // The reserved budget unit lands the feasible unused accent on polo #2,
+    // while the locked Burgundies stay at their own cap.
+    expect(focalPicks[3]?.name).toBe("Plum");
+    expect(pickNames).not.toContain("Burgundy");
+  });
 });
