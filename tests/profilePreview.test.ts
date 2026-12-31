@@ -12,6 +12,7 @@ import {
   summarizeSockPairs,
   summarizeStarterCapsule,
 } from "@/lib/seeding";
+import { getCuratedColorRanks } from "@/lib/wardrobeOrder";
 import type {
   ItemStatus,
   PaletteMoodTuning,
@@ -216,6 +217,25 @@ describe("buildCapsulePreview", () => {
         violations.push(
           `${label}: sock pairCount diverged from the seeded target sum`,
         );
+      }
+
+      // Color-rank parity: the grid ordering oracle the read-only
+      // WardrobeView consumes must equal the main app's direct computation.
+      const expectedRanks = getCuratedColorRanks(
+        settings.paletteId,
+        settings.routine,
+        settings.colorAppetite,
+        tuningOf(settings),
+        settings.track,
+      );
+      if (plan.colorRanks.size !== expectedRanks.size) {
+        violations.push(`${label}: colorRanks size diverged`);
+      } else {
+        for (const [key, value] of expectedRanks) {
+          if (plan.colorRanks.get(key) !== value) {
+            violations.push(`${label}: colorRanks entry diverged for ${key}`);
+          }
+        }
       }
     }
     expect(violations, violations.join("\n")).toEqual([]);

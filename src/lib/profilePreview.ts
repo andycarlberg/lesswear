@@ -14,6 +14,10 @@ import {
   summarizeSockPairs,
   summarizeStarterCapsule,
 } from "@/lib/seeding";
+import {
+  type CuratedColorRanks,
+  getCuratedColorRanks,
+} from "@/lib/wardrobeOrder";
 import type {
   ColorAppetite,
   ColorPalette,
@@ -49,6 +53,12 @@ export interface PreviewSettings {
 export interface CapsulePreviewPlan {
   readonly palette: ColorPalette;
   readonly closet: readonly WardrobeItem[];
+  /**
+   * Curated per-type color ranks for the preview's generation context, so the
+   * read-only grid sorts exactly like the main wardrobe (App computes the
+   * same ranks for the saved state).
+   */
+  readonly colorRanks: CuratedColorRanks;
   /** Clothing piece counts; sock pairs never inflate piece totals (#109). */
   readonly summary: StarterCapsuleSummary;
   readonly sockSummary: {
@@ -116,6 +126,13 @@ export function buildCapsulePreview(
   return {
     palette,
     closet,
+    colorRanks: getCuratedColorRanks(
+      settings.paletteId,
+      settings.routine,
+      settings.colorAppetite,
+      tuning,
+      settings.track,
+    ),
     summary: summarizeStarterCapsule(settings.routine, settings.track),
     sockSummary: {
       // Freshly minted groups own zero pairs, so the preview pair count is

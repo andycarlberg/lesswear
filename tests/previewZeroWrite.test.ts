@@ -79,8 +79,12 @@ describe("Profile preview zero-write gates (#220)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Preview changes" }));
       const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
 
-      // Exercise palette, tuning, and routine draft controls: every tweak is
-      // dialog-local, so none may reach persistence.
+      // Exercise palette, tuning, and routine draft controls through the
+      // PLP expander (the settings panel is collapsed on open): every tweak
+      // is dialog-local, so none may reach persistence.
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Adjust settings" }),
+      );
       fireEvent.click(
         within(dialog).getByRole("button", { name: /Light Warm/ }),
       );
@@ -133,6 +137,9 @@ describe("Profile preview zero-write gates (#220)", () => {
       fireEvent.click(screen.getByRole("button", { name: "Preview changes" }));
       const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
       fireEvent.click(
+        within(dialog).getByRole("button", { name: "Adjust settings" }),
+      );
+      fireEvent.click(
         within(dialog).getByRole("button", { name: /Crisp Warm/ }),
       );
       fireEvent.click(
@@ -180,7 +187,11 @@ describe("Profile preview zero-write gates (#220)", () => {
       );
       const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
 
-      // Draft inside the preview: still nothing to save, nothing written.
+      // Draft inside the preview (via the PLP expander): still nothing to
+      // save, nothing written.
+      fireEvent.click(
+        within(dialog).getByRole("button", { name: "Adjust settings" }),
+      );
       fireEvent.click(
         within(dialog).getByRole("button", { name: /Light Warm/ }),
       );

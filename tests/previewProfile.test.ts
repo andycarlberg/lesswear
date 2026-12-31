@@ -120,6 +120,17 @@ function openPreview() {
   return within(screen.getByRole("dialog"));
 }
 
+/**
+ * Real mobile flow (PLP pattern): the settings filter panel is collapsed on
+ * open, so draft interactions go through the expander first.
+ */
+function adjustSettings(view: ReturnType<typeof within>): void {
+  const toggle = view.getByRole("button", { name: "Adjust settings" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+}
+
 function assertZeroMutations(harness: ProfileHarness): void {
   expect(harness.onUpdateProfile).not.toHaveBeenCalled();
   expect(harness.onSyncRoutine).not.toHaveBeenCalled();
@@ -129,6 +140,7 @@ function assertZeroMutations(harness: ProfileHarness): void {
 }
 
 function interactWithPreviewDraft(view: ReturnType<typeof within>): void {
+  adjustSettings(view);
   fireEvent.click(view.getByRole("button", { name: /Light Warm/ }));
   fireEvent.click(view.getByRole("button", { name: /More color/ }));
 }
@@ -158,6 +170,25 @@ describe("ReferenceView Preview changes entry point (#220)", () => {
     expect(
       within(tablist).getByRole("tab", { name: "Impact on My Closet" }),
     ).toBeTruthy();
+
+    // PLP pattern: the settings filter panel is collapsed by default and the
+    // wardrobe pane (tablist) lives outside it — main content first.
+    const settingsToggle = view.getByRole("button", {
+      name: "Adjust settings",
+    });
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+    const settingsPanelId = settingsToggle.getAttribute("aria-controls");
+    if (!settingsPanelId) {
+      throw new Error("the expander must name its panel via aria-controls");
+    }
+    const settingsPanel = document.getElementById(settingsPanelId);
+    if (!settingsPanel) {
+      throw new Error("the settings panel must stay mounted");
+    }
+    expect(settingsPanel.contains(tablist)).toBe(false);
+    adjustSettings(view);
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
 
     assertZeroMutations(harness);
   });

@@ -25,9 +25,18 @@ export interface WardrobeViewProps {
    * them the grid falls back to allocation-ordinal ordering.
    */
   colorRanks?: CuratedColorRanks | undefined;
-  onSelectItem: (item: WardrobeItem) => void;
-  onAddItem: () => void;
-  onSetStatus: (id: string, status: ItemStatus) => void;
+  /**
+   * Read-only preview mode (issue #220 PLP): renders the exact same canonical
+   * category grid and season filter chips, and omits every live-only
+   * mutating/tracking affordance — owned progress bar, status filter chips,
+   * Add Item, status-cycle footers, sock steppers, Undo toast, and clickable
+   * item-detail triggers. The live handlers become optional in this mode and
+   * are never invoked; existing live callers pass them unchanged.
+   */
+  readOnly?: boolean | undefined;
+  onSelectItem?: ((item: WardrobeItem) => void) | undefined;
+  onAddItem?: (() => void) | undefined;
+  onSetStatus?: ((id: string, status: ItemStatus) => void) | undefined;
   /**
    * Issue #109: pair-count stepper for sock group cards (never cycles
    * status). Optional because it is only exercised by sock cards; hosts
@@ -69,6 +78,7 @@ const NEXT_STATUS: Record<ItemStatus, ItemStatus> = {
 export function WardrobeView({
   items,
   colorRanks,
+  readOnly = false,
   onSelectItem,
   onAddItem,
   onSetStatus,
@@ -195,7 +205,7 @@ export function WardrobeView({
     if (statusFilter !== "All" && nextStatus !== statusFilter) {
       setPendingFocus({ kind: "after-cycle", itemId: item.id });
     }
-    onSetStatus(item.id, nextStatus);
+    onSetStatus?.(item.id, nextStatus);
     // One message per announcement: a stale pair-count line would be
     // re-announced alongside the new status text.
     setPairCountAnnouncement(null);
@@ -213,7 +223,7 @@ export function WardrobeView({
     }
     const { itemId, previousStatus } = hiddenChangeUndo;
     setPendingFocus({ kind: "after-undo", itemId });
-    onSetStatus(itemId, previousStatus);
+    onSetStatus?.(itemId, previousStatus);
     setPairCountAnnouncement(null);
     setLastStatusChange(null);
   }
@@ -245,26 +255,45 @@ export function WardrobeView({
   /**
    * One wardrobe card, shared by the category grids and the Basics section:
    * sock types render the pair stepper footer; every other silhouette keeps
-   * the status-cycle footer.
+   * the status-cycle footer. In readOnly mode the card renders the exact same
+   * framing non-interactively — no detail trigger, footer, or stepper mounts.
    */
   function renderWardrobeCard(item: WardrobeItem) {
     const isSockItem = SOCK_GARMENT_TYPES.some(
       (type) => type === item.garmentType,
     );
+    const articleClassName = cn(
+      "group flex flex-col overflow-hidden rounded-lg border transition-colors",
+      item.status === "Need"
+        ? "border-dashed border-ink/25 bg-canvas/70 hover:border-ink/45"
+        : "border-hairline bg-surface hover:border-ink/35",
+    );
+    const cardBody = (
+      <div className="flex w-full flex-1 flex-col items-center px-3 pt-5 pb-3.5 text-center">
+        <div className="h-24 w-24 shrink-0" aria-hidden="true">
+          <GarmentIllustration
+            garmentType={item.garmentType}
+            fillHex={item.colorHex}
+          />
+        </div>
+        <span className="mt-2.5 text-sm leading-snug font-medium text-ink">
+          {item.title}
+        </span>
+      </div>
+    );
+    if (readOnly) {
+      return (
+        <article key={item.id} className={articleClassName}>
+          {cardBody}
+        </article>
+      );
+    }
     const nextStatus = NEXT_STATUS[item.status];
     return (
-      <article
-        key={item.id}
-        className={cn(
-          "group flex flex-col overflow-hidden rounded-lg border transition-colors",
-          item.status === "Need"
-            ? "border-dashed border-ink/25 bg-canvas/70 hover:border-ink/45"
-            : "border-hairline bg-surface hover:border-ink/35",
-        )}
-      >
+      <article key={item.id} className={articleClassName}>
         <button
           type="button"
-          onClick={() => onSelectItem(item)}
+          onClick={() => onSelectItem?.(item)}
           className={cn(
             "flex w-full flex-1 flex-col items-center px-3 pt-5 pb-3.5 text-center transition-colors focus-visible:-outline-offset-2",
             item.status === "Need"
@@ -334,43 +363,45 @@ export function WardrobeView({
   return (
     <section className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
       <header className="space-y-4 border-b border-hairline pb-5">
-        <h1 className="sr-only">Wardrobe</h1>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="min-w-0 flex-1 space-y-2">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <p className="text-sm font-medium text-ink">
-                {ownedCount} of {totalCount} owned
-              </p>
-              {upgradeCount > 0 ? (
-                <p className="text-xs text-ink-muted">
-                  {upgradeCount} to upgrade
+        {readOnly ? null : <h1 className="sr-only">Wardrobe</h1>}
+        {readOnly ? null : (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="min-w-0 flex-1 space-y-2">
+              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <p className="text-sm font-medium text-ink">
+                  {ownedCount} of {totalCount} owned
                 </p>
-              ) : null}
-            </div>
-            <div
-              role="progressbar"
-              aria-label="Owned wardrobe progress"
-              aria-valuemin={0}
-              aria-valuemax={totalCount}
-              aria-valuenow={ownedCount}
-              className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-hairline"
-            >
+                {upgradeCount > 0 ? (
+                  <p className="text-xs text-ink-muted">
+                    {upgradeCount} to upgrade
+                  </p>
+                ) : null}
+              </div>
               <div
-                className="h-full rounded-full bg-accent transition-[width] duration-200"
-                style={{ width: `${progressPercent}%` }}
-              />
+                role="progressbar"
+                aria-label="Owned wardrobe progress"
+                aria-valuemin={0}
+                aria-valuemax={totalCount}
+                aria-valuenow={ownedCount}
+                className="h-1.5 w-full max-w-md overflow-hidden rounded-full bg-hairline"
+              >
+                <div
+                  className="h-full rounded-full bg-accent transition-[width] duration-200"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
             </div>
-          </div>
 
-          <button
-            type="button"
-            onClick={onAddItem}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-surface transition-colors hover:bg-ink"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span>Add</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => onAddItem?.()}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-surface transition-colors hover:bg-ink"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Add</span>
+            </button>
+          </div>
+        )}
 
         <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
           <fieldset className="flex flex-wrap items-center gap-1.5 border-0 p-0">
@@ -396,29 +427,31 @@ export function WardrobeView({
             })}
           </fieldset>
 
-          <fieldset className="flex flex-wrap items-center gap-1.5 border-0 p-0">
-            <legend className="sr-only">Filter by status</legend>
-            {STATUS_FILTERS.map((option) => {
-              const isSelected = statusFilter === option;
-              return (
-                <button
-                  key={option}
-                  ref={isSelected ? activeStatusFilterRef : null}
-                  type="button"
-                  aria-pressed={isSelected}
-                  onClick={() => handleStatusFilterChange(option)}
-                  className={cn(
-                    "min-h-11 rounded-full border px-3.5 text-xs font-medium transition-colors",
-                    isSelected
-                      ? "border-accent bg-accent text-surface"
-                      : "border-hairline bg-surface text-ink-muted hover:border-ink/30 hover:text-ink",
-                  )}
-                >
-                  {option}
-                </button>
-              );
-            })}
-          </fieldset>
+          {readOnly ? null : (
+            <fieldset className="flex flex-wrap items-center gap-1.5 border-0 p-0">
+              <legend className="sr-only">Filter by status</legend>
+              {STATUS_FILTERS.map((option) => {
+                const isSelected = statusFilter === option;
+                return (
+                  <button
+                    key={option}
+                    ref={isSelected ? activeStatusFilterRef : null}
+                    type="button"
+                    aria-pressed={isSelected}
+                    onClick={() => handleStatusFilterChange(option)}
+                    className={cn(
+                      "min-h-11 rounded-full border px-3.5 text-xs font-medium transition-colors",
+                      isSelected
+                        ? "border-accent bg-accent text-surface"
+                        : "border-hairline bg-surface text-ink-muted hover:border-ink/30 hover:text-ink",
+                    )}
+                  >
+                    {option}
+                  </button>
+                );
+              })}
+            </fieldset>
+          )}
         </div>
       </header>
 
@@ -450,33 +483,44 @@ export function WardrobeView({
       {groupedCategories.length === 0 && basicsItems.length === 0 ? (
         <div className="mt-10 rounded-xl border border-hairline bg-surface px-6 py-12 text-center">
           <p className="text-base font-medium text-ink">
-            {items.length === 0
-              ? "Your wardrobe is empty"
-              : "No garments match these filters"}
+            {readOnly
+              ? "No pieces yet"
+              : items.length === 0
+                ? "Your wardrobe is empty"
+                : "No garments match these filters"}
           </p>
-          <p className="mt-1.5 text-sm text-ink-muted">
-            {items.length === 0
-              ? "Add your first piece to start building your capsule."
-              : "Try widening your season or status filters, or add a new garment."}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            {hasActiveFilters ? (
-              <button
-                type="button"
-                onClick={clearFilters}
-                className="min-h-11 rounded-lg border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-ink/30"
-              >
-                Clear filters
-              </button>
-            ) : null}
-            <button
-              type="button"
-              onClick={onAddItem}
-              className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-surface transition-colors hover:bg-ink"
-            >
-              Add garment
-            </button>
-          </div>
+          {readOnly ? (
+            <p className="mt-1.5 text-sm text-ink-muted">
+              Select at least one active style in settings to generate a
+              capsule.
+            </p>
+          ) : (
+            <>
+              <p className="mt-1.5 text-sm text-ink-muted">
+                {items.length === 0
+                  ? "Add your first piece to start building your capsule."
+                  : "Try widening your season or status filters, or add a new garment."}
+              </p>
+              <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+                {hasActiveFilters ? (
+                  <button
+                    type="button"
+                    onClick={clearFilters}
+                    className="min-h-11 rounded-lg border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:border-ink/30"
+                  >
+                    Clear filters
+                  </button>
+                ) : null}
+                <button
+                  type="button"
+                  onClick={() => onAddItem?.()}
+                  className="min-h-11 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-surface transition-colors hover:bg-ink"
+                >
+                  Add garment
+                </button>
+              </div>
+            </>
+          )}
         </div>
       ) : (
         <div className="mt-6 space-y-8">

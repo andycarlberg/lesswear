@@ -40,8 +40,10 @@ import {
   type AppState,
   type CategorySizes,
   DEFAULT_WARDROBE_TRACK,
+  GARMENT_CATEGORIES,
   type ReferenceProfile,
   SIZABLE_CATEGORIES,
+  SOCK_GARMENT_TYPES,
   type WardrobeItem,
 } from "../src/types/wardrobe";
 
@@ -1823,6 +1825,17 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(within(dialog).queryByRole("tablist")).toBeNull();
     expect(within(dialog).queryByRole("tab")).toBeNull();
 
+    // PLP pattern: the settings filter panel is collapsed by default; expand
+    // it so the draft-local palette switch below runs in the audited
+    // expanded state (brain.md #27).
+    const settingsToggle = within(dialog).getByRole("button", {
+      name: "Adjust settings",
+    });
+    expect(settingsToggle.classList.contains("min-h-11")).toBe(true);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(settingsToggle);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("true");
+
     // Brain.md #27: exercise a draft control so the re-seeded capsule grid
     // is the audited state — the dialog-local palette switch must not leak
     // into the wizard behind (the draft re-initializes on every open).
@@ -1835,6 +1848,10 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
       name: /Crisp Cool/,
     });
     expect(crispCoolCard.getAttribute("aria-pressed")).toBe("false");
+
+    // Done collapses back to the wardrobe pane without touching the draft.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
 
     const dialogButtons = within(dialog).getAllByRole("button");
     expect(dialogButtons.length).toBeGreaterThan(0);
@@ -1928,6 +1945,51 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
         expect(panel).toBeNull();
       }
     }
+
+    // PLP pattern: the settings filter panel is collapsed by default and the
+    // tablist lives OUTSIDE it — the wardrobe pane is the main content and
+    // is immediately visible on open.
+    const settingsToggle = within(dialog).getByRole("button", {
+      name: "Adjust settings",
+    });
+    expect(settingsToggle.classList.contains("min-h-11")).toBe(true);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+    const settingsPanelId = settingsToggle.getAttribute("aria-controls");
+    const settingsPanel = settingsPanelId
+      ? document.getElementById(settingsPanelId)
+      : null;
+    if (!settingsPanel) {
+      throw new Error("Expected the settings panel to stay mounted");
+    }
+    expect(settingsPanel.contains(tablist)).toBe(false);
+
+    // Canonical category sections render in the active capsule panel, in
+    // the main Wardrobe view's order with Basics (sock groups) last.
+    const capsulePanelId = tabs[0]?.getAttribute("aria-controls");
+    const capsulePanel = capsulePanelId
+      ? document.getElementById(capsulePanelId)
+      : null;
+    if (!capsulePanel) {
+      throw new Error("Expected the active capsule tabpanel in DOM");
+    }
+    const capsuleHeadings = within(capsulePanel)
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent);
+    const expectedCategories = GARMENT_CATEGORIES.filter((category) =>
+      state.items.some(
+        (item) =>
+          item.category === category &&
+          !SOCK_GARMENT_TYPES.some((type) => type === item.garmentType),
+      ),
+    );
+    expect(capsuleHeadings).toEqual([...expectedCategories, "Basics"]);
+
+    // Expand and collapse the settings panel: both states keep the dialog
+    // audited, and Done returns to the wardrobe pane.
+    fireEvent.click(settingsToggle);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
 
     fireEvent.click(
       within(dialog).getByRole("tab", { name: "Impact on My Closet" }),

@@ -55,6 +55,17 @@ function openPreview() {
   return within(screen.getByRole("dialog"));
 }
 
+/**
+ * Real mobile flow (PLP pattern): the settings filter panel is collapsed on
+ * open, so every control interaction goes through the expander first.
+ */
+function adjustSettings(view: ReturnType<typeof within>): void {
+  const toggle = view.getByRole("button", { name: "Adjust settings" });
+  expect(toggle.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+}
+
 function assertZeroSeedCalls(
   onLoadStarterCapsule: ReturnType<typeof vi.fn>,
   onStartEmpty: ReturnType<typeof vi.fn>,
@@ -86,6 +97,15 @@ describe("OnboardingView Explore & preview first entry point", () => {
       view.getByText("Previewing — nothing has been saved yet"),
     ).toBeTruthy();
     expect(view.queryByRole("tablist")).toBeNull();
+    // PLP pattern: collapsed settings bar with the draft summary and a
+    // working Done collapse.
+    adjustSettings(view);
+    fireEvent.click(view.getByRole("button", { name: "Done" }));
+    expect(
+      view
+        .getByRole("button", { name: "Adjust settings" })
+        .getAttribute("aria-expanded"),
+    ).toBe("false");
 
     fireEvent.click(view.getByRole("button", { name: "Back to guided setup" }));
     expect(screen.queryByRole("dialog")).toBeNull();
@@ -114,6 +134,7 @@ describe("OnboardingView Explore & preview first entry point", () => {
 
     // Palette card, tuning dials, routine tiers, and climate — every control
     // tweaks the dialog's local draft only.
+    adjustSettings(view);
     fireEvent.click(view.getByRole("button", { name: /Light Warm/ }));
     fireEvent.click(view.getByRole("button", { name: /Deep & rich/i }));
     fireEvent.click(view.getByRole("button", { name: /Playful contrast/i }));
@@ -161,6 +182,7 @@ describe("OnboardingView Explore & preview first entry point", () => {
     }) as HTMLButtonElement;
     expect(startButton.disabled).toBe(false);
 
+    adjustSettings(view);
     for (const tierLabel of TIER_LABELS) {
       fireEvent.click(
         view.getByRole("button", { name: `${tierLabel}: Never` }),
@@ -184,6 +206,7 @@ describe("OnboardingView Explore & preview first entry point", () => {
     );
 
     const view = openPreview();
+    adjustSettings(view);
     fireEvent.click(view.getByRole("button", { name: /Light Warm/ }));
     fireEvent.click(view.getByRole("button", { name: "Everyday: 7–10 days" }));
 
@@ -210,6 +233,7 @@ describe("OnboardingView Explore & preview first entry point", () => {
       expect(baseline).toBeGreaterThan(0);
 
       const view = openPreview();
+      adjustSettings(view);
       fireEvent.click(view.getByRole("button", { name: /Light Warm/ }));
       fireEvent.click(view.getByRole("button", { name: /Deep & rich/i }));
       fireEvent.click(

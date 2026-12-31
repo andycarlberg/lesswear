@@ -1,4 +1,5 @@
-import { GarmentIllustration } from "@/components/GarmentIllustration";
+import { WardrobeView } from "@/components/WardrobeView";
+import type { CuratedColorRanks } from "@/lib/wardrobeOrder";
 import type { ColorPalette, SwatchRole, WardrobeItem } from "@/types/wardrobe";
 
 const SWATCH_ROLE_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
@@ -8,45 +9,34 @@ const SWATCH_ROLE_GROUPS: ReadonlyArray<{ role: SwatchRole; label: string }> = [
 ];
 
 export interface PreviewCapsuleGridProps {
-  /** Seeded closet in generation order — never re-sorted here. */
+  /** Seeded closet from the pure preview seam. */
   readonly closet: readonly WardrobeItem[];
+  /**
+   * Curated per-type color ranks from the preview seam, so the read-only
+   * WardrobeView sorts exactly like the main wardrobe grid.
+   */
+  readonly colorRanks: CuratedColorRanks;
   /** The draft-resolved palette whose colors the capsule was seeded from. */
   readonly palette: ColorPalette;
 }
 
 /**
- * Read-only capsule preview (issue #220): garment cards over the ephemeral
- * closet in generator order, plus the palette's color spread. No status
- * cycling — statuses are meaningless for a capsule that doesn't exist yet,
- * and interactive cards would fork the real wardrobe grid's contract.
+ * Read-only capsule preview (issue #220, PLP refactor): the capsule renders
+ * through the main `WardrobeView` in readOnly mode — the exact canonical
+ * category sections, counts, Basics/sock grouping, and priority ordering of
+ * the live grid with every mutating affordance omitted — plus the palette's
+ * color spread. No status cycling, no detail triggers: statuses are
+ * meaningless for a capsule that doesn't exist yet, and interactive cards
+ * would fork the real wardrobe grid's contract.
  */
 export function PreviewCapsuleGrid({
   closet,
+  colorRanks,
   palette,
 }: PreviewCapsuleGridProps) {
   return (
     <div className="space-y-5">
-      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-        {closet.map((item) => (
-          <li
-            key={item.id}
-            className="flex flex-col items-center rounded-lg border border-hairline bg-surface px-3 py-4 text-center"
-          >
-            <div aria-hidden="true" className="h-20 w-20">
-              <GarmentIllustration
-                garmentType={item.garmentType}
-                fillHex={item.colorHex}
-              />
-            </div>
-            <span className="mt-2 text-xs leading-snug font-medium text-ink">
-              {item.title}
-            </span>
-            <span className="mt-0.5 text-2xs text-ink-muted">
-              {item.colorName}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <WardrobeView readOnly items={closet} colorRanks={colorRanks} />
 
       <div className="space-y-2.5 border-t border-hairline pt-4">
         {SWATCH_ROLE_GROUPS.map((group) => {
