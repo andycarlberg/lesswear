@@ -4536,6 +4536,12 @@ describe("ItemDetailSheet away-from-face boundary reservations (#229)", () => {
       group.querySelectorAll<HTMLElement>('span[aria-hidden="true"]'),
     ).filter((span) => span.style.backgroundColor !== "");
     expect(swatchSpans.length).toBeGreaterThanOrEqual(3);
+    // jsdom serializes inline hex colors to rgb(): #AEA094 lighter, #5B4E44 darker.
+    const renderedColors = swatchSpans.map(
+      (span) => span.style.backgroundColor,
+    );
+    expect(renderedColors).toContain("rgb(174, 160, 148)");
+    expect(renderedColors).toContain("rgb(91, 78, 68)");
 
     // Color: line carries the revised taupe base cue (resolved, not literal).
     const taupeCue = resolveColorRackCue(

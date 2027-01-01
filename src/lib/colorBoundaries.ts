@@ -246,6 +246,10 @@ export function resolveColorBoundarySwatches(
       return false;
     }
 
+    // Suppression burns the kind only after the candidate list is exhausted
+    // without an eligible passing candidate, so a nudged counter-swatch that
+    // does enter a value-clash zone still earns its chip.
+    let suppressedKind = false;
     for (const candidateHex of candidateHexes) {
       if (candidateHex === undefined) {
         continue;
@@ -268,8 +272,8 @@ export function resolveColorBoundarySwatches(
               starkCautionPalette
             : candidateLab.L <= NEAR_BLACK_MAX_L && blackCautionPalette;
         if (!inValueClashZone) {
-          seenKinds.add(kind);
-          return false;
+          suppressedKind = true;
+          continue;
         }
       }
       if (!preservesBoundaryDirection(kind, target, candidateLab)) {
@@ -321,6 +325,9 @@ export function resolveColorBoundarySwatches(
       return true;
     }
 
+    if (suppressedKind) {
+      seenKinds.add(kind);
+    }
     return false;
   };
 
