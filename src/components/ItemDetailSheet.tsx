@@ -29,6 +29,7 @@ import type {
 import { getCategorySize } from "@/lib/categorySizing";
 import { normalizeHex } from "@/lib/color";
 import {
+  type ColorBoundaryGarmentContext,
   resolveColorAcceptableRange,
   resolveColorBoundarySwatches,
 } from "@/lib/colorBoundaries";
@@ -316,15 +317,16 @@ export function ItemDetailSheet({
     draftCatalogSwatchId !== undefined
       ? CATALOG_SWATCH_BY_ID.get(draftCatalogSwatchId)
       : undefined;
+  const colorBoundaryGarmentContext: ColorBoundaryGarmentContext = {
+    garmentType: draft.garmentType,
+    track: wardrobeTrack,
+    ...(draft.finish !== undefined ? { finish: draft.finish } : {}),
+  };
   const colorBoundaryChips = resolveColorBoundarySwatches(
     draft.colorHex,
     activePalette,
     draftCatalogSwatch,
-    {
-      garmentType: draft.garmentType,
-      track: wardrobeTrack,
-      ...(draft.finish !== undefined ? { finish: draft.finish } : {}),
-    },
+    colorBoundaryGarmentContext,
   );
   const colorAcceptableRange =
     colorBoundaryChips.length > 0
@@ -332,6 +334,7 @@ export function ItemDetailSheet({
           draft.colorHex,
           activePalette,
           colorBoundaryChips,
+          colorBoundaryGarmentContext,
         )
       : null;
   const cautionBoundaryChips = colorBoundaryChips.filter(

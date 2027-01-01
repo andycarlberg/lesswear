@@ -434,6 +434,68 @@ describe("resolveColorRackCue", () => {
     expect(taupeTailoring).toContain("Structured matte mushroom");
   });
 
+  it("softens lightness-floor rack cues to undertone/hue-family language (#229)", () => {
+    // #229 widens the In-zone lightness range on away-from-face garments, so
+    // cues that hardcoded a lightness floor near the widened band soften to
+    // undertone/hue-family language while keeping skip clauses.
+    const cueFor = (
+      swatchId: keyof typeof SWATCH_CATALOG,
+      colorName: string,
+      garmentType?: GarmentType,
+      track: WardrobeTrack = "menswear",
+    ) =>
+      resolveColorRackCue(
+        SWATCH_CATALOG[swatchId].hex,
+        colorName,
+        garmentType,
+        track,
+      );
+
+    // Taupe base: lightness-relative floor ("clearly darker than pale beige")
+    // removed; undertone + skip clause retained.
+    expect(cueFor("taupe", "Taupe")).toBe(
+      "Mushroom or muted gray-brown — mid-tone like pewter, lighter than dark brown (skip orange-tan).",
+    );
+    expect(cueFor("taupe", "Taupe", "trousers")).toBe(
+      "Structured matte mushroom or gray-brown worsted/crepe (skip warm camel).",
+    );
+    expect(cueFor("taupe", "Taupe", "sneakers")).toBe(
+      "Muted mushroom or gray-brown suede or canvas (skip orange-tan).",
+    );
+    expect(cueFor("taupe", "Taupe", "sneakers")).not.toContain("darker than");
+    expect(cueFor("taupe", "Taupe", "sneakers")).not.toContain(
+      "mid through dark",
+    );
+
+    expect(cueFor("sand", "Sand")).toBe(
+      "Light chino beige or dune (skip cool gray or stark white).",
+    );
+    expect(cueFor("cool-olive", "Olive")).toBe(
+      "Gray-green or loden with a cool gray cast (skip warm yellow-olive or khaki).",
+    );
+    expect(cueFor("warm-olive", "Olive")).toBe(
+      "Army, fatigue, or moss green with a warm golden cast (skip cool gray-green or kelly).",
+    );
+    expect(cueFor("warm-olive", "Olive", "chinos")).toBe(
+      "Warm army or moss cotton twill (skip cool gray-green).",
+    );
+    expect(cueFor("sage", "Sage")).toBe(
+      "Eucalyptus or dusty gray-green — deeper than pastel mint (skip bright kelly or yellow-green).",
+    );
+    expect(cueFor("light-gray", "Light Gray")).toBe(
+      "Silver-gray or pale heather, cool-toned (skip warm beige-gray or near-white).",
+    );
+    expect(cueFor("light-gray", "Light Gray", "joggers")).toBe(
+      "Cool athletic heather gray fleece or French terry (skip warm oatmeal).",
+    );
+    expect(cueFor("light-gray", "Light Gray", "trousers")).toBe(
+      "Cool heathered silver-gray worsted or crepe (skip warm beige-gray).",
+    );
+    expect(cueFor("light-gray", "Light Gray", "coat")).toBe(
+      "Cool herringbone or heathered silver-gray (skip warm taupe).",
+    );
+  });
+
   it("resolves track-agnostic powder-pink rack cues per material domain", () => {
     const powderPink = SWATCH_CATALOG["powder-pink"];
     // Ballet Pink stays a retail alias; the base cue is neutral and

@@ -4481,3 +4481,127 @@ describe("ItemDetailSheet Color match boundaries strip (#214)", () => {
     }
   });
 });
+
+describe("ItemDetailSheet away-from-face boundary reservations (#229)", () => {
+  const boundaryPalette = (
+    paletteId: (typeof PALETTE_IDS)[number],
+    track: (typeof WARDROBE_TRACKS)[number],
+  ): ColorPalette =>
+    resolvePalette(paletteId, DEFAULT_COLOR_APPETITE, undefined, track);
+
+  it("renders a single Too warm Skip for light-cool menswear Taupe chinos with the widened In-zone range and revised base cue", () => {
+    const lightCool = boundaryPalette("light-cool", "menswear");
+    const taupeChinos: WardrobeItem = {
+      id: "boundary-taupe-chinos",
+      title: "Taupe Chinos",
+      category: GARMENT_CATEGORY_BY_TYPE.chinos,
+      garmentType: "chinos",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: taupeChinos,
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).getByText("Skip")).toBeTruthy();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
+    expect(within(group).queryByText("Too light")).toBeNull();
+    expect(within(group).queryByText("Too dark")).toBeNull();
+    expect(within(group).queryByText("Caution")).toBeNull();
+
+    // Widened away-from-face In-zone range renders both side swatches.
+    expect(within(group).getByText("In-zone range")).toBeTruthy();
+    expect(within(group).getByText("Lighter OK")).toBeTruthy();
+    expect(within(group).getByText("Target")).toBeTruthy();
+    expect(within(group).getByText("Darker OK")).toBeTruthy();
+    const swatchSpans = Array.from(
+      group.querySelectorAll<HTMLElement>('span[aria-hidden="true"]'),
+    ).filter((span) => span.style.backgroundColor !== "");
+    expect(swatchSpans.length).toBeGreaterThanOrEqual(3);
+    // jsdom serializes inline hex colors to rgb(): #AEA094 lighter, #5B4E44 darker.
+    const renderedColors = swatchSpans.map(
+      (span) => span.style.backgroundColor,
+    );
+    expect(renderedColors).toContain("rgb(174, 160, 148)");
+    expect(renderedColors).toContain("rgb(91, 78, 68)");
+
+    // Color: line carries the revised taupe base cue (resolved, not literal).
+    const taupeCue = resolveColorRackCue(
+      SWATCH_CATALOG.taupe.hex,
+      "Taupe",
+      "chinos",
+      "menswear",
+      undefined,
+      undefined,
+    );
+    expect(taupeCue).not.toBeNull();
+    const colorLine = within(dialog).getByText("Color:");
+    const colorParagraph = colorLine.closest("p");
+    expect(colorParagraph?.textContent ?? "").toContain(taupeCue ?? "");
+
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+
+  it("retains Too light + Too warm chips for mid-cool Stone chinos in the stark clash zone with grid-cols-2", () => {
+    const midCool = boundaryPalette("mid-cool", "menswear");
+    const stoneChinos: WardrobeItem = {
+      id: "boundary-stone-chinos",
+      title: "Stone Chinos",
+      category: GARMENT_CATEGORY_BY_TYPE.chinos,
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: stoneChinos,
+        activePalette: midCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const group = within(dialog).getByRole("group", {
+      name: "Color match boundaries",
+    });
+    expect(within(group).getByText("Skip")).toBeTruthy();
+    expect(within(group).getByText("Too light")).toBeTruthy();
+    expect(within(group).getByText("Too warm")).toBeTruthy();
+    expect(
+      group.querySelector(".grid")?.classList.contains("grid-cols-2"),
+    ).toBe(true);
+    expect(within(group).getByText("Lighter OK")).toBeTruthy();
+    expect(within(group).getByText("Darker OK")).toBeTruthy();
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+});

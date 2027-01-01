@@ -39,9 +39,12 @@ import {
   evaluateRetailAvailability,
   findGarmentMaterialSwatch,
   findReductionLineage,
+  getGarmentGamutReductionConfig,
+  getGarmentMaterialDomain,
   getGarmentPools,
   getPalette,
   getStarterTemplates,
+  getSwatchRackCueOverride,
   isSockGarmentType,
   PALETTES,
   planRoutineSync,
@@ -1650,6 +1653,303 @@ describe("palette & starter-capsule integrity", () => {
       }
     }
 
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps context-aware boundary invariants for away chinos and near crewneck-tee across 8 palettes and 3 tracks (#229)", () => {
+    const violations: string[] = [];
+    const STARK_ZONE_MIN_L = 0.9;
+    const STARK_ZONE_MAX_C = 0.03;
+    const NEAR_BLACK_ZONE_MAX_L = 0.24;
+    const BLACK_CAUTION_MAX_L = 0.2;
+    let combinations = 0;
+
+    for (const paletteId of PALETTE_IDS) {
+      for (const track of WARDROBE_TRACKS) {
+        const palette = resolvePalette(paletteId, "balanced", undefined, track);
+        const starkCaution = palette.contrastCautions.some(
+          (entry) =>
+            entry.swatchNames?.some(
+              (name) => name === "White" || name === "Crisp White",
+            ) === true ||
+            entry.sampleHexes.some((hex) => normalizeHex(hex) === "#FFFFFF"),
+        );
+        const blackCaution = palette.contrastCautions.some((entry) =>
+          entry.sampleHexes.some((hex) => {
+            const lab = hexToOklab(hex);
+            return lab !== null && lab.L <= BLACK_CAUTION_MAX_L;
+          }),
+        );
+        const cautionAvoidLabs: NonNullable<ReturnType<typeof hexToOklab>>[] =
+          [];
+        for (const entry of [...palette.avoid, ...palette.contrastCautions]) {
+          for (const hex of entry.sampleHexes) {
+            const lab = hexToOklab(hex);
+            if (lab !== null) {
+              cautionAvoidLabs.push(lab);
+            }
+          }
+        }
+        // Near-face crewneck-tee: recomputed stark mitigation via the public
+        // seam so the tier expectation stays independent of colorBoundaries.
+        const crewneckMitigated =
+          getGarmentGamutReductionConfig("crewneck-tee", track)
+            .allowContrastCaution === true ||
+          (evaluateRetailAvailability("crewneck-tee", "White", track) ===
+            "canonical" &&
+            getSwatchRackCueOverride(
+              "white",
+              getGarmentMaterialDomain("crewneck-tee", track),
+            ) !== undefined);
+
+        for (const swatch of palette.swatches) {
+          const targetLab = hexToOklab(swatch.hex);
+          if (targetLab === null) {
+            violations.push(
+              `${paletteId}/${track} ${swatch.name}: invalid hex ${swatch.hex}`,
+            );
+            continue;
+          }
+          const normalizedTarget = normalizeHex(swatch.hex);
+          const catalogId = CATALOG_SWATCH_ID_BY_HEX.get(normalizedTarget);
+          const catalogSwatch =
+            catalogId !== undefined
+              ? CATALOG_SWATCH_BY_ID.get(catalogId)
+              : undefined;
+          const paletteLabs: NonNullable<ReturnType<typeof hexToOklab>>[] = [];
+          for (const other of palette.swatches) {
+            if (normalizeHex(other.hex) === normalizedTarget) {
+              continue;
+            }
+            const lab = hexToOklab(other.hex);
+            if (lab !== null) {
+              paletteLabs.push(lab);
+            }
+          }
+          const contextlessChips = resolveColorBoundarySwatches(
+            swatch.hex,
+            palette,
+            catalogSwatch,
+          );
+          const contextlessRange = resolveColorAcceptableRange(
+            swatch.hex,
+            palette,
+            contextlessChips,
+          );
+          if (contextlessRange === null) {
+            violations.push(
+              `${paletteId}/${track} ${swatch.name}: contextless range null`,
+            );
+            continue;
+          }
+
+          combinations += 1;
+          const awayChips = resolveColorBoundarySwatches(
+            swatch.hex,
+            palette,
+            catalogSwatch,
+            { garmentType: "chinos", track },
+          );
+          if (awayChips.length < 1 || awayChips.length > 2) {
+            violations.push(
+              `${paletteId}/${track} ${swatch.name}/chinos: expected 1-2 chips, got ${awayChips.length}`,
+            );
+            continue;
+          }
+          for (const chip of awayChips) {
+            const lab = hexToOklab(chip.hex);
+            if (lab === null) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: chip ${chip.hex} invalid`,
+              );
+              continue;
+            }
+            const chroma = Math.hypot(lab.a, lab.b);
+            const fallbackTerritory = Math.abs(lab.L - targetLab.L) >= 0.3;
+            if (
+              chip.kind === "too-light" &&
+              !(
+                (lab.L >= STARK_ZONE_MIN_L &&
+                  chroma < STARK_ZONE_MAX_C &&
+                  starkCaution) ||
+                fallbackTerritory
+              )
+            ) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: too-light ${chip.hex} outside stark clash zone`,
+              );
+            }
+            if (
+              chip.kind === "too-dark" &&
+              !(
+                (lab.L <= NEAR_BLACK_ZONE_MAX_L && blackCaution) ||
+                fallbackTerritory
+              )
+            ) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: too-dark ${chip.hex} outside near-black clash zone`,
+              );
+            }
+          }
+          const awayRange = resolveColorAcceptableRange(
+            swatch.hex,
+            palette,
+            awayChips,
+            { garmentType: "chinos", track },
+          );
+          if (awayRange === null) {
+            violations.push(
+              `${paletteId}/${track} ${swatch.name}/chinos: range null`,
+            );
+            continue;
+          }
+          for (const side of ["lighterHex", "darkerHex"] as const) {
+            const awayHex = awayRange[side];
+            if (awayHex === null) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: ${side} null`,
+              );
+              continue;
+            }
+            const awayLab = hexToOklab(awayHex);
+            if (awayLab === null) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: ${side} invalid`,
+              );
+              continue;
+            }
+            const actualDL = Math.abs(awayLab.L - targetLab.L);
+            if (actualDL > 0.146) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: ${side} |dL| ${actualDL.toFixed(3)} > 0.14`,
+              );
+            }
+            if (
+              side === "lighterHex" &&
+              actualDL > 0.05 + 1e-6 &&
+              awayLab.L > 0.886
+            ) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/chinos: widened lighter L ${awayLab.L.toFixed(3)} above ceiling`,
+              );
+            }
+            if (actualDL > 0.05 + 1e-6) {
+              for (const other of paletteLabs) {
+                if (oklabDistance(awayLab, other) < 0.035) {
+                  violations.push(
+                    `${paletteId}/${track} ${swatch.name}/chinos: widened ${side} ${awayHex} collides with a palette swatch`,
+                  );
+                  break;
+                }
+              }
+              for (const boundLab of cautionAvoidLabs) {
+                if (oklabDistance(awayLab, boundLab) < 0.025) {
+                  violations.push(
+                    `${paletteId}/${track} ${swatch.name}/chinos: widened ${side} ${awayHex} too close to an avoid/caution sample`,
+                  );
+                  break;
+                }
+              }
+            }
+            const ctxHex = contextlessRange[side];
+            if (ctxHex === null) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}: contextless ${side} null`,
+              );
+              continue;
+            }
+            const ctxLab = hexToOklab(ctxHex);
+            if (ctxLab === null) {
+              continue;
+            }
+            if (actualDL < Math.abs(ctxLab.L - targetLab.L) - 1e-6) {
+              const clearanceBinding =
+                paletteLabs.some(
+                  (other) => oklabDistance(ctxLab, other) < 0.035,
+                ) ||
+                cautionAvoidLabs.some(
+                  (boundLab) => oklabDistance(ctxLab, boundLab) < 0.025,
+                );
+              if (!clearanceBinding) {
+                violations.push(
+                  `${paletteId}/${track} ${swatch.name}/chinos: ${side} narrowed below contextless without clearance attribution`,
+                );
+              }
+            }
+          }
+
+          combinations += 1;
+          const nearChips = resolveColorBoundarySwatches(
+            swatch.hex,
+            palette,
+            catalogSwatch,
+            { garmentType: "crewneck-tee", track },
+          );
+          expect(
+            nearChips.map((chip) => ({ kind: chip.kind, hex: chip.hex })),
+          ).toEqual(
+            contextlessChips.map((chip) => ({
+              kind: chip.kind,
+              hex: chip.hex,
+            })),
+          );
+          for (const chip of nearChips) {
+            const expectedSeverity =
+              chip.kind === "too-stark" && crewneckMitigated
+                ? "caution"
+                : "avoid";
+            if (chip.severity !== expectedSeverity) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/crewneck-tee: ${chip.kind} severity ${chip.severity}, expected ${expectedSeverity}`,
+              );
+            }
+            if (
+              chip.severity === "caution" &&
+              (chip.label !== "Stark · matte OK" ||
+                (chip.fallbackCue !== undefined &&
+                  /#[0-9A-Fa-f]{3,6}/.test(chip.fallbackCue)))
+            ) {
+              violations.push(
+                `${paletteId}/${track} ${swatch.name}/crewneck-tee: malformed caution chip`,
+              );
+            }
+          }
+          const nearRange = resolveColorAcceptableRange(
+            swatch.hex,
+            palette,
+            nearChips,
+            { garmentType: "crewneck-tee", track },
+          );
+          if (
+            JSON.stringify(nearRange) !== JSON.stringify(contextlessRange) ||
+            JSON.stringify(nearRange) !==
+              JSON.stringify(
+                resolveColorAcceptableRange(swatch.hex, palette, nearChips),
+              )
+          ) {
+            violations.push(
+              `${paletteId}/${track} ${swatch.name}/crewneck-tee: range drift vs contextless/3-arg`,
+            );
+          }
+        }
+      }
+    }
+
+    expect(combinations).toBe(
+      2 *
+        PALETTE_IDS.reduce(
+          (sum, paletteId) =>
+            sum +
+            WARDROBE_TRACKS.reduce(
+              (trackSum, track) =>
+                trackSum +
+                resolvePalette(paletteId, "balanced", undefined, track).swatches
+                  .length,
+              0,
+            ),
+          0,
+        ),
+    );
     expect(violations, violations.join("\n")).toEqual([]);
   });
 });

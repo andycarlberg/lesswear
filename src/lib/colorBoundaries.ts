@@ -16,6 +16,7 @@ import {
   getGarmentMaterialDomain,
   getSwatchRackCueOverride,
   getWhiteMatteFallbackCue,
+  isNearFaceGarment,
   resolveEffectiveGarmentFinish,
 } from "@/lib/seeding";
 import type {
@@ -70,6 +71,15 @@ const MAX_RANGE_CHROMA_LOSS = 0.015;
 const PRESERVE_UNDERTONE_TARGET_CEILING = 0.97;
 const PRESERVE_UNDERTONE_MAX_L = 0.986;
 const RANGE_SHRINK_FACTORS = [1, 0.85, 0.7, 0.55, 0.4, 0.3] as const;
+
+// Issue #229: away-from-face garments get a wider In-zone lightness band, but
+// pure-lightness boundary chips stay reserved for true value clashes (stark
+// white, near-black) so bottoms don't nag "Too light" on everyday taupe.
+const AWAY_FROM_FACE_RANGE_DL = 0.14;
+const AWAY_FROM_FACE_LIGHT_CEILING = 0.88;
+const AWAY_FROM_FACE_DARK_FLOOR = 0.2;
+const NEAR_BLACK_MAX_L = 0.24;
+const BLACK_CAUTION_SAMPLE_MAX_L = 0.2;
 
 const BOUNDARY_LABELS: Readonly<Record<ColorBoundaryKind, string>> = {
   "too-light": "Too light",
@@ -194,14 +204,52 @@ export function resolveColorBoundarySwatches(
   const acceptedLabs: OklabColor[] = [];
   const seenKinds = new Set<ColorBoundaryKind>();
 
+  // Issue #229: away-from-face targets only earn a pure-lightness Skip chip
+  // when the proposed counter-swatch itself enters a real value-clash zone
+  // (stark white on stark-caution palettes, near-black on black-caution
+  // palettes); otherwise the kind is burned so backfills cannot retry it.
+  const awayFromFace =
+    garmentContext !== undefined &&
+    !isNearFaceGarment(garmentContext.garmentType);
+  const nearWhiteTarget =
+    target.L >= NEAR_WHITE_MIN_L && target.C < NEAR_WHITE_MAX_C;
+  const starkCautionPalette = hasStarkWhiteCaution(palette);
+  const blackCautionPalette = palette.contrastCautions.some((entry) =>
+    entry.sampleHexes.some((hex) => {
+      const lab = hexToOklab(hex);
+      return lab !== null && lab.L <= BLACK_CAUTION_SAMPLE_MAX_L;
+    }),
+  );
+
   const tryCandidate = (
     kind: ColorBoundaryKind,
     ...candidateHexes: readonly (string | undefined)[]
+  ): boolean => tryCandidateInner(kind, "default", candidateHexes);
+
+  const tryUnsuppressibleCandidate = (
+    kind: ColorBoundaryKind,
+    ...candidateHexes: readonly (string | undefined)[]
+  ): boolean => tryCandidateInner(kind, "forced", candidateHexes);
+
+  const tryCandidateInner = (
+    kind: ColorBoundaryKind,
+    mode: "default" | "forced",
+    candidateHexes: readonly (string | undefined)[],
   ): boolean => {
-    if (seenKinds.has(kind) || accepted.length >= 2) {
+    if (accepted.length >= 2) {
+      return false;
+    }
+    // Forced (last-resort) fallbacks ignore the seen-mark left by an earlier
+    // suppression: with no chips accepted, any seen entry can only come from
+    // suppression, and the 1-2 chip guarantee outranks the retry guard.
+    if (mode === "default" && seenKinds.has(kind)) {
       return false;
     }
 
+    // Suppression burns the kind only after the candidate list is exhausted
+    // without an eligible passing candidate, so a nudged counter-swatch that
+    // does enter a value-clash zone still earns its chip.
+    let suppressedKind = false;
     for (const candidateHex of candidateHexes) {
       if (candidateHex === undefined) {
         continue;
@@ -209,6 +257,24 @@ export function resolveColorBoundarySwatches(
       const candidateLab = hexToOklab(candidateHex);
       if (candidateLab === null) {
         continue;
+      }
+      if (
+        mode === "default" &&
+        awayFromFace &&
+        !nearWhiteTarget &&
+        (kind === "too-light" || kind === "too-dark")
+      ) {
+        const candidateC = Math.hypot(candidateLab.a, candidateLab.b);
+        const inValueClashZone =
+          kind === "too-light"
+            ? candidateLab.L >= NEAR_WHITE_MIN_L &&
+              candidateC < NEAR_WHITE_MAX_C &&
+              starkCautionPalette
+            : candidateLab.L <= NEAR_BLACK_MAX_L && blackCautionPalette;
+        if (!inValueClashZone) {
+          suppressedKind = true;
+          continue;
+        }
       }
       if (!preservesBoundaryDirection(kind, target, candidateLab)) {
         continue;
@@ -259,6 +325,9 @@ export function resolveColorBoundarySwatches(
       return true;
     }
 
+    if (suppressedKind) {
+      seenKinds.add(kind);
+    }
     return false;
   };
 
@@ -319,7 +388,7 @@ export function resolveColorBoundarySwatches(
     }
 
     if (accepted.length === 0) {
-      tryCandidate(
+      tryUnsuppressibleCandidate(
         "too-dark",
         oklchToHex({ L: target.L - 0.14, C: target.C * 0.85, h: target.h }),
         oklchToHex({ L: target.L - 0.2, C: target.C * 0.75, h: target.h }),
@@ -438,7 +507,7 @@ export function resolveColorBoundarySwatches(
   // Stepped fallback when every primary/secondary axis collided or gamut-reversed
   // (e.g., #001111 in mid-cool). Preserves the too-dark exclusion below L = 0.30.
   if (accepted.length === 0) {
-    tryCandidate(
+    tryUnsuppressibleCandidate(
       "too-light",
       oklchToHex({ L: target.L + 0.32, C: target.C * 0.55, h: target.h }),
       oklchToHex({ L: target.L + 0.44, C: target.C * 0.45, h: target.h }),
@@ -448,7 +517,7 @@ export function resolveColorBoundarySwatches(
     );
   }
   if (accepted.length === 0 && target.L >= 0.3) {
-    tryCandidate(
+    tryUnsuppressibleCandidate(
       "too-dark",
       oklchToHex({ L: target.L - 0.28, C: target.C * 0.7, h: target.h }),
       oklchToHex({ L: target.L - 0.4, C: target.C * 0.6, h: target.h }),
@@ -469,6 +538,7 @@ export function resolveColorAcceptableRange(
   targetHex: string,
   palette: ColorPalette,
   boundaryChips: readonly ColorBoundaryChip[],
+  garmentContext?: ColorBoundaryGarmentContext | undefined,
 ): ColorAcceptableRange | null {
   const target = hexToOklch(targetHex);
   if (target === null) {
@@ -476,6 +546,16 @@ export function resolveColorAcceptableRange(
   }
 
   const normalizedTarget = normalizeHex(targetHex);
+  const paletteLabs: OklabColor[] = [];
+  for (const swatch of palette.swatches) {
+    if (normalizeHex(swatch.hex) === normalizedTarget) {
+      continue;
+    }
+    const lab = hexToOklab(swatch.hex);
+    if (lab !== null) {
+      paletteLabs.push(lab);
+    }
+  }
   const boundaryLabs: OklabColor[] = [];
   const starkCaution = hasStarkWhiteCaution(palette);
   if (starkCaution && normalizedTarget !== "#FFFFFF") {
@@ -484,7 +564,39 @@ export function resolveColorAcceptableRange(
       boundaryLabs.push(whiteLab);
     }
   }
-  let maxLightDL = Math.min(BASE_RANGE_DL, 1 - target.L);
+  const blockedLight = boundaryChips.some(
+    (chip) => chip.kind === "too-light" && chip.severity === "avoid",
+  );
+  const blockedDark = boundaryChips.some(
+    (chip) => chip.kind === "too-dark" && chip.severity === "avoid",
+  );
+  const awayFromFace =
+    garmentContext !== undefined &&
+    !isNearFaceGarment(garmentContext.garmentType);
+  const widenLight =
+    awayFromFace && !blockedLight
+      ? Math.max(
+          0,
+          Math.min(
+            AWAY_FROM_FACE_RANGE_DL,
+            AWAY_FROM_FACE_LIGHT_CEILING - target.L,
+          ),
+        )
+      : 0;
+  const widenDark =
+    awayFromFace && !blockedDark
+      ? Math.max(
+          BASE_RANGE_DL,
+          Math.min(
+            AWAY_FROM_FACE_RANGE_DL,
+            target.L - AWAY_FROM_FACE_DARK_FLOOR,
+          ),
+        )
+      : 0;
+  const widenedLight = widenLight > BASE_RANGE_DL;
+  const widenedDark = widenDark > BASE_RANGE_DL;
+
+  let maxLightDL = Math.min(Math.max(BASE_RANGE_DL, widenLight), 1 - target.L);
   if (starkCaution) {
     maxLightDL = Math.min(maxLightDL, (1 - target.L) * BOUNDARY_MARGIN_RATIO);
   } else if (target.L < PRESERVE_UNDERTONE_TARGET_CEILING) {
@@ -493,7 +605,7 @@ export function resolveColorAcceptableRange(
       Math.max(0, PRESERVE_UNDERTONE_MAX_L - target.L),
     );
   }
-  let maxDarkDL = Math.min(BASE_RANGE_DL, target.L);
+  let maxDarkDL = Math.min(Math.max(BASE_RANGE_DL, widenDark), target.L);
 
   for (const chip of boundaryChips) {
     const lab = hexToOklab(chip.hex);
@@ -514,9 +626,44 @@ export function resolveColorAcceptableRange(
     }
   }
 
-  const pickSide = (dir: 1 | -1, maxDL: number): string | null => {
+  // Issue #229: widened sides walk a union ladder (widened steps plus the base
+  // steps) so a side can never collapse to null just because its smallest
+  // widened step overshoots the base pass-point, and swap the relative
+  // "closer to target than to the boundary" ordering for absolute clearance:
+  // ≥0.035 from every non-target palette swatch, ≥0.025 from every avoid and
+  // contrast-caution sample.
+  const cautionAvoidLabs: OklabColor[] = [];
+  for (const entry of [...palette.avoid, ...palette.contrastCautions]) {
+    for (const hex of entry.sampleHexes) {
+      const lab = hexToOklab(hex);
+      if (lab !== null) {
+        cautionAvoidLabs.push(lab);
+      }
+    }
+  }
+
+  const buildLadder = (maxDL: number, widened: boolean): number[] => {
+    const steps = new Set<number>();
     for (const factor of RANGE_SHRINK_FACTORS) {
-      const dL = maxDL * factor;
+      steps.add(maxDL * factor);
+      if (widened) {
+        const baseStep = BASE_RANGE_DL * factor;
+        if (baseStep <= maxDL + 1e-9) {
+          steps.add(baseStep);
+        }
+      }
+    }
+    return [...steps]
+      .filter((dL) => dL >= MIN_RANGE_STEP_DL)
+      .sort((a, b) => b - a);
+  };
+
+  const pickSide = (
+    dir: 1 | -1,
+    maxDL: number,
+    widened: boolean,
+  ): string | null => {
+    for (const dL of buildLadder(maxDL, widened)) {
       if (dL < MIN_RANGE_STEP_DL) {
         continue;
       }
@@ -541,10 +688,22 @@ export function resolveColorAcceptableRange(
         continue;
       }
       const distTarget = oklabDistance(candLab, target);
-      const safeFromAll = boundaryLabs.every((lab) => {
-        const distBound = oklabDistance(candLab, lab);
-        return distTarget < distBound && distBound >= MIN_BOUNDARY_CLEARANCE;
-      });
+      const safeFromAll = widened
+        ? boundaryLabs.every(
+            (lab) => oklabDistance(candLab, lab) >= MIN_BOUNDARY_CLEARANCE,
+          ) &&
+          paletteLabs.every(
+            (lab) => oklabDistance(candLab, lab) >= PALETTE_COLLISION_DISTANCE,
+          ) &&
+          cautionAvoidLabs.every(
+            (lab) => oklabDistance(candLab, lab) >= MIN_BOUNDARY_CLEARANCE,
+          )
+        : boundaryLabs.every((lab) => {
+            const distBound = oklabDistance(candLab, lab);
+            return (
+              distTarget < distBound && distBound >= MIN_BOUNDARY_CLEARANCE
+            );
+          });
       if (safeFromAll) {
         return candHex;
       }
@@ -553,8 +712,8 @@ export function resolveColorAcceptableRange(
   };
 
   return {
-    lighterHex: pickSide(1, maxLightDL),
+    lighterHex: pickSide(1, maxLightDL, widenedLight),
     targetHex: normalizedTarget,
-    darkerHex: pickSide(-1, maxDarkDL),
+    darkerHex: pickSide(-1, maxDarkDL, widenedDark),
   };
 }

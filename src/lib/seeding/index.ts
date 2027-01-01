@@ -54,6 +54,7 @@ export {
   type CoachSlotRequest,
   createRackLedger,
   createVividTracker,
+  isNearFaceGarment,
   isStatementAllowed,
   type PlacedRackEntry,
   type RackLedger,
