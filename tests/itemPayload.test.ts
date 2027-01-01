@@ -1038,6 +1038,34 @@ describe("buildItemPayload sock to non-sock conversion", () => {
     expect(payload.targetEdited).toBeUndefined();
     expect(payload.status).toBe("Upgrade");
   });
+
+  it("keeps provenance recorded after the conversion (fallback chip tapped post-switch)", () => {
+    // The garment-switch handler clears stale provenance; a NEW fallback tap
+    // after the switch records fresh provenance that the conversion payload
+    // must not discard. Stored sock groups never carry provenance, so the
+    // value here is always the post-switch recording.
+    const item = makeItem({
+      title: "Dress Socks",
+      category: "Accessories",
+      garmentType: sockType,
+      ownedCount: 3,
+      targetCount: 5,
+      status: "Need",
+    });
+    const draft = makeDraft({
+      garmentType: "crewneck-tee",
+      colorName: "Taupe",
+      colorHex: "#8A7968",
+      colorFallbackFrom: "Stone",
+    });
+    const payload = payloadOf(
+      runBuild(draft, item, NO_TOUCHES, {
+        sockOwnedCount: 3,
+        sockTargetCount: 5,
+      }),
+    );
+    expect(payload.colorFallbackFrom).toBe("Stone");
+  });
 });
 
 describe("buildItemPayload input purity", () => {
@@ -1086,5 +1114,105 @@ describe("buildItemPayload input purity", () => {
     expect(convertedTee).toEqual(snapshots.convertedTee);
     expect(plainDraft).toEqual(snapshots.plainDraft);
     expect(storedSocks).toEqual(snapshots.storedSocks);
+  });
+});
+
+describe("createDraft colorFallbackFrom provenance (#228)", () => {
+  it("copies recorded stand-in provenance into the edit-mode draft", () => {
+    const draft = createDraft(
+      makeItem({ colorFallbackFrom: "Taupe" }),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+    );
+    expect(draft.colorFallbackFrom).toBe("Taupe");
+  });
+
+  it("omits the key when the stored item records no provenance", () => {
+    const draft = createDraft(
+      makeItem(),
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+    );
+    expect("colorFallbackFrom" in draft).toBe(false);
+  });
+
+  it("never seeds provenance in add mode", () => {
+    const draft = createDraft(
+      null,
+      activePalette,
+      "menswear",
+      [],
+      undefined,
+      undefined,
+    );
+    expect("colorFallbackFrom" in draft).toBe(false);
+  });
+});
+
+describe("buildItemPayload colorFallbackFrom emission (#228)", () => {
+  it("emits the key unconditionally, persisting a recorded value", () => {
+    const payload = payloadOf(
+      runBuild(
+        makeDraft({ colorFallbackFrom: "Taupe" }),
+        storedTee(),
+        NO_TOUCHES,
+      ),
+    );
+    expect("colorFallbackFrom" in payload).toBe(true);
+    expect(payload.colorFallbackFrom).toBe("Taupe");
+  });
+
+  it("emits explicit undefined when the draft records none, clearing through the UPDATE_ITEM merge", () => {
+    const payload = payloadOf(runBuild(makeDraft(), storedTee(), NO_TOUCHES));
+    expect("colorFallbackFrom" in payload).toBe(true);
+    expect(payload.colorFallbackFrom).toBeUndefined();
+  });
+
+  it("strips provenance from a sock payload on a non-sock to sock conversion", () => {
+    // The validator rejects colorFallbackFrom on sock items; the strip keeps
+    // a hostile draft from persisting validator-invalid state.
+    const payload = payloadOf(
+      runBuild(
+        makeDraft({
+          title: "Dress Socks",
+          category: "Accessories",
+          garmentType: sockType,
+          colorFallbackFrom: "Taupe",
+        }),
+        storedTee(),
+        NO_TOUCHES,
+        { sockOwnedCount: 0, sockTargetCount: 2 },
+      ),
+    );
+    expect("colorFallbackFrom" in payload).toBe(true);
+    expect(payload.colorFallbackFrom).toBeUndefined();
+  });
+
+  it("clears provenance alongside the quantity keys on a sock to non-sock conversion", () => {
+    const item = makeItem({
+      title: "Dress Socks",
+      category: "Accessories",
+      garmentType: sockType,
+      ownedCount: 3,
+      targetCount: 5,
+      status: "Need",
+    });
+    const draft = makeDraft({ garmentType: "crewneck-tee" });
+    const payload = payloadOf(
+      runBuild(draft, item, NO_TOUCHES, {
+        sockOwnedCount: 3,
+        sockTargetCount: 5,
+      }),
+    );
+    expect("ownedCount" in payload).toBe(true);
+    expect(payload.ownedCount).toBeUndefined();
+    expect("colorFallbackFrom" in payload).toBe(true);
+    expect(payload.colorFallbackFrom).toBeUndefined();
   });
 });

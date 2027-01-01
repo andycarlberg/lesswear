@@ -956,11 +956,11 @@ describe("ItemDetailSheet smart defaults and controls", () => {
     // recommendation inputs.
     expect(titleInput.value).toBe("My Daily Tee");
     expect(colorLabelInput.value).toBe("White");
-    // Post-drift the White stand-in is neither the suggestion nor a palette
-    // swatch, so its appended picker tile drops off entirely.
-    expect(
-      screen.queryByRole("button", { name: /^White(?:\s*Suggested)?$/ }),
-    ).toBeNull();
+    // Issue #228: the White stand-in is a permanent tier-2 "Retail stand-ins"
+    // entry (its "For Soft White" annotation is aria-hidden), not an appended
+    // suggested tile — it stays listed and selected post-drift (the draft is
+    // frozen) while the Suggested cue moves to Navy.
+    expect(getSwatchButton("White").getAttribute("aria-pressed")).toBe("true");
     expect(within(getSwatchButton("Navy")).getByText("Suggested")).toBeTruthy();
 
     // Manually pick a color and verify a subsequent existingItems change preserves it.

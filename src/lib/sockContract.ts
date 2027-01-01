@@ -124,7 +124,15 @@ export function normalizeSockContract(item: WardrobeItem): WardrobeItem {
     SOCK_OWNED_COUNT_MAX,
   );
   const status = sockStatusFromCounts(ownedCount, targetCount);
-  return { ...item, ownedCount, targetCount, status };
+  const normalized: WardrobeItem = { ...item, ownedCount, targetCount, status };
+  // Issue #228: sock items never carry stand-in provenance (the storage
+  // validator rejects it on socks) — UPDATE_ITEM spreads the stored item
+  // before this normalizer, so a direct patch flipping garmentType to a sock
+  // must not persist a validator-invalid item.
+  if (Object.hasOwn(normalized, "colorFallbackFrom")) {
+    delete normalized.colorFallbackFrom;
+  }
+  return normalized;
 }
 
 /** Untouched = a zero-owned seeded Need group the user never edited in any

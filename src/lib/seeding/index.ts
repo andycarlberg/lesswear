@@ -16,13 +16,20 @@ export {
   updateDefaultItemTitle,
 } from "./capsuleAssembly";
 export {
+  type CommonToCanonicalFallback,
+  type CommonToCanonicalFallbackOptions,
   type EffectiveSlotCandidate,
   findGarmentMaterialSwatch,
   findReductionLineage,
   type GamutReductionResult,
   getGarmentMaterialSwatches,
+  type PickerColorTiers,
+  type PickerSwatchTierEntry,
   type ReductionLineage,
   reduceToGarmentGamut,
+  resolveCommonToCanonicalFallback,
+  resolvePickerColorTiers,
+  resolveRecordedFallbackLineage,
   resolveSlotCandidates,
 } from "./gamutReduction";
 export { isSeededItemId, STARTER_ID_PREFIX } from "./idAllocation";

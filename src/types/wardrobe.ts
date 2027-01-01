@@ -334,6 +334,16 @@ export interface WardrobeItem {
   finish?: MaterialFinish | undefined;
   colorEdited?: boolean | undefined;
   /**
+   * Issue #228 color provenance (tri-state with colorEdited): records the
+   * pre-reduction swatch name a retail stand-in replaced (e.g. a "Cream"
+   * dress-shirt recolored to the "White" stand-in). Seeded =
+   * !colorEdited && !colorFallbackFrom; user-reduced stand-in = colorEdited &&
+   * colorFallbackFrom; user custom = colorEdited && !colorFallbackFrom.
+   * Only valid on non-sock items; validators reject junk and
+   * whitespace-only values.
+   */
+  colorFallbackFrom?: string | undefined;
+  /**
    * Sock quantity contract (issue #109): only sock garment types carry
    * quantities — one item represents a homogeneous group of pairs, with
    * status deriving Need/Owned from the counts (never "Upgrade") and
@@ -557,7 +567,7 @@ export interface ReferenceProfile {
   fieldUpdatedAt?: ProfileFieldTimestamps | undefined;
 }
 
-export const SCHEMA_VERSION = 12 as const;
+export const SCHEMA_VERSION = 13 as const;
 
 export type DeletedItemTombstones = Record<string, number>;
 

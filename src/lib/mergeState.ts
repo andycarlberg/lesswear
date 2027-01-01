@@ -58,6 +58,9 @@ function cloneItem(item: WardrobeItem): WardrobeItem {
   if (item.colorEdited !== undefined) {
     cloned.colorEdited = item.colorEdited;
   }
+  if (item.colorFallbackFrom !== undefined) {
+    cloned.colorFallbackFrom = item.colorFallbackFrom;
+  }
   if (item.ownedCount !== undefined) {
     cloned.ownedCount = item.ownedCount;
   }

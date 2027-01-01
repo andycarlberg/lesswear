@@ -21,6 +21,7 @@ import {
   getStarterTemplateForGarment,
   hasActiveRoutineTier,
   resolvePalette,
+  resolveRecordedFallbackLineage,
 } from "@/lib/seeding";
 import {
   isLegacySeededNote,
@@ -258,6 +259,7 @@ function formatShoppingItem(
           track,
           palette,
           item.finish,
+          { colorFallbackFrom: item.colorFallbackFrom },
         )
       : null;
   const colorLabel =
@@ -479,12 +481,20 @@ export function buildShoppingContextMarkdown(state: AppState): string {
       recordItemCue(item.colorName, cue, item.garmentType, item.finish);
     }
     if (!SOCK_GARMENT_TYPE_SET.has(item.garmentType)) {
-      const lineage = findReductionLineage(
-        item.colorHex,
-        item.garmentType,
-        track,
-        palette,
-      );
+      // Issue #228: recorded fallback provenance validates on read and only
+      // fills in when the projection lineage already missed — unprovenanced
+      // items behave byte-identically.
+      const lineage =
+        findReductionLineage(item.colorHex, item.garmentType, track, palette) ??
+        (item.colorFallbackFrom !== undefined
+          ? resolveRecordedFallbackLineage(
+              item.colorFallbackFrom,
+              item.colorHex,
+              item.garmentType,
+              track,
+              palette,
+            )
+          : null);
       if (lineage !== null) {
         const targetCue =
           item.finish !== undefined
@@ -650,12 +660,20 @@ export function buildItemShoppingContextMarkdown(
         ]
       : []),
   ];
-  const lineage = findReductionLineage(
-    item.colorHex,
-    item.garmentType,
-    track,
-    palette,
-  );
+  // Issue #228: recorded fallback provenance validates on read and only
+  // fills in when the projection lineage already missed — unprovenanced
+  // items behave byte-identically.
+  const lineage =
+    findReductionLineage(item.colorHex, item.garmentType, track, palette) ??
+    (item.colorFallbackFrom !== undefined
+      ? resolveRecordedFallbackLineage(
+          item.colorFallbackFrom,
+          item.colorHex,
+          item.garmentType,
+          track,
+          palette,
+        )
+      : null);
   const reductionNote = resolveRetailReductionNote(
     item.colorHex,
     item.colorName,
@@ -663,6 +681,7 @@ export function buildItemShoppingContextMarkdown(
     track,
     palette,
     item.finish,
+    { colorFallbackFrom: item.colorFallbackFrom },
   );
   if (isUserPickedColor(item) && item.colorName.trim() !== "") {
     const trimmedColorName = item.colorName.trim();

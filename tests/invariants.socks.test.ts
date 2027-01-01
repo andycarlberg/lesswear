@@ -1545,6 +1545,95 @@ describe("sock quantity validator contract (#109)", () => {
       window.localStorage.clear();
     }
   });
+
+  it("strips recorded stand-in provenance when a provenanced non-sock converts to a sock at the mutation boundary (#228)", () => {
+    window.localStorage.clear();
+    const { result, unmount } = renderHook(() => useWardrobeStore());
+
+    try {
+      act(() => {
+        result.current.startEmpty(
+          "light-cool",
+          DEFAULT_STARTER_ROUTINE,
+          "balanced",
+        );
+      });
+
+      // An accepted stand-in (the sheet's Easier-to-find tap) records
+      // colorFallbackFrom alongside colorEdited.
+      let chinosId = "";
+      act(() => {
+        chinosId = result.current.addItem({
+          title: "Stone Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Stone",
+          colorHex: "#B9B8B2",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+          colorEdited: true,
+          colorFallbackFrom: "Taupe",
+        }).id;
+      });
+
+      // Hostile direct patch: flip garmentType to a sock without touching
+      // colorFallbackFrom. UPDATE_ITEM spreads the stored item before
+      // normalizeSockContract, so the normalizer must strip the field
+      // (key absence, quantity-contract mold) or the persisted state fails
+      // the v13 validator on the next load.
+      act(() => {
+        result.current.updateItem(chinosId, {
+          garmentType: "dress-socks",
+          category: "Accessories",
+          ownedCount: 0,
+          targetCount: 1,
+        });
+      });
+
+      const subject = result.current.state.items.find(
+        (item) => item.id === chinosId,
+      );
+      expect(subject?.garmentType).toBe("dress-socks");
+      expect("colorFallbackFrom" in (subject ?? {})).toBe(false);
+      expect(validateAppState(result.current.state).ok).toBe(true);
+
+      // Direct sock creates carrying the field hit the same boundary.
+      let sockId = "";
+      act(() => {
+        sockId = result.current.addItem({
+          title: "Taupe Dress Socks",
+          category: "Accessories",
+          garmentType: "dress-socks",
+          colorName: "Taupe",
+          colorHex: "#83766B",
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+          ownedCount: 0,
+          targetCount: 2,
+          colorFallbackFrom: "Taupe",
+        }).id;
+      });
+      const directSock = result.current.state.items.find(
+        (item) => item.id === sockId,
+      );
+      expect("colorFallbackFrom" in (directSock ?? {})).toBe(false);
+
+      // End-to-end: the saved sock reloads without the field and the
+      // wardrobe loads successfully.
+      expect(saveAppState(result.current.state).ok).toBe(true);
+      const reloaded = loadAppState();
+      expect(reloaded.storageError).toBeNull();
+      const reloadedSock = (reloaded.state?.items ?? []).find(
+        (item) => item.id === chinosId,
+      );
+      expect("colorFallbackFrom" in (reloadedSock ?? {})).toBe(false);
+    } finally {
+      unmount();
+      window.localStorage.clear();
+    }
+  });
 });
 
 describe("sock seeding data invariants (#109)", () => {

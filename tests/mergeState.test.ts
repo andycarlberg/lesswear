@@ -111,6 +111,9 @@ function canonicalizeState(state: AppState): AppState {
       };
       if (item.finish !== undefined) cloned.finish = item.finish;
       if (item.colorEdited !== undefined) cloned.colorEdited = item.colorEdited;
+      if (item.colorFallbackFrom !== undefined) {
+        cloned.colorFallbackFrom = item.colorFallbackFrom;
+      }
       if (item.ownedCount !== undefined) cloned.ownedCount = item.ownedCount;
       if (item.targetCount !== undefined) cloned.targetCount = item.targetCount;
       if (item.targetEdited !== undefined) {
@@ -1293,6 +1296,91 @@ describe("mergeAppState algebraic property tests", () => {
     expect(validateAppState(replayed.state).ok).toBe(true);
   });
 
+  it("preserves colorFallbackFrom provenance through LWW merges and local-change replay (#228)", () => {
+    const standInItem = makeItem({
+      id: "standin-shirt",
+      title: "White Dress Shirt",
+      category: "Base Tops",
+      garmentType: "dress-shirt",
+      colorName: "White",
+      colorHex: "#F2F1ED",
+      colorEdited: true,
+      colorFallbackFrom: "Cream",
+      updatedAt: 900,
+    });
+
+    // LWW merge: the newer remote copy carrying the provenance wins and the
+    // merged item keeps the field (cloneItem must not strip it).
+    const localOlder = makeState({
+      items: [
+        makeItem({
+          id: "standin-shirt",
+          title: "White Dress Shirt",
+          category: "Base Tops",
+          garmentType: "dress-shirt",
+          colorName: "White",
+          colorHex: "#F2F1ED",
+          colorEdited: true,
+          updatedAt: 100,
+        }),
+      ],
+    });
+    const remoteNewer = makeState({
+      items: [standInItem],
+    });
+    const merged = mergeAppState(localOlder, remoteNewer);
+    expect(merged.items[0]?.colorFallbackFrom).toBe("Cream");
+    expect(validateAppState(merged).ok).toBe(true);
+
+    // Replay: the merged state carries a NEWER remote winner WITHOUT the
+    // field, so the in-flight local stand-in recolor must be replayed on
+    // top through cloneItem — omitting colorFallbackFrom there would strip
+    // the provenance on every pull.
+    const baseline = makeState({
+      items: [
+        makeItem({
+          id: "standin-shirt",
+          title: "White Dress Shirt",
+          category: "Base Tops",
+          garmentType: "dress-shirt",
+          colorName: "White",
+          colorHex: "#F2F1ED",
+          colorEdited: true,
+          updatedAt: 100,
+        }),
+      ],
+    });
+    const currentLocal = makeState({ items: [standInItem] });
+    const mergedWithRemoteWinner = makeState({
+      items: [
+        makeItem({
+          id: "standin-shirt",
+          title: "White Dress Shirt",
+          category: "Base Tops",
+          garmentType: "dress-shirt",
+          colorName: "White",
+          colorHex: "#F2F1ED",
+          colorEdited: true,
+          notes: "Remote reshaped the item",
+          updatedAt: 1000,
+        }),
+      ],
+    });
+    const replayed = replayLocalChanges(
+      baseline,
+      currentLocal,
+      mergedWithRemoteWinner,
+    );
+    expect(replayed.ok).toBe(true);
+    if (!replayed.ok) return;
+    const replayedItem = replayed.state.items.find(
+      (item) => item.id === "standin-shirt",
+    );
+    expect(replayedItem?.colorFallbackFrom).toBe("Cream");
+    expect(replayedItem?.updatedAt).toBe(1001);
+    expect(validateAppState(replayed.state).ok).toBe(true);
+  });
+
   it("merges and replays a migrated v11 remote backup (henley, quarter-zip, ocbd, textile watch) with v12 local state (#201)", () => {
     const remoteV11Json = JSON.stringify({
       schemaVersion: 11,
@@ -1360,7 +1448,7 @@ describe("mergeAppState algebraic property tests", () => {
     const importedRemote = importStateJson(remoteV11Json);
     expect(importedRemote.ok).toBe(true);
     if (!importedRemote.ok) return;
-    expect(importedRemote.state.schemaVersion).toBe(12);
+    expect(importedRemote.state.schemaVersion).toBe(SCHEMA_VERSION);
 
     const localV12 = makeState({
       seeded: true,

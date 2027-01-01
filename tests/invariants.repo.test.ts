@@ -398,6 +398,53 @@ describe("a11y browser gate integrity (#123)", () => {
       }
     },
   );
+
+  it.skipIf(!existsSync(A11Y_BROWSER_SCRIPT))(
+    "audits the tiered picker's expanded disclosure and the off-palette triage guide in the browser flows (Issue #228)",
+    () => {
+      // Issue #228/#27: the tier-3 disclosure and the off-palette guide
+      // lines are conditional controls — the browser gate is their only
+      // axe-audited home, so pin the repaired audit wiring the same way the
+      // #220 preview pins do (#123/#220 reflect convention).
+      const source = readFileSync(A11Y_BROWSER_SCRIPT, "utf8");
+      const tieredPickerAuditSitePins: Array<[RegExp, string]> = [
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*"More colors",\s*exact:\s*true\s*\}\s*\)/,
+          "edit flow expands the tier-3 disclosure",
+        ],
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*"Fewer colors",\s*exact:\s*true\s*\}\s*\)/,
+          "edit flow waits for the expanded disclosure state",
+        ],
+        [
+          /assertNoAxeViolations\(\s*page,\s*`\$\{label\}: item detail edit tiered picker`\s*,\s*\)/,
+          "expanded tiered picker keeps its axe audit site",
+        ],
+        [
+          /assertNoHorizontalOverflow\(\s*page,\s*`\$\{label\}: item detail edit tiered picker`\s*,\s*\)/,
+          "expanded tiered picker keeps its paired overflow check",
+        ],
+        [
+          /assertMobileTouchTargets\(\s*page,\s*`\$\{label\}: item detail edit tiered picker`\s*,\s*\)/,
+          "expanded tiered picker keeps its touch-target sweep",
+        ],
+        [
+          /getByText\(\s*\/Outside \.\* — intentional exception\\\./,
+          "off-palette triage flow audits the Outside-palette guide line",
+        ],
+        [
+          /getByText\(\s*\/Easier to find in stores:\//,
+          "off-palette triage flow audits the common→canonical fallback chip when the fixture resolves one",
+        ],
+      ];
+      for (const [pattern, requirement] of tieredPickerAuditSitePins) {
+        expect(
+          source,
+          `browser gate must keep its #228 tiered-picker audit wiring: ${requirement}`,
+        ).toMatch(pattern);
+      }
+    },
+  );
 });
 
 function parseCssToken(css: string, tokenName: string): string {

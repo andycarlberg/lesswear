@@ -7,6 +7,7 @@ import {
   findReductionLineage,
   getEligibleSwatchesForGarment,
   planCuratedNeedColors,
+  resolveRecordedFallbackLineage,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
 import {
@@ -99,7 +100,7 @@ function isTrackDemotedBaseAccentItem(
  * base accent for a full `ColorPalette`.
  */
 export function isInPaletteOrReduced(
-  item: Pick<WardrobeItem, "colorHex" | "garmentType">,
+  item: Pick<WardrobeItem, "colorHex" | "garmentType" | "colorFallbackFrom">,
   palette: ColorPalette | Pick<ColorPalette, "swatches">,
   track: WardrobeTrack = DEFAULT_WARDROBE_TRACK,
 ): boolean {
@@ -110,11 +111,26 @@ export function isInPaletteOrReduced(
     if (isTrackDemotedBaseAccentItem(item, palette, track)) {
       return true;
     }
-    return (
+    if (
       findGarmentMaterialSwatch(item.colorHex, item.garmentType, palette) !==
         undefined ||
       findReductionLineage(item.colorHex, item.garmentType, track, palette) !==
         null
+    ) {
+      return true;
+    }
+    // Issue #228: explicitly recorded fallback provenance validates on read,
+    // so stale provenance (post palette/track switch, direct picks, drift)
+    // fails loudly as null and degrades to plain off-palette.
+    return (
+      item.colorFallbackFrom !== undefined &&
+      resolveRecordedFallbackLineage(
+        item.colorFallbackFrom,
+        item.colorHex,
+        item.garmentType,
+        track,
+        palette,
+      ) !== null
     );
   }
   return false;
@@ -274,7 +290,13 @@ export interface OffPaletteReplacementSuggestion {
 export function suggestOffPaletteReplacement(
   item: Pick<
     WardrobeItem,
-    "id" | "title" | "garmentType" | "colorName" | "colorHex" | "status"
+    | "id"
+    | "title"
+    | "garmentType"
+    | "colorName"
+    | "colorHex"
+    | "colorFallbackFrom"
+    | "status"
   >,
   palette: ColorPalette,
   existingItems: readonly WardrobeItem[] = [],

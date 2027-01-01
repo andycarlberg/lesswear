@@ -2,7 +2,12 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it } from "vitest";
-import { isRecord, MIGRATIONS, migrateAppState } from "../src/lib/migrations";
+import {
+  isRecord,
+  MIGRATIONS,
+  migrateAppState,
+  migrateV12ToV13,
+} from "../src/lib/migrations";
 import {
   clearOnboardingDraft,
   ONBOARDING_DRAFT_RESET_KEY,
@@ -1191,7 +1196,7 @@ describe("schema migration invariants", () => {
       const consolidationImported = importStateJson(consolidationRaw);
       expect(consolidationImported.ok).toBe(true);
       if (consolidationImported.ok) {
-        expect(consolidationImported.state.schemaVersion).toBe(12);
+        expect(consolidationImported.state.schemaVersion).toBe(SCHEMA_VERSION);
         const byId = new Map(
           consolidationImported.state.items.map((item) => [item.id, item]),
         );
@@ -1247,6 +1252,233 @@ describe("schema migration invariants", () => {
       }
     } finally {
       window.localStorage.clear();
+    }
+  });
+
+  it("migrates v13-color-fallback-provenance.json (a frozen v12 input) stripping junk and sock-stray colorFallbackFrom while the legitimate provenance survives (#228)", () => {
+    const raw = readFileSync(
+      join(STORAGE_FIXTURES_DIR, "v13-color-fallback-provenance.json"),
+      "utf8",
+    );
+    const parsed: unknown = JSON.parse(raw);
+    const snapshot = structuredClone(parsed);
+
+    const migrated = migrateAppState(parsed);
+    expect(parsed, "migrateAppState mutated its input").toEqual(snapshot);
+    expect(migrated.ok).toBe(true);
+    if (!migrated.ok) return;
+    expect(migrated.fromVersion).toBe(12);
+    expect(migrated.toVersion).toBe(SCHEMA_VERSION);
+    expect(migrated.migrated).toBe(true);
+
+    const validated = validateAppState(migrated.data);
+    expect(validated.ok).toBe(true);
+    if (!validated.ok) return;
+    const byId = new Map(validated.state.items.map((item) => [item.id, item]));
+
+    // The one legitimate non-sock string survives migration AND validation.
+    expect(byId.get("v13-standin-dress-shirt")?.colorFallbackFrom).toBe(
+      "Cream",
+    );
+
+    // Junk values (null, 0, "", whitespace-only, {}) are stripped, never
+    // normalized to another value.
+    for (const junkId of [
+      "v13-junk-null",
+      "v13-junk-zero",
+      "v13-junk-empty",
+      "v13-junk-whitespace",
+      "v13-junk-object",
+    ]) {
+      const item = byId.get(junkId);
+      expect(item, junkId).toBeDefined();
+      expect(
+        item && Object.hasOwn(item, "colorFallbackFrom"),
+        `${junkId} colorFallbackFrom stripped`,
+      ).toBe(false);
+    }
+
+    // A stray on a sock group is stripped even when the value itself is a
+    // valid non-empty string: sock colors are bottom-derived (#228
+    // cross-type rule), so the key is never legitimate there.
+    const sockStray = byId.get("v13-sock-stray");
+    expect(sockStray).toBeDefined();
+    expect(Object.hasOwn(sockStray ?? {}, "colorFallbackFrom")).toBe(false);
+    expect(sockStray?.ownedCount).toBe(1);
+    expect(sockStray?.targetCount).toBe(4);
+
+    // importStateJson and read-only loadAppState agree with the migrated,
+    // validated state.
+    const imported = importStateJson(raw);
+    expect(imported.ok).toBe(true);
+    try {
+      window.localStorage.setItem(STORAGE_KEY, raw);
+      const loaded = loadAppState();
+      expect(loaded.storageError).toBeNull();
+      if (imported.ok) {
+        expect(loaded.state).toEqual(imported.state);
+      }
+      expect(window.localStorage.getItem(STORAGE_KEY)).toBe(raw);
+    } finally {
+      window.localStorage.clear();
+    }
+  });
+
+  it("migrateV12ToV13 is a tolerant no-add normalization: absent stays absent, hostile garmentTypes never crash, and declared-v13 junk stays strict (#228)", () => {
+    const makeItemWith = (
+      id: string,
+      colorFallbackFrom?: unknown,
+      garmentType = "button-down",
+    ): Record<string, unknown> => {
+      const item: Record<string, unknown> = {
+        id,
+        title: `Item ${id}`,
+        category: "Base Tops",
+        garmentType,
+        colorName: "Navy",
+        colorHex: "#1E2A3A",
+        season: "Year-Round",
+        status: "Owned",
+        notes: "",
+      };
+      if (colorFallbackFrom !== undefined) {
+        item.colorFallbackFrom = colorFallbackFrom;
+      }
+      // Sock items need valid counts so validation reaches later items
+      // instead of stopping at the first invalid one.
+      if (garmentType === "crew-socks") {
+        item.ownedCount = 2;
+        item.targetCount = 2;
+      }
+      return item;
+    };
+
+    // 1. Absent keys stay absent; legitimate strings survive on non-sock
+    // items; junk and sock strays are stripped; prototype garmentTypes pass
+    // through untouched.
+    const v12State = {
+      schemaVersion: 12,
+      seeded: true,
+      items: [
+        makeItemWith("absent-1"),
+        makeItemWith("legit-1", "Cream"),
+        makeItemWith("junk-null", null),
+        makeItemWith("junk-zero", 0),
+        makeItemWith("junk-empty", ""),
+        makeItemWith("junk-whitespace", "   "),
+        makeItemWith("junk-object", {}),
+        makeItemWith("sock-stray", "Charcoal", "crew-socks"),
+        makeItemWith("hostile-proto", "Cream", "__proto__"),
+      ],
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "",
+        customRules: "",
+      },
+    };
+    const snapshot = structuredClone(v12State);
+
+    const step = MIGRATIONS[12];
+    expect(typeof step).toBe("function");
+    const stepResult = migrateV12ToV13(v12State);
+    expect(v12State).toEqual(snapshot);
+    expect(stepResult.ok).toBe(true);
+    if (!stepResult.ok) return;
+    expect(stepResult.state.schemaVersion).toBe(13);
+    const items = stepResult.state.items as Array<Record<string, unknown>>;
+    const byId = new Map(items.map((item) => [item.id, item]));
+    const absent = byId.get("absent-1");
+    expect(absent).toBeDefined();
+    expect(Object.hasOwn(absent ?? {}, "colorFallbackFrom")).toBe(false);
+    expect(byId.get("legit-1")?.colorFallbackFrom).toBe("Cream");
+    for (const junkId of [
+      "junk-null",
+      "junk-zero",
+      "junk-empty",
+      "junk-whitespace",
+      "junk-object",
+      "sock-stray",
+    ]) {
+      const item = byId.get(junkId);
+      expect(item, junkId).toBeDefined();
+      expect(
+        item && Object.hasOwn(item, "colorFallbackFrom"),
+        `${junkId} colorFallbackFrom stripped`,
+      ).toBe(false);
+    }
+    // A hostile prototype garmentType is neither a sock type nor a valid
+    // type: the strip decision must not resolve inherited properties, and
+    // validation (not migration) rejects it. sock-stray carries valid sock
+    // counts so validation actually reaches it — the error must name the
+    // hostile item, and removing it must validate clean.
+    expect(byId.get("hostile-proto")?.colorFallbackFrom).toBe("Cream");
+    expect(byId.get("hostile-proto")?.garmentType).toBe("__proto__");
+    const hostileValidation = validateAppState(stepResult.state);
+    expect(hostileValidation.ok).toBe(false);
+    if (!hostileValidation.ok) {
+      expect(hostileValidation.error).toContain("items[8].garmentType");
+    }
+    const migratedItems = stepResult.state.items as Array<
+      Record<string, unknown>
+    >;
+    const withoutHostile = {
+      ...stepResult.state,
+      items: migratedItems.filter((item) => item.id !== "hostile-proto"),
+    };
+    expect(validateAppState(withoutHostile).ok).toBe(true);
+
+    // 2. Items without the key never gain it: the no-junk path only stamps
+    // schemaVersion.
+    const cleanState = {
+      schemaVersion: 12,
+      seeded: true,
+      items: [makeItemWith("clean-1")],
+      profile: {
+        activePaletteId: "mid-cool",
+        sizingNotes: "",
+        customRules: "",
+      },
+    };
+    const cleanResult = migrateV12ToV13(cleanState);
+    expect(cleanResult.ok).toBe(true);
+    if (cleanResult.ok) {
+      expect(cleanResult.state).toEqual({ ...cleanState, schemaVersion: 13 });
+      expect(validateAppState(cleanResult.state).ok).toBe(true);
+    }
+
+    // 3. Declared-v13 strictness: the same junk on a v13 payload fails
+    // validation outright — the tolerance lives only in the migration.
+    const base = createDefaultState("mid-cool");
+    for (const junk of [null, 0, "", "   ", {}]) {
+      const v13Junk = {
+        ...base,
+        items: [makeItemWith("junk-current", junk)],
+      };
+      const validated = validateAppState(v13Junk);
+      expect(validated.ok, JSON.stringify(junk)).toBe(false);
+      if (!validated.ok) {
+        expect(validated.error).toContain("colorFallbackFrom");
+      }
+    }
+
+    // A sock stray on a declared-v13 payload fails the cross-type rule.
+    const v13SockStray = {
+      ...base,
+      items: [
+        {
+          ...makeItemWith("sock-current", "Navy", "crew-socks"),
+          ownedCount: 1,
+          targetCount: 3,
+          status: "Need",
+        },
+      ],
+    };
+    const sockValidated = validateAppState(v13SockStray);
+    expect(sockValidated.ok).toBe(false);
+    if (!sockValidated.ok) {
+      expect(sockValidated.error).toContain(
+        "colorFallbackFrom is only valid for non-sock items",
+      );
     }
   });
 });

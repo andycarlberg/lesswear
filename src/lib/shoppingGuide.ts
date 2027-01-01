@@ -13,8 +13,10 @@ import {
   getStarterTemplateForGarment,
   getSwatchRackCueOverride,
   isSockGarmentType,
+  type ReductionLineage,
   reduceToGarmentGamut,
   resolveEffectiveGarmentFinish,
+  resolveRecordedFallbackLineage,
 } from "@/lib/seeding";
 import {
   type ColorPalette,
@@ -212,10 +214,52 @@ export type RetailReductionNote =
     };
 
 /**
+ * Shared reduced-stand-in note shape for both projection lineages and
+ * validated recorded fallback provenance (#228).
+ */
+function buildReducedStandInNote(
+  lineage: ReductionLineage,
+  colorHex: string,
+  colorName: string,
+  garmentType: GarmentType,
+  track: WardrobeTrack,
+  explicitFinish?: MaterialFinish,
+): RetailReductionNote {
+  const cue =
+    explicitFinish !== undefined
+      ? (resolveColorRackCue(
+          colorHex,
+          colorName,
+          garmentType,
+          track,
+          lineage.reducedFrom,
+          explicitFinish,
+        ) ??
+        lineage.cueOverride ??
+        null)
+      : (lineage.cueOverride ??
+        resolveColorRackCue(
+          colorHex,
+          colorName,
+          garmentType,
+          track,
+          lineage.reducedFrom,
+        ));
+  return {
+    kind: "reduced-stand-in",
+    sourceColorName: lineage.sourceSwatch.name,
+    cue,
+  };
+}
+
+/**
  * Derives display-time gamut-reduction guidance for an item: either a
  * `reduced-stand-in` note explaining which palette swatch a retail staple
  * stands in for, or a non-blocking `niche-alternative` tip when the item uses
- * a niche ideal swatch on a gamut-reduced garment.
+ * a niche ideal swatch on a gamut-reduced garment. Item #228: explicit
+ * recorded fallback provenance (`options.colorFallbackFrom`) is validated on
+ * read and maps to the same reduced-stand-in note — consulted only after the
+ * projection lineage misses, so unprovenanced items behave unchanged.
  */
 export function resolveRetailReductionNote(
   colorHex: string,
@@ -224,34 +268,38 @@ export function resolveRetailReductionNote(
   track: WardrobeTrack,
   palette: ColorPalette,
   explicitFinish?: MaterialFinish,
+  options?: { colorFallbackFrom?: string | undefined },
 ): RetailReductionNote | null {
   const lineage = findReductionLineage(colorHex, garmentType, track, palette);
   if (lineage !== null) {
-    const cue =
-      explicitFinish !== undefined
-        ? (resolveColorRackCue(
-            colorHex,
-            colorName,
-            garmentType,
-            track,
-            lineage.reducedFrom,
-            explicitFinish,
-          ) ??
-          lineage.cueOverride ??
-          null)
-        : (lineage.cueOverride ??
-          resolveColorRackCue(
-            colorHex,
-            colorName,
-            garmentType,
-            track,
-            lineage.reducedFrom,
-          ));
-    return {
-      kind: "reduced-stand-in",
-      sourceColorName: lineage.sourceSwatch.name,
-      cue,
-    };
+    return buildReducedStandInNote(
+      lineage,
+      colorHex,
+      colorName,
+      garmentType,
+      track,
+      explicitFinish,
+    );
+  }
+
+  if (options?.colorFallbackFrom !== undefined) {
+    const recorded = resolveRecordedFallbackLineage(
+      options.colorFallbackFrom,
+      colorHex,
+      garmentType,
+      track,
+      palette,
+    );
+    if (recorded !== null) {
+      return buildReducedStandInNote(
+        recorded,
+        colorHex,
+        colorName,
+        garmentType,
+        track,
+        explicitFinish,
+      );
+    }
   }
 
   const normalizedItemHex = normalizeHex(colorHex);

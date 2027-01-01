@@ -1685,3 +1685,80 @@ describe("gamut-reduced cohesion (#191)", () => {
     }
   });
 });
+
+describe("recorded-fallback stand-ins (#228)", () => {
+  const lightCool = resolvePalette("light-cool", "balanced");
+  const stone = SWATCH_CATALOG.stone;
+
+  function makeStandInChinos(withProvenance: boolean): WardrobeItem {
+    return makeItem({
+      id: withProvenance ? "standin-stone-chinos" : "plain-stone-chinos",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: stone.name,
+      colorHex: stone.hex,
+      colorEdited: true,
+      ...(withProvenance ? { colorFallbackFrom: "Taupe" } : {}),
+    });
+  }
+
+  it("reads valid recorded provenance as a retail stand-in in isInPaletteOrReduced", () => {
+    const standIn = makeStandInChinos(true);
+    expect(isItemInPalette(standIn, lightCool)).toBe(false);
+    expect(isInPaletteOrReduced(standIn, lightCool, "menswear")).toBe(true);
+  });
+
+  it("keeps the same hex off-palette without recorded provenance (byte-identical baseline)", () => {
+    const plain = makeStandInChinos(false);
+    expect(isInPaletteOrReduced(plain, lightCool, "menswear")).toBe(false);
+    // Non-kept variant: the unprovenanced hex still lands in the off-palette
+    // disclosure and the bulk recolor plan exactly as before #228.
+    const plainUnkept = makeItem({
+      id: "plain-unkept-stone-chinos",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: stone.name,
+      colorHex: stone.hex,
+    });
+    expect(findOffPaletteItems([plainUnkept], lightCool, "menswear")).toEqual([
+      plainUnkept,
+    ]);
+    expect(
+      planNeedRecolor([plainUnkept], lightCool, { wardrobeTrack: "menswear" }),
+    ).toHaveLength(1);
+  });
+
+  it("suppresses the advisory replacement chip for accepted stand-ins only", () => {
+    expect(
+      suggestOffPaletteReplacement(makeStandInChinos(true), lightCool, [], {
+        wardrobeTrack: "menswear",
+      }),
+    ).toBeNull();
+    expect(
+      suggestOffPaletteReplacement(makeStandInChinos(false), lightCool, [], {
+        wardrobeTrack: "menswear",
+      }),
+    ).not.toBeNull();
+  });
+
+  it("degrades stale provenance on a disabled-reduction garment to plain off-palette", () => {
+    const stale = makeItem({
+      id: "stale-stone-oxfords",
+      title: "Stone Oxfords",
+      category: "Shoes",
+      garmentType: "oxfords",
+      colorName: stone.name,
+      colorHex: stone.hex,
+      colorFallbackFrom: "Taupe",
+    });
+    expect(isInPaletteOrReduced(stale, lightCool, "menswear")).toBe(false);
+    expect(findOffPaletteItems([stale], lightCool, "menswear")).toEqual([
+      stale,
+    ]);
+    expect(
+      planNeedRecolor([stale], lightCool, { wardrobeTrack: "menswear" }),
+    ).toHaveLength(1);
+  });
+});
