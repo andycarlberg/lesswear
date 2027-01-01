@@ -346,6 +346,58 @@ describe("a11y browser gate integrity (#123)", () => {
       );
     },
   );
+
+  it.skipIf(!existsSync(A11Y_BROWSER_SCRIPT))(
+    "audits the preview dialogs' conditional controls in both entry flows (Issue #220)",
+    () => {
+      // Issue #220/#27: the preview CTAs render only while their dialog is
+      // open, and only this script can audit them (`pnpm check` never runs
+      // the browser gate) — the attempt-0 flow shipped without opening the
+      // onboarding preview. Pin the repaired audit sites so a later
+      // refactor cannot silently drop them again.
+      const source = readFileSync(A11Y_BROWSER_SCRIPT, "utf8");
+      const previewAuditSitePins: Array<[RegExp, string]> = [
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*\/Explore & preview first\/i\s*\}\s*\)/,
+          "onboarding opens the preview (Explore & preview first)",
+        ],
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*"Start with this wardrobe"\s*\}\s*\)/,
+          "onboarding waits for the conditional Start CTA",
+        ],
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*"Back to guided setup"\s*\}\s*\)/,
+          "onboarding waits for the conditional discard CTA",
+        ],
+        [
+          /assertNoAxeViolations\(\s*page,\s*`\$\{label\}: onboarding preview dialog`\s*\)/,
+          "onboarding preview dialog keeps its axe audit site",
+        ],
+        [
+          /getByRole\(\s*"button",\s*\{\s*name:\s*"Preview changes",\s*exact:\s*true\s*\}\s*\)/,
+          "profile opens the preview (Preview changes)",
+        ],
+        [
+          /assertNoAxeViolations\(\s*page,\s*`\$\{label\}: profile preview dialog`\s*\)/,
+          "profile preview dialog keeps its axe audit site",
+        ],
+        [
+          /getByRole\(\s*"tab",\s*\{\s*name:\s*"Impact on My Closet"\s*\}\s*\)/,
+          "profile switches to the Impact tab",
+        ],
+        [
+          /assertNoAxeViolations\(\s*page,\s*`\$\{label\}: profile preview impact tab`\s*\)/,
+          "profile preview impact tab keeps its axe audit site",
+        ],
+      ];
+      for (const [pattern, requirement] of previewAuditSitePins) {
+        expect(
+          source,
+          `browser gate must keep its #220 preview audit wiring: ${requirement}`,
+        ).toMatch(pattern);
+      }
+    },
+  );
 });
 
 function parseCssToken(css: string, tokenName: string): string {
@@ -4465,5 +4517,157 @@ describe("auto-sync baseline and reset-session boundaries (#19 reflect)", () => 
     expect(source).toMatch(/addEventListener\(\s*["']storage["']/);
     expect(source).toContain("RESET_GENERATION_KEY");
     expect(source).toContain("invalidateSessionForReset");
+  });
+});
+
+describe("profile preview IO-purity boundaries (#220)", () => {
+  const PREVIEW_FILES = [
+    join(SRC_DIR, "lib", "profilePreview.ts"),
+    join(SRC_DIR, "components", "preview", "ProfilePreviewDialog.tsx"),
+    join(SRC_DIR, "components", "preview", "PreviewCapsuleGrid.tsx"),
+    join(SRC_DIR, "components", "preview", "PreviewImpactPanel.tsx"),
+  ];
+  // ADR 0009: the preview plans read-only; browser IO stays behind the entry
+  // views and their existing store/sync seams.
+  const BROWSER_IO_DETECTOR =
+    /\b(localStorage|sessionStorage)\b|\bwindow\.|\bdocument\.|\bnavigator\b/;
+  const FORBIDDEN_IMPORT_SPECIFIERS = [
+    "@/lib/storage",
+    "@/hooks/useWardrobeStore",
+    "@/hooks/useStorageSync",
+    "@/lib/storageProviders",
+  ];
+  // Issue #220 (review): forbidden modules are matched on RESOLVED absolute
+  // paths, not raw specifier strings — a relative "../../lib/storage" or a
+  // provider submodule reaches the same module as the canonical alias.
+  const FORBIDDEN_MODULE_TARGETS = FORBIDDEN_IMPORT_SPECIFIERS.map(
+    (specifier) => join(SRC_DIR, specifier.slice(2)),
+  );
+  // Static `from`, dynamic import(), and side-effect import forms.
+  const IMPORT_SPECIFIER_DETECTOR =
+    /(?:\bfrom\s+|\bimport\s*\(\s*|\bimport\s+)["']([^"']+)["']/g;
+
+  function collectImportSpecifiers(source: string): string[] {
+    return Array.from(source.matchAll(IMPORT_SPECIFIER_DETECTOR)).map(
+      (match) => match[1] ?? "",
+    );
+  }
+
+  function resolvesToForbiddenModule(
+    fromFile: string,
+    specifier: string,
+  ): boolean {
+    const target = resolveSrcImportTarget(fromFile, specifier);
+    if (target === null) {
+      return false;
+    }
+    return FORBIDDEN_MODULE_TARGETS.some(
+      (base) =>
+        target === base ||
+        target.startsWith(`${base}.`) ||
+        target.startsWith(`${base}/`),
+    );
+  }
+
+  it("the swept preview seam files exist", () => {
+    for (const file of PREVIEW_FILES) {
+      expect(existsSync(file), `missing preview seam file ${file}`).toBe(true);
+    }
+  });
+
+  it("keeps the preview seam sources free of browser IO references", () => {
+    // Positive control: proves the detector is non-vacuous.
+    expect(BROWSER_IO_DETECTOR.test("const raw = window.localStorage;")).toBe(
+      true,
+    );
+    expect(BROWSER_IO_DETECTOR.test("document.cookie")).toBe(true);
+    expect(BROWSER_IO_DETECTOR.test("navigator.clipboard")).toBe(true);
+
+    for (const file of PREVIEW_FILES) {
+      const source = readFileSync(file, "utf8");
+      expect(
+        source,
+        `browser IO reference found in ${file}; the ephemeral preview must stay IO-pure (issue #220)`,
+      ).not.toMatch(BROWSER_IO_DETECTOR);
+    }
+  });
+
+  it("keeps the preview seam from importing storage, store, sync, or provider modules", () => {
+    // Positive controls: each forbidden specifier is matched exactly (and
+    // "@/lib/storage" never swallows "@/lib/storageProviders").
+    for (const specifier of FORBIDDEN_IMPORT_SPECIFIERS) {
+      const probe = `import { x } from "${specifier}";`;
+      expect(collectImportSpecifiers(probe)).toContain(specifier);
+    }
+    expect(
+      collectImportSpecifiers('import { x } from "@/lib/storageProviders";'),
+    ).not.toContain("@/lib/storage");
+
+    // Positive controls for resolved-equivalent forms: relative paths and
+    // provider submodules resolve onto forbidden modules even though their
+    // specifier strings differ from the canonical aliases.
+    expect(
+      resolvesToForbiddenModule(
+        join(SRC_DIR, "components", "preview", "ProfilePreviewDialog.tsx"),
+        "../../lib/storage",
+      ),
+    ).toBe(true);
+    expect(
+      resolvesToForbiddenModule(
+        join(SRC_DIR, "lib", "profilePreview.ts"),
+        "./storageProviders/googleDrive",
+      ),
+    ).toBe(true);
+    expect(
+      resolvesToForbiddenModule(
+        join(SRC_DIR, "lib", "profilePreview.ts"),
+        "../types/wardrobe",
+      ),
+    ).toBe(false);
+    expect(
+      resolvesToForbiddenModule(
+        join(SRC_DIR, "lib", "profilePreview.ts"),
+        "react",
+      ),
+    ).toBe(false);
+
+    for (const file of PREVIEW_FILES) {
+      const specifiers = collectImportSpecifiers(readFileSync(file, "utf8"));
+      for (const forbidden of FORBIDDEN_IMPORT_SPECIFIERS) {
+        expect(
+          specifiers,
+          `${file} imports "${forbidden}"; the preview must receive state and persistence only through its entry props (issue #220)`,
+        ).not.toContain(forbidden);
+      }
+      for (const specifier of specifiers) {
+        expect(
+          resolvesToForbiddenModule(file, specifier),
+          `${file} imports "${specifier}", which resolves onto a forbidden storage/store/sync module; the preview must receive state and persistence only through its entry props (issue #220)`,
+        ).toBe(false);
+      }
+    }
+  });
+
+  it("ProfilePreviewDialog is imported by exactly the two entry views", () => {
+    const importerPaths: string[] = [];
+    for (const file of collectSourceFiles(SRC_DIR)) {
+      const specifiers = collectImportSpecifiers(readFileSync(file, "utf8"));
+      if (
+        specifiers.some(
+          (specifier) =>
+            specifier.endsWith("/ProfilePreviewDialog") ||
+            specifier === "ProfilePreviewDialog",
+        )
+      ) {
+        importerPaths.push(file);
+      }
+    }
+    expect(
+      importerPaths.sort(),
+      "the preview shell must stay reachable only through the two entry views (issue #220)",
+    ).toEqual([
+      join(SRC_DIR, "components", "OnboardingView.tsx"),
+      join(SRC_DIR, "components", "ReferenceView.tsx"),
+    ]);
   });
 });

@@ -1,5 +1,5 @@
-import { ArrowLeft, Check, SlidersHorizontal } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { ArrowLeft, Check, Eye, SlidersHorizontal } from "lucide-react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   PaletteRecommender,
@@ -7,6 +7,7 @@ import {
   toCompleteAnswers,
 } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
+import { ProfilePreviewDialog } from "@/components/preview/ProfilePreviewDialog";
 import { RoutineSelector } from "@/components/RoutineSelector";
 import { SiteFooter } from "@/components/SiteFooter";
 import { PaletteCard } from "@/components/ui/palette-card";
@@ -19,6 +20,7 @@ import {
   saveOnboardingDraft,
 } from "@/lib/onboardingDraft";
 import { resolvePaletteTuning } from "@/lib/paletteTuning";
+import type { PreviewSettings } from "@/lib/profilePreview";
 import {
   buildStarterCapsule,
   hasActiveRoutineTier,
@@ -198,6 +200,13 @@ export function OnboardingView({
     savedDraft?.paletteMode ?? "recommend",
   );
   const [isFeelOpen, setIsFeelOpen] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Closing the preview must return keyboard focus to the trigger that opened
+  // it: this dialog has no Radix Trigger, so Radix's built-in restore target
+  // is absent. Both steps' CTAs share the ref (only one step renders at a
+  // time), mirroring the parent-owned toggle refs of the Profile disclosures
+  // (#112/#114).
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
   const [selectedTrack, setSelectedTrack] = useState<WardrobeTrack>(
     savedDraft?.selectedTrack ?? initialWardrobeTrack ?? DEFAULT_WARDROBE_TRACK,
   );
@@ -382,6 +391,57 @@ export function OnboardingView({
     );
   }
 
+  // Issue #220: the preview's commit reuses the existing positional seed
+  // path verbatim — issue #152's runtime pins hold the 7-positional
+  // invocation, so this must never migrate to the SeedOptions object form.
+  /** Closes the preview; focus restoration rides Radix's close-auto-focus. */
+  function closePreview(): void {
+    setPreviewOpen(false);
+  }
+
+  function handlePreviewCommit(settings: PreviewSettings) {
+    clearOnboardingDraft();
+    scrollToTop();
+    onLoadStarterCapsule(
+      settings.paletteId,
+      settings.routine,
+      settings.colorAppetite,
+      completeGuideAnswers ?? undefined,
+      settings.vibrancy,
+      settings.harmony,
+      settings.track,
+    );
+    closePreview();
+  }
+
+  // Shared across both steps so each step's CTA row opens the same preview
+  // seeded from the wizard's current selections; the dialog manages its own
+  // draft, so edits inside never touch the wizard state above.
+  const previewDialog = (
+    <ProfilePreviewDialog
+      mode="onboarding"
+      open={previewOpen}
+      onOpenChange={(open) => {
+        if (!open) {
+          closePreview();
+          return;
+        }
+        setPreviewOpen(true);
+      }}
+      initialSettings={{
+        paletteId: selectedPaletteId,
+        colorAppetite: selectedColorAppetite,
+        vibrancy: selectedVibrancy,
+        harmony: selectedHarmony,
+        track: selectedTrack,
+        routine,
+      }}
+      onCommit={handlePreviewCommit}
+      onDiscard={closePreview}
+      focusTargetRef={previewTriggerRef}
+    />
+  );
+
   if (step === "routine") {
     return (
       <div className="flex min-h-dvh flex-col bg-canvas">
@@ -485,10 +545,23 @@ export function OnboardingView({
               >
                 Start Empty
               </button>
+              <button
+                type="button"
+                ref={previewTriggerRef}
+                onClick={() => setPreviewOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
+              >
+                <Eye
+                  className="h-4 w-4 shrink-0 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <span>Explore &amp; preview first</span>
+              </button>
             </div>
           </div>
         </main>
         <SiteFooter className="mx-auto w-full max-w-4xl px-4 pb-8 sm:px-6" />
+        {previewDialog}
       </div>
     );
   }
@@ -514,6 +587,20 @@ export function OnboardingView({
               100% offline in your browser · No account or closet photos · Free
               &amp; open source
             </p>
+            <div>
+              <button
+                type="button"
+                ref={previewTriggerRef}
+                onClick={() => setPreviewOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-hairline bg-surface px-5 py-2.5 text-sm font-medium text-ink transition-colors hover:border-ink/35"
+              >
+                <Eye
+                  className="h-4 w-4 shrink-0 text-ink-muted"
+                  aria-hidden="true"
+                />
+                <span>Explore &amp; preview first</span>
+              </button>
+            </div>
           </div>
 
           <section
@@ -907,6 +994,7 @@ export function OnboardingView({
         </div>
       </main>
       <SiteFooter className="mx-auto w-full max-w-4xl px-4 pb-8 sm:px-6" />
+      {previewDialog}
     </div>
   );
 }

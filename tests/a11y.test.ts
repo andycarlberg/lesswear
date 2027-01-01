@@ -40,8 +40,10 @@ import {
   type AppState,
   type CategorySizes,
   DEFAULT_WARDROBE_TRACK,
+  GARMENT_CATEGORIES,
   type ReferenceProfile,
   SIZABLE_CATEGORIES,
+  SOCK_GARMENT_TYPES,
   type WardrobeItem,
 } from "../src/types/wardrobe";
 
@@ -1796,6 +1798,243 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(within(cautionGroup).getByText("Stark · matte OK")).toBeTruthy();
     expect(within(cautionGroup).getByText("Skip")).toBeTruthy();
     expect(within(cautionGroup).getByText("Too warm")).toBeTruthy();
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core, min-h-11 targets, and no-tablist checks inside the OnboardingView preview dialog (#220)", async () => {
+    render(
+      createElement(OnboardingView, {
+        initialPaletteId: "mid-cool",
+        onLoadStarterCapsule: vi.fn(),
+        onStartEmpty: vi.fn(),
+      }),
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: /Explore & preview first/i }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
+    expect(
+      within(dialog).getByText("Previewing — nothing has been saved yet"),
+    ).toBeTruthy();
+
+    // Onboarding mode has nothing saved to compare against: the two-tab
+    // tablist is profile-mode-only (#220).
+    expect(within(dialog).queryByRole("tablist")).toBeNull();
+    expect(within(dialog).queryByRole("tab")).toBeNull();
+
+    // PLP pattern: the settings filter panel is collapsed by default; expand
+    // it so the draft-local palette switch below runs in the audited
+    // expanded state (brain.md #27).
+    const settingsToggle = within(dialog).getByRole("button", {
+      name: "Adjust settings",
+    });
+    expect(settingsToggle.classList.contains("min-h-11")).toBe(true);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(settingsToggle);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("true");
+
+    // Brain.md #27: exercise a draft control so the re-seeded capsule grid
+    // is the audited state — the dialog-local palette switch must not leak
+    // into the wizard behind (the draft re-initializes on every open).
+    const lightWarmCard = within(dialog).getByRole("button", {
+      name: /Light Warm/,
+    });
+    fireEvent.click(lightWarmCard);
+    expect(lightWarmCard.getAttribute("aria-pressed")).toBe("true");
+    const crispCoolCard = within(dialog).getByRole("button", {
+      name: /Crisp Cool/,
+    });
+    expect(crispCoolCard.getAttribute("aria-pressed")).toBe("false");
+
+    // Done collapses back to the wardrobe pane without touching the draft.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+
+    const dialogButtons = within(dialog).getAllByRole("button");
+    expect(dialogButtons.length).toBeGreaterThan(0);
+    for (const button of dialogButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    // The preview dialog renders through a Radix Portal, so `container` holds
+    // the underlying onboarding view — assert hex absence on the portaled
+    // dialog itself, where the Generated Capsule actually renders.
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core in the ReferenceView preview dialog with the Impact tab open over a non-kept off-palette Owned item (#220)", async () => {
+    const defaultState = createDefaultState("mid-cool");
+    const items = seedWardrobeItems().map((item, index) => {
+      if (index === 0) {
+        // Issue #27 lesson: conditional content must render BEFORE axe runs.
+        // Recolor the Owned piece off-palette (no user Keep) so the impact
+        // tab's off-palette list renders in the audited state; kept pieces
+        // leave the mutating plans, so the fixture stays non-kept.
+        return {
+          ...item,
+          colorName: "Terracotta",
+          colorHex: "#B8654A",
+        };
+      }
+      return item;
+    });
+    const offPaletteOwned = items[0];
+    if (!offPaletteOwned) {
+      throw new Error("Expected starter capsule item");
+    }
+    expect(offPaletteOwned.status).toBe("Owned");
+    expect(offPaletteOwned.colorEdited).toBeUndefined();
+
+    const state: AppState = {
+      ...defaultState,
+      seeded: true,
+      items,
+    };
+
+    // Oracle through the same lib seam the impact panel plans with.
+    const palette = resolvePalette("mid-cool", "balanced");
+    expect(findOffPaletteItems(state.items, palette)).toEqual([
+      offPaletteOwned,
+    ]);
+
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ReferenceView, {
+          state,
+          onUpdateProfile: vi.fn(),
+          onResetAndReseed: vi.fn(),
+          onSyncRoutine: vi.fn(),
+          onExportJson: () => "{}",
+          onImportJson: () => ({ ok: true as const, state }),
+        }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Preview changes" }));
+    const dialog = screen.getByRole("dialog", { name: "Wardrobe preview" });
+    expect(
+      within(dialog).getByText(
+        "Previewing — your saved wardrobe hasn't changed",
+      ),
+    ).toBeTruthy();
+
+    const tablist = within(dialog).getByRole("tablist", {
+      name: "Preview views",
+    });
+    const tabs = within(tablist).getAllByRole("tab");
+    expect(tabs).toHaveLength(2);
+    expect(tabs[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(tabs[1]?.getAttribute("aria-selected")).toBe("false");
+    for (const tab of tabs) {
+      expect(tab.classList.contains("min-h-11")).toBe(true);
+      const panelId = tab.getAttribute("aria-controls");
+      expect(panelId).toBeTruthy();
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (tab.getAttribute("aria-selected") === "true") {
+        expect(panel).not.toBeNull();
+        expect(panel?.getAttribute("role")).toBe("tabpanel");
+        expect(panel?.getAttribute("aria-labelledby")).toBe(
+          tab.getAttribute("id"),
+        );
+      } else {
+        // Only the active tab's panel mounts (#220); the inactive tab still
+        // names its future panel via aria-controls.
+        expect(panel).toBeNull();
+      }
+    }
+
+    // PLP pattern: the settings filter panel is collapsed by default and the
+    // tablist lives OUTSIDE it — the wardrobe pane is the main content and
+    // is immediately visible on open.
+    const settingsToggle = within(dialog).getByRole("button", {
+      name: "Adjust settings",
+    });
+    expect(settingsToggle.classList.contains("min-h-11")).toBe(true);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+    const settingsPanelId = settingsToggle.getAttribute("aria-controls");
+    const settingsPanel = settingsPanelId
+      ? document.getElementById(settingsPanelId)
+      : null;
+    if (!settingsPanel) {
+      throw new Error("Expected the settings panel to stay mounted");
+    }
+    expect(settingsPanel.contains(tablist)).toBe(false);
+
+    // Canonical category sections render in the active capsule panel, in
+    // the main Wardrobe view's order with Basics (sock groups) last.
+    const capsulePanelId = tabs[0]?.getAttribute("aria-controls");
+    const capsulePanel = capsulePanelId
+      ? document.getElementById(capsulePanelId)
+      : null;
+    if (!capsulePanel) {
+      throw new Error("Expected the active capsule tabpanel in DOM");
+    }
+    const capsuleHeadings = within(capsulePanel)
+      .getAllByRole("heading")
+      .map((heading) => heading.textContent);
+    const expectedCategories = GARMENT_CATEGORIES.filter((category) =>
+      state.items.some(
+        (item) =>
+          item.category === category &&
+          !SOCK_GARMENT_TYPES.some((type) => type === item.garmentType),
+      ),
+    );
+    expect(capsuleHeadings).toEqual([...expectedCategories, "Basics"]);
+
+    // Expand and collapse the settings panel: both states keep the dialog
+    // audited, and Done returns to the wardrobe pane.
+    fireEvent.click(settingsToggle);
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("true");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Done" }));
+    expect(settingsToggle.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(
+      within(dialog).getByRole("tab", { name: "Impact on My Closet" }),
+    );
+    const impactTab = within(dialog).getByRole("tab", {
+      name: "Impact on My Closet",
+    });
+    expect(impactTab.getAttribute("aria-selected")).toBe("true");
+    const impactPanelId = impactTab.getAttribute("aria-controls");
+    const impactPanel = impactPanelId
+      ? document.getElementById(impactPanelId)
+      : null;
+    if (!impactPanel) {
+      throw new Error("Expected impact tabpanel in DOM");
+    }
+
+    // The non-kept Owned piece renders in the off-palette list before the
+    // audit runs, alongside the preserved tally.
+    const offPaletteSection = within(impactPanel)
+      .getByText("Pieces outside the palette")
+      .closest("section");
+    if (!offPaletteSection) {
+      throw new Error("Expected off-palette section in the impact panel");
+    }
+    const offRows = within(offPaletteSection).getAllByRole("listitem");
+    expect(offRows).toHaveLength(
+      findOffPaletteItems(state.items, palette).length,
+    );
+    expect(offRows[0]?.textContent ?? "").toContain(offPaletteOwned.title);
+    expect(offRows[0]?.textContent ?? "").toContain("Owned");
+    const preservedLine = within(impactPanel).getByText(/Staying as-is:/);
+    expect(preservedLine.textContent ?? "").toContain("1 owned");
+    expect(preservedLine.textContent ?? "").toContain("1 to upgrade");
+    expect(preservedLine.textContent ?? "").toContain("0 kept by you");
+
+    // Every dialog control keeps the 44px touch target, in both tabs.
+    const dialogButtons = within(dialog).getAllByRole("button");
+    expect(dialogButtons.length).toBeGreaterThan(0);
+    for (const button of dialogButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
     expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
     await expectNoA11yViolations(document.body);
   });

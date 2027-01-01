@@ -8,10 +8,11 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { type ChangeEvent, useEffect, useId, useRef } from "react";
+import { type ChangeEvent, useEffect, useId, useRef, useState } from "react";
 import { PaletteRecommender } from "@/components/PaletteRecommender";
 import { PaletteTuningControls } from "@/components/PaletteTuningControls";
 import { PwaInstallSection } from "@/components/PwaInstallSection";
+import { ProfilePreviewDialog } from "@/components/preview/ProfilePreviewDialog";
 import { OffPaletteDisclosure } from "@/components/profile/off-palette-disclosure";
 import { SeedDriftDisclosure } from "@/components/profile/seed-drift-disclosure";
 import { SyncBreakdownDisclosure } from "@/components/profile/sync-breakdown-disclosure";
@@ -27,6 +28,7 @@ import type { StorageSyncController } from "@/hooks/useStorageSync";
 import type { ItemColorUpdate } from "@/hooks/useWardrobeStore";
 import { investedSockGroupCount } from "@/lib/investedGroups";
 import { SEARCH_ENGINE_OPTIONS } from "@/lib/itemSearch";
+import type { PreviewSettings } from "@/lib/profilePreview";
 import { formatSyncStatus } from "@/lib/routineSyncCopy";
 import type { SeedDriftPlan } from "@/lib/seedDrift";
 import {
@@ -163,6 +165,25 @@ const RULE_SECTIONS: readonly RuleSectionConfig[] = [
   },
 ];
 
+/**
+ * Issue #220: scalar field-wise routine comparison for the preview commit
+ * diff — JSON.stringify is forbidden in this seam (see `isDraftDirty` in
+ * ProfilePreviewDialog for the same convention).
+ */
+function isRoutineSettingsChanged(
+  a: StarterRoutine,
+  b: StarterRoutine,
+): boolean {
+  return (
+    a.climate !== b.climate ||
+    a.coverage.lounge !== b.coverage.lounge ||
+    a.coverage.everyday !== b.coverage.everyday ||
+    a.coverage["smart-casual"] !== b.coverage["smart-casual"] ||
+    a.coverage["business-casual"] !== b.coverage["business-casual"] ||
+    a.coverage.formal !== b.coverage.formal
+  );
+}
+
 function formatBackupDate(date: Date): string {
   const year = String(date.getFullYear());
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -193,6 +214,22 @@ export function ReferenceView({
 }: ReferenceViewProps) {
   const fieldIdPrefix = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // Issue #220: the ephemeral preview is dialog-local only; opening it never
+  // mutates the profile — Apply is the sole commit path.
+  const [previewOpen, setPreviewOpen] = useState(false);
+  // Closing the preview must return keyboard focus to the "Preview changes"
+  // trigger: this dialog has no Radix Trigger, so Radix's built-in restore
+  // target is absent (parent-owned ref, #112/#114 pattern).
+  const previewTriggerRef = useRef<HTMLButtonElement | null>(null);
+  // Issue #220: snapshot of the resolved settings taken when the dialog
+  // opened. An import or background Drive pull can change the profile while
+  // the dialog stays open, so Apply diffs the draft against this opening
+  // snapshot — committing only fields the user actually edited — instead of
+  // against the live profile, which would persist stale fields over the
+  // concurrent update.
+  const [previewOpening, setPreviewOpening] = useState<PreviewSettings | null>(
+    null,
+  );
   // The palette heading and the two disclosure toggles stay parent-owned
   // (#112/#114 composition contract): each disclosure attaches its toggle ref
   // from here, and focus restoration falls back to the heading when a plan
@@ -285,6 +322,61 @@ export function ReferenceView({
     syncPlan.sockTargetUpdates.length > 0;
   const canSyncRoutine = hasActiveRoutineTier(currentRoutine);
   const isSyncReady = hasSyncChanges && canSyncRoutine;
+
+  // Issue #220: the resolved settings the dialog's draft initializes from.
+  // Every field is concrete (defaults resolved where the profile leaves them
+  // unset), so the preview always previews the exact bundle a commit uses.
+  function resolvePreviewSettings(): PreviewSettings {
+    return {
+      paletteId: state.profile.activePaletteId,
+      colorAppetite: activeColorAppetite,
+      vibrancy: activeVibrancy,
+      harmony: activeHarmony,
+      track: activeTrack,
+      routine: currentRoutine,
+    };
+  }
+
+  function openPreview() {
+    setPreviewOpening(resolvePreviewSettings());
+    setPreviewOpen(true);
+  }
+
+  /** Closes the preview; focus restoration rides Radix's close-auto-focus. */
+  function closePreview(): void {
+    setPreviewOpen(false);
+  }
+
+  // Issue #220: field-wise diff of the draft against the OPENING snapshot
+  // (never the live profile), so Apply commits only the keys the user
+  // actually changed — never an empty payload, and never a stale field
+  // re-committed over a concurrent import or Drive pull.
+  function handlePreviewCommit(settings: PreviewSettings) {
+    const opening = previewOpening ?? resolvePreviewSettings();
+    const changed: Partial<ReferenceProfile> = {};
+    if (settings.paletteId !== opening.paletteId) {
+      changed.activePaletteId = settings.paletteId;
+    }
+    if (settings.colorAppetite !== opening.colorAppetite) {
+      changed.colorAppetite = settings.colorAppetite;
+    }
+    if (settings.vibrancy !== opening.vibrancy) {
+      changed.paletteVibrancy = settings.vibrancy;
+    }
+    if (settings.harmony !== opening.harmony) {
+      changed.paletteHarmony = settings.harmony;
+    }
+    if (settings.track !== opening.track) {
+      changed.wardrobeTrack = settings.track;
+    }
+    if (isRoutineSettingsChanged(settings.routine, opening.routine)) {
+      changed.starterRoutine = settings.routine;
+    }
+    if (Object.keys(changed).length > 0) {
+      onUpdateProfile(changed);
+    }
+    closePreview();
+  }
 
   async function handleCopyShoppingContext() {
     const markdown = buildShoppingContextMarkdown(state);
@@ -410,10 +502,20 @@ export function ReferenceView({
           >
             Active Color Palette
           </h2>
-          <p className="text-sm text-ink-muted">
-            Switching palettes updates your color guardrails and swatch picker
-            without altering existing wardrobe items.
-          </p>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm text-ink-muted">
+              Switching palettes updates your color guardrails and swatch picker
+              without altering existing wardrobe items.
+            </p>
+            <button
+              type="button"
+              ref={previewTriggerRef}
+              onClick={() => openPreview()}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-4 py-2 text-sm font-medium text-ink transition-colors hover:bg-surface-muted"
+            >
+              <span>Preview changes</span>
+            </button>
+          </div>
         </div>
 
         <div className="mt-4 flex flex-col gap-3 rounded-lg border border-hairline bg-canvas/60 px-3.5 py-2.5 sm:flex-row sm:items-center sm:justify-between sm:px-4">
@@ -669,6 +771,26 @@ export function ReferenceView({
           </div>
         </div>
       </section>
+
+      <ProfilePreviewDialog
+        mode="profile"
+        open={previewOpen}
+        onOpenChange={(open) => {
+          if (!open) {
+            closePreview();
+            return;
+          }
+          setPreviewOpen(true);
+        }}
+        // The opening snapshot (not the live profile) anchors the dialog's
+        // draft and dirty check, so a concurrent import cannot re-anchor an
+        // open preview mid-edit (issue #220).
+        initialSettings={previewOpening ?? resolvePreviewSettings()}
+        existingItems={state.items}
+        onCommit={handlePreviewCommit}
+        onDiscard={closePreview}
+        focusTargetRef={previewTriggerRef}
+      />
 
       <section
         aria-labelledby={`${fieldIdPrefix}-routine-heading`}

@@ -216,6 +216,68 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       );
     }
 
+    // Issue #220: the onboarding preview's conditional CTAs only render
+    // while the dialog is open — audit them before continuing, then discard.
+    // Issue #220 PLP layout: below `lg:` the settings panel is collapsed
+    // behind the "Adjust settings" bar; expand + collapse both states get
+    // audited (brain.md #27), desktop keeps the always-visible sidebar.
+    await page
+      .getByRole("button", { name: /Explore & preview first/i })
+      .click();
+    const onboardingPreview = page.getByRole("dialog", {
+      name: "Wardrobe preview",
+    });
+    await onboardingPreview.waitFor();
+    await onboardingPreview
+      .getByRole("button", { name: "Start with this wardrobe" })
+      .waitFor();
+    await onboardingPreview
+      .getByRole("button", { name: "Back to guided setup" })
+      .waitFor();
+    await assertNoAxeViolations(page, `${label}: onboarding preview dialog`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: onboarding preview dialog`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: onboarding preview dialog`,
+      );
+      // Issue #220 PLP layout: below `lg:` the settings panel is collapsed
+      // behind the "Adjust settings" bar — audit the expanded controls state
+      // too (brain.md #27), then collapse back with Done.
+      const settingsToggle = onboardingPreview
+        .getByRole("button", { name: "Adjust settings" })
+        .first();
+      await settingsToggle.click();
+      await assertNoAxeViolations(
+        page,
+        `${label}: onboarding preview settings expanded`,
+      );
+      await assertNoHorizontalOverflow(
+        page,
+        `${label}: onboarding preview settings expanded`,
+      );
+      await assertMobileTouchTargets(
+        page,
+        `${label}: onboarding preview settings expanded`,
+      );
+      await onboardingPreview.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction(() => {
+        const toggle = [
+          ...document.querySelectorAll('[role="dialog"] button'),
+        ].find((candidate) =>
+          (candidate.textContent ?? "").includes("Adjust settings"),
+        );
+        return toggle?.getAttribute("aria-expanded") === "false";
+      });
+    }
+    await onboardingPreview
+      .getByRole("button", { name: "Back to guided setup" })
+      .click();
+    await onboardingPreview.waitFor({ state: "detached" });
+
     await page.getByRole("button", { name: /^Pick directly$/i }).click();
     const previewRegion = page.getByRole("region", {
       name: "Palette silhouette preview",
@@ -431,6 +493,75 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
     }
     await page.keyboard.press("Escape");
     await page.getByRole("alertdialog").waitFor({ state: "detached" });
+
+    // Issue #220: the ephemeral Profile preview dialog — audit axe and touch
+    // targets inside the OPEN dialog for both entry flows' gates. The
+    // horizontal-overflow assert is inert under Radix scroll-lock per issue
+    // #123 (the lock clamps scrollWidth) — axe and touch targets still fire.
+    await page
+      .getByRole("button", { name: "Preview changes", exact: true })
+      .click();
+    const previewDialog = page.getByRole("dialog", {
+      name: "Wardrobe preview",
+    });
+    await previewDialog.waitFor();
+    await assertNoAxeViolations(page, `${label}: profile preview dialog`);
+    await assertNoHorizontalOverflow(page, `${label}: profile preview dialog`);
+    if (isMobile) {
+      await assertMobileTouchTargets(page, `${label}: profile preview dialog`);
+    }
+
+    // Issue #220 PLP layout: the settings panel is collapsed below `lg:`
+    // (expand through the bar) and an always-visible sidebar at `lg:`+. A
+    // dialog-local palette switch re-seeds the audited capsule in both
+    // layouts (brain.md #27); Esc discards, so the page palette is untouched
+    // for the Warm Earth switch that follows this audit.
+    if (isMobile) {
+      await previewDialog
+        .getByRole("button", { name: "Adjust settings" })
+        .click();
+      await assertNoAxeViolations(
+        page,
+        `${label}: profile preview settings expanded`,
+      );
+      await assertNoHorizontalOverflow(
+        page,
+        `${label}: profile preview settings expanded`,
+      );
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile preview settings expanded`,
+      );
+      await previewDialog.getByRole("button", { name: /^Warm Earth/i }).click();
+      await previewDialog.getByRole("button", { name: "Done" }).click();
+      await page.waitForFunction(() => {
+        const toggle = [
+          ...document.querySelectorAll('[role="dialog"] button'),
+        ].find((candidate) =>
+          (candidate.textContent ?? "").includes("Adjust settings"),
+        );
+        return toggle?.getAttribute("aria-expanded") === "false";
+      });
+    } else {
+      await previewDialog.getByRole("button", { name: /^Warm Earth/i }).click();
+    }
+
+    await previewDialog
+      .getByRole("tab", { name: "Impact on My Closet" })
+      .click();
+    await assertNoAxeViolations(page, `${label}: profile preview impact tab`);
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: profile preview impact tab`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: profile preview impact tab`,
+      );
+    }
+    await page.keyboard.press("Escape");
+    await previewDialog.waitFor({ state: "detached" });
 
     // Switch to Warm Earth so off-palette disclosure (including 1 Owned + Need items) renders
     await page.getByRole("button", { name: /^Warm Earth/i }).click();

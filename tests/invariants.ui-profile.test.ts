@@ -2317,7 +2317,12 @@ describe("seed drift disclosure boundaries (#63)", () => {
 
     expect(screen.queryByText(/earlier capsule/i)).toBeNull();
     expect(screen.queryByText(/not your wardrobe/i)).toBeNull();
-    expect(screen.queryByRole("button", { name: /Review|Hide/i })).toBeNull();
+    // Issue #220: anchored to the toggle's trailing Review/Hide label — the
+    // profile preview CTA ("Preview changes") collides with an unanchored
+    // /Review/i probe (the exact #21 token-collision class).
+    expect(
+      screen.queryByRole("button", { name: /(?:^|\s)(?:Review|Hide)$/i }),
+    ).toBeNull();
   });
 
   it("discloses a user-added watch as protected surplus and never as drift (#207)", () => {
