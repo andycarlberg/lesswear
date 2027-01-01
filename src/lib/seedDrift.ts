@@ -6,6 +6,7 @@ import {
   findReductionLineage,
   isSeededItemId,
   resolvePalette,
+  resolveRecordedFallbackLineage,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
 import {
@@ -38,6 +39,8 @@ export interface SeedDriftItem {
   readonly status: ItemStatus;
   /** Structural flag that may not exist yet on WardrobeItem. */
   readonly colorEdited?: boolean | undefined;
+  /** Structural flag that may not exist yet on WardrobeItem (#228). */
+  readonly colorFallbackFrom?: string | undefined;
 }
 
 export interface SeedDriftSuggestion {
@@ -382,12 +385,20 @@ export function planSeedDrift(params: PlanSeedDriftParams): SeedDriftPlan {
   const presentHexes = new Set<string>();
   for (const item of params.items) {
     presentHexes.add(normalizeHex(item.colorHex));
-    const lineage = findReductionLineage(
-      item.colorHex,
-      item.garmentType,
-      track,
-      palette,
-    );
+    // Issue #228: recorded stand-in provenance covers its source palette
+    // slot the same way niche reductions do (advisory display surface only —
+    // suggestion planning below is unchanged and never consumes the key).
+    const lineage =
+      findReductionLineage(item.colorHex, item.garmentType, track, palette) ??
+      (item.colorFallbackFrom !== undefined
+        ? resolveRecordedFallbackLineage(
+            item.colorFallbackFrom,
+            item.colorHex,
+            item.garmentType,
+            track,
+            palette,
+          )
+        : null);
     if (lineage !== null) {
       presentHexes.add(normalizeHex(lineage.sourceSwatch.hex));
     }

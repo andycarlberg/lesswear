@@ -3359,6 +3359,59 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     expect(copiedText).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("copies stand-in wording for a just-tapped Easier-to-find swap (#228 review)", async () => {
+    let copiedText = "";
+    stubClipboardWrite(
+      vi.fn(async (text: string) => {
+        copiedText = text;
+      }),
+    );
+    const lightCool = resolvePalette(
+      "light-cool",
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: {
+          id: "standin-chinos",
+          title: "Taupe Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Taupe",
+          colorHex: SWATCH_CATALOG.taupe.hex,
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+        },
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    // Draft-level stand-in: the swap is tapped but NOT saved, so the brief
+    // must still carry the recorded provenance (#187: unsaved draft edits
+    // are reflected at click time).
+    fireEvent.click(screen.getByRole("button", { name: "Use Stone" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(copiedText).toContain("Stone (retail stand-in for Taupe)");
+    expect(copiedText).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+
   it("omits the Color line for an unedited no-show group and stamps colorEdited live once a swatch is picked", async () => {
     let copiedText = "";
     stubClipboardWrite(

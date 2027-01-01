@@ -327,7 +327,39 @@ describe("resolveCommonToCanonicalFallback (#228)", () => {
     expect(fallback?.swatchId).toBe("stone");
   });
 
-  it("soft-prefers sibling-unused candidates and returns Stone even when Stone itself is sibling-used", () => {
+  it("soft-prefers sibling-unused candidates: jeans Dark Indigo yields to Navy on sibling use, and Taupe chinos soft-prefer back to Stone", () => {
+    // Slate Blue jeans on mid-cool carries TWO temp0 canonical candidates
+    // (Dark Indigo and Navy), so the sibling preference picks the nearest
+    // unused one rather than only soft-prefering back to a lone candidate.
+    const midCool = resolvePalette(
+      "mid-cool",
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    expect(
+      resolveCommonToCanonicalFallback({
+        garmentType: "jeans",
+        track: "menswear",
+        palette: midCool,
+        colorHex: SWATCH_CATALOG["slate-blue"].hex,
+        colorName: "Slate Blue",
+      })?.swatchId,
+    ).toBe("dark-indigo");
+    expect(
+      resolveCommonToCanonicalFallback({
+        garmentType: "jeans",
+        track: "menswear",
+        palette: midCool,
+        colorHex: SWATCH_CATALOG["slate-blue"].hex,
+        colorName: "Slate Blue",
+        siblingHexes: [normalizeHex(SWATCH_CATALOG["dark-indigo"].hex)],
+      })?.swatchId,
+    ).toBe("navy");
+
+    // Taupe chinos on light-cool has Stone as its ONLY temp0 candidate: with
+    // every candidate sibling-used, the fallback soft-prefers back to the
+    // nearest temp0 candidate instead of dropping to a temp1 (warm) swatch.
     for (const siblingHexes of [
       [SWATCH_CATALOG.stone.hex],
       [SWATCH_CATALOG.stone.hex, SWATCH_CATALOG.khaki.hex],

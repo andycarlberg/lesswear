@@ -1109,6 +1109,12 @@ export function ItemDetailSheet({
           draft.colorName.trim() !== item.colorName))
         ? { colorEdited: true }
         : {}),
+      // Issue #228: the brief must mirror the live draft's recorded
+      // provenance (#187: unsaved draft edits are reflected at click time),
+      // so a just-tapped Easier-to-find swap copies stand-in wording.
+      ...(draft.colorFallbackFrom !== undefined
+        ? { colorFallbackFrom: draft.colorFallbackFrom }
+        : {}),
     };
     const briefProfile: ReferenceProfile = {
       activePaletteId: activePalette.id,

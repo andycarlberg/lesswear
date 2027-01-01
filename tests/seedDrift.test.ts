@@ -5,7 +5,7 @@ import {
   resolvePalette,
   updateDefaultItemTitle,
 } from "../src/lib/seeding";
-import type { StarterRoutine } from "../src/types/wardrobe";
+import type { StarterRoutine, WardrobeItem } from "../src/types/wardrobe";
 
 const PALETTE_ID = "light-cool" as const;
 const APPETITE = "rich" as const;
@@ -296,6 +296,55 @@ describe("planSeedDrift", () => {
     expect(plan.coverageGaps.map((swatch) => swatch.name)).not.toContain(
       "Burgundy",
     );
+  });
+
+  it("counts recorded stand-in provenance toward coverage without touching suggestion planning (#228)", () => {
+    // A Stone chinos with recorded Taupe provenance represents the Taupe
+    // slot: validation-on-read (resolveRecordedFallbackLineage) must accept
+    // it, and the same hex without the field must NOT cover Taupe — the
+    // coverage list stays hex-authoritative otherwise.
+    const stoneChinosWithProvenance: WardrobeItem = {
+      id: "custom-stone-chinos",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: "#B9B8B2",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      colorEdited: true,
+      colorFallbackFrom: "Taupe",
+    };
+    const withProvenance = planSeedDrift({
+      items: [stoneChinosWithProvenance],
+      paletteId: PALETTE_ID,
+      routine: TEST_ROUTINE,
+      colorAppetite: APPETITE,
+      track: TRACK,
+    });
+    expect(
+      withProvenance.coverageGaps.map((swatch) => swatch.name),
+    ).not.toContain("Taupe");
+    // Positive control: an unrelated palette swatch is still a real gap.
+    expect(withProvenance.coverageGaps.map((swatch) => swatch.name)).toContain(
+      "Slate Blue",
+    );
+
+    const stoneChinosWithoutProvenance: WardrobeItem = {
+      ...stoneChinosWithProvenance,
+      colorFallbackFrom: undefined,
+    };
+    const withoutProvenance = planSeedDrift({
+      items: [stoneChinosWithoutProvenance],
+      paletteId: PALETTE_ID,
+      routine: TEST_ROUTINE,
+      colorAppetite: APPETITE,
+      track: TRACK,
+    });
+    expect(
+      withoutProvenance.coverageGaps.map((swatch) => swatch.name),
+    ).toContain("Taupe");
   });
 
   it("never assigns the same absorber to two deficit colors", () => {

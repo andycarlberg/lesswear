@@ -1618,6 +1618,7 @@ describe("sock quantity validator contract (#109)", () => {
       const directSock = result.current.state.items.find(
         (item) => item.id === sockId,
       );
+      expect(directSock).toBeDefined();
       expect("colorFallbackFrom" in (directSock ?? {})).toBe(false);
 
       // End-to-end: the saved sock reloads without the field and the
@@ -1628,6 +1629,7 @@ describe("sock quantity validator contract (#109)", () => {
       const reloadedSock = (reloaded.state?.items ?? []).find(
         (item) => item.id === chinosId,
       );
+      expect(reloadedSock).toBeDefined();
       expect("colorFallbackFrom" in (reloadedSock ?? {})).toBe(false);
     } finally {
       unmount();
