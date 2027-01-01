@@ -100,6 +100,7 @@ import {
   CO_WEARABLE_ZONE_PAIRS,
   FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
   GARMENT_ZONE_BY_TYPE,
+  NEAR_FACE_GARMENT_TYPES,
   type OutfitZone,
   SIBLING_DISTINCTNESS_EXEMPT_TYPES,
   SIBLING_DISTINCTNESS_FOCAL_TYPES,
@@ -822,6 +823,27 @@ describe("domain invariants", () => {
       }
     }
     expect(weightViolations, weightViolations.join("\n")).toEqual([]);
+  });
+
+  it("pins NEAR_FACE_GARMENT_TYPES to the face-adjacent zones plus scarf so away-from-face triage stays loud (#229 reflect)", () => {
+    // Mirrors the documented semantics in silhouetteCoachingTables.ts rather
+    // than importing another notion of near-face: since #229 the set gates
+    // both the #206 seeding leather-anchor face demotion and user-facing
+    // color-boundary guidance, so an untriaged new type (or a silent
+    // membership flip) must fail here instead of drifting both systems.
+    const FACE_ADJACENT_ZONES = new Set<OutfitZone>([
+      "base-top",
+      "shirt-jacket",
+      "knit-mid",
+      "one-piece",
+      "tailored-layer",
+    ]);
+    const expectedNearFace = GARMENT_TYPES.filter((garmentType) =>
+      FACE_ADJACENT_ZONES.has(GARMENT_ZONE_BY_TYPE[garmentType]),
+    )
+      .concat("scarf")
+      .sort();
+    expect([...NEAR_FACE_GARMENT_TYPES].sort()).toEqual(expectedNearFace);
   });
 
   it("validates Stage 3 purified data tables (garmentMaterials, garmentCoaching, garmentShoppability, garmentStyling) against catalog swatches, garment types, and independent oracles (#78 reflect)", () => {

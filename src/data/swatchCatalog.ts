@@ -156,7 +156,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "earth-greens",
     rackCue:
-      "Gray-green or loden — darker than dusty sage, lighter than pine, with a cool gray cast (skip warm yellow-olive or khaki).",
+      "Gray-green or loden with a cool gray cast (skip warm yellow-olive or khaki).",
     retailNames: ["Olive Gray", "Loden Green", "Cypress"],
   },
   "warm-olive": {
@@ -167,7 +167,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "earth-greens",
     rackCue:
-      "Army, fatigue, or moss green — darker than sage, lighter than forest, with a warm golden cast (skip cool gray-green or kelly).",
+      "Army, fatigue, or moss green with a warm golden cast (skip cool gray-green or kelly).",
     retailNames: ["Army Green", "Olive Drab", "Moss Green", "Fatigue Green"],
   },
   "dark-brown": {
@@ -258,8 +258,7 @@ export const SWATCH_CATALOG = {
     value: "light",
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
-    rackCue:
-      "Light chino beige or dune — noticeably lighter than medium khaki, warmer and darker than cream (skip cool gray or stark white).",
+    rackCue: "Light chino beige or dune (skip cool gray or stark white).",
     retailNames: ["Sand Dune", "Dune", "Light Khaki", "Warm Beige"],
   },
   taupe: {
@@ -270,7 +269,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "woven-light-neutrals",
     rackCue:
-      "Mushroom or muted gray-brown — mid-tone like pewter, clearly darker than pale beige and lighter than dark brown (skip orange-tan).",
+      "Mushroom or muted gray-brown — mid-tone like pewter, lighter than dark brown (skip orange-tan).",
     retailNames: ["Mushroom", "Smoky Taupe", "Driftwood"],
   },
   "soft-white": {
@@ -353,7 +352,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "knit-light-grays",
     rackCue:
-      "Silver-gray or pale heather — clearly lighter than mid-gray/pewter, cool-toned (skip warm beige-gray or near-white).",
+      "Silver-gray or pale heather, cool-toned (skip warm beige-gray or near-white).",
     retailNames: [
       "Heather Gray",
       "Heathered Gray",
@@ -444,7 +443,7 @@ export const SWATCH_CATALOG = {
     chroma: "muted",
     retailFamily: "earth-greens",
     rackCue:
-      "Eucalyptus or dusty gray-green — clearly lighter than army olive, deeper than pastel mint (skip bright kelly or yellow-green).",
+      "Eucalyptus or dusty gray-green — deeper than pastel mint (skip bright kelly or yellow-green).",
     retailNames: ["Eucalyptus", "Faded Sage", "Dusty Sage"],
   },
   burgundy: {
@@ -829,8 +828,7 @@ const COOL_OLIVE_RACK_CUE_OVERRIDES: Readonly<
 const WARM_OLIVE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
-  twill:
-    "Warm army or moss cotton twill — darker than khaki (skip cool gray-green).",
+  twill: "Warm army or moss cotton twill (skip cool gray-green).",
   "outerwear-casual":
     "Matte warm army-olive waxed canvas or brushed twill (skip cool gray-green).",
   carry:
@@ -843,11 +841,11 @@ const TAUPE_RACK_CUE_OVERRIDES: Readonly<
   Partial<Record<MaterialDomain, string>>
 > = {
   tailoring:
-    "Structured matte mushroom or mid gray-brown worsted/crepe — deeper than pale stone (skip warm camel).",
+    "Structured matte mushroom or gray-brown worsted/crepe (skip warm camel).",
   "outerwear-formal":
     "Mid mushroom or muted gray-brown gabardine or wool blend — deeper than tan trench (skip dark brown).",
   "footwear-sneaker":
-    "Muted mid mushroom or gray-brown suede or canvas — darker than light stone (skip orange-tan).",
+    "Muted mushroom or gray-brown suede or canvas (skip orange-tan).",
 };
 
 const STONE_RACK_CUE_OVERRIDES: Readonly<
@@ -968,13 +966,13 @@ export const SWATCH_RACK_CUE_OVERRIDES: Readonly<
   },
   "light-gray": {
     "fleece-lounge":
-      "Cool athletic heather gray fleece or French terry — lighter than mid-gray (skip warm oatmeal).",
+      "Cool athletic heather gray fleece or French terry (skip warm oatmeal).",
     "athletic-knit":
       "Cool heathered light gray for squat-proof opacity (skip warm greige or near-white).",
     tailoring:
-      "Cool heathered silver-gray worsted or crepe — lighter than pewter (skip warm beige-gray).",
+      "Cool heathered silver-gray worsted or crepe (skip warm beige-gray).",
     "outerwear-formal":
-      "Cool herringbone or heathered silver-gray — lighter than mid-gray (skip warm taupe).",
+      "Cool herringbone or heathered silver-gray (skip warm taupe).",
     socks: "Cool heather light-gray merino or cotton crew (skip warm oatmeal).",
     belt: "Woven or braided light gray cotton/nylon belt.",
   },

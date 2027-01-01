@@ -1040,6 +1040,70 @@ describe("buildShoppingContextMarkdown", () => {
     expect(warmMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("quote-pins the softened lightness-floor rack cues in the Rack-Match Guide (#229)", () => {
+    const lightCoolMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-cool",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(lightCoolMd).toContain(
+      "- **Taupe:** Mushroom or muted gray-brown — mid-tone like pewter, lighter than dark brown (skip orange-tan).",
+    );
+    expect(lightCoolMd).toContain(
+      "- **Light Gray:** Silver-gray or pale heather, cool-toned (skip warm beige-gray or near-white).",
+    );
+    expect(lightCoolMd).toContain(
+      "- **Sage:** Eucalyptus or dusty gray-green — deeper than pastel mint (skip bright kelly or yellow-green).",
+    );
+    expect(lightCoolMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const deepCoolMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "deep-cool",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(deepCoolMd).toContain(
+      "- **Olive:** Gray-green or loden with a cool gray cast (skip warm yellow-olive or khaki).",
+    );
+    expect(deepCoolMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const midWarmMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "mid-warm",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(midWarmMd).toContain(
+      "- **Olive:** Army, fatigue, or moss green with a warm golden cast (skip cool gray-green or kelly).",
+    );
+    expect(midWarmMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const lightWarmMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-warm",
+          sizingNotes: "",
+          customRules: "",
+        },
+      }),
+    );
+    expect(lightWarmMd).toContain(
+      "- **Sand:** Light chino beige or dune (skip cool gray or stark white).",
+    );
+    expect(lightWarmMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+  });
+
   it("appends off-palette shopping-list color cues to the Rack-Match Guide without leaking hexes", () => {
     const md = buildShoppingContextMarkdown(
       makeState({
@@ -2600,6 +2664,28 @@ describe("buildItemShoppingContextMarkdown", () => {
         omittedItem.id,
       ).not.toContain("\n\n");
     }
+  });
+
+  it("renders the revised Taupe chinos cue and Match Note for a Need item with zero hex leakage (#229)", () => {
+    const md = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-taupe-chinos",
+        title: "Taupe Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Taupe",
+        colorHex: SWATCH_CATALOG.taupe.hex,
+      }),
+      makeBriefProfile({ activePaletteId: "mid-cool" }),
+    );
+
+    expect(md).toContain(
+      "- **Color:** Taupe — Mushroom or muted gray-brown — mid-tone like pewter, lighter than dark brown (skip orange-tan).",
+    );
+    expect(md).toContain(
+      "- **Match Note:** Undertone and mutedness matter most — a shade lighter or darker still works on everyday basics. White-background photos often read lighter than the real garment; check the color label and fabric close-up.",
+    );
+    expect(md).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
   it("emits Workable Fallback directly after Match Note for finish-mitigated stark-white cautions without duplicating Store Tip", () => {
