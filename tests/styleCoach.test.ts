@@ -2653,6 +2653,45 @@ describe("swatch score breakdown (#118)", () => {
     expect(yearRoundEntries).toEqual([]);
   });
 
+  it("skips the unused-color novelty bonus at repeatable base-tee lead slots while white-family anchors keep it (#222)", () => {
+    const palette = PALETTES_BY_ID["light-cool"];
+    const ledger = buildBreakdownLedger(palette);
+    const sage = getSwatch("light-cool", "Sage");
+    const softWhite = getSwatch("light-cool", "Soft White");
+    const hasNovelty = (contributions: readonly SwatchScoreContribution[]) =>
+      contributions.some(
+        (contribution) =>
+          contribution.rule === "concentration-budget" &&
+          contribution.delta === 1.5,
+      );
+
+    const leadSlot: CoachSlotRequest = {
+      garmentType: "crewneck-tee",
+      season: "Year-Round",
+      ordinal: 0,
+    };
+    // Colored novelty must not boost the lead slot…
+    expect(
+      hasNovelty(
+        explainSwatchScore(ledger, leadSlot, sage, breakdownOptions()),
+      ),
+    ).toBe(false);
+    // …but white-family anchors keep it (soft-white lead survival, #212).
+    expect(
+      hasNovelty(
+        explainSwatchScore(ledger, leadSlot, softWhite, breakdownOptions()),
+      ),
+    ).toBe(true);
+
+    // Later ordinals keep the full diversity bonus.
+    const repeatSlot: CoachSlotRequest = { ...leadSlot, ordinal: 2 };
+    expect(
+      hasNovelty(
+        explainSwatchScore(ledger, repeatSlot, sage, breakdownOptions()),
+      ),
+    ).toBe(true);
+  });
+
   it("isolates the sneaker-core-bottom-guard veto base by ordinal", () => {
     const palette = PALETTES_BY_ID["crisp-cool"];
     const navy = getSwatch("crisp-cool", "Navy");
@@ -3287,7 +3326,7 @@ describe("retail availability vs styling overlay seam (#188)", () => {
   const oliveAnchor = getSwatch("mid-cool", "Olive");
   const oliveAccent: ColorSwatch = { ...oliveAnchor, role: "accent" };
 
-  it("demotes jeans + Soft White at ordinal 0 via styling overlay while keeping retail common", () => {
+  it("keeps jeans + Soft White niche at every menswear ordinal via styling overlay while retail stays common (#222)", () => {
     expect(evaluateRetailAvailability("jeans", "Soft White")).toBe("common");
     expect(evaluateGarmentStyling("jeans", softWhite, 0)).toEqual({
       tier: "niche",
@@ -3295,7 +3334,8 @@ describe("retail availability vs styling overlay seam (#188)", () => {
       subTier: 4,
     });
     expect(evaluateGarmentStyling("jeans", softWhite, 2)).toEqual({
-      score: 1.3,
+      tier: "niche",
+      score: -0.8,
       subTier: 4,
     });
     expect(evaluateGarmentColorFit("jeans", softWhite, 0)).toEqual({
@@ -3305,11 +3345,51 @@ describe("retail availability vs styling overlay seam (#188)", () => {
       subTier: 4,
     });
     expect(evaluateGarmentColorFit("jeans", softWhite, 2)).toEqual({
+      tier: "niche",
+      retailTier: "common",
+      score: -0.8,
+      subTier: 4,
+    });
+  });
+
+  it("keeps menswear jeans ord-2 promotion on light-neutral washes only (#222)", () => {
+    const stone = getSwatch("mid-cool", "Stone");
+    const cream = getSwatch("mid-warm", "Cream");
+    // Light-neutral washes keep the pair-3 promotion.
+    expect(
+      evaluateGarmentColorFit("jeans", stone, 2, undefined, "menswear"),
+    ).toEqual({
       tier: "common",
       retailTier: "common",
       score: 1.3,
+      subTier: 3,
+    });
+    expect(
+      evaluateGarmentColorFit("jeans", stone, 0, undefined, "menswear"),
+    ).toMatchObject({
+      tier: "niche",
+      score: -0.8,
+    });
+    // Warm soft-whites stay swept into the all-ordinal demotion.
+    expect(
+      evaluateGarmentColorFit("jeans", cream, 2, undefined, "menswear"),
+    ).toEqual({
+      tier: "niche",
+      retailTier: "common",
+      score: -0.8,
       subTier: 4,
     });
+    // Womenswear / gender-neutral keep their minOrdinal: 1 promotion.
+    for (const track of ["womenswear", "gender-neutral"] as const) {
+      expect(
+        evaluateGarmentColorFit("jeans", softWhite, 2, undefined, track),
+      ).toEqual({
+        tier: "common",
+        retailTier: "common",
+        score: 1.3,
+        subTier: 4,
+      });
+    }
   });
 
   it("forbids oxfords + Tan at ordinal 0 via styling while admitting retail common at ordinal 1", () => {

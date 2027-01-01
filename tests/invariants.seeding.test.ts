@@ -14,6 +14,7 @@ import {
   FOCAL_MULTIPLIER_BY_GARMENT_TYPE,
   NEAR_FACE_GARMENT_TYPES,
 } from "../src/data/silhouetteCoachingTables";
+import { SWATCH_CATALOG_LIST } from "../src/data/swatchCatalog";
 import { hexToOklab, hexToOklch, oklabDistance } from "../src/lib/color";
 import { getGarmentDressTiers } from "../src/lib/garmentPurpose";
 import {
@@ -45,6 +46,7 @@ import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
 import {
   COLOR_APPETITES,
   type ColorAppetite,
+  type ColorSwatch,
   type ColorValue,
   GARMENT_TRACKS_BY_TYPE,
   GARMENT_TYPES,
@@ -742,6 +744,86 @@ describe("palette core slot integrity", () => {
     }
 
     expect(combinations).toBe(8 * 3 * 3 * 4);
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("keeps every retail-reachable white-family swatch niche on menswear jeans at every ordinal while womenswear and gender-neutral keep the pair-2+ promotion (#222)", () => {
+    const violations: string[] = [];
+    // White-family swatches always enter palettes via `topsAndLayers`, so the
+    // faithful role for a standalone evaluation is "top".
+    for (const catalogSwatch of SWATCH_CATALOG_LIST) {
+      if (!WHITE_SWATCH_NAMES.has(catalogSwatch.name)) {
+        continue;
+      }
+      const swatch: ColorSwatch = { ...catalogSwatch, role: "top" };
+      // Crisp White is retail-unavailable on jeans; forbidden dominates there.
+      if (
+        evaluateRetailAvailability("jeans", swatch.name, "menswear") ===
+        "unavailable"
+      ) {
+        continue;
+      }
+      for (const ordinal of [0, 1, 2, 5]) {
+        const fit = evaluateGarmentColorFit(
+          "jeans",
+          swatch,
+          ordinal,
+          undefined,
+          "menswear",
+        );
+        if (fit.tier !== "niche" || fit.score !== -0.8) {
+          violations.push(`menswear ${swatch.name}@${ordinal}`);
+        }
+      }
+      for (const track of ["womenswear", "gender-neutral"] as const) {
+        const fit = evaluateGarmentColorFit(
+          "jeans",
+          swatch,
+          2,
+          undefined,
+          track,
+        );
+        if (fit.tier !== "common" || fit.score !== 1.3) {
+          violations.push(`${track} ${swatch.name}@2`);
+        }
+      }
+    }
+    expect(violations, violations.join("\n")).toEqual([]);
+  });
+
+  it("always leads menswear crewneck-tee #1 on a white-family swatch across all palettes, appetites, and everyday depths (#222)", () => {
+    const deepEveryday: StarterRoutine = {
+      coverage: {
+        lounge: "7-10-days",
+        everyday: "7-10-days",
+        "smart-casual": "1-2-days",
+        "business-casual": "rarely",
+        formal: "rarely",
+      },
+      climate: "four-season",
+    };
+    const violations: string[] = [];
+    for (const routine of [DEFAULT_STARTER_ROUTINE, deepEveryday]) {
+      for (const paletteId of PALETTE_IDS) {
+        for (const appetite of COLOR_APPETITES) {
+          const items = getCachedStarterCapsule(
+            paletteId,
+            routine,
+            appetite,
+            undefined,
+            "menswear",
+          );
+          const lead = items.find(
+            (item) => item.garmentType === "crewneck-tee",
+          );
+          if (lead === undefined || !WHITE_SWATCH_NAMES.has(lead.colorName)) {
+            violations.push(
+              `${paletteId}/${appetite} leads ${lead?.colorName ?? "nothing"}`,
+            );
+          }
+        }
+      }
+    }
     expect(violations, violations.join("\n")).toEqual([]);
   });
 

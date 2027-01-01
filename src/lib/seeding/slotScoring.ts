@@ -748,8 +748,17 @@ function scoreConcentrationBudget(
         : clothingCountWithColor * 0.35),
     },
   ];
+  // Issue #222: repeatable base tees lead from the canonical neutral rack, so
+  // an unplaced color's novelty bonus must not outrank core neutral staples
+  // at the lead slot (ordinal 0). White-family anchors keep the bonus so a
+  // soft-white tee lead (#212) still survives same-zone white penalties.
+  const isRepeatableBaseTeeLead =
+    slot.ordinal === 0 &&
+    getGarmentRepeatConfig(slot.garmentType) !== undefined &&
+    !WHITE_SWATCH_NAMES.has(swatchName);
   if (
     totalPlacedWithColor === 0 &&
+    !isRepeatableBaseTeeLead &&
     !PURE_LEATHER_BROWN_NAMES.has(swatchName) &&
     (zone === "base-top" ||
       zone === "knit-mid" ||

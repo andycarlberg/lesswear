@@ -1995,6 +1995,52 @@ describe("schedule-driven starter sizing", () => {
     expect(overshirtColors).toEqual(["Sage"]);
   });
 
+  it("keeps Everyday 7-10 menswear off white jeans and anchors crewneck-tee slot 1 on White (#222)", () => {
+    const coverage = {
+      lounge: "7-10-days",
+      everyday: "7-10-days",
+      "smart-casual": "1-2-days",
+      "business-casual": "rarely",
+      formal: "rarely",
+    } as const;
+    const routine: StarterRoutine = { coverage, climate: "four-season" };
+
+    for (const appetite of ["balanced", "rich"] as const) {
+      const items = buildStarterCapsule("light-cool", routine, appetite);
+      const colorsOf = (type: GarmentType) =>
+        items
+          .filter((item) => item.garmentType === type)
+          .map((item) => item.colorName);
+
+      // No Soft White jeans claim -> sneakers keep their white lead (#66).
+      expect(colorsOf("jeans")).toEqual(["Charcoal", "Slate Blue", "Taupe"]);
+      expect(colorsOf("sneakers")).toEqual(["Soft White", "Light Gray"]);
+      const tees = colorsOf("crewneck-tee");
+      expect(tees[0]).toBe("White");
+      expect(tees).toContain("Light Gray");
+      expect(tees).toContain("Charcoal");
+      // Sage never outranks the neutral staples for slot 1.
+      expect(tees.indexOf("Sage")).not.toBe(0);
+    }
+
+    // The Everyday 3-5 baseline is unchanged by the fix.
+    const baseline: StarterRoutine = {
+      coverage: { ...coverage, everyday: "3-5-days" },
+      climate: "four-season",
+    };
+    for (const appetite of ["balanced", "rich"] as const) {
+      const items = buildStarterCapsule("light-cool", baseline, appetite);
+      const tees = items.filter((item) => item.garmentType === "crewneck-tee");
+      expect(tees[0]?.colorName).toBe("White");
+      expect(
+        items.some(
+          (item) =>
+            item.garmentType === "jeans" && item.colorName === "Soft White",
+        ),
+      ).toBe(false);
+    }
+  });
+
   it("keeps layerMid reachable and avoids non-adjacent slot collisions across all 8 palettes", () => {
     const wfhCasual: StarterRoutine = {
       coverage: {

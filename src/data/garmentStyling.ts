@@ -517,11 +517,23 @@ export const STYLING_PROFILES_BY_GARMENT_TYPE: Readonly<
         score: -0.8,
       },
       {
+        // Issue #222: white-family denim is a narrow retail category on
+        // menswear, so it stays niche at every ordinal — the OR-matched
+        // `families: ["soft-whites"]` clause previously swept Soft
+        // White/Cream/Ivory/Off-White into the pair-3 promotion.
+        when: {
+          tracks: ["menswear"],
+          families: ["soft-whites"],
+          swatches: ["White"],
+        },
+        tier: "niche",
+        score: -0.8,
+      },
+      {
         when: {
           tracks: ["menswear"],
           minOrdinal: 2,
-          families: ["soft-whites"],
-          swatches: ["Stone", "Light Gray", "Sand", "Taupe", "White"],
+          swatches: ["Stone", "Light Gray", "Sand", "Taupe"],
         },
         score: 1.3,
       },
