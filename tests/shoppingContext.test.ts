@@ -2207,6 +2207,121 @@ describe("buildItemShoppingContextMarkdown", () => {
     expect(teeBrief).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("renders a recorded-fallback stand-in in the single-item Brief with zero hex leakage (#228)", () => {
+    const briefMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-standin-chinos",
+        title: "Stone Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Stone",
+        colorHex: SWATCH_CATALOG.stone.hex,
+        colorEdited: true,
+        colorFallbackFrom: "Taupe",
+      }),
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(briefMd).toContain("- **Color:** Stone (retail stand-in for Taupe)");
+    expect(briefMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    const plainMd = buildItemShoppingContextMarkdown(
+      makeBriefItem({
+        id: "brief-plain-chinos",
+        title: "Stone Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Stone",
+        colorHex: SWATCH_CATALOG.stone.hex,
+        colorEdited: true,
+      }),
+      makeBriefProfile({ activePaletteId: "light-cool" }),
+    );
+    expect(plainMd).not.toContain("retail stand-in");
+  });
+
+  it("renders recorded-fallback stand-ins in both exports and keeps unprovenanced hexes plain (#228)", () => {
+    const standInChinos = makeItem({
+      id: "standin-stone-chinos",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      colorEdited: true,
+      colorFallbackFrom: "Taupe",
+    });
+    const plainChinos = makeItem({
+      id: "plain-stone-chinos",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      colorEdited: true,
+    });
+
+    const listMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [standInChinos],
+      }),
+    );
+    expect(listMd).toContain("Stone (retail stand-in for Taupe)");
+    expect(listMd).not.toMatch(/#[0-9A-Fa-f]{6}/);
+
+    // The same hex without the field keeps plain off-palette copy.
+    const plainListMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [plainChinos],
+      }),
+    );
+    expect(plainListMd).not.toContain("retail stand-in");
+    expect(plainListMd).toContain("(Bottoms");
+
+    // Stale provenance on a disabled-reduction garment degrades too.
+    const staleOxfords = makeItem({
+      id: "stale-stone-oxfords",
+      title: "Stone Oxfords",
+      category: "Shoes",
+      garmentType: "oxfords",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      colorFallbackFrom: "Taupe",
+    });
+    const staleListMd = buildShoppingContextMarkdown(
+      makeState({
+        profile: {
+          activePaletteId: "light-cool",
+          wardrobeTrack: "menswear",
+          sizingNotes: "",
+          customRules: "",
+        },
+        items: [staleOxfords],
+      }),
+    );
+    expect(staleListMd).not.toContain("retail stand-in");
+  });
+
   it("keeps distinct material-domain cues separate for matching non-palette colors regardless of item order", () => {
     const whiteDressShirt = makeItem({
       id: "white-dress-shirt",

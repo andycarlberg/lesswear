@@ -6,7 +6,11 @@ import {
   within,
 } from "@testing-library/react";
 import axe from "axe-core";
-import { createElement, useState } from "react";
+import {
+  createElement,
+  type KeyboardEvent as ReactKeyboardEvent,
+  useState,
+} from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "../src/App";
 import { GarmentContactSheet } from "../src/components/GarmentContactSheet";
@@ -29,6 +33,7 @@ import {
   getMultiFinishOptionsForGarment,
   isSockGarmentType,
   resolvePalette,
+  resolvePickerColorTiers,
 } from "../src/lib/seeding";
 import { COLOR_BOUNDARY_TOLERANCE_NOTE } from "../src/lib/shoppingGuide";
 import {
@@ -488,6 +493,43 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     }
 
     fireEvent.click(screen.getByRole("button", { name: "Change" }));
+
+    // Issue #228/#27: pin the tier-3 disclosure wiring from its collapsed
+    // neutral state, then expand it BEFORE the axe sweep so the conditional
+    // tier-3 tiles render in the audited state.
+    const moreColorsToggle = screen.getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsToggle.classList.contains("min-h-11")).toBe(true);
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("false");
+    const moreColorsId = moreColorsToggle.getAttribute("aria-controls");
+    expect(moreColorsId).toBeTruthy();
+    // Collapsed tier-3 tiles are conditionally rendered: absent from the DOM
+    // entirely, so no hidden control can take focus.
+    const collapsedTiers = resolvePickerColorTiers(
+      sampleItem.garmentType,
+      "menswear",
+      activePalette,
+    );
+    const firstOutsideName = collapsedTiers.outsidePalette[0]?.swatch.name;
+    expect(firstOutsideName).toBeTruthy();
+    if (!firstOutsideName) {
+      throw new Error("Expected a tier-3 outside-palette swatch");
+    }
+    expect(screen.queryByRole("button", { name: firstOutsideName })).toBeNull();
+    expect(document.getElementById(moreColorsId ?? "")).toBeNull();
+
+    fireEvent.click(moreColorsToggle);
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(moreColorsToggle.textContent).toContain("Fewer colors");
+    const tier3Panel = document.getElementById(moreColorsId ?? "");
+    expect(tier3Panel).not.toBeNull();
+    expect(
+      tier3Panel
+        ? within(tier3Panel).getByRole("button", { name: firstOutsideName })
+        : null,
+    ).not.toBeNull();
+
     await expectNoA11yViolations(document.body);
 
     fireEvent.click(screen.getByRole("button", { name: "Delete" }));
@@ -591,6 +633,500 @@ describe("DOM accessibility audit (axe-core WCAG 2.1 AA)", () => {
     expect(targetField.value).toBe("5");
 
     await expectNoA11yViolations(document.body);
+  });
+
+  const LIGHT_COOL_PALETTE = resolvePalette("light-cool", "balanced");
+
+  function makeChinosItem(
+    overrides: Partial<WardrobeItem> &
+      Pick<WardrobeItem, "colorName" | "colorHex">,
+  ): WardrobeItem {
+    return {
+      id: "a11y-tiered-picker-chinos",
+      title: "Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ...overrides,
+    };
+  }
+
+  /** Issue #228: canonical chinos draft — no chip, no guide exception. */
+  const CANONICAL_CHINOS = makeChinosItem({
+    title: "Charcoal Chinos",
+    colorName: "Charcoal",
+    colorHex: SWATCH_CATALOG.charcoal.hex,
+  });
+
+  /** Issue #228/#220: jsdom doesn't synthesize native button activation, so
+   * the pins dispatch the click the browser would — cancelled events never
+   * dispatch theirs (Enter activates on keydown, Space on keyup). */
+  function activateWithKeyboard(
+    element: HTMLElement,
+    key: "Enter" | " ",
+  ): void {
+    element.focus();
+    if (key === "Enter") {
+      if (fireEvent.keyDown(element, { key })) {
+        fireEvent.click(element);
+      }
+      fireEvent.keyUp(element, { key });
+      return;
+    }
+    const keyDownUncancelled = fireEvent.keyDown(element, { key });
+    const keyUpUncancelled = fireEvent.keyUp(element, { key });
+    if (keyDownUncancelled && keyUpUncancelled) {
+      fireEvent.click(element);
+    }
+  }
+
+  function getFocusableOrder(root: HTMLElement): HTMLElement[] {
+    // Sequential-navigation order: positive tabIndex values lead tabIndex=0
+    // controls (DOM order ties), and negative-tabindex controls never enter
+    // traversal at all.
+    return Array.from(
+      root.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      ),
+    )
+      .filter((element) => element.tabIndex >= 0)
+      .sort((a, b) => {
+        const aPositive = a.tabIndex > 0 ? 0 : 1;
+        const bPositive = b.tabIndex > 0 ? 0 : 1;
+        if (aPositive !== bPositive) {
+          return aPositive - bPositive;
+        }
+        if (a.tabIndex !== b.tabIndex) {
+          return a.tabIndex - b.tabIndex;
+        }
+        return 0;
+      });
+  }
+
+  /** Renders the edit-mode chinos sheet with the picker flow helpers. */
+  function renderEditChinosSheet(item: WardrobeItem) {
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item,
+          activePalette: LIGHT_COOL_PALETTE,
+          wardrobeTrack: "menswear",
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      ),
+    );
+    const dialog = screen.getByRole("dialog");
+    const colorTiers = resolvePickerColorTiers(
+      item.garmentType,
+      "menswear",
+      LIGHT_COOL_PALETTE,
+    );
+    return { dialog, colorTiers };
+  }
+
+  /** Issue #228/#27: open the picker AND expand the tier-3 disclosure so
+   * every conditional picker control renders before the audit. */
+  async function openPickerWithMoreColors(
+    colorTiers: ReturnType<typeof resolvePickerColorTiers>,
+  ) {
+    const changeButton = screen.getByRole("button", { name: "Change" });
+    fireEvent.click(changeButton);
+
+    const tier2Names = colorTiers.retailStandIns.map(
+      (entry) => entry.swatch.name,
+    );
+    if (tier2Names.length > 0) {
+      // The tier-2 "Retail stand-ins" section renders with the picker.
+      for (const name of tier2Names) {
+        expect(
+          screen.getByRole("button", { name }).getAttribute("aria-pressed"),
+        ).not.toBeNull();
+      }
+    } else {
+      expect(screen.queryByText("Retail stand-ins")).toBeNull();
+    }
+
+    const moreColorsToggle = screen.getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("false");
+    const moreColorsId = moreColorsToggle.getAttribute("aria-controls");
+    expect(moreColorsId).toBeTruthy();
+    // Collapsed tier-3 tiles are conditionally rendered — absent from the
+    // DOM entirely, so no hidden control is focusable.
+    const firstOutsideName = colorTiers.outsidePalette[0]?.swatch.name;
+    if (!firstOutsideName) {
+      throw new Error("Expected a tier-3 outside-palette swatch");
+    }
+    expect(screen.queryByRole("button", { name: firstOutsideName })).toBeNull();
+    expect(document.getElementById(moreColorsId ?? "")).toBeNull();
+
+    fireEvent.click(moreColorsToggle);
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("true");
+    const tier3Panel = document.getElementById(moreColorsId ?? "");
+    expect(tier3Panel).not.toBeNull();
+    expect(
+      tier3Panel
+        ? within(tier3Panel).getByRole("button", { name: firstOutsideName })
+        : null,
+    ).not.toBeNull();
+
+    return { moreColorsToggle, tier3Panel };
+  }
+
+  it("passes axe-core and touch targets with the tier-2 stand-in section and expanded tier-3 disclosure rendered (#228)", async () => {
+    renderEditChinosSheet(CANONICAL_CHINOS);
+    const dialog = screen.getByRole("dialog");
+
+    // Neutral state: the picker is closed, so no tier tile exists yet —
+    // the only Color-fieldset control is the Change toggle.
+    expect(screen.queryByRole("button", { name: "More colors" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Taupe" })).toBeNull();
+
+    await openPickerWithMoreColors(
+      resolvePickerColorTiers(
+        CANONICAL_CHINOS.garmentType,
+        "menswear",
+        LIGHT_COOL_PALETTE,
+      ),
+    );
+
+    // Every Color-fieldset control keeps the 44px touch target in the fully
+    // expanded picker state (tier1 + tier2 + tier3 + disclosure + chips).
+    const colorFieldset = within(dialog).getByRole("group", { name: "Color" });
+    const pickerButtons = within(colorFieldset).getAllByRole("button");
+    expect(pickerButtons.length).toBeGreaterThan(0);
+    for (const button of pickerButtons) {
+      expect(button.classList.contains("min-h-11")).toBe(true);
+    }
+
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core with the Outside-palette guide line and suggestion chip rendered for an off-palette current color (#228/#20)", async () => {
+    const offPaletteItem = makeChinosItem({
+      title: "Terracotta Chinos",
+      colorName: "Terracotta",
+      colorHex: "#B8654A",
+    });
+    const palette = resolvePalette("mid-cool", "balanced");
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item: offPaletteItem,
+          activePalette: palette,
+          wardrobeTrack: "menswear",
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      ),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    // The #20 guide disclosure renders before the audit: a quiet
+    // intentional-exception line, never a warning nag.
+    expect(
+      within(dialog).getByText(
+        (_content, element) =>
+          element?.tagName === "P" &&
+          (element.textContent ?? "").startsWith(
+            "Palette: Outside Classic Cool — intentional exception.",
+          ),
+      ),
+    ).toBeTruthy();
+    // The advisory chip slot renders the single closest-swatch suggestion.
+    const useSuggestionButton = within(dialog).getByRole("button", {
+      name: /^Use /,
+    });
+    expect(useSuggestionButton.classList.contains("min-h-11")).toBe(true);
+    expect(
+      within(dialog).getByText(
+        /Suggested in Classic Cool:|Closest in Classic Cool:/,
+      ),
+    ).toBeTruthy();
+
+    const colorTiers = resolvePickerColorTiers(
+      offPaletteItem.garmentType,
+      "menswear",
+      palette,
+    );
+    await openPickerWithMoreColors(colorTiers);
+
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core with the common→canonical fallback chip rendered for a common-tier current color (#228)", async () => {
+    // Taupe chinos on Light Cool resolve retailTier "common", so the
+    // Easier-to-find chip renders before the audit (#27 setup-state rule).
+    const commonTierItem = makeChinosItem({
+      title: "Taupe Chinos",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+    });
+    const { dialog, colorTiers } = renderEditChinosSheet(commonTierItem);
+
+    expect(within(dialog).getByText(/Easier to find in stores:/)).toBeTruthy();
+    const useFallbackButton = within(dialog).getByRole("button", {
+      name: /^Use /,
+    });
+    expect(useFallbackButton.classList.contains("min-h-11")).toBe(true);
+    // The common-tier draft is in-palette: no Outside line competes.
+    expect(within(dialog).queryByText(/— intentional exception\./)).toBeNull();
+
+    await openPickerWithMoreColors(colorTiers);
+
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("passes axe-core with the accepted-stand-in provenance copy rendered for an item with colorFallbackFrom (#228)", async () => {
+    // A validated recorded fallback (Taupe → Stone chinos on Light Cool):
+    // the item reads in-palette with the Retail stand-in guide copy, and no
+    // remediation chip competes.
+    const standInItem = makeChinosItem({
+      title: "Stone Chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      colorFallbackFrom: "Taupe",
+    });
+    const { dialog, colorTiers } = renderEditChinosSheet(standInItem);
+
+    expect(
+      within(dialog).getByText(/Light Cool · Retail stand-in for Taupe/),
+    ).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        (_content, element) =>
+          element?.tagName === "P" &&
+          (element.textContent ?? "").startsWith("Retail stand-in: For Taupe"),
+      ),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/— intentional exception\./)).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: /^Use / })).toBeNull();
+
+    await openPickerWithMoreColors(colorTiers);
+
+    expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    await expectNoA11yViolations(document.body);
+  });
+
+  it("traverses the tiered picker by keyboard focus order: Change → tier1 tiles → tier2 tiles → disclosure toggle (#220)", () => {
+    const { dialog, colorTiers } = renderEditChinosSheet(CANONICAL_CHINOS);
+
+    // Neutral state: the picker is closed, so the first Tab past the form
+    // controls reaches Change — no tile or disclosure control precedes it.
+    expect(screen.queryByRole("button", { name: "More colors" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Charcoal" })).toBeNull();
+    const changeButton = screen.getByRole("button", { name: "Change" });
+    expect(changeButton.classList.contains("min-h-11")).toBe(true);
+
+    // Opens: activation reveals the tier sections in traversal order.
+    fireEvent.click(changeButton);
+
+    // Traversal order (jsdom can't move focus on Tab): the walk follows the
+    // tabbable order a real browser traverses — getFocusableOrder drops
+    // tabIndex={-1} tiles, unlike getAllByRole DOM order.
+    const expectedSequence = [
+      ...colorTiers.palette.map((entry) => entry.swatch.name),
+      ...colorTiers.retailStandIns.map((entry) => entry.swatch.name),
+      "More colors",
+    ];
+    const tabbable = getFocusableOrder(dialog);
+    let cursor = tabbable.indexOf(changeButton);
+    expect(cursor).toBeGreaterThan(-1);
+    for (const expectedName of expectedSequence) {
+      cursor += 1;
+      const focused = tabbable[cursor];
+      if (!focused) {
+        throw new Error(`Expected a tabbable element for "${expectedName}"`);
+      }
+      focused.focus();
+      expect(document.activeElement).toBe(focused);
+      // textContent carries visually-hidden in-tile copy; the accessible
+      // name is the traversal contract.
+      expect(within(dialog).getByRole("button", { name: expectedName })).toBe(
+        focused,
+      );
+      if (expectedName === "More colors") {
+        expect(focused.getAttribute("aria-expanded")).toBe("false");
+      } else {
+        expect(focused.getAttribute("aria-pressed")).not.toBeNull();
+      }
+    }
+    // Collapsed tier-3 tiles stay out of the traversal.
+    const firstOutsideName = colorTiers.outsidePalette[0]?.swatch.name;
+    if (!firstOutsideName) {
+      throw new Error("Expected a tier-3 outside-palette swatch");
+    }
+    expect(screen.queryByRole("button", { name: firstOutsideName })).toBeNull();
+    const focusableNames = getFocusableOrder(dialog).map(
+      (element) => element.textContent?.trim() ?? "",
+    );
+    expect(focusableNames).not.toContain(firstOutsideName);
+  });
+
+  it("expands the tier-3 disclosure with Enter on the toggle from a neutral state (#220)", () => {
+    renderEditChinosSheet(CANONICAL_CHINOS);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+
+    const moreColorsToggle = screen.getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("false");
+    // Native button: Enter/Space activation is the browser's own behavior.
+    expect(moreColorsToggle.tagName).toBe("BUTTON");
+    expect(moreColorsToggle.getAttribute("type")).toBe("button");
+
+    activateWithKeyboard(moreColorsToggle, "Enter");
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("true");
+    const panelId = moreColorsToggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    expect(panel).not.toBeNull();
+    expect(
+      panel ? within(panel).queryAllByRole("button").length : 0,
+    ).toBeGreaterThan(0);
+  });
+
+  it("expands the tier-3 disclosure with Space on the toggle from a neutral state (#220)", () => {
+    renderEditChinosSheet(CANONICAL_CHINOS);
+    fireEvent.click(screen.getByRole("button", { name: "Change" }));
+
+    const moreColorsToggle = screen.getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("false");
+
+    activateWithKeyboard(moreColorsToggle, " ");
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("true");
+    const panelId = moreColorsToggle.getAttribute("aria-controls");
+    expect(panelId ? document.getElementById(panelId) : null).not.toBeNull();
+  });
+
+  it("activateWithKeyboard never dispatches the default click for a cancelled event, and tabIndex={-1} stays out of traversal (#220 review)", () => {
+    // A blocked keyboard activation must not pass these pins through the
+    // helper's synthesized click.
+    function renderButton(handlers: {
+      onKeyDown?: (event: ReactKeyboardEvent) => void;
+      onKeyUp?: (event: ReactKeyboardEvent) => void;
+      tabIndex?: number;
+    }): { button: HTMLButtonElement; getClicks: () => number } {
+      let clicks = 0;
+      cleanup();
+      const { getByRole } = render(
+        createElement("button", {
+          type: "button",
+          ...handlers,
+          onClick: () => {
+            clicks += 1;
+          },
+        }),
+      );
+      return {
+        button: getByRole("button") as HTMLButtonElement,
+        getClicks: () => clicks,
+      };
+    }
+
+    const preventDefault = (event: ReactKeyboardEvent) =>
+      event.preventDefault();
+
+    const enterDefault = renderButton({});
+    activateWithKeyboard(enterDefault.button, "Enter");
+    expect(enterDefault.getClicks()).toBe(1);
+
+    const enterCancelled = renderButton({ onKeyDown: preventDefault });
+    activateWithKeyboard(enterCancelled.button, "Enter");
+    expect(enterCancelled.getClicks()).toBe(0);
+
+    const spaceDefault = renderButton({});
+    activateWithKeyboard(spaceDefault.button, " ");
+    expect(spaceDefault.getClicks()).toBe(1);
+
+    const spaceKeydownCancelled = renderButton({ onKeyDown: preventDefault });
+    activateWithKeyboard(spaceKeydownCancelled.button, " ");
+    expect(spaceKeydownCancelled.getClicks()).toBe(0);
+
+    const spaceKeyupCancelled = renderButton({ onKeyUp: preventDefault });
+    activateWithKeyboard(spaceKeyupCancelled.button, " ");
+    expect(spaceKeyupCancelled.getClicks()).toBe(0);
+
+    // Negative-tabindex controls remain programmatically focusable but are
+    // excluded from sequential navigation — traversal must not select them.
+    const skippedButton = renderButton({ tabIndex: -1 });
+    expect(getFocusableOrder(document.body)).not.toContain(
+      skippedButton.button,
+    );
+  });
+
+  it("picks a tier-3 tile with Enter from the expanded disclosure state (#220)", () => {
+    // Add mode keeps the picker open after a pick, so the aria-pressed
+    // update is observable on the tile itself.
+    render(
+      createElement(
+        "main",
+        null,
+        createElement(ItemDetailSheet, {
+          open: true,
+          onOpenChange: vi.fn(),
+          item: null,
+          activePalette: LIGHT_COOL_PALETTE,
+          wardrobeTrack: "menswear",
+          onSaveNew: vi.fn(),
+          onUpdateItem: vi.fn(),
+          onSetStatus: vi.fn(),
+          onDeleteItem: vi.fn(),
+        }),
+      ),
+    );
+
+    // Add-mode neutral state: the picker renders open with the disclosure
+    // collapsed — expand it with Enter so the tier-3 tiles exist.
+    const moreColorsToggle = screen.getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("false");
+    activateWithKeyboard(moreColorsToggle, "Enter");
+    expect(moreColorsToggle.getAttribute("aria-expanded")).toBe("true");
+
+    const panelId = moreColorsToggle.getAttribute("aria-controls");
+    const panel = panelId ? document.getElementById(panelId) : null;
+    if (!panel) {
+      throw new Error("Expected the expanded tier-3 region in DOM");
+    }
+    const tier3Tiles = within(panel).getAllByRole("button");
+    expect(tier3Tiles.length).toBeGreaterThan(1);
+    const targetTile = tier3Tiles.find(
+      (tile) => tile.getAttribute("aria-pressed") === "false",
+    );
+    if (!targetTile) {
+      throw new Error("Expected an unpressed tier-3 tile");
+    }
+    expect(targetTile.tagName).toBe("BUTTON");
+
+    activateWithKeyboard(targetTile, "Enter");
+    expect(targetTile.getAttribute("aria-pressed")).toBe("true");
+    const untouchedTile = tier3Tiles.find(
+      (tile) =>
+        tile !== targetTile && tile.getAttribute("aria-pressed") === "false",
+    );
+    expect(untouchedTile?.getAttribute("aria-pressed")).toBe("false");
   });
 
   it("passes axe-core in ReferenceView with Palette Guide expanded, tuning dials exercised, and Re-seed AlertDialog open", async () => {

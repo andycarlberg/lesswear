@@ -8,7 +8,7 @@ import {
   within,
 } from "@testing-library/react";
 import { createElement, useState } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, type Mock, vi } from "vitest";
 import { App } from "../src/App";
 import { ItemDetailSheet } from "../src/components/ItemDetailSheet";
 import { OnboardingView } from "../src/components/OnboardingView";
@@ -27,6 +27,7 @@ import {
 } from "../src/data/routineOptions";
 import { SOCK_NOTE_BY_TYPE } from "../src/data/sockSeedingTables";
 import { SWATCH_CATALOG } from "../src/data/swatchCatalog";
+import type { WardrobeItemPatch } from "../src/hooks/useWardrobeStore";
 import { useWardrobeStore } from "../src/hooks/useWardrobeStore";
 import { hexToOklch, normalizeHex, type OklchColor } from "../src/lib/color";
 import * as colorBoundaries from "../src/lib/colorBoundaries";
@@ -64,6 +65,7 @@ import {
   PALETTES,
   type RackLedger,
   resolvePalette,
+  resolvePickerColorTiers,
   summarizeStarterCapsule,
 } from "../src/lib/seeding";
 import {
@@ -3357,6 +3359,59 @@ describe("ItemDetailSheet Copy Shopping Brief (#187)", () => {
     expect(copiedText).not.toMatch(/#[0-9A-Fa-f]{6}/);
   });
 
+  it("copies stand-in wording for a just-tapped Easier-to-find swap (#228 review)", async () => {
+    let copiedText = "";
+    stubClipboardWrite(
+      vi.fn(async (text: string) => {
+        copiedText = text;
+      }),
+    );
+    const lightCool = resolvePalette(
+      "light-cool",
+      "balanced",
+      undefined,
+      "menswear",
+    );
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: {
+          id: "standin-chinos",
+          title: "Taupe Chinos",
+          category: "Bottoms",
+          garmentType: "chinos",
+          colorName: "Taupe",
+          colorHex: SWATCH_CATALOG.taupe.hex,
+          season: "Year-Round",
+          status: "Need",
+          notes: "",
+        },
+        activePalette: lightCool,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onAdjustSockOwned: () => {},
+        onSetSockTarget: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+
+    // Draft-level stand-in: the swap is tapped but NOT saved, so the brief
+    // must still carry the recorded provenance (#187: unsaved draft edits
+    // are reflected at click time).
+    fireEvent.click(screen.getByRole("button", { name: "Use Stone" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Copy Shopping Brief" }),
+    );
+    await flushMicrotasks();
+
+    expect(copiedText).toContain("Stone (retail stand-in for Taupe)");
+    expect(copiedText).not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+
   it("omits the Color line for an unedited no-show group and stamps colorEdited live once a swatch is picked", async () => {
     let copiedText = "";
     stubClipboardWrite(
@@ -4602,6 +4657,711 @@ describe("ItemDetailSheet away-from-face boundary reservations (#229)", () => {
     expect(within(group).getByText("Lighter OK")).toBeTruthy();
     expect(within(group).getByText("Darker OK")).toBeTruthy();
     expect(dialog.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+});
+
+describe("ItemDetailSheet three-tier color picker & stand-in provenance (#228)", () => {
+  const activePalette = resolvePalette("light-cool", "balanced");
+
+  function makeSheetItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+    return {
+      id: "sheet-item-1",
+      title: "Navy Blazer",
+      category: "Layers & Outerwear",
+      garmentType: "blazer",
+      colorName: "Navy",
+      colorHex: SWATCH_CATALOG.navy.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ...overrides,
+    };
+  }
+
+  function renderSheet(
+    item: WardrobeItem | null,
+    options: {
+      existingItems?: readonly WardrobeItem[];
+      onUpdateItem?: (id: string, updates: WardrobeItemPatch) => void;
+    } = {},
+  ) {
+    return render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item,
+        activePalette,
+        wardrobeTrack: "menswear",
+        existingItems: options.existingItems ?? [],
+        onSaveNew: () => {},
+        onUpdateItem: options.onUpdateItem ?? (() => {}),
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+  }
+
+  /** The tier sections carry no roles; scope through their label <p>s. */
+  function tierSection(dialog: HTMLElement, labelText: string): HTMLElement {
+    const label = within(dialog).getByText(labelText);
+    const section = label.closest("div");
+    if (!section) {
+      throw new Error(`Missing section container for ${labelText}`);
+    }
+    return section;
+  }
+
+  function tierTiles(section: HTMLElement): HTMLElement[] {
+    return within(section).getAllByRole("button");
+  }
+
+  function tileByName(section: HTMLElement, swatchName: string): HTMLElement {
+    return within(section).getByRole("button", {
+      name: new RegExp(`^${swatchName}(?:\\s*Suggested)?$`),
+    });
+  }
+
+  function firstUpdatePatch(mock: Mock): WardrobeItemPatch {
+    const call = mock.mock.calls[0];
+    if (!call || typeof call[1] !== "object" || call[1] === null) {
+      throw new Error("onUpdateItem was not called with a patch");
+    }
+    return call[1] as WardrobeItemPatch;
+  }
+
+  it("orders tier 1 canonically per garment and pins tier 2 stand-in annotations on a light-cool blazer", () => {
+    const { unmount } = renderSheet(
+      makeSheetItem({
+        colorHex: SWATCH_CATALOG["slate-blue"].hex,
+        colorName: "Slate Blue",
+        title: "Slate Blue Blazer",
+      }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Change",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+
+    const tier1 = tierSection(dialog, "In Light Cool");
+    const tier1Order = [
+      "Charcoal",
+      "Light Gray",
+      "Taupe",
+      "Dark Brown",
+      "Burgundy",
+      "Slate Blue",
+      "Soft White",
+      "Dusty Blue",
+      "Sage",
+      "Pine Green",
+    ];
+    const tiles = tierTiles(tier1);
+    expect(tiles).toHaveLength(tier1Order.length);
+    tiles.forEach((tile, index) => {
+      const expected = tier1Order[index] ?? "";
+      expect(tile.textContent?.startsWith(expected) ?? false).toBe(true);
+    });
+
+    const tier2 = tierSection(dialog, "Retail stand-ins");
+    const navyTile = tileByName(tier2, "Navy");
+    expect(within(navyTile).getByText("For Slate Blue")).toBeTruthy();
+    // Draft color is niche (Slate Blue), so no canonical tile advertises
+    // 'Easier to find' yet.
+    expect(within(tier1).queryByText("Easier to find")).toBeNull();
+    unmount();
+  });
+
+  it("omits the Retail stand-ins section entirely when the garment resolves no tier-2 entries", () => {
+    const emptyType = GARMENT_TYPES.find(
+      (type) =>
+        resolvePickerColorTiers(type, "menswear", activePalette).retailStandIns
+          .length === 0,
+    );
+    expect(emptyType).toBeTruthy();
+    if (!emptyType) {
+      return;
+    }
+    const { unmount } = renderSheet(
+      makeSheetItem({ garmentType: emptyType, title: "Navy Piece" }),
+    );
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Change",
+      }),
+    );
+    expect(
+      within(screen.getByRole("dialog")).queryByText("Retail stand-ins"),
+    ).toBeNull();
+    unmount();
+  });
+
+  it("annotates canonical tier-1 tiles with Easier to find only while the current color is common-tier", () => {
+    const { unmount } = renderSheet(
+      makeSheetItem({
+        colorHex: SWATCH_CATALOG.taupe.hex,
+        colorName: "Taupe",
+        title: "Taupe Blazer",
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+
+    const tier1 = tierSection(dialog, "In Light Cool");
+    expect(
+      within(tileByName(tier1, "Charcoal")).getByText("Easier to find"),
+    ).toBeTruthy();
+    expect(
+      within(tileByName(tier1, "Light Gray")).getByText("Easier to find"),
+    ).toBeTruthy();
+    // The common current itself is not the easier-to-find option.
+    expect(
+      within(tileByName(tier1, "Taupe")).queryByText("Easier to find"),
+    ).toBeNull();
+    unmount();
+  });
+
+  it("renders the suggested tee tile inside tier 2 with Suggested taking precedence over the stand-in annotation", () => {
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    const tier2 = tierSection(dialog, "Retail stand-ins");
+    const whiteTile = tileByName(tier2, "White");
+    expect(within(whiteTile).getByText("Suggested")).toBeTruthy();
+    expect(within(whiteTile).queryByText("For Soft White")).toBeNull();
+    unmount();
+  });
+
+  it("keeps every garment stand-in selectable in add-mode tier 2 once the suggestion drifts to a palette swatch (#228 review)", () => {
+    const softWhiteTee: WardrobeItem = {
+      id: "imported-tee-1",
+      title: "Soft White Tee",
+      category: "Base Tops",
+      garmentType: "crewneck-tee",
+      colorName: "Soft White",
+      colorHex: SWATCH_CATALOG["soft-white"].hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+    };
+    const buildSheet = (existingItems: readonly WardrobeItem[]) =>
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        wardrobeTrack: "menswear",
+        existingItems,
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      });
+    const { rerender, unmount } = render(buildSheet([]));
+
+    // Empty rack: the reduced Soft White → White stand-in IS the suggestion,
+    // so its tier-2 tile renders with the Suggested annotation.
+    expect(
+      within(
+        tileByName(
+          tierSection(screen.getByRole("dialog"), "Retail stand-ins"),
+          "White",
+        ),
+      ).getByText("Suggested"),
+    ).toBeTruthy();
+
+    // A Soft White tee lands while the sheet stays open: the suggestion
+    // moves to a tier-1 swatch, and the previously suggested stand-in STAYS
+    // listed (re-annotated For Soft White) — filtering it out would orphan
+    // it, since stand-in names are reserved from the tier-3 disclosure
+    // (untouched drafts keep their creation-time color per #133).
+    rerender(buildSheet([softWhiteTee]));
+    const tier2 = tierSection(screen.getByRole("dialog"), "Retail stand-ins");
+    const whiteTile = tileByName(tier2, "White");
+    expect(within(whiteTile).queryByText("Suggested")).toBeNull();
+    expect(within(whiteTile).getByText("For Soft White")).toBeTruthy();
+    unmount();
+  });
+
+  it("keeps every garment material selectable in add-mode tier 2, not only the recommendation (#228 review)", () => {
+    // Watch materials live in tier 2 alongside reduced stand-ins; a warm
+    // palette carries two valid metals and only one can be the
+    // recommendation — the recommendation filter must not hide the other.
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette: resolvePalette("mid-warm", "balanced"),
+        wardrobeTrack: "womenswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "Accessories" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Watch" }));
+
+    const standIns = tierSection(dialog, "Retail stand-ins");
+    expect(tileByName(standIns, "Brushed Steel")).toBeTruthy();
+    expect(tileByName(standIns, "Soft Gold")).toBeTruthy();
+    unmount();
+  });
+
+  it("records no provenance when the fallback tap targets a palette member — the tap is a direct pick (#228 review)", () => {
+    // Classic Cool: Slate Blue is a member accent and common-tier on
+    // short-sleeve shirts, and the tap resolves Navy (also a member anchor).
+    // Recorded provenance there is rejected by lineage validation on every
+    // later read, so the sheet must treat the tap as a direct pick.
+    const onUpdateItem = vi.fn();
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: makeSheetItem({
+          id: "slate-shirt-1",
+          title: "Slate Blue Shirt",
+          category: "Base Tops",
+          garmentType: "short-sleeve-shirt",
+          colorName: "Slate Blue",
+          colorHex: SWATCH_CATALOG["slate-blue"].hex,
+        }),
+        activePalette: resolvePalette("mid-cool", "balanced"),
+        wardrobeTrack: "menswear",
+        existingItems: [],
+        onSaveNew: () => {},
+        onUpdateItem,
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: /^Use / }));
+    expect(within(dialog).queryByText(/Retail stand-in/)).toBeNull();
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const patch = firstUpdatePatch(onUpdateItem);
+    expect(patch.colorName).toBe("Navy");
+    expect(Object.hasOwn(patch, "colorFallbackFrom")).toBe(true);
+    expect(patch.colorFallbackFrom).toBeUndefined();
+    unmount();
+  });
+
+  it("keeps the Navy blazer stand-in re-selectable across a switch away and back, with the guide note reappearing", () => {
+    const { unmount } = renderSheet(makeSheetItem());
+    const dialog = screen.getByRole("dialog");
+
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Slate Blue"),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/Retail stand-in:/)).toBeTruthy();
+
+    // Switch away to a tier-1 color: the stand-in note drops.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      tileByName(tierSection(dialog, "In Light Cool"), "Charcoal"),
+    );
+    expect(
+      within(dialog).queryByText(/Retail stand-in for Slate Blue/),
+    ).toBeNull();
+    expect(within(dialog).queryByText(/Retail stand-in:/)).toBeNull();
+
+    // The tier-2 Navy tile is still there: re-selecting it restores the note.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      tileByName(tierSection(dialog, "Retail stand-ins"), "Navy"),
+    );
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Slate Blue"),
+    ).toBeTruthy();
+    expect(within(dialog).getByText(/Retail stand-in:/)).toBeTruthy();
+    unmount();
+  });
+
+  it("shows custom-id items the identical tier-2 stand-ins", () => {
+    for (const id of ["seeded-blazer-1", "custom-1"]) {
+      const { unmount } = renderSheet(makeSheetItem({ id }));
+      fireEvent.click(
+        within(screen.getByRole("dialog")).getByRole("button", {
+          name: "Change",
+        }),
+      );
+      const tier2 = tierSection(screen.getByRole("dialog"), "Retail stand-ins");
+      expect(
+        within(tileByName(tier2, "Navy")).getByText("For Slate Blue"),
+      ).toBeTruthy();
+      unmount();
+    }
+  });
+
+  it("offers the Easier to find chip for Taupe chinos, one tap converting hex, default title, and provenance, with the advisory chip suppressed", () => {
+    const onUpdateItem = vi.fn();
+    const item = makeSheetItem({
+      id: "chinos-1",
+      title: "Taupe Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+    });
+    const { unmount } = renderSheet(item, { onUpdateItem });
+    const dialog = screen.getByRole("dialog");
+
+    expect(within(dialog).getByText(/Easier to find in stores:/)).toBeTruthy();
+    const useButton = within(dialog).getByRole("button", { name: "Use Stone" });
+    expect(within(dialog).queryByText(/Suggested in Light Cool/)).toBeNull();
+    expect(within(dialog).queryByText(/Closest in Light Cool/)).toBeNull();
+    fireEvent.click(useButton);
+
+    expect(
+      (within(dialog).getByLabelText("Title") as HTMLInputElement).value,
+    ).toBe("Stone Chinos");
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Taupe"),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Outside Light Cool/)).toBeNull();
+    expect(within(dialog).queryByText(/Easier to find in stores:/)).toBeNull();
+
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(onUpdateItem).toHaveBeenCalledWith(
+      "chinos-1",
+      expect.objectContaining({
+        colorName: "Stone",
+        colorHex: SWATCH_CATALOG.stone.hex.toUpperCase(),
+        title: "Stone Chinos",
+        colorFallbackFrom: "Taupe",
+      }),
+    );
+    unmount();
+  });
+
+  it("keeps offering Stone when a sibling chinos already wears Stone, since sibling usage is a soft preference", () => {
+    const sibling = makeSheetItem({
+      id: "chinos-sibling",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+    });
+    const item = makeSheetItem({
+      id: "chinos-1",
+      title: "Taupe Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+    });
+    const { unmount } = renderSheet(item, { existingItems: [sibling, item] });
+    expect(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Use Stone",
+      }),
+    ).toBeTruthy();
+    unmount();
+  });
+
+  it("persists the recorded provenance on a saved accepted stand-in, reading Retail stand-in for Taupe without the Outside palette copy or advisory chip", () => {
+    const item = makeSheetItem({
+      id: "chinos-1",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      colorFallbackFrom: "Taupe",
+    });
+    const { unmount } = renderSheet(item);
+    const dialog = screen.getByRole("dialog");
+
+    expect(
+      within(dialog).getByText("Light Cool · Retail stand-in for Taupe"),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText(/Outside Light Cool/)).toBeNull();
+    expect(within(dialog).queryByText(/Suggested in Light Cool/)).toBeNull();
+    expect(within(dialog).queryByText(/Closest in Light Cool/)).toBeNull();
+    expect(within(dialog).queryByText(/Easier to find in stores:/)).toBeNull();
+    unmount();
+  });
+
+  it("clears recorded provenance on direct tier-1, tier-2, and tier-3 picks", () => {
+    const buildProvenancedItem = () =>
+      makeSheetItem({
+        id: "chinos-1",
+        title: "Stone Chinos",
+        category: "Bottoms",
+        garmentType: "chinos",
+        colorName: "Stone",
+        colorHex: SWATCH_CATALOG.stone.hex,
+        colorFallbackFrom: "Taupe",
+      });
+
+    // Tier 1: Charcoal.
+    let onUpdateItem = vi.fn();
+    let mounted = renderSheet(buildProvenancedItem(), { onUpdateItem });
+    let dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      tileByName(tierSection(dialog, "In Light Cool"), "Charcoal"),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const charcoalPatch = firstUpdatePatch(onUpdateItem);
+    expect(charcoalPatch).toEqual(
+      expect.objectContaining({ colorName: "Charcoal" }),
+    );
+    // Explicit undefined must be PRESENT — an absent key would silently
+    // preserve the stored provenance through the reducer merge.
+    expect(Object.hasOwn(charcoalPatch, "colorFallbackFrom")).toBe(true);
+    expect(charcoalPatch.colorFallbackFrom).toBeUndefined();
+    mounted.unmount();
+
+    // Tier 2: Olive (off-palette for chinos).
+    onUpdateItem = vi.fn();
+    mounted = renderSheet(buildProvenancedItem(), { onUpdateItem });
+    dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      tileByName(tierSection(dialog, "Retail stand-ins"), "Olive"),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const olivePatch = firstUpdatePatch(onUpdateItem);
+    expect(olivePatch).toEqual(expect.objectContaining({ colorName: "Olive" }));
+    expect(Object.hasOwn(olivePatch, "colorFallbackFrom")).toBe(true);
+    expect(olivePatch.colorFallbackFrom).toBeUndefined();
+    mounted.unmount();
+
+    // Tier 3: Coral behind the More colors disclosure.
+    onUpdateItem = vi.fn();
+    mounted = renderSheet(buildProvenancedItem(), { onUpdateItem });
+    dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    const moreColorsButton = within(dialog).getByRole("button", {
+      name: "More colors",
+    });
+    fireEvent.click(moreColorsButton);
+    const tier3Section = moreColorsButton.closest("div");
+    if (!tier3Section) {
+      throw new Error("Missing tier-3 section container");
+    }
+    fireEvent.click(
+      within(tier3Section).getByRole("button", { name: "Coral" }),
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const coralPatch = firstUpdatePatch(onUpdateItem);
+    expect(coralPatch).toEqual(expect.objectContaining({ colorName: "Coral" }));
+    expect(Object.hasOwn(coralPatch, "colorFallbackFrom")).toBe(true);
+    expect(coralPatch.colorFallbackFrom).toBeUndefined();
+    mounted.unmount();
+  });
+
+  it("clears recorded provenance when the silhouette switches", () => {
+    const onUpdateItem = vi.fn();
+    const item = makeSheetItem({
+      id: "chinos-1",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      colorFallbackFrom: "Taupe",
+    });
+    const { unmount } = renderSheet(item, { onUpdateItem });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Jeans" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    expect(onUpdateItem).toHaveBeenCalledWith(
+      "chinos-1",
+      expect.objectContaining({ garmentType: "jeans" }),
+    );
+    const jeansPatch = firstUpdatePatch(onUpdateItem);
+    expect(jeansPatch.garmentType).toBe("jeans");
+    expect(Object.hasOwn(jeansPatch, "colorFallbackFrom")).toBe(true);
+    expect(jeansPatch.colorFallbackFrom).toBeUndefined();
+    unmount();
+  });
+
+  it("keeps tier 3 collapsed by default even when the current color is off-palette, opens on demand, and pins the single Olive tile", () => {
+    const item = makeSheetItem({
+      id: "chinos-coral",
+      title: "Coral Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Coral",
+      colorHex: SWATCH_CATALOG.coral.hex,
+    });
+    const { unmount } = renderSheet(item);
+    const dialog = screen.getByRole("dialog");
+
+    // Collapsed by default: open the picker panel first, then read the toggle.
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    const moreColorsButton = within(dialog).getByRole("button", {
+      name: "More colors",
+    });
+    expect(moreColorsButton.getAttribute("aria-expanded")).toBe("false");
+    expect(within(dialog).queryByRole("button", { name: "Coral" })).toBeNull();
+
+    fireEvent.click(moreColorsButton);
+    expect(moreColorsButton.getAttribute("aria-expanded")).toBe("true");
+    expect(moreColorsButton.textContent).toBe("Fewer colors");
+    expect(
+      within(dialog).getAllByRole("button", { name: "Olive" }),
+    ).toHaveLength(1);
+
+    fireEvent.click(within(dialog).getByRole("button", { name: "Coral" }));
+    expect(within(dialog).getByText("Outside Light Cool")).toBeTruthy();
+    expect(
+      within(dialog).getByText("Outside Light Cool — intentional exception."),
+    ).toBeTruthy();
+    unmount();
+  });
+
+  it("leaks zero hex text with every tier rendered", () => {
+    const item = makeSheetItem({
+      id: "chinos-1",
+      title: "Taupe Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Taupe",
+      colorHex: SWATCH_CATALOG.taupe.hex,
+    });
+    const { unmount } = renderSheet(item);
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "More colors" }),
+    );
+    expect(document.body.textContent ?? "").not.toMatch(/#[0-9A-Fa-f]{6}/);
+    unmount();
+  });
+});
+
+describe("ItemDetailSheet #228 follow-up pins", () => {
+  const activePalette = resolvePalette("light-cool", "balanced");
+
+  function makeSheetItem(overrides: Partial<WardrobeItem> = {}): WardrobeItem {
+    return {
+      id: "sheet-item-1",
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: SWATCH_CATALOG.stone.hex,
+      season: "Year-Round",
+      status: "Need",
+      notes: "",
+      ...overrides,
+    };
+  }
+
+  function renderSheet(
+    item: WardrobeItem | null,
+    options: {
+      existingItems?: readonly WardrobeItem[];
+      onUpdateItem?: (id: string, updates: WardrobeItemPatch) => void;
+    } = {},
+  ) {
+    return render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item,
+        activePalette,
+        wardrobeTrack: "menswear",
+        existingItems: options.existingItems ?? [],
+        onSaveNew: () => {},
+        onUpdateItem: options.onUpdateItem ?? (() => {}),
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+  }
+
+  function firstUpdatePatch(mock: Mock): WardrobeItemPatch {
+    const call = mock.mock.calls[0];
+    if (!call || typeof call[1] !== "object" || call[1] === null) {
+      throw new Error("onUpdateItem was not called with a patch");
+    }
+    return call[1] as WardrobeItemPatch;
+  }
+
+  it("keeps recorded provenance when the user retypes the color label (recognition is hex-based)", () => {
+    const onUpdateItem = vi.fn();
+    const { unmount } = renderSheet(
+      makeSheetItem({ colorFallbackFrom: "Taupe" }),
+      { onUpdateItem },
+    );
+    const dialog = screen.getByRole("dialog");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Change" }));
+    fireEvent.change(within(dialog).getByLabelText("Color label"), {
+      target: { value: "Stone Wash" },
+    });
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Save changes" }),
+    );
+    const patch = firstUpdatePatch(onUpdateItem);
+    expect(patch.colorName).toBe("Stone Wash");
+    expect(patch.colorFallbackFrom).toBe("Taupe");
+    unmount();
+  });
+
+  it("reads the add-mode manual subtitle Outside the palette for an off-palette pick", () => {
+    const { unmount } = render(
+      createElement(ItemDetailSheet, {
+        open: true,
+        onOpenChange: () => {},
+        item: null,
+        activePalette,
+        wardrobeTrack: "menswear",
+        onSaveNew: () => {},
+        onUpdateItem: () => {},
+        onSetStatus: () => {},
+        onDeleteItem: () => {},
+      }),
+    );
+    const dialog = screen.getByRole("dialog");
+    // Add mode opens the picker panel expanded already (no Change toggle).
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "More colors" }),
+    );
+    fireEvent.click(
+      within(
+        within(dialog)
+          .getByRole("button", { name: "Fewer colors" })
+          .closest("div") ?? dialog,
+      ).getByRole("button", { name: "Coral" }),
+    );
+    expect(
+      within(dialog).getByText("Outside Light Cool · Manual"),
+    ).toBeTruthy();
+    expect(within(dialog).queryByText("Light Cool · Manual")).toBeNull();
     unmount();
   });
 });

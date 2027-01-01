@@ -62,6 +62,8 @@ export function useItemDraft({
     useState<ValidationError | null>(null);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [colorPickerOpen, setColorPickerOpen] = useState(item === null);
+  /** Issue #228: tier-3 "More colors" disclosure, collapsed on every open. */
+  const [moreColorsOpen, setMoreColorsOpen] = useState(false);
   const [showAllStyles, setShowAllStyles] = useState(false);
   const [seasonTouched, setSeasonTouched] = useState(false);
   const [finishTouched, setFinishTouched] = useState(false);
@@ -97,6 +99,7 @@ export function useItemDraft({
       setValidationError(null);
       setDeleteDialogOpen(false);
       setColorPickerOpen(item === null);
+      setMoreColorsOpen(false);
       setShowAllStyles(false);
       setSeasonTouched(false);
       setFinishTouched(false);
@@ -117,6 +120,8 @@ export function useItemDraft({
     setDeleteDialogOpen,
     colorPickerOpen,
     setColorPickerOpen,
+    moreColorsOpen,
+    setMoreColorsOpen,
     showAllStyles,
     setShowAllStyles,
     seasonTouched,

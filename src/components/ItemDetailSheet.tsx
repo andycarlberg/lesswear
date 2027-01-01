@@ -1,5 +1,12 @@
 import { Check, Copy, ExternalLink, Search } from "lucide-react";
-import { type FormEvent, useEffect, useId, useMemo, useRef } from "react";
+import {
+  type FormEvent,
+  type ReactNode,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+} from "react";
 import { GarmentIllustration } from "@/components/GarmentIllustration";
 import {
   AlertDialog,
@@ -59,10 +66,14 @@ import {
   buildDefaultItemTitle,
   CATALOG_SWATCH_BY_ID,
   CATALOG_SWATCH_ID_BY_HEX,
+  type CommonToCanonicalFallback,
+  evaluateRetailAvailability,
   getGarmentFinishLabel,
-  getGarmentMaterialSwatches,
   getMultiFinishOptionsForGarment,
+  type PickerSwatchTierEntry,
+  resolveCommonToCanonicalFallback,
   resolveEffectiveGarmentFinish,
+  resolvePickerColorTiers,
   updateDefaultItemTitle,
 } from "@/lib/seeding";
 import { buildItemShoppingContextMarkdown } from "@/lib/shoppingContext";
@@ -195,6 +206,8 @@ export function ItemDetailSheet({
     setDeleteDialogOpen,
     colorPickerOpen,
     setColorPickerOpen,
+    moreColorsOpen,
+    setMoreColorsOpen,
     showAllStyles,
     setShowAllStyles,
     seasonTouched,
@@ -257,6 +270,7 @@ export function ItemDetailSheet({
   const categoryId = `${fieldIdPrefix}-category`;
   const seasonId = `${fieldIdPrefix}-season`;
   const colorPickerId = `${fieldIdPrefix}-color-picker`;
+  const moreColorsId = `${fieldIdPrefix}-more-colors`;
   const colorNameId = `${fieldIdPrefix}-color-name`;
   const notesId = `${fieldIdPrefix}-notes`;
   const errorId = `${fieldIdPrefix}-error`;
@@ -309,6 +323,9 @@ export function ItemDetailSheet({
     wardrobeTrack,
     activePalette,
     draft.finish,
+    // Issue #228: recorded common→canonical provenance validates on read, so
+    // a just-tapped swap reads "Retail stand-in for {source}" immediately.
+    { colorFallbackFrom: draft.colorFallbackFrom },
   );
   const draftCatalogSwatchId = CATALOG_SWATCH_ID_BY_HEX.get(
     normalizeHex(draft.colorHex),
@@ -374,12 +391,12 @@ export function ItemDetailSheet({
   const effectiveStatus = isDraftSock ? sockStatus : draft.status;
   const sockLabel =
     draft.title.trim() || GARMENT_LABEL_BY_TYPE[draft.garmentType];
-  const materialSwatches = getGarmentMaterialSwatches(
-    draft.garmentType,
-    activePalette,
-  );
   const isDraftInPalette = isInPaletteOrReduced(
-    { colorHex: draft.colorHex, garmentType: draft.garmentType },
+    {
+      colorHex: draft.colorHex,
+      garmentType: draft.garmentType,
+      colorFallbackFrom: draft.colorFallbackFrom,
+    },
     activePalette,
     wardrobeTrack,
   );
@@ -392,6 +409,7 @@ export function ItemDetailSheet({
             garmentType: draft.garmentType,
             colorName: draft.colorName,
             colorHex: draft.colorHex,
+            colorFallbackFrom: draft.colorFallbackFrom,
             // Count-derived for socks: an off-palette group stepped up to
             // its target suggests the closest OKLab swatch (Owned framing),
             // not a curated-need slot (brain.md #20 semantics).
@@ -457,6 +475,43 @@ export function ItemDetailSheet({
     paletteMood,
     wardrobeTrack,
   ]);
+  // Issue #228: common→canonical stand-in chip. Resolution is hex-based and
+  // sibling-aware; the single-chip rule (off-palette > drift > this) is
+  // enforced at render so the advisory slot never stacks two suggestions.
+  const commonToCanonicalSuggestion = useMemo(() => {
+    if (!isEditMode || isDraftSock || effectiveStatus === "Owned") {
+      return null;
+    }
+    return resolveCommonToCanonicalFallback({
+      garmentType: draft.garmentType,
+      track: wardrobeTrack,
+      palette: activePalette,
+      colorHex: draft.colorHex,
+      colorName: draft.colorName,
+      siblingHexes: existingItems
+        .filter(
+          (candidate) =>
+            candidate.garmentType === draft.garmentType &&
+            candidate.id !== driftedItemId,
+        )
+        .map((candidate) => candidate.colorHex),
+    });
+  }, [
+    isEditMode,
+    isDraftSock,
+    effectiveStatus,
+    driftedItemId,
+    draft.garmentType,
+    draft.colorHex,
+    draft.colorName,
+    activePalette,
+    wardrobeTrack,
+    existingItems,
+  ]);
+  const showCommonToCanonicalChip =
+    commonToCanonicalSuggestion !== null &&
+    offPaletteSuggestion === null &&
+    driftSuggestion === null;
   const showItemSearch = shouldShowItemSearch(isEditMode, effectiveStatus);
   const itemSearchUrl = showItemSearch
     ? buildItemSearchUrl(
@@ -497,15 +552,130 @@ export function ItemDetailSheet({
         finish: draft.finish,
       })
     : null;
-  const pickerSwatches = [...materialSwatches, ...activePalette.swatches];
-  if (
-    suggestedSwatch !== null &&
-    !pickerSwatches.some((swatch) => swatch.name === suggestedSwatch.name)
-  ) {
-    // Reduced stand-ins (e.g. the menswear crewneck-tee White lead) are not
-    // palette swatches, so the suggested tile is appended to keep the cue
-    // clickable.
-    pickerSwatches.push(suggestedSwatch);
+
+  // Issue #228: three-tier picker replaces the flat material+palette grid —
+  // tier1 orders the palette canonically for this garment, tier2 carries the
+  // reduced retail stand-ins (and garment materials such as watch metals),
+  // tier3 holds every remaining catalog swatch behind a disclosure.
+  const colorTiers = useMemo(
+    () =>
+      resolvePickerColorTiers(draft.garmentType, wardrobeTrack, activePalette),
+    [draft.garmentType, wardrobeTrack, activePalette],
+  );
+  // Tier 2 renders every garment-derived stand-in in both modes: filtering it
+  // to the add-mode recommendation would orphan the other reductions (their
+  // names are reserved from tier 3, so "More colors" cannot recover them).
+  // 'Easier to find' tier-1 annotations only carry information while the
+  // current color is a common-tier swatch — a canonical pick already IS the
+  // easy-to-find option.
+  const isDraftColorCommonTier =
+    draftCatalogSwatch !== undefined &&
+    evaluateRetailAvailability(
+      draft.garmentType,
+      draftCatalogSwatch.name,
+      wardrobeTrack,
+    ) === "common";
+
+  function isSuggestedTierEntry(entry: PickerSwatchTierEntry): boolean {
+    return (
+      suggestedSwatch !== null &&
+      entry.swatch.name === suggestedSwatch.name &&
+      entry.swatch.hex.toUpperCase() === suggestedSwatch.hex.toUpperCase()
+    );
+  }
+
+  /** Single annotation slot per tile: Suggested > stand-in source > Easier to find. */
+  function resolveTileAnnotation(
+    entry: PickerSwatchTierEntry,
+    section: "palette" | "standIns",
+  ): string | null {
+    if (isSuggestedTierEntry(entry)) {
+      return "Suggested";
+    }
+    if (section === "standIns" && entry.standInForName !== undefined) {
+      return `For ${entry.standInForName}`;
+    }
+    if (
+      section === "palette" &&
+      isDraftColorCommonTier &&
+      entry.retailTier === "canonical"
+    ) {
+      return "Easier to find";
+    }
+    return null;
+  }
+
+  /** Issue #228: tier tile renderer — the tier-1/2/3 sections share the
+   * original flat-picker tile anatomy and its pick handler. */
+  function renderSwatchTier(
+    entries: readonly PickerSwatchTierEntry[],
+    section: "palette" | "standIns" | "outsidePalette",
+  ): ReactNode {
+    return (
+      <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+        {entries.map((entry) => {
+          const isSelected =
+            draft.colorHex.toUpperCase() === entry.swatch.hex.toUpperCase() &&
+            draft.colorName.trim() === entry.swatch.name;
+          const annotation =
+            section === "outsidePalette"
+              ? null
+              : resolveTileAnnotation(entry, section);
+          // Retail microcopy stays visual-only for the accessible NAME (the
+          // pinned tile-name queries in unowned suites anticipate exact
+          // swatch names), but rides the tile's aria-describedby so screen
+          // readers still receive the guidance. The Suggested state already
+          // carries its annotation in the name.
+          const descriptionId =
+            annotation !== null && annotation !== "Suggested"
+              ? `picker-annotation-${section}-${entry.swatchId}`
+              : undefined;
+          return (
+            <button
+              key={`${entry.swatch.name}-${entry.swatch.hex}`}
+              type="button"
+              aria-pressed={isSelected}
+              aria-describedby={descriptionId}
+              onClick={() => handlePickerSwatchPick(entry.swatch)}
+              className={cn(
+                "flex min-h-11 flex-col items-start gap-1.5 rounded-lg border p-2 text-left transition-colors",
+                isSelected
+                  ? "border-ink bg-surface font-medium text-ink ring-1 ring-ink"
+                  : "border-hairline bg-canvas text-ink hover:bg-surface",
+              )}
+            >
+              <span
+                aria-hidden="true"
+                className="relative block h-10 w-full rounded-md border border-ink/15"
+                style={{ backgroundColor: entry.swatch.hex }}
+              >
+                {isSelected ? (
+                  <span className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow-xs ring-1 ring-ink/15">
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                  </span>
+                ) : null}
+              </span>
+              <span className="text-xs leading-tight text-ink">
+                {entry.swatch.name}
+              </span>
+              {annotation !== null ? (
+                <span
+                  id={
+                    annotation === "Suggested"
+                      ? undefined
+                      : `picker-annotation-${section}-${entry.swatchId}`
+                  }
+                  aria-hidden={annotation === "Suggested" ? undefined : true}
+                  className="text-2xs leading-none font-medium text-ink-muted"
+                >
+                  {annotation}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </div>
+    );
   }
 
   // Issue #133: smart defaults apply exactly once — at draft creation and in
@@ -566,7 +736,14 @@ export function ItemDetailSheet({
         ...prev,
         category: nextCategory,
         garmentType: nextGarmentType,
-        ...(nextGarmentType !== prev.garmentType ? { finish: undefined } : {}),
+        ...(nextGarmentType !== prev.garmentType
+          ? {
+              finish: undefined,
+              // Issue #228: stand-in provenance is hex-validated per garment;
+              // a silhouette switch invalidates it.
+              colorFallbackFrom: undefined,
+            }
+          : {}),
         ...(leavingSock && liveItemStatus !== null
           ? { status: liveItemStatus }
           : {}),
@@ -609,6 +786,11 @@ export function ItemDetailSheet({
       finish: nextFinish,
       ...(nextSwatch !== null
         ? { colorName: nextSwatch.name, colorHex: nextSwatch.hex }
+        : {}),
+      // Issue #228: add-mode drafts never carry recorded provenance, but the
+      // sweep keeps both garment-default branches symmetric.
+      ...(nextGarmentType !== prev.garmentType
+        ? { colorFallbackFrom: undefined }
         : {}),
       // Issue #109: sock drafts carry pair counts; non-sock drafts must not.
       ...(nextIsSock
@@ -718,6 +900,58 @@ export function ItemDetailSheet({
     setDraftWithDefaultTitle((prev) =>
       applyCreateGarmentDefaults(prev, prev.category, nextGarmentType),
     );
+  }
+
+  /** Issue #228: common→canonical stand-in tap. The hex change alone stamps
+   * colorEdited via the reducer's change comparison; recorded provenance
+   * makes the saved item read "Retail stand-in for {source}". */
+  function handleCommonToCanonicalTap(fallback: CommonToCanonicalFallback) {
+    setDraftWithDefaultTitle((prev) => {
+      const nextTitle = updateDefaultItemTitle(
+        prev.title,
+        prev.colorName,
+        fallback.swatch.name,
+        prev.garmentType,
+        wardrobeTrack,
+      );
+      // Lineage semantics (#228): a palette-member target is a direct pick —
+      // record provenance only for genuine non-member reductions, which is
+      // all the read-side lineage validation accepts.
+      const targetIsPaletteMember = activePalette.swatches.some(
+        (swatch) =>
+          normalizeHex(swatch.hex) === normalizeHex(fallback.swatch.hex),
+      );
+      return {
+        ...prev,
+        colorHex: fallback.swatch.hex,
+        colorName: fallback.swatch.name,
+        ...(targetIsPaletteMember
+          ? { colorFallbackFrom: undefined }
+          : { colorFallbackFrom: fallback.fromName }),
+        ...(nextTitle !== undefined ? { title: nextTitle } : {}),
+      };
+    });
+    setValidationError(null);
+    setColorPickerOpen(false);
+  }
+
+  /** Issue #228: shared tier-tile pick. Every direct pick (tier 1, 2, or 3)
+   * clears recorded stand-in provenance — recognition is hex-based, so a
+   * stale from-name must never ride a hand-picked color. */
+  function handlePickerSwatchPick(swatch: PickerSwatchTierEntry["swatch"]) {
+    if (!isEditMode) {
+      setColorTouched(true);
+    }
+    setDraftWithDefaultTitle((prev) => ({
+      ...prev,
+      colorHex: swatch.hex,
+      colorName: swatch.name,
+      colorFallbackFrom: undefined,
+    }));
+    setValidationError(null);
+    if (item !== null) {
+      setColorPickerOpen(false);
+    }
   }
 
   function handleFinishSelect(nextFinish: MaterialFinish) {
@@ -875,6 +1109,12 @@ export function ItemDetailSheet({
           draft.colorName.trim() !== item.colorName))
         ? { colorEdited: true }
         : {}),
+      // Issue #228: the brief must mirror the live draft's recorded
+      // provenance (#187: unsaved draft edits are reflected at click time),
+      // so a just-tapped Easier-to-find swap copies stand-in wording.
+      ...(draft.colorFallbackFrom !== undefined
+        ? { colorFallbackFrom: draft.colorFallbackFrom }
+        : {}),
     };
     const briefProfile: ReferenceProfile = {
       activePaletteId: activePalette.id,
@@ -918,11 +1158,21 @@ export function ItemDetailSheet({
       {colorRackCue !== null ||
       colorBoundaryChips.length > 0 ||
       garmentGuide !== null ||
-      reductionNote !== null ? (
+      reductionNote !== null ||
+      !isDraftInPalette ? (
         <div className="rounded-lg border border-hairline bg-canvas px-3 py-2.5 space-y-1.5">
           <p className="text-xs font-medium tracking-wide text-ink-muted uppercase">
             Shopping guide
           </p>
+          {/* Issue #228: quiet disclosure for recorded stand-ins and manual
+           * off-palette picks — no warning color, remediation stays in the
+           * advisory chip slot above. */}
+          {!isDraftInPalette ? (
+            <p className="text-xs leading-relaxed text-ink-muted">
+              <span className="font-medium text-ink">Palette: </span>
+              Outside {activePalette.name} — intentional exception.
+            </p>
+          ) : null}
           {colorRackCue !== null ? (
             <p className="text-xs leading-relaxed text-ink-muted">
               <span className="font-medium text-ink">Color: </span>
@@ -1550,7 +1800,11 @@ export function ItemDetailSheet({
                             ? activePalette.name
                             : `Outside ${activePalette.name}`
                         : colorTouched
-                          ? `${activePalette.name} · Manual`
+                          ? // Issue #228: an off-palette manual pick must not
+                            // read as in-palette; keep the honest Outside cue.
+                            isDraftInPalette
+                            ? `${activePalette.name} · Manual`
+                            : `Outside ${activePalette.name} · Manual`
                           : `Suggested for ${GARMENT_LABEL_BY_TYPE[draft.garmentType]}`}
                     </p>
                   </div>
@@ -1591,10 +1845,13 @@ export function ItemDetailSheet({
                   <button
                     type="button"
                     onClick={() => {
+                      // Issue #228: a suggestion tap is a direct pick — any
+                      // recorded stand-in provenance is stale.
                       setDraft((prev) => ({
                         ...prev,
                         colorHex: offPaletteSuggestion.swatch.hex,
                         colorName: offPaletteSuggestion.swatch.name,
+                        colorFallbackFrom: undefined,
                         ...(offPaletteSuggestion.nextTitle !== undefined
                           ? { title: offPaletteSuggestion.nextTitle }
                           : {}),
@@ -1644,6 +1901,7 @@ export function ItemDetailSheet({
                           ...prev,
                           colorHex: driftSuggestion.toSwatch.hex,
                           colorName: driftSuggestion.toSwatch.name,
+                          colorFallbackFrom: undefined,
                           ...(nextTitle !== undefined
                             ? { title: nextTitle }
                             : {}),
@@ -1659,70 +1917,78 @@ export function ItemDetailSheet({
                 </div>
               ) : null}
 
+              {showCommonToCanonicalChip && commonToCanonicalSuggestion ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface px-3 py-2">
+                  <div className="flex min-w-0 items-center gap-2 text-xs text-ink-muted">
+                    <span
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0 rounded-full border border-ink/15"
+                      style={{
+                        backgroundColor: commonToCanonicalSuggestion.swatch.hex,
+                      }}
+                    />
+                    <span className="truncate">
+                      Easier to find in stores:{" "}
+                      <span className="font-medium text-ink">
+                        {commonToCanonicalSuggestion.swatch.name}
+                      </span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleCommonToCanonicalTap(commonToCanonicalSuggestion)
+                    }
+                    className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-md border border-hairline bg-canvas px-3 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                  >
+                    Use {commonToCanonicalSuggestion.swatch.name}
+                  </button>
+                </div>
+              ) : null}
+
               {colorPickerOpen ? (
                 <div
                   id={colorPickerId}
                   className="space-y-3 rounded-lg border border-hairline bg-surface p-3"
                 >
-                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                    {pickerSwatches.map((swatch) => {
-                      const isSelected =
-                        draft.colorHex.toUpperCase() ===
-                          swatch.hex.toUpperCase() &&
-                        draft.colorName.trim() === swatch.name;
-                      const isSuggested =
-                        suggestedSwatch !== null &&
-                        swatch.name === suggestedSwatch.name &&
-                        swatch.hex.toUpperCase() ===
-                          suggestedSwatch.hex.toUpperCase();
-                      return (
-                        <button
-                          key={`${swatch.name}-${swatch.hex}`}
-                          type="button"
-                          aria-pressed={isSelected}
-                          onClick={() => {
-                            if (!isEditMode) {
-                              setColorTouched(true);
-                            }
-                            setDraftWithDefaultTitle((prev) => ({
-                              ...prev,
-                              colorHex: swatch.hex,
-                              colorName: swatch.name,
-                            }));
-                            setValidationError(null);
-                            if (item !== null) {
-                              setColorPickerOpen(false);
-                            }
-                          }}
-                          className={cn(
-                            "flex min-h-11 flex-col items-start gap-1.5 rounded-lg border p-2 text-left transition-colors",
-                            isSelected
-                              ? "border-ink bg-surface font-medium text-ink ring-1 ring-ink"
-                              : "border-hairline bg-canvas text-ink hover:bg-surface",
-                          )}
-                        >
-                          <span
-                            aria-hidden="true"
-                            className="relative block h-10 w-full rounded-md border border-ink/15"
-                            style={{ backgroundColor: swatch.hex }}
-                          >
-                            {isSelected ? (
-                              <span className="absolute top-1.5 right-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow-xs ring-1 ring-ink/15">
-                                <Check className="h-3 w-3" aria-hidden="true" />
-                              </span>
-                            ) : null}
-                          </span>
-                          <span className="text-xs leading-tight text-ink">
-                            {swatch.name}
-                          </span>
-                          {isSuggested ? (
-                            <span className="text-2xs leading-none font-medium text-ink-muted">
-                              Suggested
-                            </span>
-                          ) : null}
-                        </button>
-                      );
-                    })}
+                  <div className="space-y-1.5">
+                    <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                      In {activePalette.name}
+                    </p>
+                    {renderSwatchTier(colorTiers.palette, "palette")}
+                  </div>
+
+                  {colorTiers.retailStandIns.length > 0 ? (
+                    <div className="space-y-1.5">
+                      <p className="text-2xs font-medium tracking-wide text-ink-muted uppercase">
+                        Retail stand-ins
+                      </p>
+                      {renderSwatchTier(colorTiers.retailStandIns, "standIns")}
+                    </div>
+                  ) : null}
+
+                  <div className="space-y-1.5">
+                    <button
+                      type="button"
+                      aria-expanded={moreColorsOpen}
+                      aria-controls={moreColorsId}
+                      onClick={() => setMoreColorsOpen((prev) => !prev)}
+                      className="inline-flex min-h-11 items-center justify-center rounded-md border border-hairline bg-surface px-3.5 text-xs font-medium text-ink transition-colors hover:bg-surface-muted"
+                    >
+                      {moreColorsOpen ? "Fewer colors" : "More colors"}
+                    </button>
+                    {/* Conditionally rendered so collapsed tier-3 tiles stay
+                     * unfocusable; the wrapper carries the disclosure's
+                     * aria-controls target so the expanded region is
+                     * addressable. */}
+                    {moreColorsOpen ? (
+                      <div id={moreColorsId}>
+                        {renderSwatchTier(
+                          colorTiers.outsidePalette,
+                          "outsidePalette",
+                        )}
+                      </div>
+                    ) : null}
                   </div>
 
                   <div className="space-y-1">

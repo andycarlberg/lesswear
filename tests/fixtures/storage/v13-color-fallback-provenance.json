@@ -1,0 +1,111 @@
+{
+  "schemaVersion": 12,
+  "seeded": true,
+  "items": [
+    {
+      "id": "v13-standin-dress-shirt",
+      "title": "White Dress Shirt",
+      "category": "Base Tops",
+      "garmentType": "dress-shirt",
+      "colorName": "White",
+      "colorHex": "#F2F1ED",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "The one legitimate colorFallbackFrom that must survive",
+      "colorEdited": true,
+      "colorFallbackFrom": "Cream",
+      "updatedAt": 1735400000000
+    },
+    {
+      "id": "v13-junk-null",
+      "title": "Olive Overshirt",
+      "category": "Layers & Outerwear",
+      "garmentType": "overshirt",
+      "colorName": "Olive",
+      "colorHex": "#555D4D",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "",
+      "colorFallbackFrom": null,
+      "updatedAt": 1735400050000
+    },
+    {
+      "id": "v13-junk-zero",
+      "title": "Navy Blazer",
+      "category": "Layers & Outerwear",
+      "garmentType": "blazer",
+      "colorName": "Navy",
+      "colorHex": "#1E2A3A",
+      "season": "Year-Round",
+      "status": "Upgrade",
+      "notes": "",
+      "colorFallbackFrom": 0,
+      "updatedAt": 1735400100000
+    },
+    {
+      "id": "v13-junk-empty",
+      "title": "Charcoal Sweater",
+      "category": "Layers & Outerwear",
+      "garmentType": "sweater",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Cold",
+      "status": "Owned",
+      "notes": "",
+      "colorFallbackFrom": "",
+      "updatedAt": 1735400150000
+    },
+    {
+      "id": "v13-junk-whitespace",
+      "title": "Dark Indigo Jeans",
+      "category": "Bottoms",
+      "garmentType": "jeans",
+      "colorName": "Dark Indigo",
+      "colorHex": "#243447",
+      "season": "Year-Round",
+      "status": "Owned",
+      "notes": "",
+      "colorFallbackFrom": "   ",
+      "updatedAt": 1735400200000
+    },
+    {
+      "id": "v13-junk-object",
+      "title": "Stone Chinos",
+      "category": "Bottoms",
+      "garmentType": "chinos",
+      "colorName": "Stone",
+      "colorHex": "#B9B8B2",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "",
+      "colorFallbackFrom": {},
+      "updatedAt": 1735400250000
+    },
+    {
+      "id": "v13-sock-stray",
+      "title": "Charcoal Dress Socks",
+      "category": "Accessories",
+      "garmentType": "dress-socks",
+      "colorName": "Charcoal",
+      "colorHex": "#363B40",
+      "season": "Year-Round",
+      "status": "Need",
+      "notes": "",
+      "ownedCount": 1,
+      "targetCount": 4,
+      "colorFallbackFrom": "Navy",
+      "updatedAt": 1735400300000
+    }
+  ],
+  "profile": {
+    "activePaletteId": "mid-cool",
+    "wardrobeTrack": "menswear",
+    "searchEngine": "duckduckgo",
+    "sizingNotes": "Tops: M, Bottoms: 32x30",
+    "customRules": "Natural fibers",
+    "fieldUpdatedAt": {
+      "activePaletteId": 1735400000000,
+      "sizingNotes": 1735400050000
+    }
+  }
+}

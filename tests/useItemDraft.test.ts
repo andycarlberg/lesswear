@@ -74,3 +74,27 @@ describe("useItemDraft titleTouched lifecycle (#208)", () => {
     expect(result.current.titleTouched).toBe(false);
   });
 });
+
+describe("useItemDraft moreColorsOpen lifecycle (#228)", () => {
+  it("starts the tier-3 disclosure collapsed on both add and edit opens", () => {
+    const addDraft = renderDraft({ open: true, item: null });
+    expect(addDraft.result.current.moreColorsOpen).toBe(false);
+    addDraft.unmount();
+
+    const editDraft = renderDraft({ open: true, item: makeStoredItem() });
+    expect(editDraft.result.current.moreColorsOpen).toBe(false);
+  });
+
+  it("resets moreColorsOpen alongside colorPickerOpen when the sheet reopens", () => {
+    const { result, rerender } = renderDraft({ open: true, item: null });
+
+    act(() => {
+      result.current.setMoreColorsOpen(true);
+    });
+    expect(result.current.moreColorsOpen).toBe(true);
+
+    rerender({ open: false, item: null });
+    rerender({ open: true, item: null });
+    expect(result.current.moreColorsOpen).toBe(false);
+  });
+});

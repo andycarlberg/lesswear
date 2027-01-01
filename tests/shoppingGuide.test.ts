@@ -636,6 +636,119 @@ describe("resolveRetailReductionNote (#191)", () => {
   });
 });
 
+describe("resolveRetailReductionNote recorded fallback provenance (#228)", () => {
+  it("maps validated recorded provenance to the reduced-stand-in note", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const stone = SWATCH_CATALOG.stone;
+
+    const note = resolveRetailReductionNote(
+      stone.hex,
+      stone.name,
+      "chinos",
+      "menswear",
+      lightCool,
+      undefined,
+      { colorFallbackFrom: "Taupe" },
+    );
+    expect(note).toEqual({
+      kind: "reduced-stand-in",
+      sourceColorName: "Taupe",
+      cue: "Pale putty or neutral greige — clearly darker than white, lighter and grayer than khaki chinos (skip warm tan or cream).",
+    });
+    // Unprovenanced same hex keeps the plain off-palette behavior.
+    expect(
+      resolveRetailReductionNote(
+        stone.hex,
+        stone.name,
+        "chinos",
+        "menswear",
+        lightCool,
+      ),
+    ).toBeNull();
+  });
+
+  it("degrades stale provenance (disabled-reduction garment) to plain off-palette copy", () => {
+    const lightCool = resolvePalette("light-cool", "balanced");
+    const stone = SWATCH_CATALOG.stone;
+
+    // Formal shoes ship GAMUT_REDUCTION_DISABLED, so recorded "Taupe"
+    // provenance on oxfords fails validation on read and the hex stays
+    // plain off-palette with no stand-in copy.
+    expect(
+      resolveRetailReductionNote(
+        stone.hex,
+        stone.name,
+        "oxfords",
+        "menswear",
+        lightCool,
+        undefined,
+        { colorFallbackFrom: "Taupe" },
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps the unprovenanced hex free of stand-in copy on regression-guard classes", () => {
+    const midWarm = resolvePalette("mid-warm", "balanced");
+
+    // Stone shorts on mid-warm: without the field no projection lineage
+    // covers the hex, so the note stays null — adding the field is what
+    // unlocks the (legitimately valid) Taupe stand-in.
+    expect(
+      resolveRetailReductionNote(
+        SWATCH_CATALOG.stone.hex,
+        "Stone",
+        "shorts",
+        "menswear",
+        midWarm,
+      ),
+    ).toBeNull();
+    expect(
+      resolveRetailReductionNote(
+        SWATCH_CATALOG.stone.hex,
+        "Stone",
+        "shorts",
+        "menswear",
+        midWarm,
+        undefined,
+        { colorFallbackFrom: "Taupe" },
+      ),
+    ).toEqual({
+      kind: "reduced-stand-in",
+      sourceColorName: "Taupe",
+      cue: "Pale putty or neutral greige — clearly darker than white, lighter and grayer than khaki chinos (skip warm tan or cream).",
+    });
+  });
+
+  it("never lets recorded provenance alter an already-covered projection class", () => {
+    const midWarm = resolvePalette("mid-warm", "balanced");
+
+    // Charcoal trousers on mid-warm project from Forest Green via the
+    // NICHE-FIRST lineage; recorded provenance must stay byte-identical.
+    const withoutProvenance = resolveRetailReductionNote(
+      SWATCH_CATALOG.charcoal.hex,
+      "Charcoal",
+      "trousers",
+      "menswear",
+      midWarm,
+    );
+    expect(
+      resolveRetailReductionNote(
+        SWATCH_CATALOG.charcoal.hex,
+        "Charcoal",
+        "trousers",
+        "menswear",
+        midWarm,
+        undefined,
+        { colorFallbackFrom: "Taupe" },
+      ),
+    ).toEqual(withoutProvenance);
+    expect(withoutProvenance).toMatchObject({
+      kind: "reduced-stand-in",
+      sourceColorName: "Forest Green",
+    });
+  });
+});
+
 describe("resolveGarmentGuide", () => {
   it("resolves standard garment notes using the requested or default track", () => {
     const menswearJeans = getStarterTemplateForGarment("jeans", "menswear");

@@ -41,6 +41,12 @@ export interface ItemDraft {
   status: ItemStatus;
   notes: string;
   finish?: MaterialFinish | undefined;
+  /**
+   * Issue #228: recorded common→canonical stand-in provenance ("the item's
+   * color stands in for this common palette swatch"). Copied in edit mode so
+   * a no-op save persists it; cleared by direct picks and garment switches.
+   */
+  colorFallbackFrom?: string | undefined;
   /** Issue #109: pair counts, only populated while drafting a sock item. */
   ownedCount?: number | undefined;
   targetCount?: number | undefined;
@@ -161,6 +167,11 @@ export function createDraft(
       season: item.season,
       status: item.status,
       ...(item.finish !== undefined ? { finish: item.finish } : {}),
+      // Issue #228: recorded stand-in provenance rides the edit draft so a
+      // save without color edits persists it unchanged.
+      ...(item.colorFallbackFrom !== undefined
+        ? { colorFallbackFrom: item.colorFallbackFrom }
+        : {}),
       notes:
         item.notesEdited !== true &&
         isLegacyNote?.(
@@ -280,6 +291,10 @@ export function buildItemPayload(
     season: draft.season,
     status: draft.status,
     notes: draft.notes,
+    // Issue #228: emitted unconditionally — explicit undefined clears
+    // recorded provenance through UPDATE_ITEM's {...item, ...restUpdates}
+    // merge (the finish/quantity precedent), a defined value persists it.
+    colorFallbackFrom: draft.colorFallbackFrom,
     ...(validDraftFinish !== undefined
       ? { finish: validDraftFinish }
       : clearingStoredFinish
@@ -314,6 +329,10 @@ export function buildItemPayload(
       ok: true,
       payload: {
         ...basePayload,
+        // Sock items never carry stand-in provenance (the validator rejects
+        // it); the draft-level garment-switch clearing makes this a no-op
+        // guard for the non-sock→sock conversion path.
+        colorFallbackFrom: undefined,
         status: sockStatusFromCounts(
           input.sockOwnedCount,
           input.sockTargetCount,

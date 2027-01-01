@@ -198,6 +198,16 @@ function validateItem(
     };
   }
 
+  if (
+    input.colorFallbackFrom !== undefined &&
+    !isNonEmptyString(input.colorFallbackFrom)
+  ) {
+    return {
+      ok: false,
+      error: `items[${index}].colorFallbackFrom must be a non-empty string`,
+    };
+  }
+
   if (input.updatedAt !== undefined && !isNonNegativeInteger(input.updatedAt)) {
     return {
       ok: false,
@@ -304,6 +314,15 @@ function validateItem(
         error: `items[${index}].notesEdited must be a boolean`,
       };
     }
+    // Issue #228 cross-type rule (quantity contract mold): sock group
+    // colors are bottom-derived, so a stand-in provenance label is
+    // meaningless there.
+    if (input.colorFallbackFrom !== undefined) {
+      return {
+        ok: false,
+        error: `items[${index}].colorFallbackFrom is only valid for non-sock items`,
+      };
+    }
     sockOwnedCount = input.ownedCount;
     sockTargetCount = input.targetCount;
     if (input.targetEdited !== undefined) {
@@ -339,6 +358,9 @@ function validateItem(
   }
   if (input.colorEdited !== undefined) {
     item.colorEdited = input.colorEdited;
+  }
+  if (input.colorFallbackFrom !== undefined) {
+    item.colorFallbackFrom = input.colorFallbackFrom;
   }
   if (input.updatedAt !== undefined) {
     item.updatedAt = input.updatedAt;

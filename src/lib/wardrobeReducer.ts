@@ -644,6 +644,9 @@ export function storeReducer(
           ...item,
           colorName: update.colorName,
           colorHex: update.colorHex,
+          // Issue #228: bulk recolor replaces the color, so any recorded
+          // stand-in provenance is stale — clear it.
+          colorFallbackFrom: undefined,
           ...(update.title !== undefined ? { title: update.title } : {}),
           ...(clearLegacyNote ? { notes: "" } : {}),
           updatedAt: now,

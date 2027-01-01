@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_STARTER_ROUTINE } from "../src/data/routineOptions";
+import { buildItemPayload } from "../src/lib/itemPayload";
 import { mergeAppState } from "../src/lib/mergeState";
 import { buildSeededCloset, planRoutineSync } from "../src/lib/seeding";
 import { resolveGarmentGuide } from "../src/lib/shoppingGuide";
@@ -513,6 +514,57 @@ describe("wardrobeReducer — UPDATE_ITEM provenance", () => {
     expect("colorEdited" in (next.state.items[0] ?? {})).toBe(false);
   });
 
+  it("a non-sock→sock conversion through UPDATE_ITEM clears recorded colorFallbackFrom and the state stays valid (#228 repair-2 refutation)", () => {
+    // Reviewer question: a Stone chinos item carrying recorded "Taupe"
+    // stand-in provenance, converted to a sock item — does the edit payload
+    // explicitly clear provenance before the merge? The sheet clears it at
+    // switch time and buildItemPayload's sock branch emits explicit
+    // undefined regardless of the draft; this pins the full UPDATE_ITEM
+    // seam (payload → merge → validator) end to end.
+    const chinos = makeItem({
+      title: "Stone Chinos",
+      category: "Bottoms",
+      garmentType: "chinos",
+      colorName: "Stone",
+      colorHex: "#8A8177",
+      colorFallbackFrom: "Taupe",
+    });
+    const conversion = buildItemPayload({
+      draft: {
+        title: "Stone Chinos",
+        category: "Accessories",
+        garmentType: "casual-dress-socks",
+        colorName: "Stone",
+        colorHex: "#8A8177",
+        season: "Year-Round",
+        status: "Need",
+        notes: "",
+      },
+      item: chinos,
+      sockOwnedCount: 0,
+      sockTargetCount: 2,
+      targetTouched: false,
+      colorTouched: false,
+      notesTouched: false,
+    });
+    if (!conversion.ok) {
+      throw new Error(
+        `expected a valid conversion payload: ${conversion.error.message}`,
+      );
+    }
+    const current = makeStateWithItems([chinos]);
+    const next = storeReducer(current, {
+      type: "UPDATE_ITEM",
+      id: "item-1",
+      updates: conversion.payload,
+      now: 200,
+    });
+    const saved = next.state.items[0];
+    expect(saved?.garmentType).toBe("casual-dress-socks");
+    expect(saved?.colorFallbackFrom).toBeUndefined();
+    expect(validateAppState(next.state).ok).toBe(true);
+  });
+
   it("a notes change with notesEdited undefined stamps notesEdited: true", () => {
     // notesEdited is a sock-only quantity key (SOCK_QUANTITY_KEYS): the
     // normalizer strips it from non-sock items after the stamp, so the
@@ -772,6 +824,32 @@ describe("wardrobeReducer — RECOLOR_ITEMS", () => {
       updates: [{ id: "sock-1", colorName: "Navy", colorHex: "#1E2A3A" }],
     });
     expect(next.state.items[0]?.notes).toBe(legacySockText);
+  });
+
+  it("clears a stale colorFallbackFrom on RECOLOR_ITEMS (bulk recolor replaces the color) (#228)", () => {
+    const current = makeStateWithItems([
+      makeItem({
+        id: "a",
+        colorEdited: true,
+        colorFallbackFrom: "Cream",
+      }),
+      makeItem({ id: "b" }),
+    ]);
+    const next = storeReducer(current, {
+      type: "RECOLOR_ITEMS",
+      updates: [
+        { id: "a", colorName: "Navy", colorHex: "#1E2A3A" },
+        { id: "b", colorName: "Navy", colorHex: "#1E2A3A" },
+      ],
+    });
+    // The recolored item drops its stand-in provenance; an item that never
+    // carried the field reads as absent (the clear is unconditional, so the
+    // key may sit present-with-undefined — JSON and the validator both
+    // treat that as absent).
+    expect(next.state.items[0]?.colorFallbackFrom).toBeUndefined();
+    expect(next.state.items[0]?.colorEdited).toBe(true);
+    expect(next.state.items[1]?.colorFallbackFrom).toBeUndefined();
+    expect(validateAppState(next.state).ok).toBe(true);
   });
 });
 

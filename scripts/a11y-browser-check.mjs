@@ -407,6 +407,29 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       await assertMobileTouchTargets(page, `${label}: item detail edit`);
     }
 
+    // Issue #228/#27: expand the tier-3 disclosure so the conditional tier-3
+    // tiles render before the axe + overflow + touch-target audits run.
+    await page
+      .getByRole("button", { name: "More colors", exact: true })
+      .click();
+    await page
+      .getByRole("button", { name: "Fewer colors", exact: true })
+      .waitFor();
+    await assertNoAxeViolations(
+      page,
+      `${label}: item detail edit tiered picker`,
+    );
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: item detail edit tiered picker`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: item detail edit tiered picker`,
+      );
+    }
+
     await page.getByRole("button", { name: "Delete", exact: true }).click();
     await page.getByRole("alertdialog").waitFor();
     await assertNoAxeViolations(page, `${label}: delete alertdialog`);
@@ -414,6 +437,39 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
 
     await page.keyboard.press("Escape");
     await page.getByRole("alertdialog").waitFor({ state: "detached" });
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("heading", { name: "Edit Item", exact: true })
+      .waitFor({ state: "detached" });
+
+    // Issue #228/#27: the fallback chip renders only for in-palette common-
+    // tier drafts — audit it here on the seeded Slate Blue short-sleeve
+    // button-up (Need, common-tier) before the axe/overflow/touch audits.
+    const fallbackFixtureCard = page.locator("article", {
+      hasText: "Slate Blue Short-Sleeve Button-Up",
+    });
+    await fallbackFixtureCard.getByRole("button").first().click();
+    await page
+      .getByRole("heading", { name: "Edit Item", exact: true })
+      .waitFor();
+    await page
+      .getByText(/Easier to find in stores:/)
+      .first()
+      .waitFor({ state: "visible" });
+    await assertNoAxeViolations(
+      page,
+      `${label}: item detail edit fallback chip`,
+    );
+    await assertNoHorizontalOverflow(
+      page,
+      `${label}: item detail edit fallback chip`,
+    );
+    if (isMobile) {
+      await assertMobileTouchTargets(
+        page,
+        `${label}: item detail edit fallback chip`,
+      );
+    }
     await page.keyboard.press("Escape");
     await page
       .getByRole("heading", { name: "Edit Item", exact: true })
@@ -617,6 +673,12 @@ async function runFlowForViewport(browser, baseUrl, viewport, isMobile) {
       .click();
     await page
       .getByRole("button", { name: "Save & next", exact: true })
+      .waitFor();
+    // Issue #228/#27: the off-palette suggestion chip owns the advisory slot
+    // here, so the fallback chip provably cannot render in this state.
+    await page
+      .getByText(/Outside .* — intentional exception\./)
+      .first()
       .waitFor();
     await assertNoAxeViolations(
       page,

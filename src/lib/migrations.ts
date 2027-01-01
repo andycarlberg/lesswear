@@ -1,8 +1,10 @@
 import { isValidMultiFinish } from "@/lib/finishContract";
+import { isSockGarmentType } from "@/lib/sockContract";
 import {
   type ColorAppetite,
   DEFAULT_SEARCH_ENGINE,
   DEFAULT_WARDROBE_TRACK,
+  type GarmentType,
   type PaletteId,
   PROFILE_SYNC_FIELDS,
   SCHEMA_VERSION,
@@ -570,6 +572,46 @@ export function migrateV11ToV12(
   return { ok: true, state: { ...state, schemaVersion: 12 } };
 }
 
+/**
+ * Tolerant v12→v13 migration (issue #228, #101 mold): a stray or junk
+ * `colorFallbackFrom` never blocks the load — the key survives only on
+ * non-sock items holding a non-empty string after trim (whitespace-only
+ * counts as junk), and the migration never adds the key. Declared-v13
+ * payloads stay under the strict v13 validator.
+ */
+export function migrateV12ToV13(
+  state: Record<string, unknown>,
+): MigrationStepResult {
+  if (Array.isArray(state.items)) {
+    let strippedAny = false;
+    const items = state.items.map((item) => {
+      if (!isRecord(item) || !Object.hasOwn(item, "colorFallbackFrom")) {
+        return item;
+      }
+      const isSockItem =
+        typeof item.garmentType === "string" &&
+        isSockGarmentType(item.garmentType as GarmentType);
+      if (
+        !isSockItem &&
+        typeof item.colorFallbackFrom === "string" &&
+        item.colorFallbackFrom.trim().length > 0
+      ) {
+        return item;
+      }
+      strippedAny = true;
+      const stripped = { ...item };
+      delete stripped.colorFallbackFrom;
+      return stripped;
+    });
+
+    if (strippedAny) {
+      return { ok: true, state: { ...state, items, schemaVersion: 13 } };
+    }
+  }
+
+  return { ok: true, state: { ...state, schemaVersion: 13 } };
+}
+
 export const MIGRATIONS: MigrationRegistry = {
   1: migrateV1ToV2,
   2: migrateV2ToV3,
@@ -582,6 +624,7 @@ export const MIGRATIONS: MigrationRegistry = {
   9: migrateV9ToV10,
   10: migrateV10ToV11,
   11: migrateV11ToV12,
+  12: migrateV12ToV13,
 };
 
 export function runMigrationPipeline(
